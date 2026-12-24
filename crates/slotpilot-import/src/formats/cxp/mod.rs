@@ -12,6 +12,8 @@
 //! - `series`: race days with their heats.
 //! - `matching`: which laps and heats belong to which race.
 
+#[cfg(any(test, feature = "fake"))]
+pub(crate) mod club;
 mod laps;
 mod master;
 mod matching;

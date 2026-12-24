@@ -22,8 +22,8 @@ use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandButton, CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions,
     Invalid, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError,
-    ResultKind, Role, SpeechSettings, StagedRestore, StartRefusal, TeamId, checked_run_name, db,
-    utc_timestamp,
+    ResultKind, Role, SAFETY_BACKUP_PREFIX, SpeechSettings, StagedRestore, StartRefusal, TeamId,
+    checked_run_name, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -52,6 +52,7 @@ use crate::session::{
 
 mod backup;
 mod commands;
+mod data_import;
 mod devices;
 mod diagnostics;
 mod entrants;
@@ -65,6 +66,7 @@ mod results;
 mod settings;
 
 pub use self::backup::RestoreError;
+pub use self::data_import::{ImportFailure, ImportProgress};
 pub use self::diagnostics::{
     DeviceDiagnosticsDto, Diagnostics, IoDto, KnownPinsDto, LampTestError, PinNameDto,
     PowerTestError,
@@ -99,6 +101,8 @@ pub struct App {
     profiles_changed: Arc<AtomicBool>,
     /// A firmware update of the OSRP device runs: nothing starts meanwhile.
     firmware_updating: Arc<AtomicBool>,
+    /// How far the data import under way is.
+    import_progress: Arc<ImportProgress>,
     /// When the race clock was last written to the journal.
     clock_written: Arc<Mutex<Option<Instant>>>,
     /// The journal changes a failed write left, written first the next
@@ -239,6 +243,7 @@ impl App {
             updates,
             profiles_changed: Arc::default(),
             firmware_updating: Arc::default(),
+            import_progress: Arc::default(),
             clock_written: Arc::default(),
             journal_backlog: Arc::default(),
             laps_waiting: Arc::default(),

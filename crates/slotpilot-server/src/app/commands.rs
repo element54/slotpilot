@@ -403,6 +403,7 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::UnknownLane => ErrorCode::UnknownLane,
         SessionError::NoEntrants => ErrorCode::NoEntrants,
         SessionError::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
+        SessionError::ImportRunning => ErrorCode::ImportRunning,
         SessionError::Invalid => ErrorCode::Invalid,
         SessionError::UnknownDriver => ErrorCode::UnknownDriver,
         SessionError::NotReady => ErrorCode::NotReady,

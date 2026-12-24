@@ -247,8 +247,8 @@ struct Overview {
     notice: Option<BackupNotice>,
     /// The service's own backups, newest first by name, those named later
     /// than the newest backup last: the automatic ones and those made
-    /// before an update in the folder, those made before a restore in the
-    /// data folder.
+    /// before an update in the folder, those made before a restore or a data
+    /// import in the data folder.
     files: Vec<BackupFile>,
 }
 
@@ -265,6 +265,7 @@ fn overview(app: &App) -> Result<Overview, ApiError> {
     files.extend(backup_files(&folder, BackupFileKind::BeforeUpdate).unwrap_or_default());
     let safety = app.data_dir().join(BACKUPS_FOLDER);
     files.extend(backup_files(&safety, BackupFileKind::Safety).unwrap_or_default());
+    files.extend(backup_files(&safety, BackupFileKind::BeforeImport).unwrap_or_default());
     order_backup_files(
         &mut files,
         state.last_success.as_ref().map(|done| done.file.as_str()),
@@ -408,7 +409,9 @@ fn backup_file(app: &App, name: &str) -> Result<std::path::PathBuf, ApiError> {
             let (settings, _) = auto_backup::read(app).ok_or_else(unknown)?;
             auto_backup::folder(app.data_dir(), &settings).0
         }
-        BackupFileKind::Safety => app.data_dir().join(BACKUPS_FOLDER),
+        BackupFileKind::Safety | BackupFileKind::BeforeImport => {
+            app.data_dir().join(BACKUPS_FOLDER)
+        }
     };
     let path = folder.join(name);
     if path.is_file() {
@@ -420,7 +423,8 @@ fn backup_file(app: &App, name: &str) -> Result<std::path::PathBuf, ApiError> {
 
 /// Download a backup file of the service
 ///
-/// An automatic backup, or one made before an update or a restore, by its
+/// An automatic backup, or one made before an update, a restore or a data
+/// import, by its
 /// name as `GET /api/backup/auto` lists it.
 ///
 /// Role: administrator.
@@ -456,7 +460,8 @@ async fn download_file(
 /// Restore a backup file of the service
 ///
 /// As `POST /api/backup/restore` does with an upload, from an automatic
-/// backup or one made before an update or a restore, by its name as
+/// backup or one made before an update, a restore or a data import, by its
+/// name as
 /// `GET /api/backup/auto` lists it; only in setup.
 ///
 /// Role: administrator.

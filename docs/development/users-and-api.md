@@ -381,7 +381,7 @@ A refusal keeps the WebSocket's `ErrorCode` under the HTTP code of the same name
 | `unauthorized` | `unauthorized` (401) without a login, `forbidden` (403) with a role too low |
 | `unknown_lane`, `unknown_profile`, `unknown_driver`, `unknown_car`, `unknown_team` | 404 |
 | `driver_twice`, `invalid` | 400 |
-| `not_allowed`, `not_connected`, `not_simulated`, `chaos_switch_on`, `not_ready`, `no_entrants`, `no_profiles`, `update_running` | 409 |
+| `not_allowed`, `not_connected`, `not_simulated`, `chaos_switch_on`, `not_ready`, `no_entrants`, `no_profiles`, `update_running`, `import_running` | 409 |
 
 A new WebSocket code needs a mapping there and its HTTP code named in the operation's answers (`every_refusal_keeps_its_code_and_is_described`).
 

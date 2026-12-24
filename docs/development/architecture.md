@@ -52,7 +52,7 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 | `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (details below the table) | cc, cc-wiring |
 | `slotpilot-cc-carrera-cu` | Connectors for the Carrera Digital 124/132 Control Unit on its serial cable or over Bluetooth LE (details below the table) | cc, cc-wiring |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export; extension packages and the built-in themes | core |
-| `slotpilot-import` | Reads the data of other race programs into one neutral model; knows neither the server nor the store ([data-import.md](data-import.md)). Not used by the service yet | – |
+| `slotpilot-import` | Reads the data of other race programs into one neutral model; knows neither the server nor the store ([data-import.md](data-import.md)) | – |
 | `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |

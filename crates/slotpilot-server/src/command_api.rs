@@ -78,6 +78,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::NotReady => ErrorCode::NotReady,
         Ws::Invalid => ErrorCode::Invalid,
         Ws::UpdateRunning => ErrorCode::UpdateRunning,
+        Ws::ImportRunning => ErrorCode::ImportRunning,
         Ws::UnknownResult => ErrorCode::UnknownResult,
         Ws::NothingToReplay => ErrorCode::NothingToReplay,
         // Only the WebSocket knows what was held up on the way.
@@ -127,7 +128,8 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                            nothing starts or resumes while the controller is \
                                            not connected (`not_connected`) or a chaos switch \
                                            is on (`chaos_switch_on`) or a firmware update \
-                                           of the controller runs (`update_running`); a race \
+                                           of the controller runs (`update_running`) or data is \
+                                           being imported (`import_running`); a race \
                                            whose race profile starts only once everyone is \
                                            ready starts with someone not ready only \
                                            `anyway` (`not_ready`); \
@@ -536,6 +538,7 @@ mod tests {
             Ws::NotReady,
             Ws::Invalid,
             Ws::UpdateRunning,
+            Ws::ImportRunning,
             Ws::UnknownResult,
             Ws::NothingToReplay,
         ];
@@ -558,6 +561,7 @@ mod tests {
                 | Ws::NotReady
                 | Ws::Invalid
                 | Ws::UpdateRunning
+                | Ws::ImportRunning
                 | Ws::UnknownResult
                 | Ws::NothingToReplay => {}
                 // Never over HTTP, so not described there.

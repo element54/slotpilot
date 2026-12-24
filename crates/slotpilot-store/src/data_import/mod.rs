@@ -581,6 +581,19 @@ impl Database {
         Ok(imports)
     }
 
+    /// How far the computer's time zone is from UTC now, e.g. `UTC+01:00`.
+    pub fn utc_offset(&self) -> Result<String, DbError> {
+        let minutes: i64 = self.conn().query_row(
+            "SELECT CAST(round((julianday('now', 'localtime') - julianday('now')) * 1440)
+                 AS INTEGER)",
+            [],
+            |row| row.get(0),
+        )?;
+        let sign = if minutes < 0 { '-' } else { '+' };
+        let minutes = minutes.abs();
+        Ok(format!("UTC{sign}{:02}:{:02}", minutes / 60, minutes % 60))
+    }
+
     /// What the object `key` of `kind` became here, if an import made it.
     fn import_target(&self, kind: &str, key: &str) -> Result<Option<Target>, DbError> {
         Ok(self

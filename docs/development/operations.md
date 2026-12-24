@@ -163,7 +163,7 @@ Before a new version brings the database of an older one up to date, it backs up
 `backup_api.rs` also serves:
 
 - `GET`/`PUT /api/backup/auto`: the settings, `folder`, `folder_available`, last success and failure, `notice`, and `files`. Invalid settings give `invalid_backup_settings`.
-  - `files` are the automatic backups and those before an update (kind `before_update`) in the folder, and the `before-restore-*` ones in `backups/`.
+  - `files` are the automatic backups and those before an update (kind `before_update`) in the folder, and the `before-restore-*` and `before-import-*` ones in `backups/` (the latter made before [a data import](data-import.md) and before one is taken back; without the voices).
   - They are put in order by `order_backup_files` as pruning keeps them: newest first by name, but those named later than both the last backup that worked and the clock now (by a clock once ahead) after all others.
   - Those are marked `named_later`, which the page shows as a warning.
 - `POST /api/backup/auto/run`: back up at once (`not_in_setup` while live).

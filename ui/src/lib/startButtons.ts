@@ -9,6 +9,7 @@ import type { StartRefusal } from './protocol';
 export const START_REFUSALS = [
   'not_connected',
   'update_running',
+  'import_running',
   'chaos_switch_on',
   'no_entrants',
   'recovery_offered',

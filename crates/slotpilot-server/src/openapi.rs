@@ -168,6 +168,9 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "controller", description = "The OSRP device of the chosen track profile: what \
                                              it is, its settings, restarting it"),
         (name = "backup", description = "Backing up and restoring everything in one ZIP file"),
+        (name = "data-imports", description = "Taking over the data of another race program: its \
+                                               files uploaded, looked at, chosen from, imported \
+                                               and taken back"),
         (name = "extensions", description = "Extension packages such as themes: uploaded, \
                                              listed, exported and deleted, and their files"),
         (name = "themes", description = "Themes, the look of the pages: which there are, what \
@@ -527,6 +530,7 @@ pub fn specification() -> serde_json::Value {
         crate::diag_api::routes().into_openapi(),
         crate::controller_api::routes().into_openapi(),
         crate::backup_api::routes().into_openapi(),
+        crate::data_import_api::routes().into_openapi(),
         crate::extension_api::routes().into_openapi(),
         crate::theme_api::routes().into_openapi(),
         crate::certificate_api::routes().into_openapi(),

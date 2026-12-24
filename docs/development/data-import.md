@@ -1,6 +1,12 @@
 # Data import
 
-Whoever changes to SlotPilot from another race program can take their data along. This file describes how that data is read: the crate `slotpilot-import` (`crates/slotpilot-import/src/`). It reads files into a neutral model and knows nothing of the server, the store or SlotPilot's profiles; choosing what to take and storing it will build on the model alone.
+Whoever changes to SlotPilot from another race program can take their data along. Three parts, each knowing only the one before:
+
+| Part | What it does |
+|---|---|
+| Crate `slotpilot-import` | Reads files into a neutral model; knows nothing of the server, the store or SlotPilot's profiles |
+| `slotpilot_store::data_import` | Turns a choice from the model into results, laps, drivers and the rest; completes it and takes it back |
+| Server's `data_import_api/` and `app/data_import.rs` | Uploads, answers, the backup before, and nothing starting meanwhile |
 
 Sections:
 
@@ -10,6 +16,9 @@ Sections:
 - [Source formats](#source-formats)
 - [The two formats there are](#the-two-formats-there-are)
 - [Adding a format](#adding-a-format)
+- [From the model into the database](#from-the-model-into-the-database)
+- [Taking an import back](#taking-an-import-back)
+- [Over HTTP](#over-http)
 - [Safety](#safety)
 - [Looking at a source by hand](#looking-at-a-source-by-hand)
 - [Tests](#tests)
@@ -94,6 +103,72 @@ A `Format` describes itself: a fixed `id`, the `name` shown (the same in every l
 4. Tests as below: made-up data written by the test, damaged files, equal keys if the program has several formats.
 5. Naming the other program is only allowed as [CLAUDE.md](../../CLAUDE.md) says.
 
+## From the model into the database
+
+`Database::apply_import` (`crates/slotpilot-store/src/data_import/`) takes a `Model` and a `Choice` and does all of it or nothing. `preview_import` does the same and rolls it back, so the numbers shown before are those of the import itself.
+
+| File | What it does |
+|---|---|
+| `mod.rs` | Tables, choice, report, preview, applying |
+| `apply.rs` | Picks races and laps, maps names and tracks, makes drivers, profiles and points tables, writes the **records** |
+| `convert.rs` | What a record holds, how two are merged, and the result or laps they make |
+| `rebuild.rs` | Brings results, laps and series in line with the records of all imports |
+| `undo.rs` | Takes an import back |
+
+**Records, not differences.** Each import keeps what it brings of every object by the object's [key](#keys) (`import_records`). A result is always made of the records of all imports together: `merged` fills in lanes and laps the first lacks, and where both say something the first stays. So the same comes out whichever import was first, a repeated import changes nothing, and taking one back needs no list of changes. `import_targets` holds what an object became here (its id), a hash of the records it was made of, and one of how it was written.
+
+**Stored records have to stay readable by every later version.** One that cannot be read stops importing, taking back and both previews with nothing changed (`DataImportError::Damaged`, `import_records_damaged`): without it, its result would look as if no import brought it, and be deleted. Only its own import can still be taken back, as its records go first. So:
+
+- A new field of a record, or of a type of results and series in it, needs `#[serde(default)]` and a `skip_serializing_if` for that default: the hash of a record must not change either, or every result is written anew.
+- Fields and values are never renamed or removed; else a migration has to rewrite the records.
+- `records_stored_before_stay_readable` holds the text of each record type. Add to it, never change what is there.
+
+`rebuild` decides for each result:
+
+| The result here | What happens | `Status` |
+|---|---|---|
+| Never made | It is made | `new` |
+| Made of the same records | Nothing | `there` |
+| Its document differs from what was written (corrected or penalised here) or cannot be read | Nothing | `changed` |
+| Deleted here | Nothing, unless its race is in `Choice::again` | `deleted` |
+| Else | Written anew, with its laps | `completed` |
+
+What becomes of what:
+
+- **Races** become results of [the track's own past](results.md#the-tracks-own-past), one for each kind of run in them. The run is `past-<race key>-<kind>`.
+- **Laps** go into the lap log with the origin `imported`: those of results, practice (counted), and laps of races and qualifying without a result (discarded). A lap that is of a result in one import is dropped from the laps without one in all others.
+- **Laps whose session is lost** are only reported (`laps_without_session`): nobody knows their day or track. The older format still has it, so its import brings them.
+- **Names** become what `Choice::names` says, else what `propose_name` proposes: an earlier mapping, a driver or team an import made or of the same name, else the suggestion. A name left out is "unknown" in the results and is stored nowhere, only its key.
+- **Tracks** become track profiles only if they are analog with 1 to 16 lanes; else, or by choice, only their name is kept (`former:<name>`). A new profile has the simulator as its device: which output switches what is not certain, and a wrong one can switch a relay.
+- **Templates** become race profiles if they end by laps or by time; their track, drivers and points have no place there (`template_parts`).
+- **Series** are only made on request. Each race day whose standings a points table gives exactly becomes a result of the kind "race in heats" and a round of its own; other days are reported. Such a result counts in no statistics, as its heats do already.
+- **Records**: laps count for the track's records only if `Choice::records` says so, with the shortest credible lap time. Practice never does. The latest choice counts.
+
+**Mapping stays.** What names and tracks were mapped to is kept (`import_mappings`) also after the import is taken back, so doing it again better is quick. A repeated import does not change who drove in what is there already: take the import back first.
+
+**Times** are turned into UTC by SQLite, that is by the C library's rules for the computer's time zone. If a race's start was estimated from its end, the time between them stays the same over a change of the clocks.
+
+## Taking an import back
+
+`Database::undo_import` deletes the import's records and rebuilds. What no other import brings goes, what one brings too goes back to what that one has. Then everything made for an import and needed by none any more goes: drivers, teams, cars, track and race profiles, points tables.
+
+- **What is used by something else or was changed since stays** and is named (`Report::kept`): a driver in a team or in another result, a renamed track, a photo added. It is looked at again whenever an import is taken back. If a saved result or a profile cannot be read, nobody knows whom it names, so what it may be about stays too.
+- **Corrections and penalties** of a result that goes are lost with it; the report counts these races as `changed`.
+- **Rounds of other series** the user put such a result into stay, without it. The report counts these races as `changed` too. Overall results of race days are counted there as well, though `removed` counts only races.
+- **Laps deleted from the lap log** leave day totals by drive (`lap_day_totals.drive`), so these go too.
+
+## Over HTTP
+
+`/api/data-imports` ([OpenAPI](../../schemas/openapi.json), tag `data-imports`), for administrators:
+
+1. `POST /uploads` makes a folder in `import-uploads/` of the data folder; `POST /uploads/{id}/files?name=…` streams a file or a ZIP archive into it. The answer lists the formats the files fit. An upload goes an hour after its last use, for a fifth one, and at the next start. No backup has it.
+2. `GET /uploads/{id}/formats/{format}` reads it (once, kept in memory): names and tracks with proposals, warnings, what is not taken, the time zone.
+3. `POST /uploads/{id}/preview` tries a choice out.
+4. `POST /uploads/{id}/import` applies it. `GET /progress` follows it; it needs no login, since checking one would wait for the database.
+5. `GET /api/data-imports` lists the imports, `GET` and `POST /{id}/undo` preview and do taking one back.
+
+Everything but reading lists needs setup (`not_in_setup`). `App::change_by_import` holds the session there (`Session::set_importing`, in one step with looking whether it is in setup): starts are refused with `import_running` rather than the import waiting, and so is a restore. It then writes a backup, `before-import-<time>.zip`; without one nothing is changed (`backup_failed`).
+
 ## Safety
 
 All files come from outside and are not trusted.
@@ -118,4 +193,6 @@ It prints counts, warnings and the time reading took. Names of people only appea
 
 - `test_support.rs` writes made-up tables as SQLite and as Paradox files. `formats/cxp/tests.rs` builds a whole club with them; `both_formats_give_the_same_whatever_their_ids` compares the models of both formats.
 - Tests change bytes all over ZIP, SQLite and Paradox files and cut them off at many places: reading must end without a panic, and no keys may be shared.
+- `slotpilot_import::fake` (feature `fake`) gives the made-up club's files to the server's tests.
+- `data_import/tests.rs` in the store: both orders, repeating, taking back in any order, changes and deletions here in between, summer time.
 - **Never use real exports in tests**, not even parts of them: they hold names of people.

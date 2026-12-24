@@ -14,8 +14,18 @@ workspace = true
 roxmltree.workspace = true
 # Limits and a watch on running statements, for database files from outside.
 rusqlite = { workspace = true, features = ["hooks", "limits"] }
+serde.workspace = true
 sha2.workspace = true
+utoipa = { workspace = true, optional = true }
 zip.workspace = true
+tempfile = { workspace = true, optional = true }
+
+[features]
+# The files of a made-up club, for tests of crates that use this one.
+fake = ["dep:tempfile"]
+# Describes the types the service's HTTP API gives in its OpenAPI
+# specification.
+openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 tempfile.workspace = true

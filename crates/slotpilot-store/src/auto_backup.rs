@@ -33,6 +33,9 @@ use crate::results::utc_timestamp;
 pub const AUTO_BACKUP_PREFIX: &str = "slotpilot-auto-";
 /// The start of the name of the backup made before a restore.
 pub const SAFETY_BACKUP_PREFIX: &str = "before-restore-";
+/// The start of the name of the backup made before a data import, or before
+/// one is taken back.
+pub const IMPORT_BACKUP_PREFIX: &str = "before-import-";
 /// The start of the name of the backup made before the database schema is
 /// brought up to date.
 pub const UPDATE_BACKUP_PREFIX: &str = "slotpilot-before-update-";
@@ -467,6 +470,9 @@ pub enum BackupFileKind {
     Auto,
     /// Made by the service before a restore.
     Safety,
+    /// Made by the service before a data import, or before one was taken
+    /// back.
+    BeforeImport,
     /// Made by the service before it brought the database schema up to
     /// date, for a new version.
     BeforeUpdate,
@@ -485,6 +491,8 @@ impl BackupFileKind {
             Some(BackupFileKind::Auto)
         } else if stamped(SAFETY_BACKUP_PREFIX) {
             Some(BackupFileKind::Safety)
+        } else if stamped(IMPORT_BACKUP_PREFIX) {
+            Some(BackupFileKind::BeforeImport)
         } else if stamped(UPDATE_BACKUP_PREFIX) {
             Some(BackupFileKind::BeforeUpdate)
         } else {

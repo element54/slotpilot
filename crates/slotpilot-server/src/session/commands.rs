@@ -273,6 +273,9 @@ impl Session {
         command: Command,
         now: Timestamp,
     ) -> Result<(), SessionError> {
+        if matches!(command, Command::Start | Command::Resume) && self.importing {
+            return Err(SessionError::ImportRunning);
+        }
         if matches!(command, Command::Start | Command::Resume) && !self.chaos_switches.is_empty() {
             return Err(SessionError::ChaosSwitchOn);
         }

@@ -1,7 +1,7 @@
 //! The source formats: what each needs and delivers, which of them a source
 //! fits, and reading one.
 
-mod cxp;
+pub(crate) mod cxp;
 
 use crate::error::ImportError;
 use crate::model::Model;

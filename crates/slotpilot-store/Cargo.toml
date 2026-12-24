@@ -29,7 +29,7 @@ utoipa = { workspace = true, optional = true }
 [features]
 # Describes the types the service's HTTP API takes and gives in its OpenAPI
 # specification.
-openapi = ["dep:utoipa"]
+openapi = ["dep:utoipa", "slotpilot-import/openapi"]
 
 [dev-dependencies]
 jsonschema.workspace = true

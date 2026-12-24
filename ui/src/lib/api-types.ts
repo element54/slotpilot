@@ -163,7 +163,8 @@ export interface paths {
     };
     /**
      * Download a backup file of the service
-     * @description An automatic backup, or one made before an update or a restore, by its
+     * @description An automatic backup, or one made before an update, a restore or a data
+     *     import, by its
      *     name as `GET /api/backup/auto` lists it.
      *
      *     Role: administrator.
@@ -189,7 +190,8 @@ export interface paths {
     /**
      * Restore a backup file of the service
      * @description As `POST /api/backup/restore` does with an upload, from an automatic
-     *     backup or one made before an update or a restore, by its name as
+     *     backup or one made before an update, a restore or a data import, by its
+     *     name as
      *     `GET /api/backup/auto` lists it; only in setup.
      *
      *     Role: administrator.
@@ -746,6 +748,257 @@ export interface paths {
      */
     put: operations['changeControllerSettings'];
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The imports made
+     * @description Newest first, without those taken back.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getDataImports'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/formats': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The source formats
+     * @description The data of which other race programs can be imported, as each format
+     *     describes itself.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getImportFormats'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/progress': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * How far the import is
+     * @description Of an import under way, or of taking one back. Only numbers, so it
+     *     needs no login: checking one would wait for the database, which the
+     *     import keeps busy.
+     *
+     *     Role: none.
+     */
+    get: operations['getImportProgress'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/uploads': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Begin an upload
+     * @description Makes room for the files of another race program. They are deleted an
+     *     hour after they were last used; at most 4 uploads are kept at once.
+     *
+     *     Role: administrator.
+     */
+    post: operations['createImportUpload'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/uploads/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read an upload
+     * @description Role: administrator.
+     */
+    get: operations['getImportUpload'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete an upload
+     * @description With its files. What was imported from it stays.
+     *
+     *     Role: administrator.
+     */
+    delete: operations['deleteImportUpload'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/uploads/{id}/files': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Add a file to an upload
+     * @description The request body is the file: one of those a format names, or a ZIP
+     *     archive (`.zip`) with them. Files no format names are not kept. At most
+     *     512 MiB a file and 1 GiB in all, unpacked.
+     *
+     *     Role: administrator.
+     */
+    post: operations['addImportFile'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/uploads/{id}/formats/{format}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What an upload holds
+     * @description Read with one format: the names and tracks to map with what is proposed
+     *     for each, what no import takes, and warnings. What a choice would bring
+     *     says `POST …/preview`.
+     *
+     *     Role: administrator.
+     */
+    get: operations['getImportContent'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/uploads/{id}/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import a choice
+     * @description Makes a backup first, then brings in all of the choice or nothing.
+     *     Answers once it is done; `GET /api/data-imports/progress` follows it.
+     *     Meanwhile nothing starts (`import_running`). What is there already is
+     *     recognised and completed, never doubled; what was changed here stays.
+     *
+     *     Role: administrator.
+     */
+    post: operations['importData'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/uploads/{id}/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Try a choice out
+     * @description Says what importing it would do, by doing it and taking it back at
+     *     once: how much of each kind is new, completed or there already, the
+     *     races one by one, the names that need mapping, and what does not fit.
+     *     Names and tracks the choice does not map become what is proposed.
+     *
+     *     Role: administrator.
+     */
+    post: operations['previewImport'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/data-imports/{id}/undo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What taking an import back would do
+     * @description `removed` counts what goes, `completed` what goes back to what another
+     *     import has of it; `changed` are races removed that were corrected
+     *     or penalised here or are in a round of another series, which loses its
+     *     result, and overall results of race days, which `removed` does not
+     *     count. `kept` names what stays, as something else
+     *     uses it by now or it was changed.
+     *
+     *     Role: administrator.
+     */
+    get: operations['previewImportUndo'];
+    put?: never;
+    /**
+     * Take an import back
+     * @description Makes a backup first, then takes back all the import alone made or
+     *     completed, or nothing. Imports can be taken back in any order. Answers
+     *     as the preview does.
+     *
+     *     Role: administrator.
+     */
+    post: operations['undoImport'];
     delete?: never;
     options?: never;
     head?: never;
@@ -5483,8 +5736,8 @@ export interface components {
       /**
        * @description The service's own backups, newest first by name, those named later
        *     than the newest backup last: the automatic ones and those made
-       *     before an update in the folder, those made before a restore in the
-       *     data folder.
+       *     before an update in the folder, those made before a restore or a data
+       *     import in the data folder.
        */
       files: components['schemas']['BackupFile'][];
       /** @description The folder automatic backups go to, as the service sees it. */
@@ -5580,7 +5833,7 @@ export interface components {
      * @description What kind of backup a file is, by its name.
      * @enum {string}
      */
-    BackupFileKind: 'auto' | 'safety' | 'before_update';
+    BackupFileKind: 'auto' | 'safety' | 'before_import' | 'before_update';
     /**
      * @description What race control is told about automatic backups.
      * @enum {string}
@@ -7178,6 +7431,42 @@ export interface components {
       name: string;
       password: string;
     };
+    /** @description An import made and not taken back. */
+    DataImport: {
+      /** @description The backup made before, as `GET /api/backup/auto` lists it. */
+      backup: string | null;
+      /** @description The id of the format, and its name. */
+      format: string;
+      format_name: string;
+      /** @description The period chosen, if one, by day. */
+      from: string | null;
+      /** Format: int64 */
+      id: number;
+      kinds: components['schemas']['ImportKind'][];
+      /** @description In UTC. */
+      made_at: string;
+      /** @description The user or API token that made it. */
+      made_by: string | null;
+      /** @description What it did then. */
+      report: components['schemas']['ImportReport'];
+      to: string | null;
+      /** @description The time zone the times were read by. */
+      zone: string;
+    };
+    /** @description What a choice would bring. */
+    DataImportPreview: {
+      /**
+       * @description The keys of the names that occur in what the choice takes: only
+       *     these need mapping.
+       */
+      names: string[];
+      /**
+       * @description The races the kinds, the period and the drivers of the choice leave,
+       *     also those it takes out one by one; by their start.
+       */
+      races: components['schemas']['ImportRace'][];
+      report: components['schemas']['ImportReport'];
+    };
     /**
      * @description How a device's clock is matched to the main device's, whose clock
      *     times the race.
@@ -7772,6 +8061,15 @@ export interface components {
      *     - `backup_too_large` (413): The backup is larger than the service accepts.
      *     - `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.
      *     - `unknown_backup` (404): No backup file of the service has this name.
+     *     - `backup_failed` (500): The backup before a data import or before taking one back could not be made, so nothing was changed.
+     *     - `import_records_damaged` (500): What an earlier data import brought cannot be read any more, so nothing was changed: going on would delete it. Taking back that import itself still works.
+     *     - `import_running` (409): Data of another race program is being imported, or an import taken back: nothing starts and no second import runs until it is over.
+     *     - `unknown_upload` (404): The files uploaded for a data import are not there (any more): they are deleted an hour after they were last used.
+     *     - `import_too_large` (413): The files for a data import are larger, or more, than the service accepts.
+     *     - `invalid_import_source` (400): The files uploaded cannot be read as the source format chosen; `reason` says why: `files_missing`, `several_copies`, `bad_archive`, `still_in_use` (the other program is still running), `encrypted` or `damaged`; `file` names the file, if it is one.
+     *     - `unknown_import_format` (404): There is no source format with that id.
+     *     - `invalid_import_choice` (400): What was chosen for a data import does not go together; `reason` says why: `no_day`, `unknown_key`, `name_circle`, `unknown_driver`, `unknown_team`, `unknown_track`, `track_not_clear` or `records`.
+     *     - `unknown_import` (404): No data import with that id; it may have been taken back.
      *     - `invalid_roster` (400): The file is not a roster file of drivers and cars, or a broken one.
      *     - `profile_exists` (409): A profile with this id exists already.
      *     - `unknown_entry` (404): The result has no such entry to penalise.
@@ -7932,6 +8230,15 @@ export interface components {
       | 'backup_too_large'
       | 'invalid_backup_settings'
       | 'unknown_backup'
+      | 'backup_failed'
+      | 'import_records_damaged'
+      | 'import_running'
+      | 'unknown_upload'
+      | 'import_too_large'
+      | 'invalid_import_source'
+      | 'unknown_import_format'
+      | 'invalid_import_choice'
+      | 'unknown_import'
       | 'invalid_roster'
       | 'profile_exists'
       | 'unknown_entry'
@@ -8645,11 +8952,96 @@ export interface components {
      * @enum {string}
      */
     HighlightKind: 'most_wins' | 'most_podiums' | 'most_laps' | 'most_consistent';
+    /**
+     * @description What to take of a source, and what its names become. Names and tracks
+     *     left out become what is proposed for them.
+     */
+    ImportChoice: {
+      /**
+       * @description Races to bring again although their result was deleted here.
+       * @default []
+       */
+      again?: string[];
+      /**
+       * @description Only races in which one of these names drove, and laps of theirs, by
+       *     key; empty: all.
+       * @default []
+       */
+      drivers?: string[];
+      /**
+       * @description Only what was driven on or after this day, `YYYY-MM-DD`, as the
+       *     source has it.
+       * @default null
+       */
+      from?: string | null;
+      /** @default [] */
+      kinds?: components['schemas']['ImportKind'][];
+      /**
+       * @description By key of the name.
+       * @default {}
+       */
+      names?: {
+        [key: string]: components['schemas']['NameTarget'];
+      };
+      /**
+       * @description The tracks whose laps count for records here, by key, with the
+       *     shortest credible lap time in ms; only a track mapped to a track
+       *     profile.
+       * @default {}
+       */
+      records?: {
+        [key: string]: number;
+      };
+      /**
+       * @description Only what was driven on or before this day.
+       * @default null
+       */
+      to?: string | null;
+      /**
+       * @description By key of the track.
+       * @default {}
+       */
+      tracks?: {
+        [key: string]: components['schemas']['TrackTarget'];
+      };
+      /**
+       * @description Races not to take, by key.
+       * @default []
+       */
+      without?: string[];
+    };
+    /** @description What an upload holds, read with one format. */
+    ImportContent: {
+      /** @description The day of its first race or lap, `YYYY-MM-DD`. */
+      first_day: string | null;
+      last_day: string | null;
+      names: components['schemas']['ImportName'][];
+      /** @description What it holds that no import takes. */
+      not_taken: components['schemas']['ImportNotTaken'][];
+      tracks: components['schemas']['ImportTrack'][];
+      /** @description What could not be read or matched, or looks odd. */
+      warnings: components['schemas']['ImportWarning'][];
+      /**
+       * @description The time zone of this computer, by which the local times of the
+       *     source are read.
+       */
+      zone: string;
+    };
     /** @description How an import went. */
     ImportCounts: {
       created: number;
       replaced: number;
       skipped: number;
+    };
+    /** @description An import made just now. */
+    ImportDone: {
+      /**
+       * Format: int64
+       * @description Its number: results name it (`data_import`), and it is taken back
+       *     by it.
+       */
+      import: number;
+      report: components['schemas']['ImportReport'];
     };
     /** @description A driver of an imported file, and who they are here. */
     ImportDriver: {
@@ -8692,6 +9084,140 @@ export interface components {
        */
       key: number;
     };
+    ImportFit: {
+      /** @description The id of the format. */
+      format: string;
+      /** @description Files of the format not uploaded: what they hold is missing. */
+      missing: string[];
+    };
+    /** @description A source format, as it describes itself. */
+    ImportFormat: {
+      /** @description What can be chosen. */
+      delivers: components['schemas']['ImportKind'][];
+      /** @description Any of them is enough; without the others something is missing. */
+      files: components['schemas']['ImportFormatFile'][];
+      /** @description The folder of the other program the files are in. */
+      folder: string;
+      /** @description Stays the same for ever. */
+      id: string;
+      /** @description Of the other program; the same in every language. */
+      name: string;
+      /**
+       * @description Whether only older versions of the other program wrote it: whoever
+       *     has a newer one may have both formats, and imports twice.
+       */
+      older_versions: boolean;
+      /**
+       * @description Whether single names, tracks and races can be chosen, not only
+       *     kinds of data and the period.
+       */
+      preview: boolean;
+    };
+    ImportFormatFile: {
+      /** @description Upper and lower case do not matter. */
+      name: string;
+      /** @description Another file needed with it. */
+      with: string | null;
+    };
+    ImportInput: {
+      inverted: boolean;
+      /** Format: int32 */
+      lane: number | null;
+      /** Format: int32 */
+      number: number;
+      /** @description `other` if it is not clear. */
+      used_for: components['schemas']['ImportInputUse'];
+    };
+    /** @enum {string} */
+    ImportInputUse: 'start_finish' | 'pit_entry' | 'pit_exit' | 'other';
+    /** @description Something an import made that stays when it is taken back. */
+    ImportKept: {
+      because: components['schemas']['KeptBecause'];
+      kind: components['schemas']['ImportKind'];
+      name: string;
+    };
+    /**
+     * @description A kind of data an import can bring.
+     * @enum {string}
+     */
+    ImportKind:
+      'names' | 'cars' | 'tracks' | 'templates' | 'points_tables' | 'races' | 'laps' | 'series';
+    /** @description Something the import does not take as it is. */
+    ImportMisfit: {
+      count: number;
+      /** @description The track, template, points table or series it is about, if one. */
+      name: string | null;
+      what: components['schemas']['Misfit'];
+    };
+    /** @description A name in the source: a driver, a team or a stand-in for nobody. */
+    ImportName: {
+      /** @description The first and the last day it drove, `YYYY-MM-DD`. */
+      first_day: string | null;
+      /** @description The full name, if the source has one. */
+      full_name: string | null;
+      hints: components['schemas']['ImportNameHint'][];
+      /** @description The same in every import; names it in a choice. */
+      key: string;
+      /**
+       * @description Whether the proposal is known, by an earlier import or as the same
+       *     name is there; else it is a guess by what it looks like.
+       */
+      known: boolean;
+      /** Format: int32 */
+      laps: number;
+      last_day: string | null;
+      /** @description Whether the source lists it, not only its results or laps. */
+      listed: boolean;
+      /** @description What it looks like, and why. */
+      looks_like: components['schemas']['ImportNameRole'];
+      name: string;
+      /** @description What it becomes unless the choice says otherwise. */
+      proposal: components['schemas']['NameTarget'];
+      /** Format: int32 */
+      starts: number;
+    };
+    /** @enum {string} */
+    ImportNameHint:
+      | 'placeholder'
+      | 'team_word'
+      | 'numbered'
+      | 'among_teams'
+      | 'not_listed'
+      | 'no_races'
+      | 'never_drove';
+    /** @enum {string} */
+    ImportNameRole: 'driver' | 'team' | 'leave_out';
+    ImportNotTaken: {
+      /** Format: int32 */
+      count: number;
+      what: components['schemas']['ImportNotTakenKind'];
+    };
+    /** @enum {string} */
+    ImportNotTakenKind:
+      | 'fuel_profiles'
+      | 'penalties'
+      | 'best_laps_of_days'
+      | 'distance_counters'
+      | 'settings'
+      | 'skins';
+    /** @description What to import of an upload. */
+    ImportOrder: {
+      choice: components['schemas']['ImportChoice'];
+      /** @description The id of the format to read it with. */
+      format: string;
+    };
+    ImportOutput: {
+      /**
+       * Format: int32
+       * @description What the other program calls its use, a number of its own.
+       */
+      code: number;
+      inverted: boolean;
+      /** Format: int32 */
+      lane: number | null;
+      /** Format: int32 */
+      number: number;
+    };
     /** @description What an imported file holds. */
     ImportPreview: {
       drivers: components['schemas']['ImportDriver'][];
@@ -8705,6 +9231,161 @@ export interface components {
       /** @description The track, as the other installation named it. */
       track: components['schemas']['ResultProfile'];
     };
+    /** @description How far an import or taking one back is. */
+    ImportProgressDto: {
+      /** @description Results and practice sessions dealt with. */
+      done: number;
+      running: boolean;
+      /** @description Of how many; 0 while the backup is made and the choice prepared. */
+      total: number;
+    };
+    /** @description A race of the source. */
+    ImportRace: {
+      /** @description The same in every import; names it in a choice. */
+      key: string;
+      /** @description What it holds: a race can hold its practice and qualifying too. */
+      kinds: components['schemas']['ImportRunKind'][];
+      /** Format: int32 */
+      laps: number;
+      /** @description Whoever drove in it, by place. */
+      names: string[];
+      /** @description Local time, as the source has it, `YYYY-MM-DDTHH:MM:SS`. */
+      started_at: string;
+      status: components['schemas']['ImportStatus'];
+      track: string | null;
+      /** @description Whether some entry has its laps one by one. */
+      with_laps: boolean;
+    };
+    /** @description What an import did, or would do. */
+    ImportReport: {
+      /**
+       * @description Taking back: what stays.
+       * @default []
+       */
+      kept?: components['schemas']['ImportKept'][];
+      /**
+       * @description By kind of data; races one by one, whatever results they have.
+       * @default {}
+       */
+      kinds?: {
+        [key: string]: components['schemas']['ImportTally'];
+      };
+      /**
+       * Format: int64
+       * @description Laps more in the lap log than before, below 0 if fewer.
+       * @default 0
+       */
+      laps?: number;
+      /**
+       * @description What it does not take as it is.
+       * @default []
+       */
+      notes?: components['schemas']['ImportMisfit'][];
+    };
+    /**
+     * @description What was driven.
+     * @enum {string}
+     */
+    ImportRunKind: 'practice' | 'qualifying' | 'race';
+    /**
+     * @description What became, or would become, of an object of the source.
+     * @enum {string}
+     */
+    ImportStatus: 'new' | 'completed' | 'there' | 'changed' | 'deleted' | 'removed';
+    /** @description How many objects of a kind became what. */
+    ImportTally: {
+      /**
+       * @description Changed here since, so left as they are; taking back: races removed
+       *     that were corrected or penalised here or are in a round of another
+       *     series, and overall results of race days, which are not in `removed`.
+       * @default 0
+       */
+      changed?: number;
+      /** @default 0 */
+      completed?: number;
+      /**
+       * @description Deleted here since, so left out.
+       * @default 0
+       */
+      deleted?: number;
+      /** @default 0 */
+      new?: number;
+      /**
+       * @description Taken back.
+       * @default 0
+       */
+      removed?: number;
+      /** @default 0 */
+      there?: number;
+    };
+    /** @description A track of the source. */
+    ImportTrack: {
+      /** @description Whether enough is known of it to make a track profile. */
+      clear: boolean;
+      /** @description Its wiring, in words of the other program, to do again here by hand. */
+      inputs: components['schemas']['ImportInput'][];
+      key: string;
+      kind: components['schemas']['ImportTrackKind'] | null;
+      /**
+       * Format: int32
+       * @description Of a digital track the number of cars.
+       */
+      lanes: number | null;
+      /** Format: int32 */
+      lap_length_mm: number | null;
+      /**
+       * Format: int32
+       * @description Laps without a race.
+       */
+      laps: number;
+      listed: boolean;
+      /** Format: int32 */
+      min_lap_ms: number | null;
+      name: string;
+      outputs: components['schemas']['ImportOutput'][];
+      /** @description What it becomes unless the choice says otherwise. */
+      proposal: components['schemas']['TrackTarget'];
+      /** Format: int32 */
+      races: number;
+    };
+    /** @enum {string} */
+    ImportTrackKind: 'analog' | 'digital';
+    /** @description Files uploaded for a data import. */
+    ImportUpload: {
+      /** @description When its files are deleted unless they are used again, in UTC. */
+      expires_at: string;
+      /**
+       * @description The formats the files fit: none, one or several. With several, each
+       *     is an import of its own.
+       */
+      fits: components['schemas']['ImportFit'][];
+      id: string;
+    };
+    ImportWarning: {
+      /** Format: int32 */
+      count: number;
+      /** @description The file, table or track it is about, if one. */
+      place: string | null;
+      what: components['schemas']['ImportWarningKind'];
+    };
+    /** @enum {string} */
+    ImportWarningKind:
+      | 'file_missing'
+      | 'table_missing'
+      | 'rows_unreadable'
+      | 'details_unreadable'
+      | 'rows_twice'
+      | 'laps_without_name'
+      | 'laps_without_session'
+      | 'laps_without_result'
+      | 'laps_ambiguous'
+      | 'laps_at_minimum'
+      | 'races_empty'
+      | 'heats_without_race'
+      | 'laps_corrected'
+      | 'lanes_differ'
+      | 'names_not_listed'
+      | 'short_names_shared';
     /**
      * @description How SlotPilot was installed, as far as its files tell.
      * @enum {string}
@@ -8745,6 +9426,11 @@ export interface components {
       inputs: boolean[];
       outputs: boolean[];
     };
+    /**
+     * @description Why something an import made stays when it is taken back.
+     * @enum {string}
+     */
+    KeptBecause: 'used' | 'changed';
     /** @description When a driver went out of a knock-out race. */
     KnockedOut: {
       /**
@@ -9748,6 +10434,23 @@ export interface components {
       /** @description Five-light start lights before the start and before resuming. */
       start_lights?: boolean;
     };
+    /**
+     * @description What an import does not take as it is in the source.
+     * @enum {string}
+     */
+    Misfit:
+      | 'laps_without_session'
+      | 'too_many_entries'
+      | 'track_not_wired'
+      | 'template_without_name'
+      | 'template_end'
+      | 'template_parts'
+      | 'template_differs'
+      | 'points_table'
+      | 'day_points'
+      | 'day_entrants'
+      | 'day_empty'
+      | 'series_closed';
     Mode:
       | {
           /** @enum {string} */
@@ -9759,6 +10462,37 @@ export interface components {
           duration_ms: number;
           /** @enum {string} */
           kind: 'time';
+        };
+    /** @description What a name of the source becomes here. */
+    NameTarget:
+      | {
+          /** @enum {string} */
+          as: 'driver';
+        }
+      | {
+          /** @enum {string} */
+          as: 'team';
+        }
+      | {
+          /** @enum {string} */
+          as: 'same_as';
+          name: string;
+        }
+      | {
+          /** @enum {string} */
+          as: 'existing_driver';
+          /** Format: int64 */
+          driver: number;
+        }
+      | {
+          /** @enum {string} */
+          as: 'existing_team';
+          /** Format: int64 */
+          team: number;
+        }
+      | {
+          /** @enum {string} */
+          as: 'leave_out';
         };
     NamedPenalty: {
       name: string;
@@ -10587,6 +11321,15 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_backup_settings'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_backup'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_failed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_records_damaged'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_running'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_source'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import_format'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_choice'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_roster'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#profile_exists'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_entry'
@@ -13149,6 +13892,7 @@ export interface components {
     StartRefusal:
       | 'not_connected'
       | 'update_running'
+      | 'import_running'
       | 'chaos_switch_on'
       | 'no_entrants'
       | 'recovery_offered'
@@ -14214,6 +14958,21 @@ export interface components {
       /** @description The track profile as the newest result names it. */
       track: components['schemas']['ResultProfile'];
     };
+    /** @description What a track of the source becomes here. */
+    TrackTarget:
+      | {
+          /** @enum {string} */
+          as: 'existing';
+          track: string;
+        }
+      | {
+          /** @enum {string} */
+          as: 'new';
+        }
+      | {
+          /** @enum {string} */
+          as: 'name_only';
+        };
     /**
      * @description Which way the bytes go to the device.
      * @enum {string}
@@ -14454,6 +15213,7 @@ export interface components {
       | 'not_ready'
       | 'invalid'
       | 'update_running'
+      | 'import_running'
       | 'too_late'
       | 'unknown_result'
       | 'nothing_to_replay';
@@ -16226,7 +16986,7 @@ export interface operations {
           };
         };
       };
-      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -16239,6 +16999,7 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_running'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_ready'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
@@ -16988,6 +17749,932 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_refused';
+          };
+        };
+      };
+    };
+  };
+  getDataImports: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The imports */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DataImport'][];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  getImportFormats: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The formats */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportFormat'][];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  getImportProgress: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description How far it is */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportProgressDto'];
+        };
+      };
+    };
+  };
+  createImportUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The upload, still empty */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportUpload'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+    };
+  };
+  getImportUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The upload */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportUpload'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+    };
+  };
+  deleteImportUpload: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+    };
+  };
+  addImportFile: {
+    parameters: {
+      query: {
+        /**
+         * @description The file's name, with the folders before it, if a whole folder is
+         *     uploaded.
+         */
+        name: string;
+      };
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    /** @description The file */
+    requestBody?: {
+      content: {
+        'application/octet-stream': unknown;
+      };
+    };
+    responses: {
+      /** @description The upload with it */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportUpload'];
+        };
+      };
+      /** @description The upload broke off or has no name (`bad_request`), or the archive cannot be read (`invalid_import_source`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_source';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+      /** @description Larger, or more files, than the service accepts (`import_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_too_large';
+          };
+        };
+      };
+    };
+  };
+  getImportContent: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+        /** @description The format's id */
+        format: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What it holds */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportContent'];
+        };
+      };
+      /** @description The files cannot be read as this format (`invalid_import_source`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_source';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) or no such format (`unknown_import_format`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import_format';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+      /** @description More rows than the service accepts (`import_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_too_large';
+          };
+        };
+      };
+    };
+  };
+  importData: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportOrder'];
+      };
+    };
+    responses: {
+      /** @description Imported */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportDone'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), the files cannot be read as this format (`invalid_import_source`), or the choice does not go together (`invalid_import_choice`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_source'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_choice';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) or no such format (`unknown_import_format`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import_format';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`), or another import runs (`import_running`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_running';
+          };
+        };
+      };
+      /** @description More rows than the service accepts (`import_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_too_large';
+          };
+        };
+      };
+      /** @description Nothing was changed: no backup could be made (`backup_failed`), or what an earlier import brought cannot be read (`import_records_damaged`) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_failed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_records_damaged';
+          };
+        };
+      };
+    };
+  };
+  previewImport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ImportOrder'];
+      };
+    };
+    responses: {
+      /** @description What it would do */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DataImportPreview'];
+        };
+      };
+      /** @description Not the expected JSON (`bad_request`), the files cannot be read as this format (`invalid_import_source`), or the choice does not go together (`invalid_import_choice`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_source'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_choice';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) or no such format (`unknown_import_format`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import_format';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+      /** @description More rows than the service accepts (`import_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_too_large';
+          };
+        };
+      };
+      /** @description What an earlier import brought cannot be read (`import_records_damaged`) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_records_damaged';
+          };
+        };
+      };
+    };
+  };
+  previewImportUndo: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The import's number */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What it would do */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportReport'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such import (`unknown_import`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+      /** @description What an earlier import brought cannot be read (`import_records_damaged`) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_records_damaged';
+          };
+        };
+      };
+    };
+  };
+  undoImport: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The import's number */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What it did */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ImportReport'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such import (`unknown_import`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`), or an import runs (`import_running`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_running';
+          };
+        };
+      };
+      /** @description Nothing was changed: no backup could be made (`backup_failed`), or what an earlier import brought cannot be read (`import_records_damaged`) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_failed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_records_damaged';
           };
         };
       };

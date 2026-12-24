@@ -4,7 +4,10 @@ use std::collections::{HashMap, HashSet};
 
 use crate::model::{Model, RunKind};
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ImportNameRole))]
+#[serde(rename_all = "snake_case")]
 pub enum Role {
     #[default]
     Driver,
@@ -19,7 +22,10 @@ pub struct Suggestion {
     pub hints: Vec<Hint>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ImportNameHint))]
+#[serde(rename_all = "snake_case")]
 pub enum Hint {
     /// A stand-in like "Practice 1" or "Driver 2", not somebody's name.
     Placeholder,

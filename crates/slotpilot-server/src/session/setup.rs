@@ -409,6 +409,16 @@ impl Session {
         self.in_setup() && self.recovery.is_none()
     }
 
+    /// Whether a data import holds the session in setup: nothing starts.
+    pub fn importing(&self) -> bool {
+        self.importing
+    }
+
+    /// Holds the session in setup for a data import, or lets go of it.
+    pub fn set_importing(&mut self, importing: bool) {
+        self.importing = importing;
+    }
+
     /// Whether the start lights count down to a start or resume.
     pub fn counting_down(&self) -> bool {
         self.countdown.is_some()

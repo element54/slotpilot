@@ -208,6 +208,8 @@ pub enum SessionError {
     NoEntrants,
     /// A chaos switch is on: nothing starts or resumes until it is off.
     ChaosSwitchOn,
+    /// A data import runs: nothing starts or resumes until it is over.
+    ImportRunning,
     /// The settings do not make a valid race.
     Invalid,
     /// The driver is not one of the lane's.
@@ -419,6 +421,8 @@ pub struct Session {
     /// without a lane); as each device reported them since it connected.
     /// A lost device's stay on until it connects again.
     chaos_switches: Vec<(DeviceId, Option<usize>)>,
+    /// Whether a data import holds the session in setup.
+    importing: bool,
     /// When the last pause began, which cut the track power.
     paused_at: Option<Timestamp>,
     /// Whether a chaos switch made the pause under way, so switching the
@@ -757,6 +761,7 @@ impl Session {
             pending_penalties: Vec::new(),
             correction_at: HashMap::new(),
             chaos_switches: Vec::new(),
+            importing: false,
             paused_at: None,
             switch_paused: false,
             resume_due: false,

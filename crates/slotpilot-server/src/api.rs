@@ -573,6 +573,35 @@ error_codes! {
     InvalidBackupSettings = (BAD_REQUEST, "Invalid backup settings"),
     /// No backup file of the service has this name.
     UnknownBackup = (NOT_FOUND, "Unknown backup"),
+    /// The backup before a data import or before taking one back could not
+    /// be made, so nothing was changed.
+    BackupFailed = (INTERNAL_SERVER_ERROR, "Backup failed"),
+    /// What an earlier data import brought cannot be read any more, so
+    /// nothing was changed: going on would delete it. Taking back that
+    /// import itself still works.
+    ImportRecordsDamaged = (INTERNAL_SERVER_ERROR, "Import records damaged"),
+    /// Data of another race program is being imported, or an import taken
+    /// back: nothing starts and no second import runs until it is over.
+    ImportRunning = (CONFLICT, "Data import running"),
+    /// The files uploaded for a data import are not there (any more): they
+    /// are deleted an hour after they were last used.
+    UnknownUpload = (NOT_FOUND, "Unknown upload"),
+    /// The files for a data import are larger, or more, than the service
+    /// accepts.
+    ImportTooLarge = (PAYLOAD_TOO_LARGE, "Import too large"),
+    /// The files uploaded cannot be read as the source format chosen;
+    /// `reason` says why: `files_missing`, `several_copies`,
+    /// `bad_archive`, `still_in_use` (the other program is still running),
+    /// `encrypted` or `damaged`; `file` names the file, if it is one.
+    InvalidImportSource = (BAD_REQUEST, "Invalid import source"),
+    /// There is no source format with that id.
+    UnknownImportFormat = (NOT_FOUND, "Unknown source format"),
+    /// What was chosen for a data import does not go together; `reason`
+    /// says why: `no_day`, `unknown_key`, `name_circle`, `unknown_driver`,
+    /// `unknown_team`, `unknown_track`, `track_not_clear` or `records`.
+    InvalidImportChoice = (BAD_REQUEST, "Invalid import choice"),
+    /// No data import with that id; it may have been taken back.
+    UnknownImport = (NOT_FOUND, "Unknown import"),
     /// The file is not a roster file of drivers and cars, or a broken one.
     InvalidRoster = (BAD_REQUEST, "Invalid roster file"),
     /// A profile with this id exists already.

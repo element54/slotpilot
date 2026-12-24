@@ -50,6 +50,7 @@ mod controller_api;
 mod controller_log;
 mod cors;
 mod crews;
+mod data_import_api;
 mod devices;
 mod diag_api;
 mod diagnostics_package;
@@ -142,6 +143,7 @@ use crate::command_api::CommandState;
 use crate::command_log_api::CommandLogState;
 use crate::connector_test::{ConnectorTest, TestTiming};
 use crate::control::say;
+use crate::data_import_api::{DataImportState, ImportUploads};
 use crate::devices::DeviceGroup;
 use crate::diag_api::DiagState;
 use crate::display_address::DisplayAddressState;
@@ -185,6 +187,8 @@ const SYNC_INTERVAL: Duration = Duration::from_millis(250);
 /// How often laps of the run under way are written to the lap log: a crash
 /// costs at most these there, and none once the run goes on.
 const LAP_LOG_INTERVAL: Duration = Duration::from_secs(2);
+/// How often uploads for data imports no longer used are looked for.
+const IMPORT_UPLOADS_INTERVAL: Duration = Duration::from_secs(300);
 
 /// How often to look whether the sign-up closed by itself.
 const SIGNUP_INTERVAL: Duration = Duration::from_secs(15);
@@ -673,6 +677,18 @@ async fn run(
         }
     });
 
+    let import_uploads = ImportUploads::new(app.data_dir());
+    let expiring = import_uploads.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(IMPORT_UPLOADS_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let uploads = expiring.clone();
+            let _ = tokio::task::spawn_blocking(move || uploads.expire()).await;
+        }
+    });
+
     // Where displays and phones reach the service, worked out anew each
     // time: the network may change while it runs.
     let reach_now: display_address::ReachNow =
@@ -815,6 +831,11 @@ async fn run(
             auth.clone(),
             app.clone(),
         )))
+        .merge(data_import_api::router(DataImportState {
+            auth: auth.clone(),
+            app: app.clone(),
+            uploads: import_uploads.clone(),
+        }))
         .merge(extension_api::router(ExtensionState::new(
             auth.clone(),
             app.clone(),

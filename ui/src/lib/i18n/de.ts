@@ -417,6 +417,7 @@ const de = {
   'view.say.start_refused': 'Start-Taster: kein Start',
   'start_refused.not_connected': 'ein Gerät ist nicht bereit',
   'start_refused.update_running': 'ein Firmware-Update läuft',
+  'start_refused.import_running': 'ein Datenimport läuft',
   'start_refused.chaos_switch_on': 'ein Chaos-Schalter ist an',
   'start_refused.no_entrants': 'dem Rennen fehlen die Fahrer',
   'start_refused.recovery_offered': 'ein unterbrochener Lauf wartet auf die Rennleitung',
@@ -470,6 +471,7 @@ const de = {
     'Die Verbindung hat gestockt, der Befehl kam zu spät und wurde nicht ausgeführt: bitte nochmal.',
   'error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
   'error.not_ready': 'Nicht alle Fahrer sind bereit.',
+  'error.import_running': 'Ein Datenimport läuft: Bis er fertig ist, startet nichts.',
   'error.update_running':
     'Die Firmware der Zentrale wird gerade aktualisiert: Bis dahin startet nichts.',
   'error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
@@ -3650,6 +3652,18 @@ const de = {
   'api_error.backup_too_large': 'Die Sicherung ist größer, als der Dienst annimmt.',
   'api_error.invalid_backup_settings':
     'Diese Einstellungen gehen nicht: Uhrzeit als HH:MM, 1 bis {auto_backups_kept} Sicherungen aufheben, der Ordner als vollständiger Pfad.',
+  'api_error.backup_failed':
+    'Die Sicherung davor ließ sich nicht anlegen, deshalb wurde nichts geändert.',
+  'api_error.import_records_damaged':
+    'Was ein früherer Import gebracht hat, lässt sich nicht mehr lesen, deshalb wurde nichts geändert. Diesen Import zurücknehmen oder eine Sicherung wiederherstellen.',
+  'api_error.import_running': 'Es läuft bereits ein Datenimport. Bitte warten, bis er fertig ist.',
+  'api_error.unknown_upload':
+    'Die hochgeladenen Dateien sind nicht mehr da. Bitte noch einmal auswählen.',
+  'api_error.import_too_large': 'Die Dateien sind größer, als der Dienst annimmt.',
+  'api_error.invalid_import_source': 'Die Dateien lassen sich nicht in diesem Format lesen.',
+  'api_error.unknown_import_format': 'Dieses Quellformat gibt es nicht.',
+  'api_error.invalid_import_choice': 'Diese Auswahl passt nicht zusammen.',
+  'api_error.unknown_import': 'Diesen Import gibt es nicht (mehr).',
   'api_error.unknown_backup': 'Diese Sicherungsdatei gibt es nicht (mehr).',
   'api_error.invalid_roster': 'Die Datei mit Fahrern oder Autos ist ungültig.',
   'api_error.profile_exists': 'Ein Profil mit dieser Kennung gibt es schon.',
@@ -3928,6 +3942,7 @@ const de = {
   'backup.file_kind': 'Art',
   'backup.file_kind.auto': 'Automatisch',
   'backup.file_kind.safety': 'Vor einer Wiederherstellung',
+  'backup.file_kind.before_import': 'Vor einem Datenimport',
   'backup.file_kind.before_update': 'Vor einem Update',
   'backup.file_named_later':
     'Später benannt als die neueste Sicherung: Die Uhr ging damals falsch oder geht jetzt falsch. Steht zuletzt; eine automatische Sicherung wird zuerst gelöscht.',

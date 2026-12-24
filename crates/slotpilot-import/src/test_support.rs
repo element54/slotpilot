@@ -4,12 +4,18 @@ use std::path::Path;
 
 use rusqlite::types::Value;
 
+#[cfg(test)]
 use crate::key::KeyMaker;
+#[cfg(test)]
 use crate::model::*;
+#[cfg(test)]
 use crate::suggest::Suggestion;
-use crate::time::{LocalDate, LocalDateTime};
+use crate::time::LocalDate;
+#[cfg(test)]
+use crate::time::LocalDateTime;
 
 /// A model with these names listed and nothing else.
+#[cfg(test)]
 pub(crate) fn with_names(names: &[&str]) -> Model {
     let name = |name: &&str| Name {
         key: KeyMaker::new("name").text(name).finish(),
@@ -30,6 +36,7 @@ pub(crate) fn with_names(names: &[&str]) -> Model {
 }
 
 /// A race of these names on a day like `20200131`.
+#[cfg(test)]
 pub(crate) fn race(day: &str, names: &[&str]) -> Race {
     let at = LocalDateTime::new(LocalDate::from_digits(day).unwrap(), 0).unwrap();
     let key = KeyMaker::new("test").finish();

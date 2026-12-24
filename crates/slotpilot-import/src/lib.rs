@@ -27,8 +27,24 @@ mod text;
 mod time;
 mod xml;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fake"))]
 mod test_support;
+
+/// The files of a made-up club, for tests of crates that use this one.
+#[cfg(feature = "fake")]
+pub mod fake {
+    use crate::formats::cxp::club::Club;
+
+    /// In the first of the formats, which has everything but some laps.
+    pub fn sqlite_files() -> Vec<(String, Vec<u8>)> {
+        Club::full(1).sqlite_files()
+    }
+
+    /// The same club in the older format.
+    pub fn paradox_files() -> Vec<(String, Vec<u8>)> {
+        Club::full(5000).paradox_files()
+    }
+}
 
 pub use error::ImportError;
 pub use formats::{DataKind, FORMATS, Fit, Format, NeededFile, detect, format, read};

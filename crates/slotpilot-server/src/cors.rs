@@ -382,11 +382,17 @@ mod tests {
 
     /// Reads that need no login but are not in `PUBLIC_READS`, each with
     /// the reason.
-    const NOT_PUBLIC_READS: &[(&str, &str)] = &[(
-        "/api/me",
-        "answers about the caller's own login, which a page from elsewhere \
+    const NOT_PUBLIC_READS: &[(&str, &str)] = &[
+        (
+            "/api/data-imports/progress",
+            "only the page that imports needs it",
+        ),
+        (
+            "/api/me",
+            "answers about the caller's own login, which a page from elsewhere \
          does not have: the cookie never counts there",
-    )];
+        ),
+    ];
 
     /// An `Auth` with the administrator Anna, and her login.
     fn auth() -> (Auth, String) {

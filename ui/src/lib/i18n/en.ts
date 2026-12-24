@@ -411,6 +411,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.start_refused': 'Start button: nothing starts',
   'start_refused.not_connected': 'a device is not ready',
   'start_refused.update_running': 'a firmware update runs',
+  'start_refused.import_running': 'data is being imported',
   'start_refused.chaos_switch_on': 'a chaos switch is on',
   'start_refused.no_entrants': 'the race has no drivers',
   'start_refused.recovery_offered': 'an interrupted run waits for race control',
@@ -463,6 +464,7 @@ const en: Record<keyof typeof de, Message> = {
     'The connection stalled, so the command came too late and was not run: please give it again.',
   'error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
   'error.not_ready': 'Not every driver is ready.',
+  'error.import_running': 'A data import runs: nothing starts until it is done.',
   'error.update_running':
     "The controller's firmware is being updated: nothing starts until it is done.",
   'error.invalid': 'These settings do not make a valid race.',
@@ -3603,6 +3605,17 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.backup_too_large': 'The backup is larger than the service accepts.',
   'api_error.invalid_backup_settings':
     'These settings cannot be used: the time must be HH:MM, 1 to {auto_backups_kept} backups kept, and the folder an absolute path.',
+  'api_error.backup_failed': 'The backup before it could not be made, so nothing was changed.',
+  'api_error.import_records_damaged':
+    'What an earlier import brought cannot be read any more, so nothing was changed. Take that import back or restore a backup.',
+  'api_error.import_running': 'A data import runs already. Please wait until it is done.',
+  'api_error.unknown_upload':
+    'The uploaded files are not there any more. Please choose them again.',
+  'api_error.import_too_large': 'The files are larger than the service accepts.',
+  'api_error.invalid_import_source': 'The files cannot be read as this format.',
+  'api_error.unknown_import_format': 'This source format does not exist.',
+  'api_error.invalid_import_choice': 'This choice does not go together.',
+  'api_error.unknown_import': 'This import does not exist (any more).',
   'api_error.unknown_backup': 'This backup file does not exist (any more).',
   'api_error.invalid_roster': 'The file of drivers or cars is invalid.',
   'api_error.profile_exists': 'A profile with this id exists already.',
@@ -3873,6 +3886,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.file_kind': 'Kind',
   'backup.file_kind.auto': 'Automatic',
   'backup.file_kind.safety': 'Before a restore',
+  'backup.file_kind.before_import': 'Before a data import',
   'backup.file_kind.before_update': 'Before an update',
   'backup.file_named_later':
     'Named later than the newest backup: the clock was wrong then, or is now. Listed last; an automatic backup is deleted first.',

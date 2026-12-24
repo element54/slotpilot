@@ -31,6 +31,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **409 Conflict.** Several drivers may be the driver of the imported file, by the name: race control has to say who it is.
 
+### backup_failed
+
+**500 Internal Server Error.** The backup before a data import, or before taking one back, could not be made, so nothing was changed. The log says why, e.g. a full disk.
+
 ### backup_too_large
 
 **413 Content Too Large.** The backup is larger than the service accepts.
@@ -161,6 +165,18 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **413 Content Too Large.** The firmware image is larger than the service or the device takes.
 
+### import_records_damaged
+
+**500 Internal Server Error.** What an earlier data import brought cannot be read any more, so nothing was changed: going on would delete its races. The log names the number of that import. Take it back, which still works if it is the only one damaged, or restore a backup.
+
+### import_running
+
+**409 Conflict.** Data of another race program is being imported, or an import taken back: nothing starts and no second import runs until it is over.
+
+### import_too_large
+
+**413 Content Too Large.** The files for a data import are larger, or more, than the service accepts.
+
 ### internal
 
 **500 Internal Server Error.** Something went wrong in the service; its log says what.
@@ -192,6 +208,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### invalid_expiry
 
 **400 Bad Request.** An API token expires after 1 to 3650 days, or never.
+
+### invalid_import_choice
+
+**400 Bad Request.** What was chosen for a data import does not go together. `reason` says why: `no_day`, `unknown_key` (a name or track that is not in the files), `name_circle` (a name is the same as itself), `unknown_driver`, `unknown_team`, `unknown_track`, `track_not_clear` (too little is known of the track for a track profile) or `records` (they need a track profile and a shortest lap time).
+
+### invalid_import_source
+
+**400 Bad Request.** The files uploaded cannot be read as the source format chosen. `reason` says why: `files_missing`, `several_copies` (the same files in several folders), `bad_archive`, `still_in_use` (the other program is still running), `encrypted` or `damaged`; `file` names the file, if it is one.
 
 ### invalid_lap_time
 
@@ -556,6 +580,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **404 Not Found.** No extension package with that id in the data folder.
 
+### unknown_import
+
+**404 Not Found.** No data import with that id; it may have been taken back.
+
+### unknown_import_format
+
+**404 Not Found.** There is no source format with that id.
+
 ### unknown_lane
 
 **404 Not Found.** The track has no such lane.
@@ -623,6 +655,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_token
 
 **404 Not Found.** No API token with that id.
+
+### unknown_upload
+
+**404 Not Found.** The files uploaded for a data import are not there (any more): they are deleted an hour after they were last used.
 
 ### unknown_user
 
@@ -699,6 +735,10 @@ A chaos switch is on: nothing starts or resumes until it is off.
 ### driver_twice
 
 A driver is listed twice in a team or on a lane.
+
+### import_running
+
+Data of another race program is being imported, or an import taken back: nothing starts or resumes until it is over.
 
 ### invalid
 

@@ -222,6 +222,7 @@ impl App {
                 let reason = match code {
                     ErrorCode::NoEntrants => StartRefusal::NoEntrants,
                     ErrorCode::ChaosSwitchOn => StartRefusal::ChaosSwitchOn,
+                    ErrorCode::ImportRunning => StartRefusal::ImportRunning,
                     _ => StartRefusal::NotAllowed,
                 };
                 self.refuse_start_button(pressed, action, reason);

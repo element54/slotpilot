@@ -86,6 +86,9 @@ pub enum ErrorCode {
     /// A firmware update of the controller runs: nothing starts or resumes
     /// until it is over.
     UpdateRunning,
+    /// Data of another race program is being imported, or an import taken
+    /// back: nothing starts until it is over.
+    ImportRunning,
     /// The command was held up on the way for seconds, as the WiFi
     /// stalled, so it was not run; give it again if it still fits. Only to
     /// clients that named themselves with `display`, and never for `chaos`.

@@ -79,7 +79,10 @@ pub struct Track {
     pub laps: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ImportTrackKind))]
+#[serde(rename_all = "snake_case")]
 pub enum TrackKind {
     /// A lane for each car.
     Analog,
@@ -184,7 +187,10 @@ pub enum StartIs {
 }
 
 /// What was driven.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ImportRunKind))]
+#[serde(rename_all = "snake_case")]
 pub enum RunKind {
     Practice,
     Qualifying,
@@ -356,7 +362,10 @@ pub struct NotTaken {
     pub count: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ImportNotTakenKind))]
+#[serde(rename_all = "snake_case")]
 pub enum NotTakenKind {
     FuelProfiles,
     Penalties,
@@ -377,7 +386,10 @@ pub struct Warning {
     pub count: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ImportWarningKind))]
+#[serde(rename_all = "snake_case")]
 pub enum WarningKind {
     /// A file is not there; what it holds is missing.
     FileMissing,

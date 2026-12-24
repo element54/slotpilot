@@ -3559,8 +3559,10 @@ version = "0.2.0"
 dependencies = [
  "roxmltree",
  "rusqlite",
+ "serde",
  "sha2",
  "tempfile",
+ "utoipa",
  "zip",
 ]
 
@@ -3597,6 +3599,7 @@ dependencies = [
  "slotpilot-cc-wiring",
  "slotpilot-control",
  "slotpilot-core",
+ "slotpilot-import",
  "slotpilot-store",
  "tempfile",
  "tokio",

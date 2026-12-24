@@ -96,7 +96,7 @@ impl App {
         let data_dir = self.data_dir().to_path_buf();
         let safety = {
             let mut session = self.session();
-            if !session.waits_in_setup() {
+            if !session.waits_in_setup() || session.importing() {
                 return Err(RestoreError::NotInSetup);
             }
             let mut db = self.roster.db();
@@ -182,12 +182,26 @@ fn backup_to<W: Write + Seek>(
     )
 }
 
-/// Writes a backup of `data_dir` into its `backups/` folder, named after
-/// `now`, and returns its path relative to `data_dir`.
+/// Writes a backup of `data_dir` before a restore, as
+/// [`write_named_backup`] does.
 fn write_safety_backup(
     data_dir: &Path,
     db: &Database,
     now: SystemTime,
+) -> Result<PathBuf, BackupError> {
+    write_named_backup(data_dir, SAFETY_BACKUP_PREFIX, now, |file| {
+        backup_to(data_dir, db, file, now).map(drop)
+    })
+}
+
+/// Writes a backup with `write` into the `backups/` folder of `data_dir`,
+/// named by `prefix` and `now`, and returns its path relative to
+/// `data_dir`.
+pub(super) fn write_named_backup(
+    data_dir: &Path,
+    prefix: &str,
+    now: SystemTime,
+    write: impl FnOnce(&mut fs::File) -> Result<(), BackupError>,
 ) -> Result<PathBuf, BackupError> {
     let folder = data_dir.join(BACKUPS_FOLDER);
     let stamp: String = utc_timestamp(now)
@@ -195,13 +209,13 @@ fn write_safety_backup(
         .filter(|c| c.is_ascii_alphanumeric())
         .collect();
     let mut file = AtomicFile::create_private_in(&folder, ".backup-")?;
-    backup_to(data_dir, db, file.file_mut(), now)?;
+    write(file.file_mut())?;
     let mut number = 1;
     loop {
         let name = if number == 1 {
-            format!("before-restore-{stamp}.zip")
+            format!("{prefix}{stamp}.zip")
         } else {
-            format!("before-restore-{stamp}-{number}.zip")
+            format!("{prefix}{stamp}-{number}.zip")
         };
         match file.commit_new(&folder.join(&name)) {
             Ok(()) => return Ok(Path::new(BACKUPS_FOLDER).join(name)),
