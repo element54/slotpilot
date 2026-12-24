@@ -213,3 +213,43 @@ fn results_are_taken_over_only_while_nothing_runs_and_not_of_the_simulator() {
     assert_eq!(laps(&db), state(DriveState::Counted, 3));
     assert!(!db.lock().unwrap().results_to_take_over().unwrap());
 }
+
+#[test]
+fn laps_of_what_is_thrown_away_while_the_lap_log_fails_are_not_lost() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, db, tables) = logging_app(&folder);
+    let mut at = 0;
+    start(&app);
+    drive(&app, 2, &mut at);
+    app.tend_lap_log();
+    drive(&app, 1, &mut at);
+    let breaks = |broken: bool| {
+        let (from, to) = if broken {
+            ("laps", "away")
+        } else {
+            ("away", "laps")
+        };
+        tables
+            .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+            .unwrap();
+    };
+    breaks(true);
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    assert_eq!(status(&app)["lap_log_failing"], true);
+    // The notice stays as long as they are not written.
+    app.tend_lap_log();
+    assert_eq!(status(&app)["lap_log_failing"], true);
+    // A run whose result was saved without its laps, thrown away as well.
+    start(&app);
+    drive(&app, 4, &mut at);
+    end(&app);
+    assert_eq!(db.lock().unwrap().results().unwrap().len(), 1);
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    assert!(db.lock().unwrap().results().unwrap().is_empty());
+    app.tend_lap_log();
+    assert_eq!(status(&app)["lap_log_failing"], true);
+    breaks(false);
+    app.tend_lap_log();
+    assert_eq!(status(&app)["lap_log_failing"], false);
+    assert_eq!(laps(&db), state(DriveState::Discarded, 7));
+}

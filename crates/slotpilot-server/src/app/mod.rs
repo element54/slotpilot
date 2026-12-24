@@ -46,7 +46,8 @@ use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people
 use crate::roster::{EntrantError, Roster};
 use crate::sample;
 use crate::session::{
-    ButtonPress, Command, ResultChange, Session, SessionError, SetupChoices, heat_index,
+    ButtonPress, Command, ResultChange, Session, SessionError, SetupChoices, UnsavedLaps,
+    heat_index,
 };
 
 mod backup;
@@ -69,12 +70,13 @@ pub use self::diagnostics::{
     PowerTestError,
 };
 #[cfg(test)]
-pub(crate) use self::lap_log::forget_replaced;
+pub(crate) use self::lap_log::is_replaced;
 pub use self::profiles::{Chosen, report_problems};
 pub(crate) use self::publish::to_json;
 pub use self::publish::{Feed, error_json, heartbeat_json};
 
 use self::devices::wanted_drive;
+use self::lap_log::LapsWaiting;
 
 #[derive(Clone)]
 pub struct App {
@@ -102,8 +104,8 @@ pub struct App {
     /// The journal changes a failed write left, written first the next
     /// time.
     journal_backlog: Arc<Mutex<JournalBacklog>>,
-    /// Laps of the run under way not written to the lap log yet.
-    laps_waiting: Arc<Mutex<Vec<LapBatch>>>,
+    /// Laps not written to the lap log yet.
+    laps_waiting: Arc<Mutex<Vec<LapsWaiting>>>,
     /// The lap log could not be written, as the status tells race control.
     lap_log_failing: Arc<AtomicBool>,
     /// The setup choices last written to the database.

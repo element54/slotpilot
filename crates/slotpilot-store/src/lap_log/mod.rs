@@ -290,6 +290,17 @@ pub struct SavedWithLaps {
     pub laps: LapsKept,
 }
 
+/// A run thrown away, and whether its laps are in the lap log.
+#[derive(Debug)]
+pub struct Forgotten {
+    pub laps: LapsKept,
+    /// Its results whose laps were not in the log before: if `laps` failed,
+    /// what [`Database::keep_thrown_away`] needs to try again.
+    pub due: Vec<RaceResult>,
+    /// Whether what was handed over as under way was not in the log either.
+    pub under_way_due: bool,
+}
+
 /// What one step of taking over results did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TakenOver {
@@ -359,37 +370,69 @@ impl Database {
 
     /// Race control threw `run` away or restarted it: its results are
     /// deleted, its laps stay as `state`. `under_way` is the heat (or the
-    /// run) not saved yet, as a result so far.
+    /// run) not saved yet, as a result so far. If only the lap log cannot
+    /// be written, the results go all the same;
+    /// [`keep_thrown_away`](Self::keep_thrown_away) makes up for it.
     pub fn forget_run(
         &self,
         run: &str,
         state: DriveState,
         under_way: Option<(&RaceResult, &LapNotes)>,
-    ) -> Result<LapsKept, DbError> {
+    ) -> Result<Forgotten, DbError> {
         self.atomically(|db| {
-            let laps = db.atomically(|db| {
-                let saved = db.run_results(run)?;
-                for result in &saved {
-                    if db.logged(result.id)? == Logged::Due {
-                        db.log_result(result.id, run, &result.result, None)?;
-                    }
+            let mut due = Vec::new();
+            let mut under_way = under_way;
+            for saved in db.run_results(run)? {
+                let is_due = db.logged(saved.id)? == Logged::Due;
+                let same = under_way.is_some_and(|(result, _)| {
+                    saved.result.kind == result.kind && saved.result.heat == result.heat
+                });
+                if same && !is_due {
+                    under_way = None;
+                } else if is_due && !same {
+                    due.push(saved.result);
                 }
-                if let Some((result, notes)) = under_way.filter(|(result, _)| {
-                    !saved.iter().any(|saved| {
-                        saved.result.kind == result.kind && saved.result.heat == result.heat
-                    })
-                }) {
-                    db.log_unsaved(run, result, notes)?;
-                }
-                db.conn().execute(
-                    "UPDATE lap_drives SET state = ?2
-                     WHERE run = ?1 AND state IN ('under_way', 'counted')",
-                    params![run, state.name()],
-                )?;
-                Ok::<_, DbError>(())
-            });
+            }
+            let laps = db.keep_thrown_away(run, state, &due, under_way);
             db.delete_results_of(run)?;
-            Ok(laps)
+            Ok(Forgotten {
+                laps,
+                due,
+                under_way_due: under_way.is_some(),
+            })
+        })
+    }
+
+    /// Keeps the laps of `run`, thrown away, as `state`: those the log has
+    /// of it, those of its results not in the log yet (`due`) and of what
+    /// was not saved (`under_way`).
+    pub fn keep_thrown_away(
+        &self,
+        run: &str,
+        state: DriveState,
+        due: &[RaceResult],
+        under_way: Option<(&RaceResult, &LapNotes)>,
+    ) -> LapsKept {
+        self.atomically(|db| {
+            for result in due.iter().filter(|due| due.kind != ResultKind::Meeting) {
+                let mut notes = LapNotes::of_result(result);
+                let heat = result.heat.map(|heat| heat.number);
+                if let Some(drive) = db.under_way_drive(run, heat)? {
+                    notes = notes.overlaid(db.stored_notes(drive)?);
+                }
+                if let Some(drive) = db.log_unsaved(run, result, &notes)? {
+                    db.set_drive_state(drive, state)?;
+                }
+            }
+            if let Some((result, notes)) = under_way {
+                db.log_unsaved(run, result, notes)?;
+            }
+            db.conn().execute(
+                "UPDATE lap_drives SET state = ?2
+                 WHERE run = ?1 AND state IN ('under_way', 'counted')",
+                params![run, state.name()],
+            )?;
+            Ok(())
         })
     }
 
@@ -424,6 +467,12 @@ impl Database {
     /// which may go on: at the start of the service, for runs a crash
     /// ended that cannot be continued.
     pub fn discard_unfinished_laps(&self, run: Option<&str>) -> Result<usize, DbError> {
+        // Deleted while the log could not be written.
+        self.conn().execute(
+            "UPDATE lap_drives SET state = 'deleted'
+             WHERE state = 'counted' AND result IS NULL AND origin <> 'imported'",
+            [],
+        )?;
         Ok(self.conn().execute(
             "UPDATE lap_drives SET state = 'discarded'
              WHERE state = 'under_way' AND run IS NOT ?1

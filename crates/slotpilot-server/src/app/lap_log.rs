@@ -3,7 +3,8 @@
 //! results saved before there was a lap log are taken over while nothing
 //! runs.
 
-use slotpilot_store::{DbError, RaceResult};
+use slotpilot_store::lap_log::DriveState;
+use slotpilot_store::{Database, DbError, RaceResult};
 
 use super::*;
 
@@ -20,8 +21,16 @@ impl App {
     /// save or throw away go: the results bring them again.
     pub(super) fn keep_laps(&self, results: &[ResultChange], laps: Vec<LapBatch>) {
         let mut waiting = self.laps_waiting.lock_or_recover();
-        forget_replaced(&mut waiting, results);
-        waiting.extend(laps);
+        waiting.retain(
+            |waiting| !matches!(waiting, LapsWaiting::Batch(batch) if is_replaced(batch, results)),
+        );
+        waiting.extend(laps.into_iter().map(LapsWaiting::Batch));
+    }
+
+    /// Keeps `laps`, which could not be written with the result they are
+    /// of, until they can.
+    pub(super) fn keep_failed(&self, laps: LapsWaiting) {
+        self.laps_waiting.lock_or_recover().push(laps);
     }
 
     /// Writes the laps waiting; those that cannot be written wait on.
@@ -39,7 +48,7 @@ impl App {
         if waiting.is_empty() {
             return Ok(());
         }
-        db.atomically(|db| waiting.iter().try_for_each(|batch| db.log_laps(batch)))?;
+        db.atomically(|db| waiting.iter().try_for_each(|laps| laps.write(db)))?;
         waiting.clear();
         Ok(())
     }
@@ -128,23 +137,50 @@ impl App {
     }
 }
 
-/// Takes the laps out of `waiting` that `results` bring again.
-pub(crate) fn forget_replaced(waiting: &mut Vec<LapBatch>, results: &[ResultChange]) {
-    for change in results {
-        let (run, heat) = match change {
-            ResultChange::Save { run, result, .. }
-            | ResultChange::SaveIfMissing { run, result, .. } => {
-                (run, Some(heat_index(result.heat)))
+/// Laps on their way into the lap log.
+pub(super) enum LapsWaiting {
+    /// Of a run under way.
+    Batch(LapBatch),
+    /// Of a run thrown away, when the log could not be written.
+    Run {
+        run: String,
+        state: DriveState,
+        due: Vec<RaceResult>,
+        unsaved: Option<UnsavedLaps>,
+    },
+    /// Of a heat thrown away, when the log could not be written.
+    Heat { run: String, unsaved: UnsavedLaps },
+}
+
+impl LapsWaiting {
+    fn write(&self, db: &Database) -> Result<(), DbError> {
+        match self {
+            Self::Batch(batch) => db.log_laps(batch),
+            Self::Run {
+                run,
+                state,
+                due,
+                unsaved,
+            } => db.keep_thrown_away(run, *state, due, unsaved.as_ref().map(UnsavedLaps::parts)),
+            Self::Heat { run, unsaved } => {
+                db.discard_heat_laps(run, &unsaved.result, &unsaved.laps)
             }
-            ResultChange::ForgetHeat { run, unsaved } => {
-                (run, Some(heat_index(unsaved.result.heat)))
-            }
-            ResultChange::Forget { run, .. } => (run, None),
-            ResultChange::Name { .. } => continue,
-        };
-        waiting.retain(|batch| {
-            let of = batch.head.heat.map(|(number, _)| number - 1);
-            batch.run != *run || heat.is_some_and(|heat| heat != of)
-        });
+        }
     }
+}
+
+/// Whether `results` bring the laps of `batch` again.
+pub(crate) fn is_replaced(batch: &LapBatch, results: &[ResultChange]) -> bool {
+    let of = batch.head.heat.map(|(number, _)| number - 1);
+    results.iter().any(|change| match change {
+        ResultChange::Save { run, result, .. }
+        | ResultChange::SaveIfMissing { run, result, .. } => {
+            batch.run == *run && heat_index(result.heat) == of
+        }
+        ResultChange::ForgetHeat { run, unsaved } => {
+            batch.run == *run && heat_index(unsaved.result.heat) == of
+        }
+        ResultChange::Forget { run, .. } => batch.run == *run,
+        ResultChange::Name { .. } => false,
+    })
 }

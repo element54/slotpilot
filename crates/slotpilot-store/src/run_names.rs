@@ -179,6 +179,7 @@ mod tests {
         db.set_run_name("r1", Some("Club race")).unwrap();
         db.forget_run("r1", crate::lap_log::DriveState::Discarded, None)
             .unwrap()
+            .laps
             .unwrap();
         assert_eq!(db.run_name("r1").unwrap(), None);
     }

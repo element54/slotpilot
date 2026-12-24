@@ -1790,6 +1790,7 @@ pub(crate) mod tests {
         db.save_result("run-b", &sample()).unwrap();
         db.forget_run("run-b", DriveState::Discarded, None)
             .unwrap()
+            .laps
             .unwrap();
         changed(db.results_stamp());
         // Another database, as after a restore.
@@ -1857,6 +1858,7 @@ pub(crate) mod tests {
         assert!(!db.delete_result(heat).unwrap());
         db.forget_run("meeting", DriveState::Discarded, None)
             .unwrap()
+            .laps
             .unwrap();
         assert!(db.run_results("meeting").unwrap().is_empty());
         let left: Vec<_> = db.results().unwrap().iter().map(|r| r.id).collect();

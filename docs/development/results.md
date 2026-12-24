@@ -87,7 +87,7 @@ Every lap driven on the track is kept in tables of its own, also of runs that le
 - After a crash the replay of the journal notes everything again; the first batch of the run replaces its rows, so no lap is lost or there twice. What is left of a run that cannot go on counts as discarded (`discard_unfinished_laps`).
 - A run whose main device is the simulator is not logged (`Session::logs_laps`), nor is a replay or a wiring test, which are no runs of the session. Passes after the end of a run or between two heats are not noted.
 
-**Failures.** A lap log that cannot be written never stops a run or a result: the error is logged once, `lap_log_failing` in the status tells race control, and it is tried again. A result saved without its laps is taken over later, from the result alone.
+**Failures.** A lap log that cannot be written never stops a run or a result: the error is logged once, `lap_log_failing` in the status tells race control, and it is tried again. A result saved without its laps is taken over later, from the result alone. The laps of a run or heat thrown away meanwhile wait in memory with those of the run under way (`LapsWaiting`), and the notice stays until all are written; only ending the service before that loses them.
 
 **Taking over results.** The column `results.lap_log` says whether the laps of a result are in the log (0 due, 1 there, 2 left out). Results from before the log, and those of an older backup, are due: `tend_lap_log` takes them over in small steps while nothing runs, letting go of the database in between, so an interruption costs nothing. Their laps have the origin `taken_over`. Left out are
 

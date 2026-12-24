@@ -497,6 +497,7 @@ fn laps_of_runs_thrown_away_stay_with_what_became_of_them() {
         db.log_laps(&batch(&second, 0..1)).unwrap();
         db.forget_run("run", state, Some((&second, &notes(&second))))
             .unwrap()
+            .laps
             .unwrap();
         let counts = db.lap_counts().unwrap();
         assert_eq!(counts.values().sum::<u64>(), 9);

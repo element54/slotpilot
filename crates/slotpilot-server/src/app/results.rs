@@ -107,14 +107,28 @@ impl App {
                     state,
                     unsaved,
                 } => {
-                    let unsaved = unsaved.as_ref().map(|u| (&*u.result, &*u.laps));
-                    db.forget_run(run, *state, unsaved).map(|laps| {
-                        logged = laps.and(std::mem::replace(&mut logged, Ok(())));
+                    let parts = unsaved.as_ref().map(UnsavedLaps::parts);
+                    db.forget_run(run, *state, parts).map(|forgotten| {
+                        if let Err(error) = forgotten.laps {
+                            logged = Err(error);
+                            self.keep_failed(LapsWaiting::Run {
+                                run: run.clone(),
+                                state: *state,
+                                due: forgotten.due,
+                                unsaved: unsaved.clone().filter(|_| forgotten.under_way_due),
+                            });
+                        }
                     })
                 }
                 ResultChange::ForgetHeat { run, unsaved } => {
                     let laps = db.discard_heat_laps(run, &unsaved.result, &unsaved.laps);
-                    logged = laps.and(std::mem::replace(&mut logged, Ok(())));
+                    if let Err(error) = laps {
+                        logged = Err(error);
+                        self.keep_failed(LapsWaiting::Heat {
+                            run: run.clone(),
+                            unsaved: unsaved.clone(),
+                        });
+                    }
                     Ok(())
                 }
                 ResultChange::Name { run, name } => match db.set_run_name(run, Some(name)) {

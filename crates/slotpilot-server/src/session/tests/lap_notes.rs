@@ -8,7 +8,7 @@ use slotpilot_store::{
 };
 
 use super::*;
-use crate::app::forget_replaced;
+use crate::app::is_replaced;
 
 /// Numbers that look random and are the same at every run.
 struct Dice(u64);
@@ -97,7 +97,7 @@ impl Log {
         journal_of(setup, &mut self.journal);
         let changes = setup.session.take_result_changes();
         let batches = setup.session.take_lap_batches();
-        forget_replaced(&mut self.waiting, &changes);
+        self.waiting.retain(|batch| !is_replaced(batch, &changes));
         self.waiting.extend(batches);
         let changed = !changes.is_empty();
         for change in changes {
@@ -113,7 +113,11 @@ impl Log {
                     unsaved,
                 } => {
                     let unsaved = unsaved.as_ref().map(|u| (&*u.result, &*u.laps));
-                    self.db.forget_run(&run, state, unsaved).unwrap().unwrap();
+                    self.db
+                        .forget_run(&run, state, unsaved)
+                        .unwrap()
+                        .laps
+                        .unwrap();
                 }
                 ResultChange::ForgetHeat { run, unsaved } => self
                     .db

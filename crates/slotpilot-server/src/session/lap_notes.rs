@@ -331,6 +331,13 @@ pub struct UnsavedLaps {
     pub laps: Box<LapNotes>,
 }
 
+impl UnsavedLaps {
+    /// As the lap log takes them.
+    pub fn parts(&self) -> (&RaceResult, &LapNotes) {
+        (&self.result, &self.laps)
+    }
+}
+
 /// What becomes of the laps of a run thrown away.
 pub(super) fn thrown_away(discarded: bool) -> DriveState {
     if discarded {

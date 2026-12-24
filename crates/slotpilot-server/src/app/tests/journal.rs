@@ -143,6 +143,7 @@ fn a_result_lost_after_the_journal_was_written_is_saved_on_the_next_start() {
         .unwrap()
         .forget_run(&run, slotpilot_store::lap_log::DriveState::Deleted, None)
         .unwrap()
+        .laps
         .unwrap();
     drop(app);
 
