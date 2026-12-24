@@ -40,6 +40,7 @@ export function factText(fact: FunFact, t: Translate, language: string): FactTex
   const km = (metres: number) => number(metres / 1_000, metres < 100_000 ? 1 : 0);
   const compared = ({ place, times }: FactComparison) => counted(`fun_fact.place.${place}`, times);
   const at = (track: { name: string } | null) => track && t('fun_fact.at', { track: track.name });
+  const run = ({ heat }: { heat: boolean }) => (heat ? 'heat' : 'race');
   const starter = ({ driver, team }: StarterOf) =>
     team !== null ? shownTeam({ name: team }) : driver ? shownName(driver) : '';
 
@@ -348,7 +349,100 @@ export function factText(fact: FunFact, t: Translate, language: string): FactTex
         }),
         more: at(fact.track),
       };
+    case 'catch_up':
+      return {
+        title: t('fun_fact.catch_up.title'),
+        value: t('fun_fact.catch_up.value', { from: fact.from, to: fact.to }),
+        text: t(`fun_fact.catch_up.${run(fact)}`, {
+          name: starter(fact.who),
+          day: day(fact.day),
+          from: fact.from,
+          to: fact.to,
+        }),
+        more: null,
+      };
+    case 'lead_changes':
+      return {
+        title: t('fun_fact.lead_changes.title'),
+        value: counted('fun_fact.lead_changes.value', fact.changes),
+        text: t(`fun_fact.lead_changes.${run(fact)}`, {
+          day: day(fact.day),
+          starters: fact.starters,
+        }),
+        more: null,
+      };
+    case 'start_to_finish':
+      return {
+        title: t('fun_fact.start_to_finish.title'),
+        value: wins(fact.wins),
+        text: t('fun_fact.start_to_finish.text', { name: shownName(fact.driver) }),
+        more: null,
+      };
+    case 'fastest_reaction':
+      return {
+        title: t('fun_fact.fastest_reaction.title'),
+        value: `${formatSeconds(fact.time_s)} s`,
+        text: t('fun_fact.fastest_reaction.text', {
+          name: shownName(fact.driver),
+          day: day(fact.day),
+        }),
+        more: at(fact.track),
+      };
+    case 'chaos_record':
+      return {
+        title: t('fun_fact.chaos_record.title'),
+        value: counted('fun_fact.chaos_record.value', fact.pauses),
+        text: t(`fun_fact.chaos_record.${run(fact)}`, { day: day(fact.day) }),
+        more: null,
+      };
+    case 'undisturbed_race':
+      return {
+        title: t('fun_fact.undisturbed_race.title'),
+        value: counted('fun_fact.undisturbed_race.value', Math.floor(fact.seconds / 60)),
+        text: t(`fun_fact.undisturbed_race.${run(fact)}`, { day: day(fact.day) }),
+        more: null,
+      };
+    case 'fastest_pit_stop':
+      return {
+        title: t('fun_fact.fastest_pit_stop.title'),
+        value: `${formatSeconds(fact.stood_s)} s`,
+        text: t(
+          `fun_fact.fastest_pit_stop.${!fact.tires ? 'fuel' : fact.fuel > 0 ? 'both' : 'tires'}`,
+          { name: starter(fact.who), day: day(fact.day), fuel: number(fact.fuel) },
+        ),
+        more: null,
+      };
+    case 'last_drop':
+      return {
+        title: t('fun_fact.last_drop.title'),
+        value: t('fun_fact.last_drop.value', { percent: number(fact.percent, 1) }),
+        text: t(`fun_fact.last_drop.${run(fact)}`, {
+          name: starter(fact.who),
+          day: day(fact.day),
+        }),
+        more: null,
+      };
+    case 'rain_king':
+      return {
+        title: t('fun_fact.rain_king.title'),
+        value: wins(fact.wins),
+        text: t('fun_fact.rain_king.text', {
+          name: shownName(fact.driver),
+          races: races(fact.races),
+        }),
+        more: null,
+      };
   }
+}
+
+/** How many characters the longer line of `value` has at least when it
+ * takes two lines, broken between words: the slide fits its size to it. */
+export function twoLineLength(value: string): number {
+  const words = value.split(' ');
+  const lines = words.map((_, index) =>
+    Math.max(words.slice(0, index).join(' ').length, words.slice(index).join(' ').length),
+  );
+  return Math.min(...lines);
 }
 
 type StarterOf = NonNullable<Extract<FunFact, { kind: 'photo_finish' }>['first']>;

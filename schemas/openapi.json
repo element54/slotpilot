@@ -9581,6 +9581,308 @@
               "kind"
             ],
             "type": "object"
+          },
+          {
+            "description": "The most places gained in a race driven with SlotPilot since the end\nof the first lap.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "from": {
+                "description": "The place after the first lap and in the result.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "heat": {
+                "description": "It was a heat of a race in heats.",
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "catch_up"
+                ],
+                "type": "string"
+              },
+              "to": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "who": {
+                "$ref": "#/components/schemas/ActivityStarter"
+              }
+            },
+            "required": [
+              "who",
+              "day",
+              "heat",
+              "from",
+              "to",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The race in which the lead changed most often.",
+            "properties": {
+              "changes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "day": {
+                "type": "string"
+              },
+              "heat": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "lead_changes"
+                ],
+                "type": "string"
+              },
+              "starters": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "heat",
+              "changes",
+              "starters",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Who won most races without ever giving the lead away.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "start_to_finish"
+                ],
+                "type": "string"
+              },
+              "wins": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "wins",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The fastest reaction to the green of a race, without a false start:\nuntil the first pass at a sensor.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "fastest_reaction"
+                ],
+                "type": "string"
+              },
+              "time_s": {
+                "format": "double",
+                "type": "number"
+              },
+              "track": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ResultProfile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "driver",
+              "day",
+              "track",
+              "time_s",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The race paused most often, chaos among it.",
+            "properties": {
+              "chaos": {
+                "description": "How often of that by a chaos button at the track.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "day": {
+                "type": "string"
+              },
+              "heat": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "chaos_record"
+                ],
+                "type": "string"
+              },
+              "pauses": {
+                "description": "How often it was paused and went on.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "heat",
+              "pauses",
+              "chaos",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The longest race without a pause, chaos or a lost connection.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "heat": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "undisturbed_race"
+                ],
+                "type": "string"
+              },
+              "seconds": {
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "day",
+              "heat",
+              "seconds",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The shortest pit stop with new tires or at least half a tank taken.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "fuel": {
+                "description": "The fuel taken in, in percent of a full tank; 0 without.",
+                "format": "int64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "fastest_pit_stop"
+                ],
+                "type": "string"
+              },
+              "stood_s": {
+                "format": "double",
+                "type": "number"
+              },
+              "tires": {
+                "description": "It got new tires.",
+                "type": "boolean"
+              },
+              "who": {
+                "$ref": "#/components/schemas/ActivityStarter"
+              }
+            },
+            "required": [
+              "who",
+              "day",
+              "stood_s",
+              "fuel",
+              "tires",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The least fuel left at the finish after refuelling on the way.",
+            "properties": {
+              "day": {
+                "type": "string"
+              },
+              "heat": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "last_drop"
+                ],
+                "type": "string"
+              },
+              "percent": {
+                "description": "Of a full tank.",
+                "format": "double",
+                "type": "number"
+              },
+              "who": {
+                "$ref": "#/components/schemas/ActivityStarter"
+              }
+            },
+            "required": [
+              "who",
+              "day",
+              "heat",
+              "percent",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Who won most of the races it rained in.",
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "rain_king"
+                ],
+                "type": "string"
+              },
+              "races": {
+                "description": "All races it rained in.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "wins": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "driver",
+              "wins",
+              "races",
+              "kind"
+            ],
+            "type": "object"
           }
         ]
       },

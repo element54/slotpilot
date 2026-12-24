@@ -9384,6 +9384,93 @@ export interface components {
            */
           minutes: number;
           track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          day: string;
+          /** @description The place after the first lap and in the result. */
+          from: number;
+          /** @description It was a heat of a race in heats. */
+          heat: boolean;
+          /** @enum {string} */
+          kind: 'catch_up';
+          to: number;
+          who: components['schemas']['ActivityStarter'];
+        }
+      | {
+          changes: number;
+          day: string;
+          heat: boolean;
+          /** @enum {string} */
+          kind: 'lead_changes';
+          starters: number;
+        }
+      | {
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'start_to_finish';
+          wins: number;
+        }
+      | {
+          day: string;
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'fastest_reaction';
+          /** Format: double */
+          time_s: number;
+          track: components['schemas']['ResultProfile'] | null;
+        }
+      | {
+          /** @description How often of that by a chaos button at the track. */
+          chaos: number;
+          day: string;
+          heat: boolean;
+          /** @enum {string} */
+          kind: 'chaos_record';
+          /** @description How often it was paused and went on. */
+          pauses: number;
+        }
+      | {
+          day: string;
+          heat: boolean;
+          /** @enum {string} */
+          kind: 'undisturbed_race';
+          /** Format: int64 */
+          seconds: number;
+        }
+      | {
+          day: string;
+          /**
+           * Format: int64
+           * @description The fuel taken in, in percent of a full tank; 0 without.
+           */
+          fuel: number;
+          /** @enum {string} */
+          kind: 'fastest_pit_stop';
+          /** Format: double */
+          stood_s: number;
+          /** @description It got new tires. */
+          tires: boolean;
+          who: components['schemas']['ActivityStarter'];
+        }
+      | {
+          day: string;
+          heat: boolean;
+          /** @enum {string} */
+          kind: 'last_drop';
+          /**
+           * Format: double
+           * @description Of a full tank.
+           */
+          percent: number;
+          who: components['schemas']['ActivityStarter'];
+        }
+      | {
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'rain_king';
+          /** @description All races it rained in. */
+          races: number;
+          wins: number;
         };
     Gap:
       | {

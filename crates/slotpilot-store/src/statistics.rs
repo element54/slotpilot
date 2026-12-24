@@ -43,6 +43,7 @@ use serde::Serialize;
 use crate::db::{Database, DbError};
 use crate::drivers::DriverName;
 use crate::namesakes::{name_newest, show_needed_years};
+use crate::race_moments::{RaceMoments, race_moments};
 use crate::results::{
     ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, ResultRanking,
     SavedResult, in_driving_order, utc_timestamp,
@@ -161,6 +162,9 @@ pub struct RunFacts {
     /// Most laps, then the shortest total time placed its entries: no
     /// consistency or knock-out race, no bracket and no metre lap.
     pub by_distance: bool,
+    /// What a race or heat driven with SlotPilot tells beyond that; `None`
+    /// for any other, and where it is not known.
+    pub moments: Option<Box<RaceMoments>>,
     pub entries: Vec<EntryFacts>,
 }
 
@@ -416,6 +420,7 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
         race,
         by_distance: result.ranking == ResultRanking::Distance
             && result.entries.iter().all(|entry| entry.metre_lap.is_none()),
+        moments: race_moments(saved).map(Box::new),
         entries,
     }
 }
@@ -511,6 +516,7 @@ impl Database {
                     },
                     race: false,
                     by_distance: false,
+                    moments: None,
                     entries: Vec::new(),
                 });
             }

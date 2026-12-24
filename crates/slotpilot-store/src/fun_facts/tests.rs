@@ -10,20 +10,20 @@ use crate::calendar::{Period, utc_text};
 use crate::results::{RaceResult, ResultEntry, ResultKind, ResultTeam};
 use crate::statistics::{StatisticsFilter, driver_statistics, duel};
 
-const NOON: &str = "2026-12-24T12:00:00Z";
-const HOUR: i64 = 3_600;
-const DAY: i64 = 24 * HOUR;
+pub(super) const NOON: &str = "2026-12-24T12:00:00Z";
+pub(super) const HOUR: i64 = 3_600;
+pub(super) const DAY: i64 = 24 * HOUR;
 
 /// A track with races on it, looked at on a day.
-struct Club {
-    track: Track,
-    scale: Option<u32>,
-    now: i64,
+pub(super) struct Club {
+    pub track: Track,
+    pub scale: Option<u32>,
+    pub now: i64,
     runs: std::cell::Cell<usize>,
 }
 
 impl Club {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             track: Track::new(),
             scale: None,
@@ -32,21 +32,25 @@ impl Club {
         }
     }
 
-    fn save(&self, result: &RaceResult) {
+    pub fn save(&self, result: &RaceResult) {
         self.runs.set(self.runs.get() + 1);
         let name = format!("run-{}", self.runs.get());
         self.track.save(&name, result);
     }
 
+    pub fn saved(&self) -> usize {
+        self.runs.get()
+    }
+
     /// `count` races, `apart` seconds apart from `from` on, of `entries`.
-    fn races(&self, from: &str, count: i64, apart: i64, entries: &[ResultEntry]) {
+    pub fn races(&self, from: &str, count: i64, apart: i64, entries: &[ResultEntry]) {
         for index in 0..count {
             let started = utc_text(at(from) + index * apart);
             self.save(&run(ResultKind::Race, &started, entries.to_vec()));
         }
     }
 
-    fn with<T>(&self, work: impl FnOnce(&FactSource) -> T) -> T {
+    pub fn with<T>(&self, work: impl FnOnce(&FactSource) -> T) -> T {
         let time = berlin();
         work(&FactSource {
             activity: &self.track.source(),
@@ -59,7 +63,7 @@ impl Club {
     }
 
     /// Every fact of `kind`, not only those of the day.
-    fn of(&self, kind: &str) -> Vec<FunFact> {
+    pub fn of(&self, kind: &str) -> Vec<FunFact> {
         let (_, find) = KINDS.iter().find(|(name, _)| *name == kind).unwrap();
         self.with(|source| {
             let facts = find(&Known::new(source)).into_iter();
@@ -67,14 +71,14 @@ impl Club {
         })
     }
 
-    fn on(&mut self, now: &str) -> &Self {
+    pub fn on(&mut self, now: &str) -> &Self {
         self.now = at(now);
         self
     }
 }
 
 /// `who` on `place` and its lane, with `laps` of `time` seconds.
-fn timed(place: usize, who: i64, laps: usize, time: f64) -> ResultEntry {
+pub(super) fn timed(place: usize, who: i64, laps: usize, time: f64) -> ResultEntry {
     ResultEntry {
         lap_times_s: vec![time; laps],
         time_s: Some(time * laps as f64),
@@ -82,21 +86,21 @@ fn timed(place: usize, who: i64, laps: usize, time: f64) -> ResultEntry {
     }
 }
 
-fn on_lane(lane: usize, entry: ResultEntry) -> ResultEntry {
+pub(super) fn on_lane(lane: usize, entry: ResultEntry) -> ResultEntry {
     ResultEntry {
         lane: Some(lane),
         ..entry
     }
 }
 
-fn nobody(entry: ResultEntry) -> ResultEntry {
+pub(super) fn nobody(entry: ResultEntry) -> ResultEntry {
     ResultEntry {
         driver: None,
         ..entry
     }
 }
 
-fn called(id: i64, name: &str) -> ResultDriver {
+pub(super) fn called(id: i64, name: &str) -> ResultDriver {
     ResultDriver {
         name: name.to_owned(),
         ..driver(id)
@@ -104,7 +108,7 @@ fn called(id: i64, name: &str) -> ResultDriver {
 }
 
 /// `drivers` as a team.
-fn team(name: &str, entry: ResultEntry, drivers: &[i64]) -> ResultEntry {
+pub(super) fn team(name: &str, entry: ResultEntry, drivers: &[i64]) -> ResultEntry {
     ResultEntry {
         team: Some(ResultTeam {
             id: None,
@@ -1366,8 +1370,7 @@ fn asked(rotation: &mut FactRotation, facts: &[Found], begin: Instant, rounds: u
     rounds
         .map(|round| {
             let now = begin + Duration::from_secs(60 * round);
-            let on = rotation.turn(facts, now, HOLD);
-            on.unwrap().id.clone()
+            rotation.turn(facts, now, HOLD).unwrap().id.clone()
         })
         .collect()
 }
@@ -1393,8 +1396,7 @@ fn displays_get_the_same_fact_and_each_all_in_turn() {
     let begin = Instant::now();
     let mut ask = |seconds: u64| {
         let now = begin + Duration::from_secs(seconds);
-        let on = rotation.turn(&facts, now, HOLD);
-        on.map(|found| found.kind)
+        rotation.turn(&facts, now, HOLD).map(|found| found.kind)
     };
     // One display asks at 0, 60, 120, one a second later, one half a round
     // later.
@@ -1441,16 +1443,19 @@ fn measure_the_facts_of_many_laps() {
                 let who = 1 + (race + place * 5) % 12;
                 timed(place as usize + 1, who, 10, 6.0 + who as f64 / 10.0)
             });
-            club.save(&run(
-                ResultKind::Race,
-                &utc_text(started),
-                entries.collect(),
-            ));
+            let race = run(ResultKind::Race, &utc_text(started), entries.collect());
+            club.save(&super::moment_tests::eventful(race));
         }
         Ok::<_, crate::db::DbError>(club.runs.get())
     });
     println!("{} runs of 40 laps, lanes {LANES:?}", runs.unwrap());
+    let results = club.track.db.results().unwrap();
+    let begun = Instant::now();
+    let told = results.iter().filter_map(crate::race_moments::race_moments);
+    println!("moments of {} runs in {:?}", told.count(), begun.elapsed());
+    let begun = Instant::now();
     let source = club.track.source();
+    println!("everything read in {:?}", begun.elapsed());
     let time = LocalTime::of_this_computer();
     for _ in 0..3 {
         let begun = Instant::now();

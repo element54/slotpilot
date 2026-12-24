@@ -34,7 +34,7 @@
 //!   ([`signups`]);
 //! - the slide show of idle race views: its settings, the latest races and
 //!   highlights of the statistics it shows ([`slideshow`]), and the fun
-//!   facts for it ([`fun_facts`]);
+//!   facts and quiz questions for it ([`fun_facts`], [`race_moments`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -87,6 +87,7 @@ pub mod plugin_file;
 pub mod presets;
 pub mod profile;
 pub mod profile_dir;
+pub mod race_moments;
 pub mod record;
 pub mod records;
 pub mod result_bracket;

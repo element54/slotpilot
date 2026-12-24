@@ -2,9 +2,9 @@
   // A slide of the slide show over a whole display while race control is
   // in setup and nothing is under way (`ui/src/lib/views/slideshow.ts`):
   // the records of the track, the latest races, a series' table, the
-  // highlights of the statistics, a fun fact, an image of race control's own or the QR
-  // codes of the guests' sign-up while it is open (`SignupPoster.svelte`). In
-  // the look of the winner screen (`ResultFrame.svelte`).
+  // highlights of the statistics, a fun fact, an image of
+  // race control's own or the QR codes of the guests' sign-up while it is
+  // open (`SignupPoster.svelte`). In the look of the winner screen (`ResultFrame.svelte`).
   import { shownName } from '../lib/driverNames';
   import type { Snippet } from 'svelte';
   import type { RecentResult } from '../lib/api';
@@ -14,7 +14,7 @@
   import type { Snapshot } from '../lib/protocol';
   import { recordDriver } from '../lib/records';
   import { resultTitle, withName } from '../lib/results';
-  import { factText } from '../lib/views/funFacts';
+  import { factText, twoLineLength } from '../lib/views/funFacts';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
   import SignupPoster from '../SignupPoster.svelte';
@@ -179,7 +179,13 @@
       {@const fact = factText(slide.fact, t, language)}
       <div class="fact">
         <h2>{fact.title}</h2>
-        <p class="fact-value" class:long={fact.value.length > 14}>{fact.value}</p>
+        <p
+          class="fact-value"
+          class:long={fact.value.length > 14}
+          style:--line-length={twoLineLength(fact.value)}
+        >
+          {fact.value}
+        </p>
         <p class="fact-text">{fact.text}</p>
         {#if fact.more}<p class="fact-more">{fact.more}</p>{/if}
       </div>
@@ -379,7 +385,10 @@
   }
 
   .fact .fact-value {
-    font-size: calc(170 * var(--v));
+    /* At most two lines: a character is about 0.62em wide. */
+    --fit: calc(var(--line) * var(--v) / (0.62 * var(--line-length)));
+    --line: 1504;
+    font-size: min(calc(170 * var(--v)), var(--fit));
     line-height: 1.05;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
@@ -387,7 +396,7 @@
   }
 
   .fact .fact-value.long {
-    font-size: calc(124 * var(--v));
+    font-size: min(calc(124 * var(--v)), var(--fit));
   }
 
   .fact .fact-text {
@@ -417,11 +426,12 @@
     }
 
     .fact .fact-value {
-      font-size: calc(130 * var(--v));
+      --line: 704;
+      font-size: min(calc(130 * var(--v)), var(--fit));
     }
 
     .fact .fact-value.long {
-      font-size: calc(100 * var(--v));
+      font-size: min(calc(100 * var(--v)), var(--fit));
     }
 
     .fact .fact-text {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FunFact } from '../api';
 import { translate, type Language } from '../i18n';
-import { factText, wholeYears } from './funFacts';
+import { factText, twoLineLength, wholeYears } from './funFacts';
 
 const driver = (id: number, name: string, birth_year?: number) => ({
   id,
@@ -11,6 +11,7 @@ const driver = (id: number, name: string, birth_year?: number) => ({
 });
 const anna = driver(1, 'Anna');
 const ben = driver(2, 'Ben');
+const day = '2026-03-01';
 const track = { id: 'home', name: 'Home' };
 
 /** `fact` in a language: headline, value, sentence and what else. */
@@ -96,6 +97,22 @@ const facts: FunFact[] = [
   { kind: 'busiest_minute', at: '2026-03-01T18:01:00Z', laps: 41, lanes: 4 },
   { kind: 'most_driven_lane', track: null, lane: 1, laps: 70_000, percent: 31 },
   { kind: 'longest_drive', day: '2026-03-01', track: null, lane: 3, minutes: 52, laps: 470 },
+  { kind: 'catch_up', who: { driver: anna, team: null }, day, heat: false, from: 6, to: 1 },
+  { kind: 'lead_changes', day, heat: true, changes: 14, starters: 4 },
+  { kind: 'start_to_finish', driver: anna, wins: 9 },
+  { kind: 'fastest_reaction', driver: anna, day, track: null, time_s: 0.312 },
+  { kind: 'chaos_record', day, heat: false, pauses: 11, chaos: 9 },
+  { kind: 'undisturbed_race', day, heat: false, seconds: 1_859 },
+  {
+    kind: 'fastest_pit_stop',
+    who: { driver: null, team: 'Rockets' },
+    day,
+    stood_s: 3.456,
+    fuel: 80,
+    tires: true,
+  },
+  { kind: 'last_drop', who: { driver: anna, team: null }, day, heat: true, percent: 0.8 },
+  { kind: 'rain_king', driver: ben, wins: 4, races: 7 },
 ];
 const of = <K extends FunFact['kind']>(kind: K) =>
   facts.find((fact) => fact.kind === kind) as Extract<FunFact, { kind: K }>;
@@ -270,5 +287,39 @@ describe('factText', () => {
       'Bahn: Home',
     ]);
     expect(en({ ...of('round_lap'), lane: null })[2]).toBe('Driven on March 1, 2026.');
+  });
+
+  it('tells of races driven with SlotPilot', () => {
+    expect(de(of('catch_up'))).toEqual([
+      'Aufholjagd',
+      'Von 6 auf 1',
+      'Anna lag in einem Rennen am 1. März 2026 nach der ersten Runde auf Platz 6 und kam auf Platz 1 ins Ziel.',
+    ]);
+    expect(en(of('lead_changes')).slice(1)).toEqual([
+      '14 lead changes',
+      'In a heat on March 1, 2026 with 4 starters. Of all whose course is known, no other has seen more.',
+    ]);
+    expect(de(of('undisturbed_race'))[1]).toBe('30 Minuten');
+    expect(en(of('last_drop')).slice(1)).toEqual([
+      '0.8 % left in the tank',
+      'With that Anna finished a heat on March 1, 2026. Refuelling hardly gets more precise!',
+    ]);
+  });
+
+  it('says what a pit stop was for', () => {
+    const stop = of('fastest_pit_stop');
+    expect(de(stop).slice(1)).toEqual([
+      '3.456 s',
+      'Rockets am 1. März 2026, mit neuen Reifen und 80 % vom Tank nachgefüllt.',
+    ]);
+    expect(de({ ...stop, fuel: 0 })[2]).toBe('Rockets am 1. März 2026, mit neuen Reifen.');
+    expect(de({ ...stop, tires: false })[2]).not.toContain('Reifen');
+  });
+
+  it('knows how wide a value is on two lines', () => {
+    // "Nach 6" / "Jahren zurück", rather than "Nach 6 Jahren" / "zurück".
+    expect(twoLineLength('Nach 6 Jahren zurück')).toBe(13);
+    expect(twoLineLength('812')).toBe(3);
+    expect(twoLineLength('3 Tage und 14 Stunden')).toBe(10);
   });
 });

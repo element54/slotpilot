@@ -25,6 +25,9 @@ mod drivers;
 mod known;
 mod laps;
 mod milestones;
+#[cfg(test)]
+mod moment_tests;
+mod moments;
 mod past_days;
 mod races;
 mod rotation;
@@ -295,6 +298,82 @@ pub enum FunFact {
         minutes: u64,
         laps: u64,
     },
+    /// The most places gained in a race driven with SlotPilot since the end
+    /// of the first lap.
+    CatchUp {
+        who: Starter,
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        /// It was a heat of a race in heats.
+        heat: bool,
+        /// The place after the first lap and in the result.
+        from: usize,
+        to: usize,
+    },
+    /// The race in which the lead changed most often.
+    LeadChanges {
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        heat: bool,
+        changes: usize,
+        starters: usize,
+    },
+    /// Who won most races without ever giving the lead away.
+    StartToFinish { driver: ResultDriver, wins: usize },
+    /// The fastest reaction to the green of a race, without a false start:
+    /// until the first pass at a sensor.
+    FastestReaction {
+        driver: ResultDriver,
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        #[cfg_attr(feature = "openapi", schema(required = true))]
+        track: Option<ResultProfile>,
+        time_s: f64,
+    },
+    /// The race paused most often, chaos among it.
+    ChaosRecord {
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        heat: bool,
+        /// How often it was paused and went on.
+        pauses: usize,
+        /// How often of that by a chaos button at the track.
+        chaos: usize,
+    },
+    /// The longest race without a pause, chaos or a lost connection.
+    UndisturbedRace {
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        heat: bool,
+        seconds: u64,
+    },
+    /// The shortest pit stop with new tires or at least half a tank taken.
+    FastestPitStop {
+        who: Starter,
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        stood_s: f64,
+        /// The fuel taken in, in percent of a full tank; 0 without.
+        fuel: u64,
+        /// It got new tires.
+        tires: bool,
+    },
+    /// The least fuel left at the finish after refuelling on the way.
+    LastDrop {
+        who: Starter,
+        #[cfg_attr(feature = "openapi", schema(value_type = String))]
+        day: Day,
+        heat: bool,
+        /// Of a full tank.
+        percent: f64,
+    },
+    /// Who won most of the races it rained in.
+    RainKing {
+        driver: ResultDriver,
+        wins: usize,
+        /// All races it rained in.
+        races: usize,
+    },
 }
 
 /// A fact of the day.
@@ -331,7 +410,7 @@ type Facts = Vec<(String, FunFact)>;
 type Find = fn(&Known) -> Facts;
 
 /// Every kind: its name and what finds its facts.
-const KINDS: [(&str, Find); 25] = [
+const KINDS: [(&str, Find); 34] = [
     ("distance", distance::distance),
     ("milestone", milestones::milestone),
     ("on_this_day", past_days::on_this_day),
@@ -357,6 +436,15 @@ const KINDS: [(&str, Find); 25] = [
     ("busiest_minute", laps::busiest_minute),
     ("most_driven_lane", laps::most_driven_lane),
     ("longest_drive", laps::longest_drive),
+    ("catch_up", moments::catch_up),
+    ("lead_changes", moments::lead_changes),
+    ("start_to_finish", moments::start_to_finish),
+    ("fastest_reaction", moments::fastest_reaction),
+    ("chaos_record", moments::chaos_record),
+    ("undisturbed_race", moments::undisturbed_race),
+    ("fastest_pit_stop", moments::fastest_pit_stop),
+    ("last_drop", moments::last_drop),
+    ("rain_king", moments::rain_king),
 ];
 
 /// The facts that fit today, in the order of the day: another one each day,

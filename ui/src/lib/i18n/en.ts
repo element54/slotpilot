@@ -5102,6 +5102,54 @@ const en: Record<keyof typeof de, Message> = {
   'fun_fact.longest_drive.text': 'On lane {lane} without a break on {day}: {laps} in a row.',
   'slideshow.fun_fact': 'Fun fact',
   'slideshow_settings.kind.fun_facts': 'Fun facts (another one each round)',
+  // Facts of races driven with SlotPilot.
+  'fun_fact.catch_up.title': 'Catching up',
+  'fun_fact.catch_up.value': 'From {from} to {to}',
+  'fun_fact.catch_up.race':
+    '{name} was in place {from} after the first lap of a race on {day} and finished in place {to}.',
+  'fun_fact.catch_up.heat':
+    '{name} was in place {from} after the first lap of a heat on {day} and finished in place {to}.',
+  'fun_fact.lead_changes.title': 'A thriller at the front',
+  'fun_fact.lead_changes.value': { one: '{count} lead change', other: '{count} lead changes' },
+  'fun_fact.lead_changes.race':
+    'In a race on {day} with {starters} starters. Of all whose course is known, no other has seen more.',
+  'fun_fact.lead_changes.heat':
+    'In a heat on {day} with {starters} starters. Of all whose course is known, no other has seen more.',
+  'fun_fact.start_to_finish.title': 'In front from start to finish',
+  'fun_fact.start_to_finish.text':
+    'That is how many races {name} has won without ever giving the lead away. As far as the course of the races is known, nobody has done it more often.',
+  'fun_fact.fastest_reaction.title': 'Off like a flash',
+  'fun_fact.fastest_reaction.text':
+    '{name} on {day}: the fastest reaction measured to the green at the start of a race, without a false start.',
+  'fun_fact.chaos_record.title': 'A turbulent race',
+  'fun_fact.chaos_record.value': {
+    one: 'Interrupted {count} time',
+    other: 'Interrupted {count} times',
+  },
+  'fun_fact.chaos_record.race':
+    'By chaos or a pause, in a race on {day}. And it went on every time!',
+  'fun_fact.chaos_record.heat':
+    'By chaos or a pause, in a heat on {day}. And it went on every time!',
+  'fun_fact.undisturbed_race.title': 'A clear run',
+  'fun_fact.undisturbed_race.value': { one: '{count} minute', other: '{count} minutes' },
+  'fun_fact.undisturbed_race.race':
+    'That is how long a race on {day} ran without chaos and without a pause. That is the record of all whose course is known.',
+  'fun_fact.undisturbed_race.heat':
+    'That is how long a heat on {day} ran without chaos and without a pause. That is the record of all whose course is known.',
+  'fun_fact.fastest_pit_stop.title': 'A pit stop in a flash',
+  'fun_fact.fastest_pit_stop.fuel': '{name} on {day}, taking on {fuel} % of a tank.',
+  'fun_fact.fastest_pit_stop.tires': '{name} on {day}, with new tires.',
+  'fun_fact.fastest_pit_stop.both':
+    '{name} on {day}, with new tires and taking on {fuel} % of a tank.',
+  'fun_fact.last_drop.title': 'Timed to perfection',
+  'fun_fact.last_drop.value': '{percent} % left in the tank',
+  'fun_fact.last_drop.race':
+    'With that {name} finished a race on {day}. Refuelling hardly gets more precise!',
+  'fun_fact.last_drop.heat':
+    'With that {name} finished a heat on {day}. Refuelling hardly gets more precise!',
+  'fun_fact.rain_king.title': 'At home in the rain',
+  'fun_fact.rain_king.text':
+    '{name} has won that many of the {races} in which SlotPilot made it rain. Nobody has won more of them.',
   'view_packages.layout_note': 'A layout of your own, made of blocks',
   'view_packages.plugin_note': 'A view of a plugin',
   'view_packages.waiting': 'Waiting for the views of packages…',

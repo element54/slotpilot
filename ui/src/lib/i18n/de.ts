@@ -5181,6 +5181,57 @@ const de = {
   'fun_fact.longest_drive.text': 'Auf Spur {lane} am {day} ohne Pause: {laps} am Stück.',
   'slideshow.fun_fact': 'Funfact',
   'slideshow_settings.kind.fun_facts': 'Funfacts (jede Runde ein anderer)',
+  // Facts of races driven with SlotPilot.
+  'fun_fact.catch_up.title': 'Aufholjagd',
+  'fun_fact.catch_up.value': 'Von {from} auf {to}',
+  'fun_fact.catch_up.race':
+    '{name} lag in einem Rennen am {day} nach der ersten Runde auf Platz {from} und kam auf Platz {to} ins Ziel.',
+  'fun_fact.catch_up.heat':
+    '{name} lag in einem Lauf am {day} nach der ersten Runde auf Platz {from} und kam auf Platz {to} ins Ziel.',
+  'fun_fact.lead_changes.title': 'Spannung an der Spitze',
+  'fun_fact.lead_changes.value': {
+    one: '{count} Führungswechsel',
+    other: '{count} Führungswechsel',
+  },
+  'fun_fact.lead_changes.race':
+    'In einem Rennen am {day}, mit {starters} am Start. Öfter wechselte die Führung in keinem anderen, dessen Verlauf bekannt ist.',
+  'fun_fact.lead_changes.heat':
+    'In einem Lauf am {day}, mit {starters} am Start. Öfter wechselte die Führung in keinem anderen, dessen Verlauf bekannt ist.',
+  'fun_fact.start_to_finish.title': 'Von Start bis Ziel vorn',
+  'fun_fact.start_to_finish.text':
+    'So viele Rennen hat {name} gewonnen, ohne die Führung je abzugeben. Soweit der Verlauf bekannt ist, hat das niemand öfter geschafft.',
+  'fun_fact.fastest_reaction.title': 'Blitzstart',
+  'fun_fact.fastest_reaction.text':
+    '{name} am {day}: die schnellste gemessene Reaktion auf das Grün am Start eines Rennens, ganz ohne Fehlstart.',
+  'fun_fact.chaos_record.title': 'Ein turbulentes Rennen',
+  'fun_fact.chaos_record.value': {
+    one: '{count}-mal unterbrochen',
+    other: '{count}-mal unterbrochen',
+  },
+  'fun_fact.chaos_record.race':
+    'Durch Chaos oder Pause, in einem Rennen am {day}. Und jedes Mal ging es weiter!',
+  'fun_fact.chaos_record.heat':
+    'Durch Chaos oder Pause, in einem Lauf am {day}. Und jedes Mal ging es weiter!',
+  'fun_fact.undisturbed_race.title': 'Freie Fahrt',
+  'fun_fact.undisturbed_race.value': { one: '{count} Minute', other: '{count} Minuten' },
+  'fun_fact.undisturbed_race.race':
+    'So lange lief ein Rennen am {day} ohne Chaos und ohne Pause. Rekord unter allen, deren Verlauf bekannt ist.',
+  'fun_fact.undisturbed_race.heat':
+    'So lange lief ein Lauf am {day} ohne Chaos und ohne Pause. Rekord unter allen, deren Verlauf bekannt ist.',
+  'fun_fact.fastest_pit_stop.title': 'Blitzschneller Boxenstopp',
+  'fun_fact.fastest_pit_stop.fuel': '{name} am {day}, dabei {fuel} % vom Tank nachgefüllt.',
+  'fun_fact.fastest_pit_stop.tires': '{name} am {day}, mit neuen Reifen.',
+  'fun_fact.fastest_pit_stop.both':
+    '{name} am {day}, mit neuen Reifen und {fuel} % vom Tank nachgefüllt.',
+  'fun_fact.last_drop.title': 'Punktlandung',
+  'fun_fact.last_drop.value': 'Noch {percent} % im Tank',
+  'fun_fact.last_drop.race':
+    'Damit kam {name} in einem Rennen am {day} ins Ziel. Präziser lässt sich kaum tanken!',
+  'fun_fact.last_drop.heat':
+    'Damit kam {name} in einem Lauf am {day} ins Ziel. Präziser lässt sich kaum tanken!',
+  'fun_fact.rain_king.title': 'Regenkönig',
+  'fun_fact.rain_king.text':
+    '{name} hat so viele der {races} gewonnen, in denen SlotPilot es regnen ließ. Mehr davon hat niemand.',
   'view_packages.layout_note': 'Eigenes Layout aus Bausteinen',
   'view_packages.plugin_note': 'Ansicht eines Plugins',
   'view_packages.waiting': 'Warte auf die Ansichten der Pakete …',

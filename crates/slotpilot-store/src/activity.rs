@@ -1023,7 +1023,7 @@ fn race_of(run: &RunFacts) -> Race {
     }
 }
 
-fn starter_of(entry: &EntryFacts) -> Starter {
+pub(crate) fn starter_of(entry: &EntryFacts) -> Starter {
     Starter {
         driver: entry.driver.clone(),
         team: entry.team_name.clone(),
