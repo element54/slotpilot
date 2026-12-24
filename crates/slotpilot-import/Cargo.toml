@@ -29,3 +29,7 @@ openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[[example]]
+name = "fake_club"
+required-features = ["fake"]
