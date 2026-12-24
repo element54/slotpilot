@@ -1358,11 +1358,28 @@ fn found(kinds: &[&'static str]) -> Vec<Found> {
             kind,
             id: format!("{kind}/{index}"),
             fact: FunFact::DrivingTime { seconds: 1 },
+            quiz: None,
         })
         .collect()
 }
 
 const HOLD: Duration = Duration::from_secs(55);
+
+const BOTH: Wanted = Wanted {
+    fact: true,
+    quiz: true,
+};
+
+/// The fact on with the slide of the quiz switched off.
+fn fact_on<'a>(rotation: &mut FactRotation, found: &'a [Found], now: Instant) -> Option<&'a Found> {
+    let wanted = Wanted {
+        quiz: false,
+        ..BOTH
+    };
+    let round = rotation.turn(found, now, |_| HOLD, wanted);
+    assert_eq!(round.quiz, None);
+    round.fact
+}
 
 /// The ids a display gets that asks every 60 seconds from `begin` on.
 fn asked(rotation: &mut FactRotation, facts: &[Found], begin: Instant, rounds: u64) -> Vec<String> {
@@ -1370,7 +1387,7 @@ fn asked(rotation: &mut FactRotation, facts: &[Found], begin: Instant, rounds: u
     rounds
         .map(|round| {
             let now = begin + Duration::from_secs(60 * round);
-            rotation.turn(facts, now, HOLD).unwrap().id.clone()
+            fact_on(rotation, facts, now).unwrap().id.clone()
         })
         .collect()
 }
@@ -1396,7 +1413,7 @@ fn displays_get_the_same_fact_and_each_all_in_turn() {
     let begin = Instant::now();
     let mut ask = |seconds: u64| {
         let now = begin + Duration::from_secs(seconds);
-        rotation.turn(&facts, now, HOLD).map(|found| found.kind)
+        fact_on(&mut rotation, &facts, now).map(|found| found.kind)
     };
     // One display asks at 0, 60, 120, one a second later, one half a round
     // later.
@@ -1421,7 +1438,107 @@ fn facts_that_come_and_go_do_not_bring_back_those_shown() {
     assert_eq!(shown, ["e/0", "c/2", "d/3", "a/0"]);
     let begin = later + Duration::from_secs(600);
     assert_eq!(asked(&mut rotation, &facts[..1], begin, 2), ["e/0", "e/0"]);
-    assert_eq!(rotation.turn(&[], begin, HOLD), None);
+    assert_eq!(fact_on(&mut rotation, &[], begin), None);
+}
+
+/// `found` with a question about each.
+fn asked_of(mut found: Vec<Found>) -> Vec<Found> {
+    for found in &mut found {
+        found.quiz = Some(Quiz {
+            fact: found.fact.clone(),
+            answers: Vec::new(),
+            right: 0,
+        });
+    }
+    found
+}
+
+/// The kinds of the fact and the question of the rounds of a minute each,
+/// from `begin` on.
+fn rounds(
+    rotation: &mut FactRotation,
+    found: &[Found],
+    begin: Instant,
+    count: u64,
+) -> Vec<(&'static str, &'static str)> {
+    let kind = |found: Option<&Found>| found.map_or("-", |found| found.kind);
+    let rounds = (0..count).map(|round| {
+        let now = begin + Duration::from_secs(60 * round);
+        let first = rotation.turn(found, now, |_| HOLD, BOTH);
+        // Another display a little later has the same.
+        let later = now + Duration::from_secs(20);
+        assert_eq!(rotation.turn(found, later, |_| HOLD, BOTH), first);
+        (kind(first.fact), kind(first.quiz))
+    });
+    rounds.collect()
+}
+
+#[test]
+fn no_round_asks_for_what_its_fact_tells() {
+    let found = asked_of(found(&["a", "b", "c", "d", "a", "b"]));
+    let mut rotation = FactRotation::default();
+    let begin = Instant::now();
+    let shown = rounds(&mut rotation, &found, begin, 24);
+    assert!(shown.iter().all(|(fact, quiz)| fact != quiz), "{shown:?}");
+    assert!(
+        shown
+            .iter()
+            .all(|(fact, quiz)| *fact != "-" && *quiz != "-")
+    );
+    for kind in ["a", "b", "c", "d"] {
+        assert!(shown.iter().any(|(_, quiz)| *quiz == kind), "{shown:?}");
+    }
+    // Facts found anew within a round, that on gone: the question stays,
+    // and the new fact is of another kind.
+    let now = begin + Duration::from_secs(60 * 24);
+    let round = rotation.turn(&found, now, |_| HOLD, BOTH);
+    let (fact, quiz) = (round.fact.unwrap(), round.quiz.unwrap());
+    let left: Vec<Found> = found.iter().filter(|f| f.id != fact.id).cloned().collect();
+    let next = rotation.turn(&left, now, |_| HOLD, BOTH);
+    assert_eq!(next.quiz.unwrap().id, quiz.id);
+    assert_ne!(next.fact.unwrap().kind, quiz.kind);
+}
+
+#[test]
+fn without_another_kind_to_ask_for_there_is_no_question() {
+    let same = asked_of(found(&["a", "a"]));
+    let mut rotation = FactRotation::default();
+    let begin = Instant::now();
+    assert_eq!(rounds(&mut rotation, &same, begin, 2), [("a", "-"); 2]);
+    // The slide of the facts switched off, both have their turn.
+    let mut rotation = FactRotation::default();
+    let wanted = Wanted {
+        fact: false,
+        ..BOTH
+    };
+    let mut ask = |minute: u64| {
+        let now = begin + Duration::from_secs(60 * minute);
+        let round = rotation.turn(&same, now, |_| HOLD, wanted);
+        assert_eq!(round.fact, None);
+        round.quiz.unwrap().id.clone()
+    };
+    assert_eq!([ask(0), ask(1), ask(2)], ["a/0", "a/1", "a/0"]);
+}
+
+#[test]
+fn a_round_lasts_as_long_as_what_is_on() {
+    // A question shows longer than a fact, so a round with one does too.
+    let hold = |on: Wanted| Duration::from_secs(if on.quiz { 90 } else { 30 });
+    let mut rotation = FactRotation::default();
+    let begin = Instant::now();
+    let found = asked_of(found(&["a", "b", "c"]));
+    let mut ask = |seconds: u64, wanted: Wanted| {
+        let now = begin + Duration::from_secs(seconds);
+        rotation.turn(&found, now, hold, wanted).fact.unwrap().kind
+    };
+    assert_eq!([ask(0, BOTH), ask(89, BOTH)], ["a", "a"]);
+    assert_eq!(ask(90, BOTH), "b");
+    let alone = Wanted {
+        quiz: false,
+        ..BOTH
+    };
+    assert_eq!([ask(100, alone), ask(119, alone)], ["b", "b"]);
+    assert_eq!(ask(120, alone), "c");
 }
 
 #[test]

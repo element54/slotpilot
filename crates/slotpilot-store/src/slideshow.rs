@@ -26,6 +26,11 @@ pub const SLIDE_SECONDS: std::ops::RangeInclusive<u32> = 3..=300;
 /// How long a display may wait in setup before the slide show begins, in
 /// seconds.
 pub const WAIT_SECONDS: std::ops::RangeInclusive<u32> = 0..=3600;
+/// How long a question of the quiz shows at least before its answer, and
+/// how long that does at least, in seconds: so long it takes to read them
+/// from afar. On long slides nobody waits longer than the most.
+const QUESTION_SECONDS: std::ops::RangeInclusive<u32> = 8..=20;
+const ANSWER_SECONDS: u32 = 6;
 /// The most own images the slide show may have.
 pub const MAX_SLIDE_IMAGES: usize = 50;
 
@@ -44,6 +49,9 @@ pub enum SlideKind {
     Statistics,
     /// A fun fact, another one each round ([`crate::fun_facts`]).
     FunFacts,
+    /// A question about a fun fact, with its answer after some seconds
+    /// ([`crate::fun_facts::Quiz`]), another one each round.
+    Quiz,
     /// The own images, one slide each.
     Images,
     /// The QR codes of the guests' sign-up (the Wi-Fi and the sign-up
@@ -53,12 +61,13 @@ pub enum SlideKind {
 
 impl SlideKind {
     /// Every kind, in the order a new installation shows them.
-    pub const ALL: [SlideKind; 7] = [
+    pub const ALL: [SlideKind; 8] = [
         SlideKind::Records,
         SlideKind::Results,
         SlideKind::Series,
         SlideKind::Statistics,
         SlideKind::FunFacts,
+        SlideKind::Quiz,
         SlideKind::Images,
         SlideKind::Signup,
     ];
@@ -147,6 +156,17 @@ impl SlideshowSettings {
         }
         self.slides = slides;
         self
+    }
+
+    /// How long the question of the quiz shows, and then its answer, in
+    /// seconds: together as long as any slide, the question about three
+    /// fifths of it, but never too short to read, so longer than a short
+    /// slide.
+    pub fn quiz_seconds(&self) -> (u32, u32) {
+        let (least, most) = QUESTION_SECONDS.into_inner();
+        let question_s = (self.slide_s * 3).div_ceil(5).clamp(least, most);
+        let answer_s = self.slide_s.saturating_sub(question_s);
+        (question_s, answer_s.max(ANSWER_SECONDS))
     }
 
     /// Whether slides of `kind` are shown.
@@ -581,6 +601,7 @@ mod tests {
                 (SlideKind::Series, false),
                 (SlideKind::Statistics, false),
                 (SlideKind::FunFacts, false),
+                (SlideKind::Quiz, false),
                 (SlideKind::Signup, false),
             ]
         );
@@ -612,6 +633,20 @@ mod tests {
     }
 
     #[test]
+    fn a_quiz_question_shows_long_enough_to_read_it() {
+        let times = |slide_s: u32| {
+            let settings = SlideshowSettings {
+                slide_s,
+                ..SlideshowSettings::default()
+            };
+            settings.quiz_seconds()
+        };
+        assert_eq!([times(3), times(10)], [(8, 6), (8, 6)]);
+        assert_eq!([times(14), times(15), times(20)], [(9, 6), (9, 6), (12, 8)]);
+        assert_eq!(times(300), (20, 280));
+    }
+
+    #[test]
     fn fun_facts_are_on_after_an_update_unless_turned_off() {
         let mut db = Database::open_in_memory().unwrap();
         // Everything off, by a version without fun facts.
@@ -619,12 +654,14 @@ mod tests {
         db.set_setting(SETTINGS_KEY, before).unwrap();
         let mut settings = db.slideshow_settings().unwrap();
         assert!(settings.shows(SlideKind::FunFacts));
+        assert!(settings.shows(SlideKind::Quiz));
         assert!(!settings.shows(SlideKind::Statistics));
         for choice in &mut settings.slides {
-            choice.on &= choice.kind != SlideKind::FunFacts;
+            choice.on &= !matches!(choice.kind, SlideKind::FunFacts | SlideKind::Quiz);
         }
         db.set_slideshow_settings(&settings).unwrap();
-        assert!(!db.slideshow_settings().unwrap().shows(SlideKind::FunFacts));
+        let kept = db.slideshow_settings().unwrap();
+        assert!(!kept.shows(SlideKind::FunFacts) && !kept.shows(SlideKind::Quiz));
     }
 
     #[test]

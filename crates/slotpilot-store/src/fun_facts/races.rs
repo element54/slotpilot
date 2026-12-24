@@ -14,8 +14,7 @@ const STARTERS_RACES: usize = 20;
 /// The wins in a row it takes.
 const STREAK: usize = 3;
 /// A photo finish: at least a thousandth and at most so far apart, of so
-/// many races with a finish
-/// that is known.
+/// many races with a finish that is known.
 const PHOTO_GAP_S: f64 = 1.0;
 const PHOTO_RACES: usize = 20;
 /// Rivals: so many races against each other over so many days, each ahead
@@ -32,7 +31,7 @@ const NEMESIS_WINS: usize = 3;
 /// The lucky lane: of so many races, each lane with so many starts, won on
 /// so many percent more often than the lanes together.
 const LUCKY_RACES: usize = 30;
-const LUCKY_STARTS: usize = 20;
+pub(super) const LUCKY_STARTS: usize = 20;
 const LUCKY_MORE_PERCENT: usize = 25;
 
 /// Of races with as many, the first, as in the activity.

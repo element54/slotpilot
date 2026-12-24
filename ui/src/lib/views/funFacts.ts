@@ -415,7 +415,9 @@ export function factText(fact: FunFact, t: Translate, language: string): FactTex
     case 'last_drop':
       return {
         title: t('fun_fact.last_drop.title'),
-        value: t('fun_fact.last_drop.value', { percent: number(fact.percent, 1) }),
+        value: t('fun_fact.last_drop.value', {
+          percent: number(fact.percent, 1),
+        }).replace(' %', '\u00a0%'),
         text: t(`fun_fact.last_drop.${run(fact)}`, {
           name: starter(fact.who),
           day: day(fact.day),

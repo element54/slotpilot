@@ -2,7 +2,7 @@
   // A slide of the slide show over a whole display while race control is
   // in setup and nothing is under way (`ui/src/lib/views/slideshow.ts`):
   // the records of the track, the latest races, a series' table, the
-  // highlights of the statistics, a fun fact, an image of
+  // highlights of the statistics, a fun fact, a quiz question, an image of
   // race control's own or the QR codes of the guests' sign-up while it is
   // open (`SignupPoster.svelte`). In the look of the winner screen (`ResultFrame.svelte`).
   import { shownName } from '../lib/driverNames';
@@ -15,6 +15,7 @@
   import { recordDriver } from '../lib/records';
   import { resultTitle, withName } from '../lib/results';
   import { factText, twoLineLength } from '../lib/views/funFacts';
+  import { answerLetter, quizText } from '../lib/views/quiz';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
   import ResultFrame from './ResultFrame.svelte';
   import SignupPoster from '../SignupPoster.svelte';
@@ -63,6 +64,8 @@
         return t('slideshow.statistics');
       case 'fun_fact':
         return t('slideshow.fun_fact');
+      case 'quiz':
+        return t('slideshow.quiz');
       case 'signup':
         return t('slideshow.signup');
       case 'image':
@@ -89,7 +92,7 @@
   <div
     class="slide"
     class:picture={slide.kind === 'image'}
-    class:centered={slide.kind === 'fun_fact'}
+    class:centered={slide.kind === 'fun_fact' || slide.kind === 'quiz'}
   >
     {#if slide.kind === 'records'}
       {@const fastest = slide.records.fastest}
@@ -188,6 +191,46 @@
         </p>
         <p class="fact-text">{fact.text}</p>
         {#if fact.more}<p class="fact-more">{fact.more}</p>{/if}
+      </div>
+    {:else if slide.kind === 'quiz'}
+      {@const quiz = quizText(slide.quiz, t, language)}
+      {@const right = slide.quiz.right}
+      <div class="quiz" class:answered={slide.answered}>
+        <h2>{quiz.question}</h2>
+        {#if quiz.track}<p class="quiz-track">{quiz.track}</p>{/if}
+        <ol class="answers">
+          {#each quiz.answers as answer, index (index)}
+            <li class:right-answer={slide.answered && index === right}>
+              <span class="letter">{answerLetter(index)}</span>
+              <span class="answer" class:long={answer.split(' ').some((word) => word.length > 12)}>
+                {answer}
+              </span>
+              <span class="mark" aria-hidden="true">✓</span>
+            </li>
+          {/each}
+        </ol>
+        <!-- The explanation has its place from the start, so that nothing
+             moves when it shows; a screen reader gets it only then. -->
+        <div class="explanation">
+          <p class="place" aria-hidden="true">{quiz.explanation}</p>
+          <div aria-live="polite">
+            {#if slide.answered}
+              <p>
+                <span class="visually-hidden">
+                  {t('quiz.right', { letter: answerLetter(right), answer: quiz.answers[right] })}
+                </span>
+                {quiz.explanation}
+              </p>
+            {/if}
+          </div>
+          {#if !slide.answered}
+            <div
+              class="countdown"
+              aria-hidden="true"
+              style:animation-duration="{slide.quiz.question_s}s"
+            ></div>
+          {/if}
+        </div>
       </div>
     {:else if slide.kind === 'signup'}
       <div class="signup">
@@ -385,8 +428,8 @@
   }
 
   .fact .fact-value {
-    /* At most two lines: a character is about 0.62em wide. */
-    --fit: calc(var(--line) * var(--v) / (0.62 * var(--line-length)));
+    /* At most two lines: a character is about 0.68em wide. */
+    --fit: calc(var(--line) * var(--v) / (0.68 * var(--line-length)));
     --line: 1504;
     font-size: min(calc(170 * var(--v)), var(--fit));
     line-height: 1.05;
@@ -414,6 +457,156 @@
     color: var(--muted);
   }
 
+  .quiz {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(28 * var(--v));
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .quiz h2,
+  .quiz p {
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .quiz h2 {
+    max-width: 24em;
+    font-family: var(--font-headings);
+    font-size: calc(62 * var(--v));
+    line-height: 1.2;
+    font-weight: 800;
+    color: var(--fg);
+  }
+
+  .quiz .quiz-track {
+    font-size: calc(32 * var(--v));
+    color: var(--muted);
+  }
+
+  .answers {
+    align-self: stretch;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: calc(20 * var(--v)) calc(28 * var(--v));
+  }
+
+  .answers li {
+    display: flex;
+    align-items: center;
+    gap: calc(24 * var(--v));
+    padding: calc(16 * var(--v)) calc(24 * var(--v));
+    border: calc(5 * var(--v)) solid var(--card-border);
+    border-radius: calc(20 * var(--v));
+    background: var(--surface);
+    color: var(--fg);
+    font-size: calc(50 * var(--v));
+    line-height: 1.15;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  /* The third of three in the middle below the others. */
+  .answers li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: calc(50% - 14 * var(--v));
+    box-sizing: border-box;
+  }
+
+  .letter {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 50%;
+    border: calc(4 * var(--v)) solid currentcolor;
+    font-weight: 800;
+  }
+
+  .answer {
+    flex: 1;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* So that a long word of a name does not break. */
+  .answer.long {
+    font-size: 0.72em;
+  }
+
+  .mark {
+    flex: none;
+    visibility: hidden;
+    font-size: 1.3em;
+    line-height: 1;
+  }
+
+  .answers .right-answer {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  .right-answer .mark {
+    visibility: visible;
+  }
+
+  .answered li:not(.right-answer) {
+    opacity: 0.55;
+  }
+
+  .explanation {
+    align-self: stretch;
+    display: grid;
+    justify-items: center;
+    font-size: calc(40 * var(--v));
+    line-height: 1.3;
+    font-weight: 600;
+    color: var(--fg);
+  }
+
+  .explanation > * {
+    grid-area: 1 / 1;
+  }
+
+  .explanation p {
+    max-width: 36em;
+  }
+
+  .explanation .place {
+    visibility: hidden;
+  }
+
+  .countdown {
+    align-self: center;
+    width: 60%;
+    height: calc(10 * var(--v));
+    border-radius: calc(5 * var(--v));
+    background: var(--gold);
+    animation: countdown linear forwards;
+  }
+
+  @keyframes countdown {
+    to {
+      transform: scaleX(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .countdown {
+      display: none;
+    }
+  }
+
   /* Taller than wide (a phone, a display on its side): the parts stack. */
   @media (orientation: portrait) {
     .slide {
@@ -436,6 +629,19 @@
 
     .fact .fact-text {
       font-size: calc(46 * var(--v));
+    }
+
+    .quiz h2 {
+      font-size: calc(54 * var(--v));
+    }
+
+    .answers {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .answers li:last-child:nth-child(odd) {
+      width: auto;
+      justify-self: stretch;
     }
   }
 </style>

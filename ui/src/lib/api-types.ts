@@ -4528,14 +4528,16 @@ export interface paths {
      *     the best lap of each lane), the latest races with their podium and best
      *     lap, the table of every open series, highlights of the statistics (most
      *     wins and podiums this year, most laps and the most consistent driver
-     *     this month, by the service's clock), a fun fact, the own images and, while it is
-     *     open, the key and Wi-Fi of the guests' sign-up. Results imported from
+     *     this month, by the service's clock), a fun fact, a quiz question, the own images
+     *     and, while it is open, the key and Wi-Fi of the guests' sign-up. Results imported from
      *     another installation count for no records and are no latest races. What
      *     a slide turned off would show is left out.
      *
      *     The fun fact is found in the results and the lap log; its `kind` says
      *     what the other values are. Asking again gives the same one until a round
-     *     of the slides is over.
+     *     of the slides is over. The quiz question is about such a fact too, of
+     *     another kind: `fact` says what is asked and why the answer is right, and
+     *     a wrong answer that is a number stands for the number of the fact.
      *
      *     Role: none.
      */
@@ -12069,6 +12071,54 @@ export interface components {
       run: number[];
     };
     /**
+     * @description A question with its answers; `fact` says what is asked and explains the
+     *     right answer.
+     */
+    Quiz: {
+      /** @description Three or four, in the order shown. */
+      answers: components['schemas']['QuizAnswer'][];
+      fact: components['schemas']['FunFact'];
+      /** @description Which of `answers` is right, counting from 0. */
+      right: number;
+    };
+    QuizAnswer:
+      | {
+          driver: components['schemas']['ResultDriver'];
+          /** @enum {string} */
+          kind: 'driver';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'lane';
+          lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'weekday';
+          /** Format: int64 */
+          weekday: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'number';
+          /** Format: double */
+          value: number;
+        };
+    /**
+     * @description A quiz question and how long it shows: a display shows it with its
+     *     answers for `question_s`, then marks the right one for `answer_s`.
+     */
+    QuizSlide: components['schemas']['Quiz'] & {
+      /** Format: int32 */
+      answer_s: number;
+      /**
+       * Format: int32
+       * @description In seconds. Together with `answer_s` as long as any slide, but
+       *     longer where that is too short to read it.
+       */
+      question_s: number;
+    };
+    /**
      * SlotPilot race profile, format version 1
      * @description Everything that defines a race but not the track, and how practice and qualifying run under it (they use the race's pause rules). One profile per file in <data dir>/races/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds.
      */
@@ -14055,7 +14105,8 @@ export interface components {
      * @description What a slide shows.
      * @enum {string}
      */
-    SlideKind: 'records' | 'results' | 'series' | 'statistics' | 'fun_facts' | 'images' | 'signup';
+    SlideKind:
+      'records' | 'results' | 'series' | 'statistics' | 'fun_facts' | 'quiz' | 'images' | 'signup';
     /** @description The records of one track for the slide show. */
     SlideRecords: {
       /** @description The track record. */
@@ -14086,6 +14137,7 @@ export interface components {
        *     off, so race control can manage them.
        */
       images: components['schemas']['SlideImage'][];
+      quiz: components['schemas']['QuizSlide'] | null;
       records: components['schemas']['SlideRecords'] | null;
       /**
        * @description The latest races, newest first, at most three; empty with their

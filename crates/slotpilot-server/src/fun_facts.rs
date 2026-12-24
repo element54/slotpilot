@@ -1,13 +1,16 @@
 //! The fun facts of the slide show (`slotpilot_store::fun_facts`): those of
 //! the day, kept and found anew once the day, the results, a lane's length
 //! or the scale changes, and at most every [`MIN_AGE`] when only the lap log
-//! does; and which of them is on, for all displays alike.
+//! does; and which of them is on, and which is asked for in the quiz, for
+//! all displays alike.
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slotpilot_core::LockExt;
-use slotpilot_store::fun_facts::{FactRotation, FactSource, Found, FunFact, fun_facts};
+use slotpilot_store::fun_facts::{
+    FactRotation, FactSource, Found, FunFact, Quiz, Wanted, fun_facts,
+};
 use slotpilot_store::{ActivitySource, Day, LaneLengths, LocalTime, unix_seconds};
 
 use crate::activity_api::ActivityState;
@@ -53,13 +56,19 @@ impl FunFactsState {
         }
     }
 
-    /// The fact on, or another one if it was on for `hold`; `None` while
-    /// none fits. May block.
-    pub fn turn(&self, hold: Duration) -> Result<Option<FunFact>, ApiError> {
+    /// The fact and the question on, or others once they were on for
+    /// `hold`, which is told whether a fact and a question are; each `None`
+    /// if not `wanted` or while none fits. May block.
+    pub fn turn(
+        &self,
+        hold: impl Fn(Wanted) -> Duration,
+        wanted: Wanted,
+    ) -> Result<(Option<FunFact>, Option<Quiz>), ApiError> {
         let facts = self.facts(unix_seconds(std::time::SystemTime::now()))?;
         let mut rotation = self.rotation.lock_or_recover();
-        let on = rotation.turn(&facts, Instant::now(), hold);
-        Ok(on.map(|found| found.fact.clone()))
+        let on = rotation.turn(&facts, Instant::now(), hold, wanted);
+        let fact = on.fact.map(|found| found.fact.clone());
+        Ok((fact, on.quiz.and_then(|found| found.quiz.clone())))
     }
 
     /// The facts at `now`, in Unix seconds.
@@ -206,12 +215,23 @@ mod tests {
     #[test]
     fn displays_get_one_fact_until_its_round_is_over() {
         let (db, state) = state(Some(32));
-        assert_eq!(state.turn(Duration::ZERO).unwrap(), None);
+        let turn = |hold: Duration| {
+            let wanted = Wanted {
+                fact: true,
+                quiz: true,
+            };
+            state.turn(|_| hold, wanted).unwrap()
+        };
+        assert_eq!(turn(Duration::ZERO), (None, None));
         save(&db, "one");
         let hour = Duration::from_secs(3_600);
-        let on = state.turn(hour).unwrap().unwrap();
-        assert_eq!(state.turn(hour).unwrap().as_ref(), Some(&on));
-        let next = state.turn(Duration::ZERO).unwrap().unwrap();
-        assert_ne!(next, on);
+        let on = turn(hour);
+        // The two kinds there are, one told and the other asked for.
+        let (Some(fact), Some(quiz)) = &on else {
+            panic!("{on:?}");
+        };
+        assert_ne!(*fact, quiz.fact);
+        assert_eq!(turn(hour), on);
+        assert_ne!(turn(Duration::ZERO), on);
     }
 }

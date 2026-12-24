@@ -2,8 +2,9 @@
 //! far as, anniversaries, what happened on this day years ago, rivals, the
 //! lucky lane and more.
 //!
-//! [`fun_facts`] finds those that fit today; [`FactRotation`] says which
-//! one is on. Each kind is a function in a file of this module, listed in
+//! [`fun_facts`] finds those that fit today, with a quiz question
+//! ([`Quiz`]) about those that suit it; [`FactRotation`] says which are
+//! on. Each kind is a function in a file of this module, listed in
 //! [`KINDS`], with the least data it needs beside it as constants. It gives
 //! values, never sentences: those are the UI's.
 //!
@@ -29,6 +30,9 @@ mod milestones;
 mod moment_tests;
 mod moments;
 mod past_days;
+mod quiz;
+#[cfg(test)]
+mod quiz_tests;
 mod races;
 mod rotation;
 #[cfg(test)]
@@ -45,7 +49,8 @@ use known::Known;
 
 pub use distance::{Comparison, ComparisonPlace, ScaledDistance};
 pub use milestones::MilestoneOf;
-pub use rotation::FactRotation;
+pub use quiz::{Quiz, QuizAnswer};
+pub use rotation::{FactRotation, Round, Wanted};
 
 /// How many facts of a kind a day has at most, so that a kind that fits
 /// many drivers does not crowd out the others.
@@ -384,6 +389,8 @@ pub struct Found {
     /// The same as long as it is about the same, whatever its numbers.
     pub id: String,
     pub fact: FunFact,
+    /// The question about it, if it suits one.
+    pub quiz: Option<Quiz>,
 }
 
 /// What the facts are found in.
@@ -461,7 +468,14 @@ pub fn fun_facts(source: &FactSource) -> Vec<Found> {
         let begin = known.chance(kind) as f64 / u64::MAX as f64;
         placed.extend(facts.into_iter().enumerate().map(|(index, (about, fact))| {
             let id = format!("{kind}/{about}");
-            ((index as f64 + begin) / count, Found { kind, id, fact })
+            let mut found = Found {
+                kind,
+                id,
+                fact,
+                quiz: None,
+            };
+            found.quiz = quiz::quiz(&known, &found);
+            ((index as f64 + begin) / count, found)
         }));
     }
     placed.sort_by(|a, b| a.0.total_cmp(&b.0));

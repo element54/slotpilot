@@ -2,7 +2,7 @@
 //! is in setup and nothing is under way, under `/api/slideshow`: everyone
 //! reads what its slides show (worked out from the saved results whenever
 //! asked: the records of a track, the latest races, the tables of the open
-//! series, highlights of the statistics, a fun fact) with its settings and own images;
+//! series, highlights of the statistics, a fun fact, a quiz question) with its settings and own images;
 //! race control and administrators change the settings and add and remove
 //! the images (JPEG, PNG, WebP or SVG, stored as driver photos are).
 //! `Api` in `ui/src/lib/api/client.ts` calls it (types in
@@ -18,7 +18,7 @@ use axum::response::Response;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use slotpilot_store::fun_facts::FunFact;
+use slotpilot_store::fun_facts::{FunFact, Quiz, Wanted};
 use slotpilot_store::{
     Highlight, MAX_PHOTO_BYTES, MAX_SLIDE_IMAGES, RECENT_RESULTS, RecentResult, RecordLap,
     ResultProfile, Role, SeriesKind, SeriesTable, SlideImageId, SlideImages, SlideKind,
@@ -140,6 +140,18 @@ struct SignupSlide {
     wifi_name: Option<String>,
 }
 
+/// A quiz question and how long it shows: a display shows it with its
+/// answers for `question_s`, then marks the right one for `answer_s`.
+#[derive(Debug, Serialize, ToSchema)]
+struct QuizSlide {
+    #[serde(flatten)]
+    quiz: Quiz,
+    /// In seconds. Together with `answer_s` as long as any slide, but
+    /// longer where that is too short to read it.
+    question_s: u32,
+    answer_s: u32,
+}
+
 /// What the slide show shows, and how.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = Slideshow)]
@@ -161,6 +173,11 @@ struct SlideshowDto {
     /// while none fits or with its slide off.
     #[schema(required = true)]
     fun_fact: Option<FunFact>,
+    /// The quiz question of this round, the same for all displays and of
+    /// another kind than the fun fact; `null` while none fits or with its
+    /// slide off.
+    #[schema(required = true)]
+    quiz: Option<QuizSlide>,
     /// The own images in the order they were added, also with their slide
     /// off, so race control can manage them.
     images: Vec<SlideImage>,
@@ -272,19 +289,32 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
         series,
         highlights,
         fun_fact: None,
+        quiz: None,
         images: images_of(&state.app)?,
         signup,
     };
-    if show.settings.shows(SlideKind::FunFacts) {
-        show.fun_fact = state.fun_facts.turn(hold(&show))?;
+    let wanted = Wanted {
+        fact: show.settings.shows(SlideKind::FunFacts),
+        quiz: show.settings.shows(SlideKind::Quiz),
+    };
+    if wanted.fact || wanted.quiz {
+        let (fact, quiz) = state.fun_facts.turn(|on| hold(&show, on), wanted)?;
+        let (question_s, answer_s) = show.settings.quiz_seconds();
+        show.fun_fact = fact;
+        show.quiz = quiz.map(|quiz| QuizSlide {
+            quiz,
+            question_s,
+            answer_s,
+        });
     }
     Ok(show)
 }
 
-/// How long a fun fact stays on: a round of the slides of `show` and its
-/// own, less half a slide, as displays ask again when their round is over
-/// and none of them may come too early for the next one.
-fn hold(show: &SlideshowDto) -> Duration {
+/// How long a fun fact and a question stay on: a round of the slides of
+/// `show` and their own, those `on`, less half a slide, as displays ask
+/// again when their round is over and none of them may come too early for
+/// the next one.
+fn hold(show: &SlideshowDto, on: Wanted) -> Duration {
     let images = if show.settings.shows(SlideKind::Images) {
         show.images.len()
     } else {
@@ -296,9 +326,12 @@ fn hold(show: &SlideshowDto) -> Duration {
         + usize::from(!show.highlights.is_empty())
         + images
         + usize::from(show.signup.is_some())
-        + 1;
-    let half_slide = Duration::from_millis(500) * show.settings.slide_s;
-    half_slide * (2 * slides - 1) as u32
+        + usize::from(on.fact);
+    let slide = Duration::from_secs(show.settings.slide_s.into());
+    let (question_s, answer_s) = show.settings.quiz_seconds();
+    let quiz = Duration::from_secs((question_s + answer_s).into());
+    let round = slide * slides as u32 + if on.quiz { quiz } else { Duration::ZERO };
+    round.saturating_sub(slide / 2)
 }
 
 /// What the slide show shows
@@ -307,14 +340,16 @@ fn hold(show: &SlideshowDto) -> Duration {
 /// the best lap of each lane), the latest races with their podium and best
 /// lap, the table of every open series, highlights of the statistics (most
 /// wins and podiums this year, most laps and the most consistent driver
-/// this month, by the service's clock), a fun fact, the own images and, while it is
-/// open, the key and Wi-Fi of the guests' sign-up. Results imported from
+/// this month, by the service's clock), a fun fact, a quiz question, the own images
+/// and, while it is open, the key and Wi-Fi of the guests' sign-up. Results imported from
 /// another installation count for no records and are no latest races. What
 /// a slide turned off would show is left out.
 ///
 /// The fun fact is found in the results and the lap log; its `kind` says
 /// what the other values are. Asking again gives the same one until a round
-/// of the slides is over.
+/// of the slides is over. The quiz question is about such a fact too, of
+/// another kind: `fact` says what is asked and why the answer is right, and
+/// a wrong answer that is a number stands for the number of the fact.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -783,21 +818,63 @@ mod tests {
             series: Vec::new(),
             highlights: Vec::new(),
             fun_fact: None,
+            quiz: None,
             images: Vec::new(),
             signup: None,
         };
-        assert_eq!(hold(&show), Duration::from_secs(5));
+        let fact = Wanted {
+            fact: true,
+            quiz: false,
+        };
+        let both = Wanted { quiz: true, ..fact };
+        assert_eq!(hold(&show, fact), Duration::from_secs(5));
+        // With 8 s for the question and 6 s for its answer.
+        assert_eq!(hold(&show, both), Duration::from_secs(19));
         let image = |id| SlideImage {
             id,
             url: String::new(),
         };
         show.images = vec![image(1), image(2)];
         show.settings.slide_s = 7;
-        assert_eq!(hold(&show), Duration::from_millis(17_500));
+        assert_eq!(hold(&show, fact), Duration::from_millis(17_500));
+        assert_eq!(hold(&show, both), Duration::from_millis(31_500));
         for choice in &mut show.settings.slides {
             choice.on = choice.kind == SlideKind::FunFacts;
         }
-        assert_eq!(hold(&show), Duration::from_millis(3_500));
+        assert_eq!(hold(&show, fact), Duration::from_millis(3_500));
+    }
+
+    #[tokio::test]
+    async fn a_quiz_question_shows_unless_its_slide_is_off() {
+        let f = fixture();
+        // Three with 8 laps on each of 13 days, always won by Anna.
+        for day in 10..23 {
+            let who = [(1, "Anna"), (2, "Ben"), (3, "Cleo")];
+            f.save(&format!("2026-11-{day}T18:00:00Z"), &who);
+        }
+        f.db.lock_or_recover()
+            .take_over_results(1_000, |_| false)
+            .unwrap();
+        let quiz_alone =
+            json!({"slides": [{"kind": "quiz", "on": true}], "slide_s": 20, "wait_s": 0});
+        f.put_settings(true, quiz_alone).await;
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_matches(schema("Slideshow"), &body);
+        assert_eq!(body["fun_fact"], Value::Null);
+        let quiz = &body["quiz"];
+        assert_eq!(quiz["fact"]["kind"], "winning_streak");
+        assert_eq!(
+            (&quiz["question_s"], &quiz["answer_s"]),
+            (&json!(12), &json!(8))
+        );
+        let answers = quiz["answers"].as_array().unwrap();
+        assert_eq!(answers.len(), 3);
+        let right = quiz["right"].as_u64().unwrap() as usize;
+        assert_eq!(answers[right]["driver"]["name"], "Anna");
+        let off = json!({"slides": [{"kind": "quiz", "on": false}], "slide_s": 10, "wait_s": 0});
+        f.put_settings(true, off).await;
+        let (_, body) = f.get("/api/slideshow").await;
+        assert_eq!(body["quiz"], Value::Null);
     }
 
     #[tokio::test]
@@ -837,7 +914,7 @@ mod tests {
         let (status, body) = f.put_settings(true, settings).await;
         assert_eq!(status, StatusCode::OK);
         assert_matches(schema("SlideshowSettings"), &body);
-        assert_eq!(body["slides"].as_array().unwrap().len(), 7);
+        assert_eq!(body["slides"].as_array().unwrap().len(), 8);
         assert_eq!(body["slides"][0], json!({"kind": "images", "on": true}));
         assert_eq!(body["slides"][2], json!({"kind": "records", "on": false}));
 

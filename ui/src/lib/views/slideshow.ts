@@ -1,8 +1,8 @@
 // The slide show of the race views: while race control is in setup and
 // nothing is under way, a display shows after a wait the slides race
 // control chose (records, the latest races, the table of each open
-// series, highlights of the statistics, a fun fact, own images) one after the other,
-// until the start lights begin. What the slides show comes from the
+// series, highlights of the statistics, a fun fact, a quiz question, own images)
+// one after the other, until the start lights begin. What the slides show comes from the
 // service (`GET /api/slideshow`), asked again after each round. A race
 // evening's plan keeps its place in setup, and so does the question about
 // a run to recover.
@@ -10,6 +10,7 @@
 import type {
   FunFact,
   Highlight,
+  QuizSlide,
   RecentResult,
   SlideChoice,
   SlideImage,
@@ -29,6 +30,8 @@ export type Slide =
   | { kind: 'series'; series: SlideSeries }
   | { kind: 'statistics'; highlights: Highlight[] }
   | { kind: 'fun_fact'; fact: FunFact }
+  /** A question, first alone and then `answered`. */
+  | { kind: 'quiz'; quiz: QuizSlide; answered: boolean }
   | { kind: 'image'; image: SlideImage }
   | { kind: 'signup'; signup: NonNullable<Slideshow['signup']> };
 
@@ -78,6 +81,7 @@ export function slidesOf(show: Slideshow): Slide[] {
     if (kind === 'fun_facts' && show.fun_fact) {
       slides.push({ kind: 'fun_fact', fact: show.fun_fact });
     }
+    if (kind === 'quiz' && show.quiz) slides.push({ kind, quiz: show.quiz, answered: false });
     if (kind === 'signup' && show.signup) slides.push({ kind, signup: show.signup });
     if (kind === 'images') {
       slides.push(...show.images.map((image) => ({ kind: 'image' as const, image })));
@@ -104,8 +108,9 @@ export interface SlideshowDriver {
 
 /** Runs the slide show until `signal` is aborted: asks what to show
  * (again after a failure, `RETRY_MS` later), waits as set, then shows
- * each slide for its time and asks again after each round, keeping what
- * it had when that fails. */
+ * each slide for its time (a quiz question for its own, then with its
+ * answer) and asks again after each round, keeping what it had when that
+ * fails. */
 export async function runSlideshow(driver: SlideshowDriver, signal: AbortSignal): Promise<void> {
   const load = async (): Promise<Slideshow | null> => {
     try {
@@ -131,7 +136,14 @@ export async function runSlideshow(driver: SlideshowDriver, signal: AbortSignal)
     for (const slide of slides) {
       if (signal.aborted) return;
       driver.show(slide);
-      await driver.sleep(show.settings.slide_s * 1_000, signal);
+      if (slide.kind !== 'quiz') {
+        await driver.sleep(show.settings.slide_s * 1_000, signal);
+        continue;
+      }
+      await driver.sleep(slide.quiz.question_s * 1_000, signal);
+      if (signal.aborted) return;
+      driver.show({ ...slide, answered: true });
+      await driver.sleep(slide.quiz.answer_s * 1_000, signal);
     }
     if (signal.aborted) return;
     show = (await load()) ?? show;

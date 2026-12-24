@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Slideshow, SlideshowSettings } from '../api';
+import type { QuizSlide, Slideshow, SlideshowSettings } from '../api';
 import type { Snapshot, StartLights } from '../protocol';
 import {
   RETRY_MS,
@@ -21,6 +21,7 @@ const settings = (more: Partial<SlideshowSettings> = {}): SlideshowSettings => (
     { kind: 'series', on: true },
     { kind: 'statistics', on: true },
     { kind: 'fun_facts', on: true },
+    { kind: 'quiz', on: true },
     { kind: 'images', on: true },
     { kind: 'signup', on: true },
   ],
@@ -73,6 +74,7 @@ const full = (more: Partial<Slideshow> = {}): Slideshow => ({
     { kind: 'most_wins', driver: { id: 1, name: 'Anna', short_name: 'ANN' }, value: 3, runs: 0 },
   ],
   fun_fact: null,
+  quiz: null,
   images: [
     { id: 1, url: '/api/slideshow/images/1?v=1' },
     { id: 4, url: '/api/slideshow/images/4?v=2' },
@@ -81,13 +83,23 @@ const full = (more: Partial<Slideshow> = {}): Slideshow => ({
   ...more,
 });
 
+const quiz: QuizSlide = {
+  fact: { kind: 'busiest_day', day: '2026-03-01', laps: 812 },
+  answers: [508, 812, 1_300].map((value) => ({ kind: 'number', value })),
+  right: 1,
+  question_s: 8,
+  answer_s: 6,
+};
+
 const kinds = (slides: Slide[]) =>
   slides.map((slide) =>
     slide.kind === 'series'
       ? `series ${slide.series.id}`
       : slide.kind === 'image'
         ? `image ${slide.image.id}`
-        : slide.kind,
+        : slide.kind === 'quiz' && slide.answered
+          ? 'answer'
+          : slide.kind,
   );
 
 describe('slidesOf', () => {
@@ -118,6 +130,10 @@ describe('slidesOf', () => {
     const slides = slidesOf(full({ fun_fact: fact }));
     expect(kinds(slides).slice(4, 6)).toEqual(['statistics', 'fun_fact']);
     expect(slides).toContainEqual({ kind: 'fun_fact', fact });
+  });
+
+  it('has a quiz question in its place, first without its answer', () => {
+    expect(slidesOf(full({ quiz }))[5]).toEqual({ kind: 'quiz', quiz, answered: false });
   });
 
   it('shows the sign-up only while it is open', () => {
@@ -243,6 +259,23 @@ describe('runSlideshow', () => {
     expect(loaded).toBe(4);
   });
 
+  it('asks and answers a quiz question for the times it has', async () => {
+    const { shown } = await play([{ ...two, quiz }], 63_000);
+    expect(shown).toEqual([
+      [30_000, 'records'],
+      [35_000, 'quiz'],
+      [43_000, 'answer'],
+      [49_000, 'records'],
+      [54_000, 'quiz'],
+      [62_000, 'answer'],
+    ]);
+  });
+
+  it('ends before the answer once a run begins', async () => {
+    const { shown } = await play([{ ...two, quiz }], 42_000);
+    expect(shown.map(([, kind]) => kind)).toEqual(['records', 'quiz']);
+  });
+
   it('shows nothing while there is nothing to show, and asks again later', async () => {
     const bare = full({ records: null, results: [], series: [], highlights: [], images: [] });
     const { shown } = await play([{ ...bare, settings: settings({ wait_s: 0 }) }, two], RETRY_MS);
@@ -309,6 +342,7 @@ describe('slideshow settings', () => {
       'series',
       'statistics',
       'fun_facts',
+      'quiz',
       'images',
       'signup',
     ]);
@@ -318,10 +352,11 @@ describe('slideshow settings', () => {
       'series',
       'fun_facts',
       'statistics',
+      'quiz',
       'images',
       'signup',
     ]);
     expect(moveChoice(slides, 0, -1)).toBe(slides);
-    expect(moveChoice(slides, 6, 1)).toBe(slides);
+    expect(moveChoice(slides, 7, 1)).toBe(slides);
   });
 });

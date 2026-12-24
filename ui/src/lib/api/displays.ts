@@ -47,3 +47,7 @@ export type SlideSeries = Schemas['SlideSeries'];
 /** A fun fact: a kind with its values; `factText` puts it in words. */
 export type FunFact = Schemas['FunFact'];
 export type FactComparison = Schemas['FactComparison'];
+/** A question about a fun fact with its answers; `quizText` puts it in
+ * words. */
+export type Quiz = Schemas['Quiz'];
+export type QuizSlide = Schemas['QuizSlide'];

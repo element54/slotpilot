@@ -66,6 +66,8 @@ export type {
   SlideSeries,
   FactComparison,
   FunFact,
+  Quiz,
+  QuizSlide,
   Slideshow,
   SlideshowSettings,
 } from './displays';

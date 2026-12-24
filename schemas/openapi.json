@@ -15749,6 +15749,141 @@
         ],
         "type": "object"
       },
+      "Quiz": {
+        "description": "A question with its answers; `fact` says what is asked and explains the\nright answer.",
+        "properties": {
+          "answers": {
+            "description": "Three or four, in the order shown.",
+            "items": {
+              "$ref": "#/components/schemas/QuizAnswer"
+            },
+            "type": "array"
+          },
+          "fact": {
+            "$ref": "#/components/schemas/FunFact"
+          },
+          "right": {
+            "description": "Which of `answers` is right, counting from 0.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fact",
+          "answers",
+          "right"
+        ],
+        "type": "object"
+      },
+      "QuizAnswer": {
+        "oneOf": [
+          {
+            "properties": {
+              "driver": {
+                "$ref": "#/components/schemas/ResultDriver"
+              },
+              "kind": {
+                "enum": [
+                  "driver"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "driver",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "lane"
+                ],
+                "type": "string"
+              },
+              "lane": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "lane",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "1 for Monday to 7 for Sunday.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "weekday"
+                ],
+                "type": "string"
+              },
+              "weekday": {
+                "format": "int64",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "weekday",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "What the fact has in the place of its own number, in its unit.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "number"
+                ],
+                "type": "string"
+              },
+              "value": {
+                "format": "double",
+                "type": "number"
+              }
+            },
+            "required": [
+              "value",
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "QuizSlide": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Quiz"
+          },
+          {
+            "properties": {
+              "answer_s": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "question_s": {
+                "description": "In seconds. Together with `answer_s` as long as any slide, but\nlonger where that is too short to read it.",
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "question_s",
+              "answer_s"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "A quiz question and how long it shows: a display shows it with its\nanswers for `question_s`, then marks the right one for `answer_s`."
+      },
       "RaceProfile": {
         "additionalProperties": false,
         "description": "Everything that defines a race but not the track, and how practice and qualifying run under it (they use the race's pause rules). One profile per file in <data dir>/races/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds.",
@@ -21152,6 +21287,7 @@
           "series",
           "statistics",
           "fun_facts",
+          "quiz",
           "images",
           "signup"
         ],
@@ -21247,6 +21383,17 @@
             },
             "type": "array"
           },
+          "quiz": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuizSlide",
+                "description": "The quiz question of this round, the same for all displays and of\nanother kind than the fun fact; `null` while none fits or with its\nslide off."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "records": {
             "oneOf": [
               {
@@ -21294,6 +21441,7 @@
           "series",
           "highlights",
           "fun_fact",
+          "quiz",
           "images",
           "signup"
         ],
@@ -52713,7 +52861,7 @@
     },
     "/api/slideshow": {
       "get": {
-        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock), a fun fact, the own images and, while it is\nopen, the key and Wi-Fi of the guests' sign-up. Results imported from\nanother installation count for no records and are no latest races. What\na slide turned off would show is left out.\n\nThe fun fact is found in the results and the lap log; its `kind` says\nwhat the other values are. Asking again gives the same one until a round\nof the slides is over.\n\nRole: none.",
+        "description": "The settings, the records of the track asked for (the track record and\nthe best lap of each lane), the latest races with their podium and best\nlap, the table of every open series, highlights of the statistics (most\nwins and podiums this year, most laps and the most consistent driver\nthis month, by the service's clock), a fun fact, a quiz question, the own images\nand, while it is open, the key and Wi-Fi of the guests' sign-up. Results imported from\nanother installation count for no records and are no latest races. What\na slide turned off would show is left out.\n\nThe fun fact is found in the results and the lap log; its `kind` says\nwhat the other values are. Asking again gives the same one until a round\nof the slides is over. The quiz question is about such a fact too, of\nanother kind: `fact` says what is asked and why the answer is right, and\na wrong answer that is a number stands for the number of the fact.\n\nRole: none.",
         "operationId": "getSlideshow",
         "parameters": [
           {
