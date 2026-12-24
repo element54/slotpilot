@@ -19,7 +19,8 @@
 //! - results of finished runs in the database, exported as JSON and CSV
 //!   ([`RaceResult`]), the names race control gives runs ([`run_names`]),
 //!   with the records and the statistics of drivers, cars
-//!   and teams worked out from them ([`statistics`]);
+//!   and teams worked out from them ([`statistics`]), and how much went on
+//!   at the track ([`activity`]);
 //! - the lap log: every lap driven with who drove it, and the passes that
 //!   did not count ([`lap_log`]);
 //! - taking over the data of another race program, completing it and taking
@@ -48,6 +49,7 @@
 //!   before it brings the database up to date for a new version
 //!   ([`update_backup`]).
 
+pub mod activity;
 pub mod api_tokens;
 pub mod atomic_file;
 pub mod auto_backup;
@@ -107,6 +109,7 @@ pub mod update_backup;
 pub mod users;
 mod zip_paths;
 
+pub use activity::{Activity, ActivityQuery, ActivitySource, LaneLengths};
 pub use api_tokens::{ApiToken, NewApiToken};
 pub use atomic_file::{AtomicFile, CommitError, write_atomic, write_atomic_new};
 pub use auto_backup::{

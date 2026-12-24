@@ -9,12 +9,16 @@ use super::convert::{
 };
 use super::rebuild::{RoundRecord, SeriesRecord};
 use super::*;
+use std::sync::Arc;
+
+use crate::activity::{ActivityQuery, ActivitySource, LaneLengths};
+use crate::calendar::LocalTime;
 use crate::drivers::DriverId;
 use crate::results::{
     RaceResult, ResultCar, ResultDriver, ResultId, ResultKind, ResultTeam, SavedResult,
 };
 use crate::series::{PointsScheme, RoundInput, SeriesId, SeriesInput, SeriesKind};
-use crate::{PenaltyTarget, ResultCorrectionKind, StatisticsFilter, overview};
+use crate::{PenaltyTarget, ResultCorrectionKind, StatisticsFilter, overview, with_practice};
 
 /// A key made of `what`.
 fn key(what: &str) -> Key {
@@ -882,6 +886,49 @@ fn the_overall_result_of_a_day_counts_no_laps_of_its_own() {
     let drivers = crate::overview(&crate::run_facts(&days, 50), &filter).drivers;
     let laps: Vec<usize> = drivers.iter().map(|row| row.figures.laps).collect();
     assert_eq!(laps, [10, 9]);
+}
+
+#[test]
+fn the_past_is_activity_of_the_track() {
+    let club = Club::new();
+    // The track is known only by its name, and that its laps were 13 m.
+    let mut choice = everything();
+    choice.kinds.remove(&ImportKind::Tracks);
+    let time = LocalTime::of_this_computer();
+    let activity = |club: &Club| {
+        let facts = with_practice(
+            crate::run_facts(&club.db.results().expect("results"), 20),
+            club.db.past_practice().expect("practice"),
+        );
+        let laps = club.db.lap_sums(&time).expect("laps");
+        let source = ActivitySource::new(Arc::new(facts), laps, &time);
+        source.activity(&ActivityQuery::default(), &LaneLengths::default(), &time)
+    };
+    club.import_as(&detailed(), &choice);
+    let past = activity(&club);
+    // 10 + 9 of the race, 5 of practice and 3 thrown away.
+    let totals = past.totals;
+    let numbers = (totals.laps, totals.races, totals.race_days, totals.drivers);
+    assert_eq!(numbers, (27, 1, 1, 2));
+    assert_eq!(totals.distance.mm, Some(27 * 13_000));
+    assert!(!totals.distance.approximate);
+    let laps: Vec<_> = past.most_laps.iter().map(|row| row.laps).collect();
+    assert_eq!(laps, [15, 9]);
+    assert_eq!(past.course.points.len(), 1);
+    assert_eq!(past.course.points[0].period, "2021-03");
+    assert_eq!(past.course.points[0].training, 5);
+    assert_eq!(past.course.points[0].races, 22);
+
+    // Without lanes the length is only about right, also of laps deleted.
+    let club = Club::new();
+    club.import_as(&plain(), &choice);
+    let past = activity(&club);
+    assert_eq!(past.totals.laps, 51);
+    assert_eq!(past.totals.races, 2);
+    assert_eq!(past.totals.distance.mm, Some(51 * 13_000));
+    assert!(past.totals.distance.approximate);
+    while (club.db.delete_laps(0, i64::MAX, 1_000).expect("deleted")).is_some() {}
+    assert_eq!(activity(&club).totals.distance, past.totals.distance);
 }
 
 #[test]

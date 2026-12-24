@@ -40,8 +40,8 @@ use crate::db::{Database, DbError};
 use crate::drivers::DriverName;
 use crate::namesakes::{name_newest, show_needed_years};
 use crate::results::{
-    ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, SavedResult,
-    in_driving_order, utc_timestamp,
+    ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, ResultRanking,
+    SavedResult, in_driving_order, utc_timestamp,
 };
 
 /// What of the saved results the statistics look at: the runs on a track
@@ -154,6 +154,9 @@ pub struct RunFacts {
     /// A race, mini race or the overall result of a race in heats: its
     /// entries drove a race.
     pub race: bool,
+    /// Most laps, then the shortest total time placed its entries: no
+    /// consistency or knock-out race, no bracket and no metre lap.
+    pub by_distance: bool,
     pub entries: Vec<EntryFacts>,
 }
 
@@ -170,12 +173,18 @@ pub struct EntryFacts {
     pub members: Vec<ResultDriver>,
     /// The saved team, if a saved team drove.
     pub team: Option<StatTeam>,
+    /// The name of the team, saved or not.
+    pub team_name: Option<String>,
     pub car: Option<ResultCar>,
     /// The place in a race of more than one entry, those disqualified
     /// before it left out; `None` when disqualified and in anything but a
     /// race.
     pub place: Option<usize>,
     pub disqualified: bool,
+    /// The laps its result counts, also in the overall result of a race in
+    /// heats, and the time for them (`None` if not known).
+    pub total_laps: usize,
+    pub total_s: Option<f64>,
     /// The laps each driver drove, in the order they first drove; empty in
     /// the overall result of a race in heats.
     pub drove: Vec<Drove>,
@@ -221,7 +230,7 @@ impl EntryFacts {
     }
 
     /// Everyone who drove the entry: the team's drivers, else the driver.
-    fn people(&self) -> impl Iterator<Item = &ResultDriver> {
+    pub(crate) fn people(&self) -> impl Iterator<Item = &ResultDriver> {
         let alone = if self.members.is_empty() {
             self.driver.as_ref()
         } else {
@@ -364,8 +373,11 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
                         short_name: team.short_name.clone(),
                     })
                 }),
+                team_name: entry.team.as_ref().map(|team| team.name.clone()),
                 car: entry.car.clone(),
                 place,
+                total_laps: entry.laps,
+                total_s: entry.time_s,
                 disqualified: entry.disqualified,
                 drove,
                 spread_s,
@@ -393,6 +405,8 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
         started_at: result.started_at.clone(),
         track: result.track.clone(),
         race,
+        by_distance: result.ranking == ResultRanking::Distance
+            && result.entries.iter().all(|entry| entry.metre_lap.is_none()),
         entries,
     }
 }
@@ -483,6 +497,7 @@ impl Database {
                         name: row.get::<_, Option<String>>(4)?.unwrap_or_default(),
                     },
                     race: false,
+                    by_distance: false,
                     entries: Vec::new(),
                 });
             }
@@ -514,17 +529,21 @@ impl Database {
                 }),
                 None => None,
             };
+            let laps = row.get(6)?;
             let entry = EntryFacts {
                 lane: row.get(5)?,
                 driver: driver.clone(),
                 members: Vec::new(),
+                team_name: team.as_ref().map(|team| team.name.clone()),
                 team,
                 car,
                 place: None,
                 disqualified: false,
+                total_laps: laps,
+                total_s: None,
                 drove: vec![Drove {
                     driver,
-                    laps: row.get(6)?,
+                    laps,
                     best_s: None,
                 }],
                 spread_s: None,
@@ -953,15 +972,15 @@ fn named(drivers: BTreeMap<i64, Option<ResultDriver>>) -> BTreeMap<i64, ResultDr
 /// The names of drivers, cars and teams as the newest of `runs` gives
 /// them.
 #[derive(Default)]
-struct Names {
-    drivers: BTreeMap<i64, ResultDriver>,
+pub(crate) struct Names {
+    pub(crate) drivers: BTreeMap<i64, ResultDriver>,
     cars: BTreeMap<i64, ResultCar>,
     teams: BTreeMap<i64, StatTeam>,
     tracks: BTreeMap<String, ResultProfile>,
 }
 
 impl Names {
-    fn of(runs: &[RunFacts]) -> Self {
+    pub(crate) fn of(runs: &[RunFacts]) -> Self {
         let mut names = Names::default();
         let mut drivers: BTreeMap<i64, Option<ResultDriver>> = BTreeMap::new();
         for run in runs {

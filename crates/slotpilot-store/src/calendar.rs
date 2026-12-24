@@ -43,6 +43,12 @@ impl Day {
         let month = if mp < 10 { mp + 3 } else { mp - 9 };
         (yoe + era * 400 + i64::from(month <= 2), month, day)
     }
+
+    /// Its month, counted from January of the year 0.
+    pub(crate) fn month(self) -> i64 {
+        let (year, month, _) = self.civil();
+        year * 12 + month - 1
+    }
 }
 
 impl fmt::Display for Day {
@@ -109,6 +115,36 @@ impl LocalTime {
             .into_iter()
             .find(is_midnight)
             .unwrap_or(before.max(after))
+    }
+
+    /// The day of each of many times, asked for in any order.
+    pub(crate) fn days(&self) -> Days<'_> {
+        Days {
+            time: self,
+            offsets: Default::default(),
+        }
+    }
+}
+
+/// Tells the days of many times, asking for the time zone only once a day
+/// (in UTC) unless the clocks change on it.
+pub(crate) struct Days<'a> {
+    time: &'a LocalTime,
+    offsets: std::collections::HashMap<i64, Option<i64>>,
+}
+
+impl Days<'_> {
+    pub fn day(&mut self, at: i64) -> Day {
+        let utc_day = at.div_euclid(DAY_S);
+        let offset = *self.offsets.entry(utc_day).or_insert_with(|| {
+            let begins = utc_day.saturating_mul(DAY_S);
+            let offset = (self.time.0)(begins);
+            (offset == (self.time.0)(begins.saturating_add(DAY_S - 1))).then_some(offset)
+        });
+        match offset {
+            Some(offset) => Day(at.saturating_add(offset).div_euclid(DAY_S)),
+            None => self.time.day(at),
+        }
     }
 }
 
@@ -236,6 +272,11 @@ pub(crate) mod tests {
             ("2026-10-26", "2026-10-25T23:00:00Z"),
         ] {
             assert_eq!(time.begins(day(date)), at(begins), "{date}");
+        }
+        let mut days = time.days();
+        for hour in 0..24 * 400 {
+            let at = at("2026-01-01T00:30:00Z") + hour * 3_600;
+            assert_eq!(days.day(at), time.day(at));
         }
     }
 
