@@ -151,6 +151,38 @@ export function privateForms(paths: readonly string[], repos: readonly string[])
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---------------------------------------------------------------------------
+// The exception for the data import
+
+/** The only file that writes out the name of the race program whose data can
+ * be imported: the name of a format there is `<name> (<kind of files>)`. */
+export const importFormatFile = 'crates/slotpilot-import/src/formats/cxp/mod.rs';
+
+/** Where that name may stand, exactly as `CLAUDE.md` allows it: the code of
+ * the format, the UI's and the handbook's pages of the data import (add them
+ * here once they exist). Nowhere else, and never in a commit message. */
+export const importNamePaths: readonly string[] = [importFormatFile];
+
+const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+/** The name of the program in the source of the format file; `null` if there
+ * is none. So the name itself stands nowhere else, not here either. */
+export function importProgramName(source: string): string | null {
+  return /\bname: "([^"(]+?) \([^")]*\)"/.exec(source)?.[1] ?? null;
+}
+
+/** The forbidden words that count in the file `where`: all of them, but on
+ * `paths` without the ways to write `name`. */
+export function forbiddenIn(
+  where: string,
+  forbidden: readonly string[],
+  name: string | null,
+  paths: readonly string[] = importNamePaths,
+): readonly string[] {
+  if (name === null || !paths.includes(where)) return forbidden;
+  return forbidden.filter((word) => plain(word) !== plain(name));
+}
+
+// ---------------------------------------------------------------------------
 // Findings
 
 export type Rule = 'forbidden-word' | 'requirement-id' | 'private-path' | 'ui-text';

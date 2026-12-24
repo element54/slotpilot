@@ -1,9 +1,15 @@
 /// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   failed,
+  forbiddenIn,
   idLikeTokens,
   idsFromNames,
+  importFormatFile,
+  importNamePaths,
+  importProgramName,
   parseArgs,
   parseWordList,
   privateForms,
@@ -128,6 +134,32 @@ describe('the scan', () => {
         ['/home/someone/club/repo', '/home/someone/club/repo/.claude/worktrees/w'],
       ),
     ).toEqual(['/home/someone/club/notes', '../notes', '../../../../notes', '/home/someone']);
+  });
+});
+
+describe('the exception for the data import', () => {
+  const words = ['Zorblax Pro', 'Zorblax-Pro', 'ZorblaxPro', 'ZorblaxV3', 'QX'];
+  const paths = ['import/format.rs'];
+  const source = `Format { id: "zp", name: "Zorblax-Pro (SQLite)" }`;
+
+  it('takes the name from the file of the format', () => {
+    expect(importProgramName(source)).toBe('Zorblax-Pro');
+    expect(importProgramName('name: "cpv", folder: "Data"')).toBeNull();
+    const file = fileURLToPath(new URL(`../../${importFormatFile}`, import.meta.url));
+    expect(importProgramName(readFileSync(file, 'utf8'))).not.toBeNull();
+  });
+
+  it('allows only the name of the program, and only on the paths listed', () => {
+    const allowed = forbiddenIn('import/format.rs', words, 'Zorblax-Pro', paths);
+    expect(allowed).toEqual(['ZorblaxV3', 'QX']);
+    for (const where of ['import/format.rs.md', 'import/other.rs', 'README.md', 'commit abc']) {
+      expect(forbiddenIn(where, words, 'Zorblax-Pro', paths)).toEqual(words);
+    }
+    expect(forbiddenIn('import/format.rs', words, null, paths)).toEqual(words);
+  });
+
+  it('lists files, never folders', () => {
+    for (const path of importNamePaths) expect(path).toMatch(/[^/]\.(rs|ts|svelte|md)$/);
   });
 });
 

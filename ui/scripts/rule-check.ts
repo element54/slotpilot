@@ -11,6 +11,9 @@
 // - Forbidden words: the names that must not appear, given from outside
 //   the repository (a file, or SLOTPILOT_FORBIDDEN_WORDS), so this script
 //   never holds them itself. Without them this part is skipped, and says so.
+//   The program whose data can be imported may be named in the files of
+//   `importNamePaths`, and only there; its name is read from the file of
+//   that format.
 // - Requirement IDs: those named by the files of the notes folder (certain),
 //   and tokens shaped like one (`XQ-12`, to judge).
 // - Private paths: the notes folder, the paths given with --private and the
@@ -33,7 +36,10 @@ import { dirname, join, resolve } from 'node:path';
 import { fail, repoDir } from './service.ts';
 import {
   failed,
+  forbiddenIn,
   idsFromNames,
+  importFormatFile,
+  importProgramName,
   parseArgs,
   parseWordList,
   privateForms,
@@ -92,6 +98,11 @@ function main() {
   const rules: Rules = { forbidden, ids, privatePaths, idLike: true };
   const findings: Finding[] = [];
 
+  const formatFile = join(repoDir, importFormatFile);
+  const importName = existsSync(formatFile)
+    ? importProgramName(readFileSync(formatFile, 'utf8'))
+    : null;
+
   // Every tracked file, and its name.
   const files = git('ls-files', '-z').split('\0').filter(Boolean);
   for (const file of files) {
@@ -108,7 +119,11 @@ function main() {
     }
     const bytes = readFileSync(path);
     if (bytes.subarray(0, 8000).includes(0)) continue;
-    const found = scan(file, bytes.toString('utf8'), { ...rules, idLike: !noIdLike.test(file) });
+    const found = scan(file, bytes.toString('utf8'), {
+      ...rules,
+      forbidden: forbiddenIn(file, forbidden, importName),
+      idLike: !noIdLike.test(file),
+    });
     findings.push(
       ...(file === 'CLAUDE.md' ? found.filter((f) => f.rule !== 'private-path') : found),
     );

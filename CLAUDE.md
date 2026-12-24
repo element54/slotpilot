@@ -136,6 +136,7 @@ Areas:
 - **Nothing checked in may name or point to the commercial software or the controller that the legacy connector talks to.** This covers identifiers, crate and feature names, file names, comments, strings, UI labels, tests, docs and commit messages.
   - Call it "legacy" (`slotpilot-cc-legacy`). The two connectors are named "Legacy Arduino Due" and "Legacy USB-Box" everywhere, in every UI language and in logs and docs; their values in track profiles and the protocol are `legacy_arduino_due` and `legacy_usb_box`.
   - Describe the hardware generically, e.g. "Arduino Due, 32 inputs / 15 outputs", not by its vendor variant names.
+  - **One exception, the data import:** it may name the program whose data it reads as a source format, in the UI, in the handbook and in the code of that format, nowhere else: not in other code, these docs, commit messages or the changelog. Only the program's name, never the controller's or other hardware names. The files are listed one by one in `importNamePaths` (`ui/scripts/rule-check-lib.ts`), which `pnpm rule-check` goes by; keep them few and call the formats by their ids everywhere else (`docs/development/data-import.md`).
 - `../private/` is local only and does use those names. When carrying text from them into a tracked file, remove the names. Never link to files in `../private/` from tracked files.
 - `../private/` also holds the confidential protocol notes. Never commit it or paste its prose. `slotpilot-cc-legacy` implements the protocols in code, limited to what the connectors need.
 
