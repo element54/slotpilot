@@ -28,6 +28,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use slotpilot_cc::InterruptionFlag;
 use slotpilot_core::{LockExt, RwLockExt};
 use uuid::Uuid;
 
@@ -279,6 +280,8 @@ pub struct BleLink {
     reopen: Reopen,
     settle: Duration,
     renewed: bool,
+    /// Set from a break until the Control Unit answers again.
+    interruption: Arc<InterruptionFlag>,
 }
 
 impl BleLink {
@@ -288,6 +291,7 @@ impl BleLink {
             reopen,
             settle: SETTLE,
             renewed: false,
+            interruption: Arc::new(InterruptionFlag::new()),
         }
     }
 
@@ -312,6 +316,9 @@ impl BleLink {
     /// Lets go of a broken link, to reach it again with the next request.
     fn broke(&mut self, error: &io::Error) {
         tracing::debug!("Control Unit: Bluetooth link broke: {error}");
+        // Before the link is let go of, which may take a moment. The
+        // Control Unit is not known to keep every pass of a break.
+        self.interruption.begin(false);
         self.link = None;
     }
 }
@@ -343,6 +350,10 @@ impl Transport for BleLink {
 
     fn renewed(&mut self) -> bool {
         std::mem::take(&mut self.renewed)
+    }
+
+    fn interruptions(&self) -> Option<Arc<InterruptionFlag>> {
+        Some(self.interruption.clone())
     }
 }
 
@@ -391,7 +402,7 @@ pub fn open_with(
 mod tests {
     use std::sync::atomic::Ordering;
 
-    use slotpilot_cc::{Drive, TrackEvent};
+    use slotpilot_cc::{Controller, Drive, TrackEvent};
 
     use super::*;
     use crate::codec::Key;
@@ -548,6 +559,23 @@ mod tests {
         }
         assert_eq!(masks(), 2);
         assert_eq!(cu.controller.ended(), None);
+        assert_eq!(cu.controller.interruption(), None);
+    }
+
+    #[test]
+    fn a_break_is_said_from_the_moment_it_is_noticed() {
+        let fake = FakeCu::default();
+        let radio = radio_with(&fake);
+        let link = radio.connect("dev-1", None).unwrap();
+        let mut link = BleLink::new(link, Box::new(|| Err(BleError::Connect("gone".into()))));
+        let interruption = link.interruptions().unwrap();
+        assert_eq!(interruption.get(), None);
+        radio.cut("dev-1");
+        assert_eq!(link.receive(Duration::from_millis(50)).unwrap(), None);
+        assert!(!interruption.get().unwrap().events_kept);
+        // It goes on until the poll loop has an answer again.
+        assert!(link.send(b"?").is_err());
+        assert!(interruption.get().is_some());
     }
 
     #[test]
@@ -563,6 +591,7 @@ mod tests {
         radio.cut("dev-1");
         until_the_end(&cu.connection.events);
         assert!(cu.controller.ended().is_some());
+        assert_eq!(cu.controller.interruption(), None);
     }
 
     #[test]

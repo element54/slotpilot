@@ -32,7 +32,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{
-    Connection, Controller, ControllerInfo, Drive, Features, FuelMode, Key as TrackKey, TrackEvent,
+    Connection, Controller, ControllerInfo, Drive, Features, FuelMode, Interruption,
+    InterruptionFlag, Key as TrackKey, TrackEvent,
 };
 use slotpilot_cc_wiring::Ended;
 use slotpilot_core::{LockExt, Timestamp};
@@ -150,6 +151,8 @@ struct Shared {
     device_id: Option<String>,
     closing: AtomicBool,
     ended: Mutex<Option<Ended>>,
+    /// The break the transport is bridging, if it does so itself.
+    interruption: Arc<InterruptionFlag>,
 }
 
 impl Shared {
@@ -207,6 +210,10 @@ impl Controller for CuController {
             device_id: self.shared.device_id.clone(),
             ..ControllerInfo::default()
         }
+    }
+
+    fn interruption(&self) -> Option<Interruption> {
+        self.shared.interruption.get()
     }
 }
 
@@ -275,6 +282,7 @@ pub fn start<T: Transport + 'static>(mut transport: T, options: Options) -> Resu
         device_id: options.device_id,
         closing: AtomicBool::new(false),
         ended: Mutex::new(None),
+        interruption: transport.interruptions().unwrap_or_default(),
     });
     // Clears a mask another program left.
     shared.queue(Request::Mask(0));
@@ -414,6 +422,7 @@ impl<T: Transport> Poller<T> {
         drop(transport);
         ended.log(NAME);
         *shared.ended.lock_or_recover() = Some(ended);
+        shared.interruption.end();
         drop(events);
     }
 
@@ -422,7 +431,10 @@ impl<T: Transport> Poller<T> {
         while self.shared.in_use() {
             let request = self.next_request();
             match self.exchange(request) {
-                Ok(Answered::Yes) => missed = 0,
+                Ok(Answered::Yes) => {
+                    missed = 0;
+                    self.shared.interruption.end();
+                }
                 Ok(Answered::No) => {
                     missed += 1;
                     tracing::debug!("{NAME}: no answer to {request:?} ({missed} in a row)");

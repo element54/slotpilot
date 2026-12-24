@@ -3,8 +3,11 @@
 //! Bluetooth LE has its own in `ble`.
 
 use std::io::{self, ErrorKind, Read, Write};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
+
+use slotpilot_cc::InterruptionFlag;
 
 use crate::codec::{END, SERIAL_START, UNKNOWN};
 
@@ -20,6 +23,11 @@ pub trait Transport: Send {
     /// it bridged itself; the Control Unit may have lost what it was told.
     fn renewed(&mut self) -> bool {
         false
+    }
+    /// Where the link says that it is bridging a break, if it does so
+    /// itself; the poll loop ends it with the next answer.
+    fn interruptions(&self) -> Option<Arc<InterruptionFlag>> {
+        None
     }
 }
 

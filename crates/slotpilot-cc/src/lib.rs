@@ -159,7 +159,17 @@
 //!   absent, and succeed once it is back;
 //! - release the device when its `Connection` and `Controller` are dropped,
 //!   so the next attempt can open it;
-//! - not retry on its own behind the service's back.
+//! - not retry on its own behind the service's back, unless it bridges a
+//!   short break as below.
+//!
+//! A connector whose device goes on by itself through a break (e.g. one
+//! that keeps its outputs and buffers its events) may bridge it: it
+//! reaches the device again for a limited time and goes on with the same
+//! [`Connection`], which ends only if that fails. The race goes on
+//! meanwhile. Such a connector says so with [`Controller::interruption`]
+//! from the moment it notices the break until the device is caught up with
+//! or the connection ends, so that race control is warned; an
+//! [`InterruptionFlag`] keeps it.
 //!
 //! The service also drops a connection and opens another one when race
 //! control chooses a track profile that connects the device otherwise; a
@@ -491,6 +501,56 @@ pub trait Controller: Send + Sync {
     fn clock_sample(&self) -> Option<ClockSample> {
         None
     }
+
+    /// The break the connector is bridging right now; `None` (the default)
+    /// while the connection is up, and for a connector that ends the
+    /// connection at a break. Asked several times a second.
+    fn interruption(&self) -> Option<Interruption> {
+        None
+    }
+}
+
+/// A break of the connection that the connector is bridging: it tries to
+/// reach the device again, and the connection ends only if it cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Interruption {
+    /// When the connector noticed it.
+    pub since: Instant,
+    /// Whether the device keeps what happens meanwhile, with its times,
+    /// and hands it over once it is reached again.
+    pub events_kept: bool,
+}
+
+/// Keeps the [`Interruption`] a connector is bridging, for
+/// [`Controller::interruption`]: its thread calls [`begin`](Self::begin)
+/// and [`end`](Self::end).
+#[derive(Debug, Default)]
+pub struct InterruptionFlag(Mutex<Option<Interruption>>);
+
+impl InterruptionFlag {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A break was noticed now; one that goes on keeps its beginning.
+    pub fn begin(&self, events_kept: bool) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(|| Interruption {
+                since: Instant::now(),
+                events_kept,
+            });
+    }
+
+    /// The device is reached again and caught up with, or given up.
+    pub fn end(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
+    pub fn get(&self) -> Option<Interruption> {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 /// One reading of the controller's clock against the host's: the host
@@ -737,6 +797,20 @@ mod tests {
             }
         }
         assert_eq!(Plain.clock_sample(), None);
+        assert_eq!(Plain.interruption(), None);
+    }
+
+    #[test]
+    fn an_interruption_keeps_its_beginning_until_it_ends() {
+        let flag = InterruptionFlag::new();
+        assert_eq!(flag.get(), None);
+        flag.begin(true);
+        let first = flag.get().unwrap();
+        assert!(first.events_kept);
+        flag.begin(false);
+        assert_eq!(flag.get(), Some(first));
+        flag.end();
+        assert_eq!(flag.get(), None);
     }
 
     #[test]
