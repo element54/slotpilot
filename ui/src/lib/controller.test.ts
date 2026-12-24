@@ -29,6 +29,7 @@ const legacy: DeviceStatus = {
   clock: 'main',
   timing_inputs: true,
   accuracy_ms: null,
+  interruption: null,
   found_config: null,
   start_lights: [],
   control_unit: null,
@@ -93,6 +94,22 @@ describe('controllerNotice', () => {
     const notice = controllerNotice({ ...legacy, state: 'updating' }, t);
     expect(notice?.alert).toBe(false);
     expect(notice?.text).toContain('firmware update');
+  });
+
+  it('says that the connection is being made again and the run goes on', () => {
+    const follow = { ...legacy, interruption: { passes_follow: true } };
+    const interrupted = 'Connection interrupted, reconnecting …';
+    expect(controllerNotice(follow, t)).toEqual({ alert: false, text: interrupted, detail: null });
+    expect(controllerNotice(follow, t, true)?.text).toBe(
+      `${interrupted} The run goes on. Passes made meanwhile are added once the device is back.`,
+    );
+    // No promise for a device that does not keep them.
+    const gone = { ...legacy, interruption: { passes_follow: false } };
+    expect(controllerNotice(gone, t, true)?.text).toBe(`${interrupted} The run goes on.`);
+    // An update or a test of the device says so itself.
+    expect(controllerNotice({ ...follow, state: 'updating' }, t, true)?.text).toBe(
+      t('controller.updating'),
+    );
   });
 
   it('shows that it connects', () => {

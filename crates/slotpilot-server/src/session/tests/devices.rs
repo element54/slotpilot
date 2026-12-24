@@ -396,6 +396,46 @@ fn a_lost_warning_device_is_logged_without_a_pause() {
 }
 
 #[test]
+fn an_interrupted_device_is_logged_and_the_run_goes_on() {
+    let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
+    let main = setup.session.track().main_device().id;
+    // Not outside a run.
+    setup.session.device_interrupted(&relays, true);
+    setup.session.device_interrupted(&relays, false);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.session.take_announcements();
+    let mut journal = Vec::new();
+    setup.at(3_000);
+    setup.session.device_interrupted(&relays, true);
+    setup.session.device_interrupted(&main, true);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    setup.at(5_000);
+    setup.session.device_interrupted(&relays, false);
+    // Nothing is announced: no sound, no speech.
+    assert_eq!(setup.session.take_announcements(), []);
+    assert_eq!(
+        device_events(&setup, ResultEventKind::ConnectionInterrupted),
+        [
+            (None, named(relays, "Relay board")),
+            (None, named(main, "Simulator"))
+        ]
+    );
+    assert_eq!(
+        device_events(&setup, ResultEventKind::ConnectionRestored),
+        [(None, named(relays, "Relay board"))]
+    );
+    // Kept for a run recovered after a crash.
+    journal_of(&mut setup, &mut journal);
+    assert!(journal.contains(&JournalEntry::Logged {
+        kind: ResultEventKind::ConnectionInterrupted,
+        lane: None,
+        device: Some(relays),
+        at_ms: 3_000,
+        by: None,
+    }));
+}
+
+#[test]
 fn a_lost_pausing_device_pauses_as_the_main_device_does() {
     let (mut setup, relays, _sim) = two_devices(OnFailure::Pause);
     let mut journal = Vec::new();

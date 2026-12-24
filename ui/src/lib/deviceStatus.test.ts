@@ -39,6 +39,7 @@ const due: DeviceStatus = {
   clock: 'main',
   timing_inputs: true,
   accuracy_ms: null,
+  interruption: null,
   found_config: null,
   start_lights: [],
   control_unit: null,
@@ -89,9 +90,9 @@ describe('deviceLevel', () => {
 
 describe('deviceStateText', () => {
   it('says each state, and not connected for one it does not know', () => {
-    expect(deviceStateText('connected', t)).toBe('Connected');
-    expect(deviceStateText('failed', t)).toBe('Failed');
-    expect(deviceStateText(retired, t)).toBe('Not connected');
+    expect(deviceStateText(due, t)).toBe('Connected');
+    expect(deviceStateText({ ...due, state: 'failed' }, t)).toBe('Failed');
+    expect(deviceStateText({ ...due, state: retired }, t)).toBe('Not connected');
   });
 });
 
@@ -113,6 +114,33 @@ describe('deviceLabel', () => {
 
   it('falls back to the id for a blank name', () => {
     expect(deviceLabel({ ...due, name: ' ' }, t)).toBe('due: Connected');
+  });
+});
+
+describe('an interrupted device', () => {
+  const broken: DeviceStatus = {
+    ...relays,
+    state: 'connected',
+    accuracy_ms: 2,
+    interruption: { passes_follow: true },
+  };
+
+  it('is warned of, not shown as failed or not connected', () => {
+    expect(deviceLevel(broken)).toBe('warn');
+    expect(deviceLabel(broken, t)).toBe('Relays: Connection interrupted, reconnecting …');
+  });
+
+  it('keeps nothing from starting and is not missing', () => {
+    expect(missingDevices([{ ...due, interruption: { passes_follow: true } }, broken])).toEqual({
+      blocking: [],
+      syncing: [],
+      missing: [],
+    });
+  });
+
+  it('is only interrupted while it counts as connected', () => {
+    expect(deviceLevel({ ...broken, state: 'failed' })).toBe('error');
+    expect(deviceStateText({ ...broken, state: 'updating' }, t)).toBe('Firmware update');
   });
 });
 
@@ -175,7 +203,7 @@ describe('a device whose firmware is updated', () => {
 
   it('is yellow and says so', () => {
     expect(deviceLevel(updated)).toBe('warn');
-    expect(deviceStateText('updating', t)).toBe('Firmware update');
+    expect(deviceStateText({ ...due, state: 'updating' }, t)).toBe('Firmware update');
   });
 
   it('holds the start, but is not called missing', () => {

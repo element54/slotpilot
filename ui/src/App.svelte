@@ -704,7 +704,7 @@
         {#if found}<p class="notice" role="status">{found}</p>{/if}
       {/each}
       {#each devices as device (device.id)}
-        {@const notice = controllerNotice(device, t)}
+        {@const notice = controllerNotice(device, t, running)}
         {#if notice}
           <!-- A device the run goes on without is only warned of. -->
           {@const alert = notice.alert && blocksStart(device)}

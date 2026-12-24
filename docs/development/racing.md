@@ -787,7 +787,7 @@ The event log records what happened in a run, for the log page, the analysis and
 - the start lights (countdown, lights out, called off);
 - each change of the track power;
 - chaos buttons;
-- lost and restored connections;
+- lost, interrupted and restored connections (an interrupted one is no pause: the run goes on);
 - the race events the analysis lists (best laps, lead changes, time up, finishes, fuel warnings, refuelling stops, reaction times);
 - each driver's reaction to the start (`reaction`, see [Reaction times](#reaction-times));
 - in a pursuit race each lane's own green (`lane_green`, see [Pursuit races](#the-pursuit-start-in-the-session));
@@ -795,7 +795,7 @@ The event log records what happened in a run, for the log page, the analysis and
 
 Some entries name their device:
 
-- lost and restored connections;
+- lost, interrupted and restored connections;
 - chaos from a device's button or switch (`chaos`, and `chaos_off` when a switch goes off again; a pause a device made becomes its `chaos` or `connection_lost` entry);
 - passes, leaves, sectors, speed traps and refuel points.
 
@@ -820,7 +820,7 @@ The session feeds the log from:
 
 A replay of the journal rebuilds it.
 
-- What a replay cannot rebuild (the start lights, the power they switch, false starts, a restored connection) is journaled as `Logged` entries, held in `pending_journal` while no run is under way and written after `Begin`.
+- What a replay cannot rebuild (the start lights, the power they switch, false starts, an interrupted or restored connection) is journaled as `Logged` entries, held in `pending_journal` while no run is under way and written after `Begin`.
 - Chaos buttons and lost connections are journaled (`Chaos`, `ConnectionLost` entries) so a replay rebuilds the events.
 
 ### Results and UI

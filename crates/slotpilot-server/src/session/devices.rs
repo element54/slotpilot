@@ -121,6 +121,21 @@ impl Session {
         }
     }
 
+    /// The connection to `device` broke and is being made again
+    /// (`interrupted`), or was in time: only logged during a run, which
+    /// goes on.
+    pub fn device_interrupted(&mut self, device: &DeviceId, interrupted: bool) {
+        if self.run.is_some() {
+            let kind = if interrupted {
+                ResultEventKind::ConnectionInterrupted
+            } else {
+                ResultEventKind::ConnectionRestored
+            };
+            let now = self.now();
+            self.log_device_event(kind, None, Some(*device), now, true);
+        }
+    }
+
     /// Pauses what runs or counts down as of `at` on the race clock, for
     /// the connection to `device` lost then, and announces it.
     fn connection_lost_at(&mut self, at: Timestamp, device: DeviceId) {

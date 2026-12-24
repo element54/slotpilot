@@ -94,14 +94,14 @@ About the search:
 - It connects to no device: it reads each device's uid from what the device advertises. A device that SlotPilot reached before is also known by what it answered then.
 - A device that advertises no uid is listed below the field but cannot be chosen.
 
-The service then finds the device by its uid alone, never by its name or address. After a short break it reconnects without the race noticing; otherwise it tries again every few seconds.
+The service then finds the device by its uid alone, never by its name or address. After a short break it reconnects and the race goes on; otherwise it tries again every few seconds.
 
 ## What SlotPilot does with the device
 
 | When | What SlotPilot does |
 |---|---|
 | **Connecting** | It greets the device, checks that it is the one the track profile names, and sets it up with the track profile's wiring: its pins, the outputs' off levels from the track profile, and its chaos inputs, which switch the outputs off in the device itself. Before the race begins, it switches every output off. |
-| **Reconnecting** | The device keeps its outputs and its setup when the connection breaks. So after a short break (a Wi-Fi drop, a moment out of Bluetooth range), after a crash of the service, or when another connection of SlotPilot's own took over, SlotPilot reconnects and the race goes on without noticing. It sets the device up anew only when its setup differs. |
+| **Reconnecting** | The device keeps its outputs and its setup when the connection breaks. So after a short break (a Wi-Fi drop, a moment out of Bluetooth range), after a crash of the service, or when another connection of SlotPilot's own took over, SlotPilot reconnects and the race goes on; passes made meanwhile are added with their times. While it reconnects, race control sees "Connection interrupted, reconnecting …". If the device is not back about 13 s after it was last heard, the connection is lost (see [When a device fails during a run](several-devices.md#when-a-device-fails-during-a-run)). It sets the device up anew only when its setup differs. |
 | **Another setup found** | If the device held the setup of another program, or SlotPilot's setup for other wiring, SlotPilot replaces it and race control says so. Check whether another program is meant to use the device, or whether the track profile fits how the device is wired. |
 | **Stopping** | When SlotPilot stops in order or restarts, or the device is not in the track profile chosen next, SlotPilot ends the connection with `BYE` while its own setup is in force. The device switches its outputs off, ends the setup and goes back to its own operation. SlotPilot sets it up anew when it is back. |
 | **Losing SlotPilot** | If SlotPilot is gone without stopping (a crash, or the connection gone for good), the device keeps its outputs as they are. A chaos button wired to the device switches them off in the device itself. |

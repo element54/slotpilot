@@ -62,6 +62,7 @@ impl Session {
             state: crate::protocol::DeviceState::Connected,
             error: None,
             detail: None,
+            interruption: None,
             found_config: None,
             control_unit: None,
         };

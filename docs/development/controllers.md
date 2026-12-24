@@ -41,7 +41,7 @@ Each is kept by a thread of its own started in `main.rs` (`connector::run`, thre
 
 - opens it;
 - reads its events;
-- and opens it again when another one is wanted (a track changed in setup) or every few seconds after a failure or a lost connection.
+- and opens it again when another one is wanted (a track changed in setup) or every few seconds after a failure or a lost connection (`RETRY` 3 s; for a device over TCP counted from the attempt's beginning with a pause of at least 0.5 s, `pause_after`, since an attempt at a device that is gone waits up to 3 s itself).
 
 `match_devices` (`devices.rs`) decides how the devices of one track go on for the next:
 
@@ -149,7 +149,7 @@ Events and losses go to the session by device (`Session::device_event`, `Session
 - A lost main device or one whose `on_failure` is `pause` pauses what runs (`connection_lost` announcement), at the controller time last seen.
 - A `warn` device's loss is only logged (run log and journal naming the device).
 - A lost device's chaos switches stay on, holding the start, until it is back.
-- An OSRP device's short break that the connector bridges is not a lost connection.
+- A break that the connector bridges is not a lost connection (see [Interrupted connections](#interrupted-connections)).
 
 No device switches off on its own when its connection is lost:
 
@@ -160,11 +160,24 @@ No device switches off on its own when its connection is lost:
   - and `slotpilot_cc_rpigpio::make_safe` does so before the process exits or replaces itself (`shutdown::perform`, `SafePins` in `main.rs`);
   - but after a kill or a hang the track power may stay on.
 
+### Interrupted connections
+
+Some connectors reach their device again themselves after a break, before the connection counts as lost: OSRP (cable, network and Bluetooth LE; the device keeps the events and hands them over) and the Carrera Control Unit over Bluetooth LE (which does not promise to keep passes). While they do, `Controller::interruption` says since when, and whether the events are kept (`events_kept`); connectors that end the connection at the first break keep the default, `None`. An OSRP break ends once the events are handed over.
+
+- `connector::run` looks at it between events. `BreakWatch` decides what race control is told:
+  - a break only once it has lasted `SHOW_BREAK_AFTER` 0.5 s since it was noticed, so one healed at once (a port closed and opened again) never shows;
+  - once shown, for at least `SHOW_BREAK_FOR` 1 s, so it does not flash up.
+- The link's state stays `connected`, and the status's device gets `interruption` with `passes_follow`: whether passes of the break are added with their times, which needs a device that keeps them, has timing inputs and has its clock matched.
+- It is gone with any change of the link's state: a lost connection, a connector test, a firmware update, another track.
+- During a run, `Session::device_interrupted` logs `connection_interrupted` when it shows and `connection_restored` when the device is back. The run goes on, and nothing is announced: no speech, no sound, nothing in the race views.
+- Not back in time, the connection is lost as above.
+
 ### Device status in the UI
 
 The status's `devices` has a `DeviceDto` per device:
 
 - kind, port or box number, network `address` and `uid` (the one found once connected if the profile names none);
+- `interruption` while a break is bridged ([Interrupted connections](#interrupted-connections)): race control sees a notice and a yellow dot (`interrupted` in `ui/src/lib/deviceStatus.ts`, `controllerNotice`), not the red of a failure;
 - `state`, error code (`wiring` for a wiring refused), the system's own words;
 - `start_lights`: its start lights in the track profile's order (`DeviceStartLightDto`), each with its `type` (`f1`, `traffic_light`, `drag_tree`) and the `lamps` wired (`LampDto`, `red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`, in this order; an output each, or an LED lamp with cells; `start_light` in `devices.rs`), for hints which light shows a start mode, since race control cannot read track profiles. The track profile keeps every output in its device's range and every LED in its shape, so a lamp listed is one the device can light;
 - `access` when the service may not open the device:

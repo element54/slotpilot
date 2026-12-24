@@ -375,6 +375,11 @@ impl Target for App {
         self.device_lost(device);
     }
 
+    fn interrupted(&self, device: &DeviceId, interrupted: bool) {
+        self.session().device_interrupted(device, interrupted);
+        self.publish();
+    }
+
     fn detach(&self, device: &DeviceId) {
         self.session().detach_device(device);
         self.publish();

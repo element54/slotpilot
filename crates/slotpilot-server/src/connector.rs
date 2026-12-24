@@ -12,9 +12,9 @@
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use slotpilot_cc::{Connection, Controller, TrackEvent};
+use slotpilot_cc::{Connection, Controller, Interruption, TrackEvent};
 use slotpilot_cc_adalight as adalight;
 use slotpilot_cc_carrera_cu as carrera_cu;
 use slotpilot_cc_legacy::{due, usbbox};
@@ -43,6 +43,14 @@ use crate::protocol::{ControllerError, DeviceState};
 
 /// How long to wait between attempts to open a controller that failed.
 pub const RETRY: Duration = Duration::from_secs(3);
+/// How short the pause between two such attempts may get, see [`pause_after`].
+const SHORTEST_PAUSE: Duration = Duration::from_millis(500);
+/// How long a break the connector bridges must last, from when it noticed
+/// it, before race control is told.
+const SHOW_BREAK_AFTER: Duration = Duration::from_millis(500);
+/// How long race control is told of a break at least, so that one healed
+/// right after does not flash up.
+const SHOW_BREAK_FOR: Duration = Duration::from_secs(1);
 /// How often the reader looks whether another controller is wanted.
 const CHECK_EVERY: Duration = Duration::from_millis(50);
 
@@ -631,6 +639,8 @@ struct Inner {
     /// Counts the changes of `wanted`, so the reader notices them.
     generation: u64,
     state: State,
+    /// The break of the connection race control is told of.
+    interruption: Option<Interruption>,
     stopped: bool,
     /// A connector test runs: no controller is opened meanwhile.
     suspended: bool,
@@ -664,6 +674,9 @@ pub struct LinkStatus {
     pub error: Option<ControllerError>,
     /// The system's own words about the failure.
     pub detail: Option<String>,
+    /// The break of the connection the connector is bridging, once it
+    /// lasts; the device counts as connected meanwhile.
+    pub interruption: Option<Interruption>,
     /// What an OSRP device held when connected, if not its configuration.
     pub found_config: Option<crate::protocol::FoundConfig>,
     /// A Carrera Control Unit's state, while connected.
@@ -696,6 +709,7 @@ impl Default for Link {
                     cu: None,
                     generation: 0,
                     state: State::Connected,
+                    interruption: None,
                     stopped: false,
                     suspended: false,
                     main: true,
@@ -722,6 +736,7 @@ impl Link {
                     cu: None,
                     generation: 0,
                     state: State::Connecting,
+                    interruption: None,
                     stopped: false,
                     suspended: false,
                     main,
@@ -916,6 +931,9 @@ impl Link {
             state,
             error: failure.as_ref().map(|failure| failure.error),
             detail: failure.and_then(|failure| failure.detail),
+            interruption: inner
+                .interruption
+                .filter(|_| inner.state == State::Connected),
             found_config: found.found_config,
             control_unit: inner
                 .cu
@@ -953,8 +971,20 @@ impl Link {
                 inner.cu = None;
             }
             inner.state = state;
+            inner.interruption = None;
             inner.found = found;
         }
+    }
+
+    /// Notes the break of the connection race control is told of, or none;
+    /// whether that changed.
+    fn set_interruption(&self, generation: u64, interruption: Option<Interruption>) -> bool {
+        let mut inner = self.lock();
+        let changed = inner.generation == generation && inner.interruption != interruption;
+        if changed {
+            inner.interruption = interruption;
+        }
+        changed
     }
 
     /// Keeps the Control Unit connected for `generation`.
@@ -1223,6 +1253,9 @@ pub trait Target: Send + Sync + 'static {
     fn event(&self, device: &DeviceId, event: TrackEvent);
     /// The connection to `device` broke.
     fn lost(&self, device: &DeviceId);
+    /// The connection to `device` broke and its connector is making it
+    /// again (`interrupted`), or has: the race goes on.
+    fn interrupted(&self, device: &DeviceId, interrupted: bool);
     /// `device`, not the main device, is not connected while a connector
     /// test has it (the simulator stands in for the main device instead).
     fn detach(&self, device: &DeviceId);
@@ -1729,6 +1762,7 @@ pub fn run(
     // A failure is logged once, not on every retry.
     let mut last_failure: Option<(Device, Failure)> = None;
     while let Some((id, wanted, generation)) = link.current() {
+        let began = Instant::now();
         let mut id = id;
         let Some(wanted) = wanted else {
             // A connector test has the port: hand the session the
@@ -1754,7 +1788,7 @@ pub fn run(
                 link.set_state(generation, State::Connected);
                 target.changed();
                 let events = simulator.events.lock_or_recover();
-                read(&mut id, link, generation, &events, target, &mut || {});
+                read(&mut id, link, generation, &events, target, &mut |_| {});
             }
             Wanted::Unusable(kind, error, detail) => {
                 tracing::warn!(
@@ -1803,14 +1837,26 @@ pub fn run(
                     link.set_leds(generation, leds);
                     link.set_cu(generation, cu);
                     target.changed();
+                    let attached = Instant::now();
+                    let controller = connection.controller.clone();
+                    let mut watch = BreakWatch::default();
                     let how = read(
                         &mut id,
                         link,
                         generation,
                         &connection.events,
                         target,
-                        &mut || {},
+                        &mut |id| {
+                            let told = watch.look(Instant::now(), controller.interruption());
+                            if link.set_interruption(generation, watch.shown()) {
+                                target.changed();
+                            }
+                            if let Some(interrupted) = told {
+                                target.interrupted(id, interrupted);
+                            }
+                        },
                     );
+                    drop(controller);
                     // Another controller is wanted, or this one is gone. The
                     // race keeps it until it gets the next one, so it is
                     // closed by hand (an OSRP device with `BYE`, which waits
@@ -1826,11 +1872,12 @@ pub fn run(
                             error: ControllerError::Lost,
                             detail,
                         };
+                        let pause = pause_after(&device, retry, attached.elapsed());
                         last_failure = Some((device, failure.clone()));
                         link.set_state(generation, State::Failed(failure));
                         id = link.device_at(generation).unwrap_or(id);
                         target.lost(&id);
-                        link.wait_for_change(generation, Some(retry));
+                        link.wait_for_change(generation, Some(pause));
                     }
                 }
                 // Something else is wanted meanwhile.
@@ -1850,10 +1897,75 @@ pub fn run(
                     // A failure stays shown while it is tried again.
                     link.set_state(generation, State::Failed(error));
                     target.changed();
-                    link.wait_for_change(generation, Some(retry));
+                    let pause = pause_after(&device, retry, began.elapsed());
+                    link.wait_for_change(generation, Some(pause));
                 }
             },
         }
+    }
+}
+
+/// How long to wait before the next attempt to open `device` after one
+/// that took `took` (or a connection that lasted so long): `retry`, but for
+/// a device reached over TCP counted from the attempt's beginning, since an
+/// attempt at a device that is gone waits for seconds itself, and a network
+/// that is back in the pause after it would go unnoticed. Others keep the
+/// whole pause: a search over Bluetooth LE takes the radio from other
+/// devices.
+fn pause_after(device: &Device, retry: Duration, took: Duration) -> Duration {
+    match device {
+        Device::OsrpTcp(_) => retry.saturating_sub(took).max(SHORTEST_PAUSE.min(retry)),
+        _ => retry,
+    }
+}
+
+/// What race control is told of the breaks a connector bridges: a break
+/// once it lasts [`SHOW_BREAK_AFTER`], then for [`SHOW_BREAK_FOR`] at least.
+#[derive(Debug, Default)]
+struct BreakWatch {
+    /// The break told of last and since when it is shown.
+    shown: Option<(Interruption, Instant)>,
+    /// Whether the break shown is over.
+    over: bool,
+}
+
+impl BreakWatch {
+    /// Takes how the connection stands at `now`; `Some(true)` when a break
+    /// is to be told of, `Some(false)` when it is over.
+    fn look(&mut self, now: Instant, interruption: Option<Interruption>) -> Option<bool> {
+        let lasting = interruption
+            .filter(|broken| now.saturating_duration_since(broken.since) >= SHOW_BREAK_AFTER);
+        let told = match (self.shown, lasting) {
+            (None, Some(broken)) => {
+                self.shown = Some((broken, now));
+                Some(true)
+            }
+            (Some((_, since)), Some(broken)) if self.over => {
+                self.shown = Some((broken, since));
+                Some(true)
+            }
+            (Some((told, _)), None) if !self.over && interruption != Some(told) => {
+                self.over = true;
+                Some(false)
+            }
+            _ => None,
+        };
+        if told == Some(true) {
+            self.over = false;
+        }
+        if self.over
+            && let Some((_, since)) = self.shown
+            && now.saturating_duration_since(since) >= SHOW_BREAK_FOR
+        {
+            self.shown = None;
+            self.over = false;
+        }
+        told
+    }
+
+    /// The break to show, if any.
+    fn shown(&self) -> Option<Interruption> {
+        self.shown.map(|(broken, _)| broken)
     }
 }
 
@@ -1867,17 +1979,21 @@ enum Read {
 
 /// Hands the events over until another controller is wanted or the
 /// connection ends, each under the id the device has then, kept in
-/// `device`.
+/// `device`; `meanwhile` is called with that id in between, every
+/// [`CHECK_EVERY`] at least.
 fn read(
     device: &mut DeviceId,
     link: &Link,
     generation: u64,
     events: &Receiver<TrackEvent>,
     target: &impl Target,
-    meanwhile: &mut dyn FnMut(),
+    meanwhile: &mut dyn FnMut(&DeviceId),
 ) -> Read {
     loop {
-        meanwhile();
+        if let Some(now) = link.device_at(generation) {
+            *device = now;
+        }
+        meanwhile(device);
         match events.recv_timeout(CHECK_EVERY) {
             Ok(event) => {
                 tracing::debug!("track event: {event:?}");
@@ -2180,6 +2296,7 @@ pub(crate) mod tests {
         Detached,
         Event(TrackEvent),
         Lost,
+        Interrupted(bool),
         Changed,
     }
 
@@ -2200,6 +2317,13 @@ pub(crate) mod tests {
         }
         fn lost(&self, _device: &DeviceId) {
             let _ = self.0.lock().unwrap().send(Report::Lost);
+        }
+        fn interrupted(&self, _device: &DeviceId, interrupted: bool) {
+            let _ = self
+                .0
+                .lock()
+                .unwrap()
+                .send(Report::Interrupted(interrupted));
         }
         fn detach(&self, _device: &DeviceId) {
             *self.1.lock().unwrap() = None;
@@ -2879,7 +3003,7 @@ pub(crate) mod tests {
     }
 
     /// OSRP timing for tests: answers and breaks noticed at once.
-    fn quick_osrp() -> osrp::Timing {
+    pub(crate) fn quick_osrp() -> osrp::Timing {
         osrp::Timing {
             host: osrp::host::HostTiming {
                 response: Duration::from_millis(150),
@@ -2935,7 +3059,8 @@ pub(crate) mod tests {
         loop {
             match harness.next() {
                 Report::Event(TrackEvent::Pass { lane, .. }) => break assert_eq!(lane, 1),
-                Report::Event(_) => {}
+                // On a slow machine the break may last long enough to show.
+                Report::Event(_) | Report::Changed | Report::Interrupted(_) => {}
                 other => panic!("{other:?} before the pass"),
             }
         }
@@ -3083,7 +3208,8 @@ pub(crate) mod tests {
         loop {
             match harness.next() {
                 Report::Event(TrackEvent::Pass { lane, .. }) => break assert_eq!(lane, 1),
-                Report::Event(_) => {}
+                // On a slow machine the break may last long enough to show.
+                Report::Event(_) | Report::Changed | Report::Interrupted(_) => {}
                 other => panic!("{other:?} before the pass"),
             }
         }
@@ -3839,6 +3965,190 @@ pub(crate) mod tests {
         let before = fake.lock().unwrap().received.len();
         thread::sleep(Duration::from_millis(300));
         assert_eq!(fake.lock().unwrap().received.len(), before, "still talking");
+    }
+
+    #[test]
+    fn a_break_is_told_of_once_it_lasts_and_then_long_enough_to_read() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let broken = |ms| {
+            Some(Interruption {
+                since: at(ms),
+                events_kept: true,
+            })
+        };
+        // Healed within half a second: nothing.
+        let mut watch = BreakWatch::default();
+        assert_eq!(watch.look(at(0), None), None);
+        assert_eq!(watch.look(at(100), broken(50)), None);
+        assert_eq!(watch.look(at(500), None), None);
+        assert_eq!(watch.shown(), None);
+        // One that lasts is told of once, its end at once, and it stays
+        // shown for a second.
+        assert_eq!(watch.look(at(1_100), broken(1_000)), None);
+        assert_eq!(watch.look(at(1_500), broken(1_000)), Some(true));
+        assert_eq!(watch.look(at(1_550), broken(1_000)), None);
+        assert_eq!(watch.shown(), broken(1_000));
+        assert_eq!(watch.look(at(1_600), None), Some(false));
+        assert_eq!(watch.look(at(2_400), None), None);
+        assert_eq!(watch.shown(), broken(1_000));
+        assert_eq!(watch.look(at(2_500), None), None);
+        assert_eq!(watch.shown(), None);
+        // Broken again while it is still shown: told of again, no gap.
+        assert_eq!(watch.look(at(4_000), broken(3_000)), Some(true));
+        assert_eq!(watch.look(at(4_050), None), Some(false));
+        assert_eq!(watch.look(at(4_650), broken(4_100)), Some(true));
+        assert_eq!(watch.look(at(9_000), broken(4_100)), None);
+        assert_eq!(watch.shown(), broken(4_100));
+        // Over after long enough: gone at once.
+        assert_eq!(watch.look(at(9_050), None), Some(false));
+        assert_eq!(watch.shown(), None);
+    }
+
+    #[test]
+    fn a_device_over_tcp_is_tried_again_soon_after_a_long_attempt() {
+        let secs = Duration::from_secs;
+        let tcp = Device::OsrpTcp(OsrpTarget::Uid("F00D".into()));
+        assert_eq!(pause_after(&tcp, RETRY, Duration::ZERO), RETRY);
+        assert_eq!(pause_after(&tcp, RETRY, secs(1)), secs(2));
+        assert_eq!(pause_after(&tcp, RETRY, secs(3)), SHORTEST_PAUSE);
+        let short = Duration::from_millis(50);
+        assert_eq!(pause_after(&tcp, short, secs(3)), short);
+        let ble = Device::OsrpBle("F00D".into());
+        assert_eq!(pause_after(&ble, RETRY, secs(6)), RETRY);
+    }
+
+    /// Opens the one fake OSRP device; reached again after a break only
+    /// while `reachable` says so.
+    pub(crate) fn broken_osrp_opener(
+        fake: Arc<Mutex<osrp::fake::FakeState>>,
+        reachable: Arc<std::sync::atomic::AtomicBool>,
+        resume_within: Duration,
+    ) -> Opener {
+        use std::sync::atomic::Ordering;
+        Box::new(move |_device, config| {
+            let connect = |fake: &Arc<Mutex<osrp::fake::FakeState>>,
+                           reachable: &std::sync::atomic::AtomicBool| {
+                if !reachable.load(Ordering::Relaxed) {
+                    return Err(osrp::OpenError::NoAnswer);
+                }
+                osrp::fake::FakeDevice::connect(fake).map_err(osrp::OpenError::Connect)
+            };
+            let stream = connect(&fake, &reachable)?;
+            let again = (fake.clone(), reachable.clone());
+            let timing = osrp::Timing {
+                resume_within,
+                ..quick_osrp()
+            };
+            let options = osrp::Options::new(timing)
+                .reopening(Box::new(move |_| connect(&again.0, &again.1)));
+            osrp::start(stream, config, options)
+                .map(Opened::from)
+                .map_err(Failure::from)
+        })
+    }
+
+    #[test]
+    fn a_break_that_lasts_is_reported_and_over_once_the_device_is_back() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (_, fake) = osrp::fake::FakeDevice::new();
+        let reachable = Arc::new(AtomicBool::new(true));
+        let opener = broken_osrp_opener(fake.clone(), reachable.clone(), Duration::from_secs(60));
+        let harness = Harness::with(opener, mpsc::channel().1);
+        harness
+            .link
+            .want(due(), wanted(&osrp_track("/dev/ttyACM1")));
+        harness.wait_for(Link::connected);
+        assert_eq!(harness.link.status().interruption, None);
+
+        // Silent, then out of reach: noticed, told of, still connected.
+        reachable.store(false, Ordering::Relaxed);
+        fake.lock().unwrap().cut();
+        harness.until(|report| matches!(report, Report::Interrupted(true)));
+        let status = harness.link.status();
+        assert_eq!(status.state, DeviceState::Connected);
+        assert!(status.interruption.unwrap().events_kept);
+        fake.lock().unwrap().set_input(1, Level::Low);
+
+        reachable.store(true, Ordering::Relaxed);
+        // The pass handed over comes, nothing was lost, and it is over.
+        let (mut passed, mut over) = (false, false);
+        while !passed || !over {
+            match harness.next() {
+                Report::Event(TrackEvent::Pass { lane, .. }) => {
+                    assert_eq!(lane, 0);
+                    passed = true;
+                }
+                Report::Interrupted(interrupted) => {
+                    assert!(!interrupted);
+                    over = true;
+                }
+                Report::Event(_) | Report::Changed => {}
+                other => panic!("{other:?} in the break"),
+            }
+        }
+        harness.wait_for(|link| link.status().interruption.is_none());
+        assert!(harness.link.connected());
+    }
+
+    #[test]
+    fn a_break_that_is_not_healed_ends_as_a_lost_connection() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let (_, fake) = osrp::fake::FakeDevice::new();
+        let reachable = Arc::new(AtomicBool::new(true));
+        let opener = broken_osrp_opener(
+            fake.clone(),
+            reachable.clone(),
+            Duration::from_millis(1_500),
+        );
+        let harness = Harness::with(opener, mpsc::channel().1);
+        harness
+            .link
+            .want(due(), wanted(&osrp_track("/dev/ttyACM1")));
+        harness.wait_for(Link::connected);
+        reachable.store(false, Ordering::Relaxed);
+        fake.lock().unwrap().cut();
+        harness.until(|report| matches!(report, Report::Interrupted(true)));
+        harness.until(|report| matches!(report, Report::Lost | Report::Interrupted(false)));
+        let status = harness.link.status();
+        assert_eq!(status.state, DeviceState::Failed);
+        assert_eq!(status.interruption, None);
+    }
+
+    #[test]
+    fn a_device_handed_over_during_a_break_is_not_interrupted() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        for update in [false, true] {
+            let (_, fake) = osrp::fake::FakeDevice::new();
+            let reachable = Arc::new(AtomicBool::new(true));
+            let opener =
+                broken_osrp_opener(fake.clone(), reachable.clone(), Duration::from_secs(60));
+            let harness = Harness::with(opener, mpsc::channel().1);
+            harness
+                .link
+                .want(due(), wanted(&osrp_track("/dev/ttyACM1")));
+            harness.wait_for(Link::connected);
+            // Handed over with nothing amiss: no break is told of.
+            let hand_over = || match update {
+                true => harness.link.suspend_for_update(),
+                false => harness.link.suspend(true),
+            };
+            hand_over();
+            assert_eq!(harness.link.status().interruption, None);
+            thread::sleep(SHOW_BREAK_AFTER + Duration::from_millis(200));
+            assert_eq!(harness.link.status().interruption, None);
+            while let Ok(report) = harness.reports.try_recv() {
+                assert!(!matches!(report, Report::Interrupted(_)), "{report:?}");
+            }
+            // And one shown is gone with it.
+            harness.link.suspend(false);
+            harness.wait_for(Link::connected);
+            reachable.store(false, Ordering::Relaxed);
+            fake.lock().unwrap().cut();
+            harness.wait_for(|link| link.status().interruption.is_some());
+            hand_over();
+            assert_eq!(harness.link.status().interruption, None);
+        }
     }
 
     #[test]

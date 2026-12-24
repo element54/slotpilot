@@ -856,6 +856,7 @@ export type DeviceDto = {
   found_config: FoundConfig | null;
   /** @description The id the track profile gives it. */
   id: DeviceId;
+  interruption: Interruption | null;
   kind: ControllerKind;
   /** @description Whether it is the main device, whose clock times the race. */
   main: boolean;
@@ -1061,6 +1062,16 @@ export type Heat = {
   round: Round;
   /** @description Who drives on which lane; lanes left empty have no seat. */
   seats: Seat[];
+};
+
+/** @description A break of the connection to a device that the service is bridging. */
+export type Interruption = {
+  /**
+   * @description Whether the device keeps the passes meanwhile with their times, so
+   *     that they are added once it is back. `false` for a device that does
+   *     not, that has no timing inputs or whose clock is not matched.
+   */
+  passes_follow: boolean;
 };
 
 /** @description When a driver went out of a knock-out race. */

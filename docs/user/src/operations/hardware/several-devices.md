@@ -83,7 +83,11 @@ Devices that only warn and are not connected are named too ("Not connected, the 
 - **The main device, or a device set to Pause the run**: the run pauses at the time last seen from the device, and the displays announce "Connection to the controller lost". Once the device is back, race control resumes as after any pause.
 - **A device set to Only warn**: the run goes on. Whatever was on it (timing points, a speed trap, start lamps) is missing until it is back; the loss is in the run's event log.
 - A chaos switch on a lost device stays on, holding the start, until the device is back.
-- An OSRP device's short break that SlotPilot bridges is not a lost connection; the race does not notice it.
+- A short break is not a lost connection yet: SlotPilot reconnects to an OSRP device, or to a Carrera Digital Control Unit over Bluetooth LE, on its own.
+  - The run goes on. Race control sees "Connection interrupted, reconnecting …" with the device's name if there are several, and its dot at the top turns yellow. The race views show and announce nothing.
+  - An OSRP device keeps the passes made meanwhile, and they are added once it is back.
+  - Only if the device does not come back in time, for OSRP about 13 s after it was last heard, does the connection count as lost, as above.
+  - The event log has "connection interrupted" and "connection restored".
 
 > **Warning:** No device switches its outputs off on its own when its connection is lost. Keep a way to cut the track power by hand.
 >

@@ -18,6 +18,14 @@ pub struct DeviceDto {
     /// device, whose failure always pauses the race.
     pub on_failure: OnFailure,
     pub state: DeviceState,
+    /// A break of the connection the service is bridging right now: the
+    /// device does not answer and is being reached again. The state stays
+    /// `connected` and a run goes on; only if the device does not come
+    /// back within some seconds the connection counts as lost (`failed`).
+    /// `null` while nothing is amiss, and during a break so short that
+    /// there is nothing to tell.
+    #[schema(required = true)]
+    pub interruption: Option<InterruptionDto>,
     /// Why it is not connected, if it failed.
     #[schema(required = true)]
     pub error: Option<ControllerError>,
@@ -65,6 +73,16 @@ pub struct DeviceDto {
     /// other device and before its first status.
     #[schema(required = true)]
     pub control_unit: Option<ControlUnitDto>,
+}
+
+/// A break of the connection to a device that the service is bridging.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[schema(as = Interruption)]
+pub struct InterruptionDto {
+    /// Whether the device keeps the passes meanwhile with their times, so
+    /// that they are added once it is back. `false` for a device that does
+    /// not, that has no timing inputs or whose clock is not matched.
+    pub passes_follow: bool,
 }
 
 /// What a connected Carrera Control Unit reports of itself.

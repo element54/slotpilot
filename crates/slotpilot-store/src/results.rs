@@ -580,6 +580,9 @@ pub enum ResultEventKind {
     PowerOff,
     /// The connection to the track controller is back.
     ConnectionRestored,
+    /// The connection to a device of the track broke and its connector
+    /// tries to reach it again; the run goes on meanwhile.
+    ConnectionInterrupted,
     /// A driver got a penalty; `penalty` says which.
     Penalty,
     /// Race control took a penalty back; `penalty` says which.

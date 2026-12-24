@@ -238,6 +238,9 @@ describe('eventLabel', () => {
       'chaos (lane 2) · Relay board',
     );
     expect(eventLabel(event('connection_restored', 3), name, t)).toBe('connection restored');
+    expect(eventLabel(event('connection_interrupted', 3), name, t)).toBe('connection interrupted');
+    // The run went on: no pause in the chart.
+    expect(pauseLaps([event('connection_interrupted', 3)])).toEqual([]);
   });
 
   it('says which penalty an event is about', () => {

@@ -3,6 +3,7 @@
 // whether the simulator plays the track, and what to show while a
 // device's connection is not up.
 
+import { interrupted } from './deviceStatus';
 import type { MessageKey, Translate } from './i18n';
 import type { DeviceStatus } from './protocol';
 
@@ -74,12 +75,22 @@ interface ControllerNotice {
   detail: string | null;
 }
 
-/** What race control is told while the controller is not connected;
- * `null` when it is. */
+/** What race control is told while the controller is not connected, or its
+ * connection is interrupted and being made again, which a run (`running`)
+ * goes on through; `null` when all is well. */
 export function controllerNotice(
   controller: ControllerStatus | null,
   t: Translate,
+  running = false,
 ): ControllerNotice | null {
+  if (controller !== null && interrupted(controller)) {
+    const text = [t('controller.interrupted')];
+    if (running) text.push(t('controller.interrupted_run'));
+    if (running && controller.interruption?.passes_follow) {
+      text.push(t('controller.interrupted_passes'));
+    }
+    return { alert: false, text: text.join(' '), detail: null };
+  }
   // Connected, or in a state this UI does not know: nothing to say.
   if (
     controller === null ||

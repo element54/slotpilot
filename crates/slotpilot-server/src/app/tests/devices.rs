@@ -153,6 +153,7 @@ fn a_track_on_the_legacy_due_needs_it_connected() {
             "clock": "main",
             "timing_inputs": true,
             "accuracy_ms": null,
+            "interruption": null,
             "found_config": null,
             "start_lights": [],
             "control_unit": null
@@ -754,5 +755,127 @@ fn start_waits_until_devices_with_timing_inputs_are_synced() {
     }
     assert!(status(&app)["devices"][1]["accuracy_ms"].as_u64().is_some());
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    app.links().stop();
+}
+
+/// A track on two OSRP devices: the main one, "box", with the sensors, and
+/// "relays" (pausing the race when it fails) with the lanes' relays.
+const TWO_OSRP_TRACK: &str = r##"{
+        "format": "slotpilot.track", "version": 2, "name": "Two devices",
+        "grid": "past_line",
+        "devices": [
+            {"id": "box", "name": "Box", "main": true,
+             "connection": {"kind": "osrp_serial", "port": "/dev/ttyACM0"}},
+            {"id": "relays", "name": "Relays",
+             "connection": {"kind": "osrp_serial", "port": "/dev/ttyACM1"}}
+        ],
+        "lanes": [
+            {"color": "#3b82f6", "min_lap_s": 0.05,
+             "sensor": {"device": "box", "input": 1, "active": "low"},
+             "power": {"device": "relays", "output": 5, "on": "high"}},
+            {"color": "#ef4444", "min_lap_s": 0.05,
+             "sensor": {"device": "box", "input": 2, "active": "low"},
+             "power": {"device": "relays", "output": 6, "on": "high"}}
+        ]
+    }"##;
+
+#[test]
+fn a_race_goes_on_through_a_break_and_pauses_only_if_it_is_not_healed() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (app, _events, folder) = app();
+    // Each device by its port, and whether it can be reached.
+    let devices = [("/dev/ttyACM0", "F00D"), ("/dev/ttyACM1", "BEEF")].map(|(port, uid)| {
+        let (_, fake) = slotpilot_cc_osrp::fake::FakeDevice::new();
+        fake.lock().unwrap().uid = uid.into();
+        (port, fake, Arc::new(AtomicBool::new(true)))
+    });
+    let (thread_app, openers) = (app.clone(), devices.clone());
+    app.links().spawn_with(move |_id, link| {
+        let (app, link, devices) = (thread_app.clone(), link.clone(), openers.clone());
+        std::thread::spawn(move || {
+            let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
+            let open: crate::connector::Opener = Box::new(move |device, config| {
+                let (_, fake, reachable) = devices
+                    .iter()
+                    .find(|(port, ..)| device.port() == Some(port))
+                    .expect("one of the two");
+                let within = Duration::from_secs(4);
+                crate::connector::tests::broken_osrp_opener(
+                    fake.clone(),
+                    reachable.clone(),
+                    within,
+                )(device, config)
+            });
+            let retry = Duration::from_millis(50);
+            crate::connector::run(&link, &app, &sim, &simulator.into(), open, retry);
+        });
+    });
+    fs::write(folder.path().join("tracks/two.json"), TWO_OSRP_TRACK).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"select_track","id":"two"}"#, STAFF)
+        .unwrap();
+    wait_for_status(&app, all_connected);
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    wait_for_snapshot(&app, |s| s["state"] == "running");
+    let interruptions = |status: &Value| {
+        let of = |device: usize| status["devices"][device]["interruption"].clone();
+        (of(0), of(1))
+    };
+    let pass = |lane: u8| {
+        use slotpilot_cc_wiring::Level;
+        let mut fake = devices[0].1.lock().unwrap();
+        fake.now += 200_000;
+        fake.set_input(lane + 1, Level::Low);
+        fake.now += 20_000;
+        fake.set_input(lane + 1, Level::High);
+    };
+
+    // The relays' device: only it is named, it brings no passes, and the
+    // main device's still count.
+    let (_, relays, relays_reachable) = &devices[1];
+    relays_reachable.store(false, Ordering::Relaxed);
+    relays.lock().unwrap().cut();
+    let broken = wait_for_status(&app, |s| !s["devices"][1]["interruption"].is_null());
+    assert_eq!(
+        interruptions(&broken),
+        (Value::Null, json!({"passes_follow": false}))
+    );
+    assert!(all_connected(&broken));
+    pass(0);
+    wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
+    relays_reachable.store(true, Ordering::Relaxed);
+    wait_for_status(&app, |s| s["devices"][1]["interruption"].is_null());
+    assert_eq!(snapshot(&app)["state"], "running");
+
+    // The main device: a pass of the break is added once it is back.
+    let (_, main, main_reachable) = &devices[0];
+    main_reachable.store(false, Ordering::Relaxed);
+    main.lock().unwrap().cut();
+    let broken = wait_for_status(&app, |s| !s["devices"][0]["interruption"].is_null());
+    assert_eq!(
+        interruptions(&broken),
+        (json!({"passes_follow": true}), Value::Null)
+    );
+    pass(0);
+    assert_eq!(snapshot(&app)["standings"][0]["laps"], 1);
+    main_reachable.store(true, Ordering::Relaxed);
+    wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 2);
+    wait_for_status(&app, |s| s["devices"][0]["interruption"].is_null());
+    assert_eq!(snapshot(&app)["state"], "running");
+
+    // Not back in time: the race pauses as at any lost connection.
+    main_reachable.store(false, Ordering::Relaxed);
+    main.lock().unwrap().cut();
+    wait_for_status(&app, |s| !s["devices"][0]["interruption"].is_null());
+    assert_eq!(snapshot(&app)["state"], "running");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while snapshot(&app)["state"] != "paused" {
+        assert!(Instant::now() < deadline, "the race does not pause");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let status = status(&app);
+    assert_eq!(status["devices"][0]["state"], "failed");
+    assert_eq!(status["devices"][0]["error"], "lost");
+    assert_eq!(interruptions(&status), (Value::Null, Value::Null));
     app.links().stop();
 }

@@ -140,7 +140,10 @@ Lines carry a CRC (`line`): lines from the device must carry an upper-case check
 - These events are never passed on:
   - those up to the `last` of its first `HELLO` (buffered before it started, e.g. while the service was away with its configuration still in force; a crash recovery pauses the run at its last known time, so such passes could not count anyway);
   - those up to the `last` of the `HELLO` before it configures the device.
-- After a break it reaches the device again within `Timing::resume_within` and greets it without `BYE`. The device keeps its configuration and outputs, and the events of the break are passed on, so the race sees no break.
+- After a break it reaches the device again within `Timing::resume_within` and greets it without `BYE`. The device keeps its configuration and outputs, and the events of the break are passed on, so the race goes on.
+  - No attempt outlasts that time: `Reopen` is given its end, so a device out of reach is lost 13 s after its last line (3 s of `silence`, 10 s of `resume_within`). Over the network the last address is tried first, then the name or uid is looked up again.
+  - A device that takes the connection but does not answer ends it as well: one opened at the last moment gets `LAST_ANSWER` 0.5 s for its first line, and setting it up may take `Timing::startup`.
+  - `OsrpController::interruption` reports the break meanwhile ([Interrupted connections](controllers.md#interrupted-connections)).
 - A new `boot` ends the connection as lost. Events the device lost (`LOST`) do not: they are reported as `EventsLost`, and the host reads the levels again with `IO`. When managing, a new `boot` only starts the device time seen anew, so `now()` follows the device's new clock.
 - `close` says `BYE` (outputs off) only while this host's configuration is in force (when managing, also while none is), never over another's, and waits for the answer.
 - `found_cfg` is the configuration the device had when first greeted, if not this host's.

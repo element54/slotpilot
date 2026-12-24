@@ -4,11 +4,11 @@
 // the tooltip and screen readers; and which devices a run still waits for.
 
 import type { MessageKey, Params } from './i18n';
-import type { DeviceState, DeviceStatus } from './protocol';
+import type { DeviceStatus } from './protocol';
 
 /** How a device's dot looks: green (connected), yellow (connecting, under
- * test, its firmware being updated, or a device with timing inputs whose clock is not closely matched,
- * `clockIssue`), red (failed), grey (not connected in any other way, e.g.
+ * test, its firmware being updated, its connection interrupted, or a device
+ * with timing inputs whose clock is not closely matched, `clockIssue`), red (failed), grey (not connected in any other way, e.g.
  * a state this UI does not know). */
 export type DeviceLevel = 'ok' | 'warn' | 'error' | 'off';
 
@@ -16,6 +16,7 @@ export type DeviceLevel = 'ok' | 'warn' | 'error' | 'off';
  * on the main device's clock too loosely for timing, so it is warned of. */
 export const ACCURACY_WARN_MS = 5;
 
+type StateFields = 'state' | 'interruption';
 type ClockFields = 'state' | 'clock' | 'timing_inputs' | 'accuracy_ms';
 
 /** What is amiss with the clock of a connected device with timing inputs:
@@ -36,10 +37,16 @@ export function clockIssue(device: Pick<DeviceStatus, ClockFields>): ClockIssue 
   }
 }
 
-export function deviceLevel(device: Pick<DeviceStatus, ClockFields>): DeviceLevel {
+/** Whether the connection to a device broke and the service is making it
+ * again; a run goes on meanwhile, and the device still counts as connected. */
+export function interrupted(device: Pick<DeviceStatus, StateFields>): boolean {
+  return device.state === 'connected' && device.interruption !== null;
+}
+
+export function deviceLevel(device: Pick<DeviceStatus, StateFields | ClockFields>): DeviceLevel {
   switch (device.state) {
     case 'connected':
-      return clockIssue(device) === null ? 'ok' : 'warn';
+      return clockIssue(device) === null && !interrupted(device) ? 'ok' : 'warn';
     case 'connecting':
     case 'testing':
     case 'updating':
@@ -64,10 +71,11 @@ const STATE_KEYS: Partial<Record<string, MessageKey>> = {
 /** A device's state in words, e.g. `Connected`; `Not connected` for a
  * state this UI does not know. */
 export function deviceStateText(
-  state: DeviceState,
+  device: Pick<DeviceStatus, StateFields>,
   t: (key: MessageKey, params?: Params) => string,
 ): string {
-  return t(STATE_KEYS[state] ?? 'devices.state.off');
+  if (interrupted(device)) return t('devices.state.interrupted');
+  return t(STATE_KEYS[device.state] ?? 'devices.state.off');
 }
 
 const CLOCK_KEYS: Partial<Record<string, MessageKey>> = {
@@ -95,11 +103,11 @@ export function clockText(
 /** A device's state in words, with its name and, where it matters, how its
  * clock is matched: `Box: Connected (Clock matched · ±1 ms)`. */
 export function deviceLabel(
-  device: Pick<DeviceStatus, 'name' | 'id' | 'main' | ClockFields>,
+  device: Pick<DeviceStatus, 'name' | 'id' | 'main' | StateFields | ClockFields>,
   t: (key: MessageKey, params?: Params) => string,
 ): string {
-  const state = deviceStateText(device.state, t);
-  const clock = clockText(device, t);
+  const state = deviceStateText(device, t);
+  const clock = interrupted(device) ? null : clockText(device, t);
   return t('devices.label', {
     name: shownName(device),
     state: clock === null ? state : `${state} (${clock})`,

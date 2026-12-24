@@ -480,6 +480,7 @@ const de = {
   'devices.state.updating': 'Firmware-Update',
   'devices.state.off': 'Nicht verbunden',
   'devices.accuracy': '±{ms} ms',
+  'devices.state.interrupted': 'Verbindung unterbrochen, wird wiederhergestellt …',
   'devices.clock.synced': 'Uhr abgeglichen',
   'devices.clock.syncing': 'Uhr wird abgeglichen …',
   'devices.clock.unsynced': 'Uhr nicht abgeglichen',
@@ -489,6 +490,10 @@ const de = {
     'Connector-Test läuft: Ein Administrator testet einen Connector. Die Bahn wird danach wieder verbunden.',
   'controller.updating':
     'Ein Firmware-Update läuft. Bis es fertig ist, startet nichts; danach verbindet sich SlotPilot wieder mit dem Gerät.',
+  'controller.interrupted': 'Verbindung unterbrochen, wird wiederhergestellt …',
+  'controller.interrupted_run': 'Der Lauf geht weiter.',
+  'controller.interrupted_passes':
+    'Durchfahrten in dieser Zeit werden nachgetragen, sobald das Gerät wieder da ist.',
   'controller.connecting': 'Verbinde mit {device} an {place} …',
   'controller.connecting_kind': 'Verbinde mit {device} …',
   'controller.connecting_uid': 'Suche das OSRP-Gerät {uid} im Netzwerk …',
@@ -2521,6 +2526,7 @@ const de = {
   'analysis.event.countdown_aborted': 'Startampel abgebrochen',
   'analysis.event.power_on': 'Fahrstrom an',
   'analysis.event.power_off': 'Fahrstrom aus',
+  'analysis.event.connection_interrupted': 'Verbindung unterbrochen',
   'analysis.event.connection_restored': 'Verbindung wieder da',
   'analysis.event.penalty': 'Strafe für {name}',
   'analysis.event.penalty_revoked': 'Strafe für {name} zurückgenommen',

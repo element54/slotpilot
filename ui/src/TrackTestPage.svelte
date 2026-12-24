@@ -298,7 +298,7 @@
     ontoggle={(event) => (opened[device.id] = event.currentTarget.open)}
   >
     <summary>
-      <StatusDot level={deviceLevel(device)} label={deviceStateText(device.state, t)} />
+      <StatusDot level={deviceLevel(device)} label={deviceStateText(device, t)} />
       <strong>{deviceName(entry)}</strong>
       <span class="muted">
         {[
@@ -324,7 +324,7 @@
         {:else if device.state === 'connected'}
           {t('wiring.connected')}
         {:else}
-          {deviceStateText(device.state, t)}
+          {deviceStateText(device, t)}
         {/if}
         {#if configNotice(device, t)}<br /><span class="warning">
             {configNotice(device, t)}

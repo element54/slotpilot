@@ -40,6 +40,7 @@ describe('logGroup', () => {
     expect(logGroup('pause')).toBe('control');
     expect(logGroup('chaos')).toBe('chaos');
     expect(logGroup('connection_restored')).toBe('chaos');
+    expect(logGroup('connection_interrupted')).toBe('chaos');
     expect(logGroup('countdown')).toBe('lights');
     expect(logGroup('false_start')).toBe('lights');
     expect(logGroup('power_off')).toBe('power');

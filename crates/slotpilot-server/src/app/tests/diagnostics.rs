@@ -118,7 +118,7 @@ fn further_devices_of_the_track_are_listed_with_their_connections() {
             "on_failure": "warn", "state": "connecting", "error": null, "detail": null,
             "port": null, "box_number": null, "address": "10.0.0.5:7350", "uid": null,
             "clock": "syncing", "timing_inputs": false, "accuracy_ms": null,
-            "found_config": null, "start_lights": [], "control_unit": null
+            "interruption": null, "found_config": null, "start_lights": [], "control_unit": null
         })
     );
     // A device that only warns when it fails does not hold the start.

@@ -21,7 +21,9 @@ use slotpilot_store::{
 
 use crate::clock_sync::{Added, ClockSync, SyncState};
 use crate::connector::{Attach, Device, LinkStatus};
-use crate::protocol::{DeviceClock, DeviceDto, DeviceStartLightDto, DeviceState, LampDto};
+use crate::protocol::{
+    DeviceClock, DeviceDto, DeviceStartLightDto, DeviceState, InterruptionDto, LampDto,
+};
 
 /// A device that has given no clock sample this long after it was
 /// attached gives none: its events count as of when they arrive.
@@ -101,6 +103,11 @@ pub fn device_list(
                     address: link.address.clone(),
                     uid: link.uid.clone(),
                     state: link.state,
+                    interruption: link.interruption.map(|interruption| InterruptionDto {
+                        passes_follow: interruption.events_kept
+                            && listed.timing_inputs
+                            && matches!(listed.clock, DeviceClock::Main | DeviceClock::Synced),
+                    }),
                     error: link.error,
                     detail: link.detail.clone(),
                     found_config: link.found_config,
@@ -127,6 +134,7 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         main: device.main,
         on_failure: device.on_failure,
         state: DeviceState::Connecting,
+        interruption: None,
         error: None,
         detail: None,
         port: wired.as_ref().and_then(|d| d.port()).map(str::to_owned),
@@ -968,6 +976,7 @@ mod tests {
             state: DeviceState::Failed,
             error: Some(crate::protocol::ControllerError::Port),
             detail: Some("no such file".into()),
+            interruption: None,
             found_config: None,
             control_unit: None,
         }
@@ -985,7 +994,7 @@ mod tests {
                 "on_failure": "pause", "state": "failed", "error": "port",
                 "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
                 "address": null, "uid": null, "clock": "main", "timing_inputs": true,
-                "accuracy_ms": null, "found_config": null, "start_lights": [],
+                "accuracy_ms": null, "interruption": null, "found_config": null, "start_lights": [],
                 "control_unit": null,
             }])
         );
@@ -1015,6 +1024,7 @@ mod tests {
             state: DeviceState::Connected,
             error: None,
             detail: None,
+            interruption: None,
             found_config: None,
             control_unit: None,
         };
@@ -1044,6 +1054,35 @@ mod tests {
         // puts it.
         assert_eq!(devices[2].state, DeviceState::Connecting);
         assert_eq!(devices[2].box_number, Some(3));
+    }
+
+    #[test]
+    fn an_interrupted_device_promises_passes_only_if_they_come_with_their_times() {
+        let mut track = track_with(vec![usb_box("relays", 2), usb_box("sectors", 3)]);
+        // "sectors" times laps too, but its clock is not matched yet.
+        track.lanes.push(track.lanes[0].clone());
+        track.lanes[1].sensor.as_mut().unwrap().device = id("sectors");
+        let mut group = DeviceGroup::single(main_id(), Fake::at(0));
+        group.set_track(&track);
+        let link = |events_kept| LinkStatus {
+            state: DeviceState::Connected,
+            error: None,
+            detail: None,
+            interruption: Some(slotpilot_cc::Interruption {
+                since: Instant::now(),
+                events_kept,
+            }),
+            ..failed_due()
+        };
+        let follow = |kept| {
+            let links = [main_id(), id("relays"), id("sectors")].map(|id| (id, link(kept)));
+            device_list(&track, &links, &group)
+                .into_iter()
+                .map(|device| device.interruption.unwrap().passes_follow)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(follow(true), [true, false, false]);
+        assert_eq!(follow(false), [false; 3]);
     }
 
     #[test]
