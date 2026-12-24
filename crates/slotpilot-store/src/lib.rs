@@ -22,6 +22,8 @@
 //!   and teams worked out from them ([`statistics`]);
 //! - the lap log: every lap driven with who drove it, and the passes that
 //!   did not count ([`lap_log`]);
+//! - taking over the data of another race program, completing it and taking
+//!   it back ([`data_import`]);
 //! - race series with their rounds and points schemes, their tables worked
 //!   out from the results assigned ([`series`]);
 //! - race evenings: templates of their sections and the evenings with
@@ -58,6 +60,7 @@ pub mod certificates;
 pub mod command_log;
 pub mod consistency;
 pub mod csv;
+pub mod data_import;
 pub mod db;
 pub mod device_pins;
 pub mod drivers;

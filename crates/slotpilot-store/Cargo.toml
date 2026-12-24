@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 slotpilot-core.workspace = true
+slotpilot-import.workspace = true
 image.workspace = true
 roxmltree.workspace = true
 serde.workspace = true

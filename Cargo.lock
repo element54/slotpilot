@@ -3628,6 +3628,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "slotpilot-core",
+ "slotpilot-import",
  "tempfile",
  "tracing",
  "utoipa",

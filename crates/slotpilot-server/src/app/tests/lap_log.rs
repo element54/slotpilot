@@ -168,7 +168,8 @@ fn restoring_a_backup_of_before_the_lap_log_takes_its_results_over() {
     end(&app);
     app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
     // As the database was before there was a lap log.
-    let before = "DROP VIEW lap_log; DROP TABLE laps; DROP TABLE lap_passes;
+    let before = "DROP TABLE import_records; DROP TABLE import_targets;
+         DROP TABLE import_mappings; DROP TABLE imports; DROP VIEW lap_log; DROP TABLE laps; DROP TABLE lap_passes;
          DROP TABLE lap_drives; DROP TABLE lap_day_totals; DROP INDEX results_lap_log_due;
          ALTER TABLE results DROP COLUMN lap_log; ALTER TABLE results DROP COLUMN import;
          ALTER TABLE results DROP COLUMN records_from_ms; PRAGMA user_version = 14;";

@@ -21,6 +21,7 @@
 mod delete;
 mod free;
 mod notes;
+mod past;
 mod project;
 mod query;
 #[cfg(test)]
