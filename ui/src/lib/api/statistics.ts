@@ -1,5 +1,6 @@
 // The statistics of drivers, cars and saved teams.
 
+import type { operations } from '../api-types';
 import type { Schemas } from './schemas';
 
 /** The key figures of every driver, car and saved team, from
@@ -19,10 +20,17 @@ export type CarStatistics = Schemas['CarStatistics'];
 export type TeamStatistics = Schemas['TeamStatistics'];
 export type Duel = Schemas['Duel'];
 
-/** Which saved results the statistics count: runs started from `from` and
- * before `to` (instants in UTC, `2026-01-01T00:00:00Z`) on track profile
- * `track`; each open when left out. */
+/** A period the service knows by name, by the calendar of its time zone. */
+export type StatisticsPeriod = NonNullable<
+  NonNullable<operations['getStatistics']['parameters']['query']>['period']
+>;
+
+/** Which saved results the statistics count: runs started in `period`, or
+ * from `from` and before `to` (instants in UTC, `2026-01-01T00:00:00Z`), on
+ * track profile `track`; each open when left out. */
 export interface StatisticsRange {
+  /** Not together with `from` or `to`. */
+  period?: StatisticsPeriod;
   from?: string;
   to?: string;
   track?: string;
@@ -34,6 +42,7 @@ export interface StatisticsRange {
  * nothing. */
 export function rangeQuery(range: StatisticsRange, more: Record<string, string> = {}): string {
   const query = new URLSearchParams(more);
+  if (range.period !== undefined) query.set('period', range.period);
   if (range.from !== undefined) query.set('from', range.from);
   if (range.to !== undefined) query.set('to', range.to);
   if (range.track !== undefined) query.set('track', range.track);

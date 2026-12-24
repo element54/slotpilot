@@ -53,7 +53,7 @@
   const fieldId = $props.id();
   let tab = $state<StatisticsTab>('drivers');
   let filter = $state<StatisticsFilter>({ ...noFilter });
-  const range = $derived(statisticsRange(filter, new Date()));
+  const range = $derived(statisticsRange(filter));
 
   let overview = $state<StatisticsOverview | null>(null);
   /** The series to filter by; none if they cannot be loaded. */

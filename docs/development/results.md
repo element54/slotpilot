@@ -482,7 +482,7 @@ The server keeps the source (`ActivityState`) until the facts change; when only 
 
 - `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare.
   - The filter sits above everything, turned into the query by `statisticsRange`:
-    - period (`periods`: all, this year, last 12 months, from–to as local days, the last day whole);
+    - period (`periods`: all, those the API knows by name, sent as `period`, or from–to as local days, the last day whole). The lap log offers the same periods, but its API takes only instants, so `periodInstants` works them out in the browser;
     - track (an imported result's track marked as another installation's, `trackName`);
     - series.
 - A page per driver, car and team as the page's editor (`/statistics/<id>/driver|car|team`, `statisticsUrl`; links open in the page on a plain click, `opensHere`) in `StatisticsDetail.svelte`.

@@ -14,6 +14,8 @@ import {
   meanSpreadPerDay,
   noFilter,
   opensHere,
+  periodInstants,
+  periods,
   reactionTiles,
   runningBest,
   seriesPath,
@@ -24,6 +26,7 @@ import {
   utcInstant,
   valueScale,
   valueY,
+  type Period,
 } from './statistics';
 
 /** A local time as the service writes it, in UTC. */
@@ -47,39 +50,56 @@ describe('track names', () => {
   });
 });
 
-describe('statisticsRange', () => {
-  const now = new Date(2026, 11, 16, 9, 30);
+describe('periodInstants', () => {
+  const now = new Date(2026, 0, 16, 9, 30);
+  const of = (period: Period, from = '', to = '') => periodInstants({ period, from, to }, now);
+  const local = (year: number, month: number, day = 1) =>
+    utcInstant(new Date(year, month - 1, day));
 
-  it('asks for everything without a filter', () => {
-    expect(statisticsRange(noFilter, now)).toEqual({});
-  });
-
-  it('starts this year and the last 12 months at local midnight', () => {
-    expect(statisticsRange({ ...noFilter, period: 'this_year' }, now)).toEqual({
-      from: utcInstant(new Date(2026, 0, 1)),
-    });
-    expect(statisticsRange({ ...noFilter, period: 'last_12_months' }, now)).toEqual({
-      from: utcInstant(new Date(2025, 11, 16)),
-    });
+  it('begins and ends months and years at local midnight', () => {
+    expect(of('all')).toEqual({});
+    expect(of('this_month')).toEqual({ from: local(2026, 1) });
+    expect(of('last_month')).toEqual({ from: local(2025, 12), to: local(2026, 1) });
+    expect(of('this_year')).toEqual({ from: local(2026, 1) });
+    expect(of('last_year')).toEqual({ from: local(2025, 1), to: local(2026, 1) });
+    expect(of('last_12_months')).toEqual({ from: local(2025, 1, 16) });
   });
 
   it('counts the last day of a period chosen whole', () => {
-    const filter = { ...noFilter, period: 'custom' as const, from: '2026-03-01', to: '2026-03-31' };
-    expect(statisticsRange(filter, now)).toEqual({
-      from: utcInstant(new Date(2026, 2, 1)),
-      to: utcInstant(new Date(2026, 3, 1)),
+    expect(of('custom', '2026-03-01', '2026-03-31')).toEqual({
+      from: local(2026, 3),
+      to: local(2026, 4),
     });
-    expect(statisticsRange({ ...filter, from: '' }, now)).toEqual({
+    expect(of('custom', '', '2026-03-31')).toEqual({ to: local(2026, 4) });
+  });
+});
+
+describe('statisticsRange', () => {
+  it('asks for everything without a filter', () => {
+    expect(statisticsRange(noFilter)).toEqual({});
+  });
+
+  it('asks for a period by its name, so that the calendar of the service decides', () => {
+    for (const period of periods) {
+      if (period === 'all' || period === 'custom') continue;
+      expect(statisticsRange({ ...noFilter, period })).toEqual({ period });
+    }
+  });
+
+  it('asks for the days chosen as instants', () => {
+    const filter = { ...noFilter, period: 'custom' as const, from: '2026-03-01', to: '2026-03-31' };
+    expect(statisticsRange(filter)).toEqual({
+      from: utcInstant(new Date(2026, 2, 1)),
       to: utcInstant(new Date(2026, 3, 1)),
     });
   });
 
   it('names the series if one is chosen', () => {
-    expect(statisticsRange({ ...noFilter, series: '4' }, now)).toEqual({ series: 4 });
+    expect(statisticsRange({ ...noFilter, series: '4' })).toEqual({ series: 4 });
   });
 
   it('names the track if one is chosen', () => {
-    expect(statisticsRange({ ...noFilter, track: 'home' }, now)).toEqual({ track: 'home' });
+    expect(statisticsRange({ ...noFilter, track: 'home' })).toEqual({ track: 'home' });
   });
 
   it('writes instants without fractions of a second', () => {

@@ -8,6 +8,7 @@ import type {
   ResultProfile,
   StatisticsFigures,
   StatisticsLapPoint,
+  StatisticsPeriod,
   StatisticsRange,
   StatisticsSpreadPoint,
 } from './api';
@@ -22,9 +23,17 @@ import { isForeignTrack } from './series';
 export const statisticsTabs = ['drivers', 'cars', 'compare'] as const;
 export type StatisticsTab = (typeof statisticsTabs)[number];
 
-/** The periods offered: every result, this year, the last 12 months, or
+/** The periods offered: every result, those the service knows by name, or
  * dates chosen. */
-export const periods = ['all', 'this_year', 'last_12_months', 'custom'] as const;
+export const periods = [
+  'all',
+  'this_month',
+  'last_month',
+  'this_year',
+  'last_year',
+  'last_12_months',
+  'custom',
+] as const satisfies readonly ('all' | 'custom' | StatisticsPeriod)[];
 export type Period = (typeof periods)[number];
 
 /** What the statistics count, as chosen on the page. */
@@ -71,30 +80,45 @@ function midnight(day: string, days = 0): Date | null {
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days);
 }
 
-/** What `filter` asks the service for, at `now`: the period as instants
- * in UTC from the local days (the last day counted whole), the track and
- * the series. */
-export function statisticsRange(filter: StatisticsFilter, now: Date): StatisticsRange {
-  const range: StatisticsRange = {};
-  switch (filter.period) {
-    case 'this_year':
-      range.from = utcInstant(new Date(now.getFullYear(), 0, 1));
-      break;
-    case 'last_12_months':
-      range.from = utcInstant(new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()));
-      break;
-    case 'custom': {
-      const from = midnight(filter.from);
-      const to = midnight(filter.to, 1);
-      if (from !== null) range.from = utcInstant(from);
-      if (to !== null) range.to = utcInstant(to);
-      break;
-    }
+/** The period of `filter` at `now` as instants in UTC, from the local days
+ * (the last day counted whole), for what takes no period by name (the lap
+ * log). */
+export function periodInstants(
+  { period, from, to }: Pick<StatisticsFilter, 'period' | 'from' | 'to'>,
+  now: Date,
+): { from?: string; to?: string } {
+  const [year, month] = [now.getFullYear(), now.getMonth()];
+  const span = (begin: Date | null, end: Date | null = null) => ({
+    ...(begin === null ? {} : { from: utcInstant(begin) }),
+    ...(end === null ? {} : { to: utcInstant(end) }),
+  });
+  switch (period) {
     case 'all':
-      break;
+      return {};
+    case 'this_month':
+      return span(new Date(year, month, 1));
+    case 'last_month':
+      return span(new Date(year, month - 1, 1), new Date(year, month, 1));
+    case 'this_year':
+      return span(new Date(year, 0, 1));
+    case 'last_year':
+      return span(new Date(year - 1, 0, 1), new Date(year, 0, 1));
+    case 'last_12_months':
+      return span(new Date(year - 1, month, now.getDate()));
+    case 'custom':
+      return span(midnight(from), midnight(to, 1));
   }
-  if (filter.track !== '') range.track = filter.track;
-  if (filter.series !== '') range.series = Number(filter.series);
+}
+
+/** What `filter` asks the service for: the period by its name, so that the
+ * service's calendar decides, or the days chosen as instants; the track and
+ * the series. */
+export function statisticsRange(filter: StatisticsFilter): StatisticsRange {
+  const { period, track, series } = filter;
+  const range: StatisticsRange =
+    period === 'all' || period === 'custom' ? periodInstants(filter, new Date()) : { period };
+  if (track !== '') range.track = track;
+  if (series !== '') range.series = Number(series);
   return range;
 }
 

@@ -66,7 +66,7 @@ Open **Public** → **Evaluation** → **Statistics**. It counts what drivers, c
 
 The filter above the tabs applies to everything on the page:
 
-- **Period**: **All**, **This year**, **Last 12 months**, or **From – to** with two days (both days count whole).
+- **Period**: **All**, **This month**, **Last month**, **This year**, **Last year**, **Last 12 months**, or **From – to** with two days (both days count whole).
 - **Track**: **All tracks** or one track profile. Tracks of results imported from another SlotPilot show as "(another installation)".
 - **Series**: **All results** or only the results of one race series. Shown when there is a series.
 

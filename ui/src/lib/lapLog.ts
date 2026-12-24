@@ -13,7 +13,7 @@ import type {
 import { formatNumber } from './format';
 import type { MessageKey, Translate } from './i18n';
 import { withName } from './results';
-import { noFilter, statisticsRange, type Period } from './statistics';
+import { periodInstants, type Period } from './statistics';
 
 export const lapTabs = ['laps', 'passes'] as const;
 export type LapTab = (typeof lapTabs)[number];
@@ -66,8 +66,8 @@ export const noLapFilter: LapFilter = {
 
 /** What `filter` asks the service for, at `now`. */
 export function lapRange(filter: LapFilter, now: Date): LapRange {
-  const { period, from, to, track } = filter;
-  const range: LapRange = { ...statisticsRange({ ...noFilter, period, from, to, track }, now) };
+  const range: LapRange = periodInstants(filter, now);
+  if (filter.track !== '') range.track = filter.track;
   if (filter.lane !== '') range.lane = Number(filter.lane);
   if (filter.driver !== '') range.driver = filter.driver;
   if (filter.car !== '') range.car = Number(filter.car);
@@ -81,7 +81,7 @@ export function lapRange(filter: LapFilter, now: Date): LapRange {
  * period to delete, without `from` everything up to `to`; `null` if that
  * is no period. */
 export function lapPeriod(from: string, to: string): LapPeriod | null {
-  const range = statisticsRange({ ...noFilter, period: 'custom', from, to }, new Date());
+  const range = periodInstants({ period: 'custom', from, to }, new Date());
   if (range.to === undefined) return null;
   const begin = range.from ?? '1970-01-01T00:00:00Z';
   return begin < range.to ? { from: begin, to: range.to } : null;

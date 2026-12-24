@@ -122,6 +122,7 @@ export type {
   StatisticsFigures,
   StatisticsLapPoint,
   StatisticsOverview,
+  StatisticsPeriod,
   StatisticsRange,
   StatisticsSpreadPoint,
   StatisticsTeamRow,
