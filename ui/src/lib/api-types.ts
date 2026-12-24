@@ -4717,6 +4717,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/statistics/activity': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * How much went on at the track
+     * @description Laps, races, race days, drivers and the way driven in the period, the
+     *     same for the period before, the laps by month or year, the ten drivers
+     *     with the most laps, the most race days and the longest winning streaks,
+     *     and the most the track has seen.
+     *
+     *     The laps of the track are all in the lap log, by when they ended (to the
+     *     minute): also those of runs thrown away and those driven without a run,
+     *     but of a series only those of its runs. A driver has the laps the results
+     *     count, practice and qualifying included, by when the run began, as in
+     *     the statistics. A race day is a day with a race or a heat, by the
+     *     service's time zone. A streak goes over the races of more than one
+     *     starter a driver took part in. Results imported from another
+     *     installation and runs on the simulator are left out. While cars drive,
+     *     laps may be up to 30 seconds late.
+     *
+     *     Role: none.
+     */
+    get: operations['getActivity'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/statistics/cars/{id}': {
     parameters: {
       query?: never;
@@ -5381,6 +5416,180 @@ export interface components {
        */
       version: string;
     };
+    /** @description How much went on at the track in a period. */
+    Activity: {
+      before: components['schemas']['ActivityBefore'] | null;
+      busiest_day: components['schemas']['ActivityBusiestDay'] | null;
+      closest_finish: components['schemas']['ActivityClosestFinish'] | null;
+      course: components['schemas']['ActivityCourse'];
+      days: components['schemas']['ActivityDays'];
+      /**
+       * @description The ten with the most laps in the results, practice and qualifying
+       *     included.
+       */
+      most_laps: components['schemas']['ActivityLapsRow'][];
+      /** @description The ten with the most days with a race. */
+      most_race_days: components['schemas']['ActivityRaceDaysRow'][];
+      most_starters: components['schemas']['ActivityMostStarters'] | null;
+      totals: components['schemas']['ActivityTotals'];
+      /**
+       * @description The ten with the most wins in a row, two at least, in races of more
+       *     than one starter.
+       */
+      winning_streaks: components['schemas']['ActivityStreakRow'][];
+    };
+    /** @description The period before, to compare with. */
+    ActivityBefore: {
+      days: components['schemas']['ActivityDays'];
+      totals: components['schemas']['ActivityTotals'];
+    };
+    /** @description The day with the most laps. */
+    ActivityBusiestDay: {
+      day: string;
+      /** Format: int64 */
+      laps: number;
+    };
+    /** @description The race whose first two were closest. */
+    ActivityClosestFinish: {
+      first: components['schemas']['ActivityStarter'];
+      /**
+       * Format: double
+       * @description The time between them, in seconds, after as many laps.
+       */
+      gap_s: number;
+      laps: number;
+      race: components['schemas']['ActivityRace'];
+      second: components['schemas']['ActivityStarter'];
+    };
+    /** @description How the laps spread over the period. */
+    ActivityCourse: {
+      /** @description Oldest first, those without laps between them included. */
+      points: components['schemas']['ActivityPoint'][];
+      /** @description Months, or years for more than three of them. */
+      unit: components['schemas']['ActivityUnit'];
+    };
+    /**
+     * @description The first and last day of a period, by the calendar of the service's
+     *     time zone.
+     */
+    ActivityDays: {
+      /** @description `2026-12-24`; `null` for everything since the beginning. */
+      first: string | null;
+      /** @description Today for a period still running; `null` for everything until now. */
+      last: string | null;
+    };
+    /** @description The way driven in laps. */
+    ActivityDistance: {
+      /**
+       * @description Laps on a lane whose length is not known are in it, with the mean of
+       *     the track's lanes.
+       */
+      approximate: boolean;
+      /**
+       * Format: int64
+       * @description Laps that are not in it, as no length of their track is known.
+       */
+      laps_without: number;
+      /**
+       * Format: int64
+       * @description In millimetres; `null` if no length of any of the lanes is known.
+       */
+      mm: number | null;
+    };
+    /** @description A driver among those with the most laps. */
+    ActivityLapsRow: {
+      distance: components['schemas']['ActivityDistance'];
+      driver: components['schemas']['ResultDriver'];
+      /** Format: int64 */
+      laps: number;
+      /** @description Drivers with as many share a place. */
+      place: number;
+    };
+    /** @description The race with the most starters. */
+    ActivityMostStarters: {
+      race: components['schemas']['ActivityRace'];
+      /** @description A team is one starter. */
+      starters: number;
+    };
+    /** @description The laps of a month or year. */
+    ActivityPoint: {
+      /**
+       * Format: int64
+       * @description Laps driven without a run.
+       */
+      free: number;
+      /** @description `2026-12`, or `2026` for a year. */
+      period: string;
+      /**
+       * Format: int64
+       * @description Laps of races, heats and mini races.
+       */
+      races: number;
+      /**
+       * Format: int64
+       * @description Laps of practice and qualifying.
+       */
+      training: number;
+    };
+    /** @description A race, to title and link it as the results do. */
+    ActivityRace: {
+      kind: components['schemas']['ResultKind'];
+      /** @description A mini race, set up without a race profile. */
+      mini: boolean;
+      /** @description The name race control gave the run, if any. */
+      name: string | null;
+      /**
+       * Format: int64
+       * @description The id of the saved result.
+       */
+      result: number;
+      /** @description When it began, in UTC. */
+      started_at: string;
+      track: components['schemas']['ResultProfile'];
+    };
+    /** @description A driver among those with the most race days. */
+    ActivityRaceDaysRow: {
+      driver: components['schemas']['ResultDriver'];
+      /** @description Drivers with as many share a place. */
+      place: number;
+      race_days: number;
+      races: number;
+    };
+    /** @description Who drove in a race; neither if that is not known. */
+    ActivityStarter: {
+      driver: components['schemas']['ResultDriver'] | null;
+      /** @description The name of the team. */
+      team: string | null;
+    };
+    /** @description A driver among those with the most wins in a row. */
+    ActivityStreakRow: {
+      driver: components['schemas']['ResultDriver'];
+      /** @description Drivers with as many share a place. */
+      place: number;
+      streak: components['schemas']['WinningStreak'];
+    };
+    /** @description How much went on. */
+    ActivityTotals: {
+      /** @description The way driven in them. */
+      distance: components['schemas']['ActivityDistance'];
+      /** @description Drivers with a race or a lap in the results. */
+      drivers: number;
+      /**
+       * Format: int64
+       * @description Every lap driven on the track: of races, qualifying and practice,
+       *     also of runs thrown away, and laps driven without a run.
+       */
+      laps: number;
+      /** @description Days with a race or a heat of one. */
+      race_days: number;
+      /** @description Races, mini races and races in heats as a whole. */
+      races: number;
+    };
+    /**
+     * @description What a point of the course of the laps is of.
+     * @enum {string}
+     */
+    ActivityUnit: 'month' | 'year';
     /**
      * @description An event in a race worth announcing. `lane` counts from 0; times are
      *     milliseconds.
@@ -15208,6 +15417,17 @@ export interface components {
       name: string;
       /** @description WPA's password, 8 to 63 characters; `null` for an open network. */
       password: string | null;
+    };
+    /** @description Wins of a driver in a row. */
+    WinningStreak: {
+      /** @description The days of the first and the last of them. */
+      first: string;
+      last: string;
+      /** @description The driver has not lost a race since, in the period. */
+      running: boolean;
+      wins: number;
+      /** @description Those of them in a team. */
+      wins_in_team: number;
     };
     /**
      * @description Why a command over the WebSocket was refused, as the message `error`
@@ -30378,6 +30598,61 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['StatisticsOverview'];
+        };
+      };
+      /** @description An instant or period that is none (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+    };
+  };
+  getActivity: {
+    parameters: {
+      query?: {
+        /**
+         * @description Only runs started in this period, by the calendar of the service's
+         *     time zone; not together with `from` or `to`.
+         */
+        period?: 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_12_months';
+        /**
+         * @description Only runs started at or after this instant, in UTC (RFC 3339 with
+         *     `Z`, e.g. `2026-01-01T00:00:00Z`).
+         */
+        from?: string;
+        /** @description Only runs started before this instant, in UTC. */
+        to?: string;
+        /**
+         * @description Only runs on the track profile of this id (a track of another
+         *     installation's results: `foreign:` and its name).
+         */
+        track?: string;
+        /**
+         * @description Only runs with a result assigned to the series of this id (an
+         *     unknown series lets nothing through).
+         */
+        series?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The activity */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Activity'];
         };
       };
       /** @description An instant or period that is none (`bad_request`) */

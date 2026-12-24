@@ -27,6 +27,7 @@
 //! `control.rs`).
 
 mod about_api;
+mod activity_api;
 mod api;
 mod app;
 mod assets;
@@ -133,6 +134,7 @@ use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
 use slotpilot_store::{Database, Melodies, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
+use crate::activity_api::ActivityState;
 use crate::app::{App, report_problems};
 use crate::auth::{Auth, AuthError};
 use crate::backup_api::BackupState;
@@ -746,6 +748,13 @@ async fn run(
             },
         }))
         .merge(statistics_api::router(statistics.clone()))
+        .merge(activity_api::router(ActivityState::new(
+            statistics.clone(),
+            {
+                let app = app.clone();
+                Arc::new(move || app.lane_lengths())
+            },
+        )))
         .merge(slideshow_api::router(SlideshowState {
             auth: auth.clone(),
             app: app.clone(),

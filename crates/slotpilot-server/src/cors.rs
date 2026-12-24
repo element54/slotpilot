@@ -48,6 +48,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/records",
     "/api/records/ghosts",
     "/api/statistics",
+    "/api/statistics/activity",
     "/api/statistics/drivers/{id}",
     "/api/statistics/cars/{id}",
     "/api/statistics/teams/{id}",
@@ -612,6 +613,7 @@ mod tests {
             is_public_read(&request)
         };
         assert!(read("/api/statistics?track=home"));
+        assert!(read("/api/statistics/activity?period=this_month"));
         assert!(read("/api/statistics/drivers/7"));
         assert!(read("/api/statistics/cars/3"));
         assert!(read("/api/statistics/teams/4"));

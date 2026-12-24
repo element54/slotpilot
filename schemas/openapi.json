@@ -29,6 +29,482 @@
         ],
         "type": "object"
       },
+      "Activity": {
+        "description": "How much went on at the track in a period.",
+        "properties": {
+          "before": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityBefore",
+                "description": "The period before of the same length: for a month or year the one\nbefore, for one still running as many days of it as have begun.\n`null` without a begin."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "busiest_day": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityBusiestDay",
+                "description": "The day with the most laps, of equal ones the first."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closest_finish": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityClosestFinish",
+                "description": "The race with the least time between the first two after as many\nlaps, of equal ones the first; only of races that laps and time\ndecide and whose times are known."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "course": {
+            "$ref": "#/components/schemas/ActivityCourse"
+          },
+          "days": {
+            "$ref": "#/components/schemas/ActivityDays"
+          },
+          "most_laps": {
+            "description": "The ten with the most laps in the results, practice and qualifying\nincluded.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityLapsRow"
+            },
+            "type": "array"
+          },
+          "most_race_days": {
+            "description": "The ten with the most days with a race.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityRaceDaysRow"
+            },
+            "type": "array"
+          },
+          "most_starters": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityMostStarters",
+                "description": "The race with the most starters, two at least; of equal ones the\nfirst."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ActivityTotals"
+          },
+          "winning_streaks": {
+            "description": "The ten with the most wins in a row, two at least, in races of more\nthan one starter.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityStreakRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "days",
+          "totals",
+          "before",
+          "course",
+          "most_laps",
+          "most_race_days",
+          "winning_streaks",
+          "busiest_day",
+          "most_starters",
+          "closest_finish"
+        ],
+        "type": "object"
+      },
+      "ActivityBefore": {
+        "description": "The period before, to compare with.",
+        "properties": {
+          "days": {
+            "$ref": "#/components/schemas/ActivityDays"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ActivityTotals"
+          }
+        },
+        "required": [
+          "days",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "ActivityBusiestDay": {
+        "description": "The day with the most laps.",
+        "properties": {
+          "day": {
+            "type": "string"
+          },
+          "laps": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "laps"
+        ],
+        "type": "object"
+      },
+      "ActivityClosestFinish": {
+        "description": "The race whose first two were closest.",
+        "properties": {
+          "first": {
+            "$ref": "#/components/schemas/ActivityStarter"
+          },
+          "gap_s": {
+            "description": "The time between them, in seconds, after as many laps.",
+            "format": "double",
+            "type": "number"
+          },
+          "laps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "race": {
+            "$ref": "#/components/schemas/ActivityRace"
+          },
+          "second": {
+            "$ref": "#/components/schemas/ActivityStarter"
+          }
+        },
+        "required": [
+          "race",
+          "gap_s",
+          "laps",
+          "first",
+          "second"
+        ],
+        "type": "object"
+      },
+      "ActivityCourse": {
+        "description": "How the laps spread over the period.",
+        "properties": {
+          "points": {
+            "description": "Oldest first, those without laps between them included.",
+            "items": {
+              "$ref": "#/components/schemas/ActivityPoint"
+            },
+            "type": "array"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ActivityUnit",
+            "description": "Months, or years for more than three of them."
+          }
+        },
+        "required": [
+          "unit",
+          "points"
+        ],
+        "type": "object"
+      },
+      "ActivityDays": {
+        "description": "The first and last day of a period, by the calendar of the service's\ntime zone.",
+        "properties": {
+          "first": {
+            "description": "`2026-12-24`; `null` for everything since the beginning.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last": {
+            "description": "Today for a period still running; `null` for everything until now.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "first",
+          "last"
+        ],
+        "type": "object"
+      },
+      "ActivityDistance": {
+        "description": "The way driven in laps.",
+        "properties": {
+          "approximate": {
+            "description": "Laps on a lane whose length is not known are in it, with the mean of\nthe track's lanes.",
+            "type": "boolean"
+          },
+          "laps_without": {
+            "description": "Laps that are not in it, as no length of their track is known.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mm": {
+            "description": "In millimetres; `null` if no length of any of the lanes is known.",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "mm",
+          "approximate",
+          "laps_without"
+        ],
+        "type": "object"
+      },
+      "ActivityLapsRow": {
+        "description": "A driver among those with the most laps.",
+        "properties": {
+          "distance": {
+            "$ref": "#/components/schemas/ActivityDistance"
+          },
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver"
+          },
+          "laps": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "place": {
+            "description": "Drivers with as many share a place.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "place",
+          "driver",
+          "laps",
+          "distance"
+        ],
+        "type": "object"
+      },
+      "ActivityMostStarters": {
+        "description": "The race with the most starters.",
+        "properties": {
+          "race": {
+            "$ref": "#/components/schemas/ActivityRace"
+          },
+          "starters": {
+            "description": "A team is one starter.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "race",
+          "starters"
+        ],
+        "type": "object"
+      },
+      "ActivityPoint": {
+        "description": "The laps of a month or year.",
+        "properties": {
+          "free": {
+            "description": "Laps driven without a run.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "period": {
+            "description": "`2026-12`, or `2026` for a year.",
+            "type": "string"
+          },
+          "races": {
+            "description": "Laps of races, heats and mini races.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "training": {
+            "description": "Laps of practice and qualifying.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "training",
+          "races",
+          "free"
+        ],
+        "type": "object"
+      },
+      "ActivityRace": {
+        "description": "A race, to title and link it as the results do.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ResultKind"
+          },
+          "mini": {
+            "description": "A mini race, set up without a race profile.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name race control gave the run, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "description": "The id of the saved result.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "started_at": {
+            "description": "When it began, in UTC.",
+            "type": "string"
+          },
+          "track": {
+            "$ref": "#/components/schemas/ResultProfile"
+          }
+        },
+        "required": [
+          "result",
+          "kind",
+          "mini",
+          "name",
+          "started_at",
+          "track"
+        ],
+        "type": "object"
+      },
+      "ActivityRaceDaysRow": {
+        "description": "A driver among those with the most race days.",
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver"
+          },
+          "place": {
+            "description": "Drivers with as many share a place.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "race_days": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "place",
+          "driver",
+          "race_days",
+          "races"
+        ],
+        "type": "object"
+      },
+      "ActivityStarter": {
+        "description": "Who drove in a race; neither if that is not known.",
+        "properties": {
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResultDriver",
+                "description": "The driver, of a team the one who started."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "team": {
+            "description": "The name of the team.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "driver",
+          "team"
+        ],
+        "type": "object"
+      },
+      "ActivityStreakRow": {
+        "description": "A driver among those with the most wins in a row.",
+        "properties": {
+          "driver": {
+            "$ref": "#/components/schemas/ResultDriver"
+          },
+          "place": {
+            "description": "Drivers with as many share a place.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "streak": {
+            "$ref": "#/components/schemas/WinningStreak"
+          }
+        },
+        "required": [
+          "place",
+          "driver",
+          "streak"
+        ],
+        "type": "object"
+      },
+      "ActivityTotals": {
+        "description": "How much went on.",
+        "properties": {
+          "distance": {
+            "$ref": "#/components/schemas/ActivityDistance",
+            "description": "The way driven in them."
+          },
+          "drivers": {
+            "description": "Drivers with a race or a lap in the results.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps": {
+            "description": "Every lap driven on the track: of races, qualifying and practice,\nalso of runs thrown away, and laps driven without a run.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "race_days": {
+            "description": "Days with a race or a heat of one.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "races": {
+            "description": "Races, mini races and races in heats as a whole.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "laps",
+          "distance",
+          "races",
+          "race_days",
+          "drivers"
+        ],
+        "type": "object"
+      },
+      "ActivityUnit": {
+        "description": "What a point of the course of the laps is of.",
+        "enum": [
+          "month",
+          "year"
+        ],
+        "type": "string"
+      },
       "Announcement": {
         "description": "An event in a race worth announcing. `lane` counts from 0; times are\nmilliseconds.",
         "oneOf": [
@@ -23992,6 +24468,39 @@
         "required": [
           "name",
           "password"
+        ],
+        "type": "object"
+      },
+      "WinningStreak": {
+        "description": "Wins of a driver in a row.",
+        "properties": {
+          "first": {
+            "description": "The days of the first and the last of them.",
+            "type": "string"
+          },
+          "last": {
+            "type": "string"
+          },
+          "running": {
+            "description": "The driver has not lost a race since, in the period.",
+            "type": "boolean"
+          },
+          "wins": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wins_in_team": {
+            "description": "Those of them in a team.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "wins",
+          "wins_in_team",
+          "first",
+          "last",
+          "running"
         ],
         "type": "object"
       },
@@ -51710,6 +52219,110 @@
         "x-stability": "experimental"
       }
     },
+    "/api/statistics/activity": {
+      "get": {
+        "description": "Laps, races, race days, drivers and the way driven in the period, the\nsame for the period before, the laps by month or year, the ten drivers\nwith the most laps, the most race days and the longest winning streaks,\nand the most the track has seen.\n\nThe laps of the track are all in the lap log, by when they ended (to the\nminute): also those of runs thrown away and those driven without a run,\nbut of a series only those of its runs. A driver has the laps the results\ncount, practice and qualifying included, by when the run began, as in\nthe statistics. A race day is a day with a race or a heat, by the\nservice's time zone. A streak goes over the races of more than one\nstarter a driver took part in. Results imported from another\ninstallation and runs on the simulator are left out. While cars drive,\nlaps may be up to 30 seconds late.\n\nRole: none.",
+        "operationId": "getActivity",
+        "parameters": [
+          {
+            "description": "Only runs started in this period, by the calendar of the service's\ntime zone; not together with `from` or `to`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "description": "The periods the statistics offer by name, by the calendar where the\ntrack is.",
+              "enum": [
+                "this_month",
+                "last_month",
+                "this_year",
+                "last_year",
+                "last_12_months"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs started before this instant, in UTC.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
+            "in": "query",
+            "name": "track",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only runs with a result assigned to the series of this id (an\nunknown series lets nothing through).",
+            "in": "query",
+            "name": "series",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "The activity"
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "An instant or period that is none (`bad_request`)"
+          }
+        },
+        "summary": "How much went on at the track",
+        "tags": [
+          "statistics"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/statistics/cars/{id}": {
       "get": {
         "description": "The key figures of a car in the saved results the filter lets through,\nits best lap on each track profile, the best lap of each run on each\nlane, and who drove it.\n\nRole: none.",
@@ -56404,7 +57017,7 @@
       "name": "laps"
     },
     {
-      "description": "Statistics of drivers, cars and saved teams worked out from the saved results",
+      "description": "Statistics of drivers, cars and saved teams worked out from the saved results, and how much went on at the track",
       "name": "statistics"
     },
     {

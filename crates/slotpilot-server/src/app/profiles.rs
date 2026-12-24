@@ -1,7 +1,10 @@
 //! The profile files: choosing and changing them, and the logos of the
 //! track profiles.
 
+use slotpilot_store::LaneLengths;
+
 use super::*;
+use crate::session::lane_lengths_mm;
 
 /// The ids of the chosen track and race profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -14,6 +17,14 @@ impl App {
     /// The profile files, for reading.
     pub fn profile_dir(&self) -> &ProfileDir {
         &self.profile_dir
+    }
+
+    /// How long the lanes of every track profile are, as its files have it.
+    pub fn lane_lengths(&self) -> LaneLengths {
+        let tracks = self.profile_dir.load().tracks.into_iter();
+        tracks
+            .map(|track| (track.id.clone(), lane_lengths_mm(&track)))
+            .collect()
     }
 
     /// Changes profile files with `work`, which is told which profiles are

@@ -40,7 +40,7 @@ struct Kept {
 
 #[derive(Clone)]
 pub struct StatisticsState {
-    db: Arc<Mutex<Database>>,
+    pub(crate) db: Arc<Mutex<Database>>,
     kept: Arc<Mutex<Option<Kept>>>,
     /// Held while the facts are worked out, so requests that come at once
     /// (after a heat, from every display) wait for one to do it.
@@ -147,7 +147,7 @@ fn internal(error: impl std::fmt::Display) -> ApiError {
 /// Which saved results count.
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-struct FilterQuery {
+pub(crate) struct FilterQuery {
     /// Only runs started in this period, by the calendar of the service's
     /// time zone; not together with `from` or `to`.
     #[serde(default)]
@@ -171,14 +171,18 @@ struct FilterQuery {
 }
 
 /// The filter asked for, the series still to be looked up.
-struct Filter {
-    filter: StatisticsFilter,
+pub(crate) struct Filter {
+    pub filter: StatisticsFilter,
+    /// The period by name the filter has its instants of, if any.
+    pub period: Option<Period>,
+    /// The time it was asked for, in Unix seconds.
+    pub now: i64,
     series: Option<i64>,
 }
 
 impl Filter {
     /// The filter with the runs of the series, if one was asked for.
-    fn resolve(mut self, db: &Database) -> Result<StatisticsFilter, ApiError> {
+    pub fn resolve(mut self, db: &Database) -> Result<StatisticsFilter, ApiError> {
         if let Some(series) = self.series {
             let runs = db.series_runs(SeriesId(series)).map_err(internal)?;
             self.filter.runs = Some(runs.into_iter().collect());
@@ -196,11 +200,12 @@ impl FilterQuery {
                 .ok_or(ApiError::Code(ErrorCode::BadRequest)),
         };
         let (mut from, mut to) = (instant(self.from)?, instant(self.to)?);
+        let now = now();
         if let Some(period) = self.period {
             if from.is_some() || to.is_some() {
                 return Err(ApiError::Code(ErrorCode::BadRequest));
             }
-            let (begins, ends) = period.instants(now(), &LocalTime::of_this_computer());
+            let (begins, ends) = period.instants(now, &LocalTime::of_this_computer());
             (from, to) = (Some(begins), ends);
         }
         Ok(Filter {
@@ -210,6 +215,8 @@ impl FilterQuery {
                 track: self.track.filter(|track| !track.is_empty()),
                 runs: None,
             },
+            period: self.period,
+            now,
             series: self.series,
         })
     }
@@ -221,7 +228,9 @@ fn now() -> i64 {
     since.map_or(0, |since| since.as_secs() as i64)
 }
 
-fn filter_of(query: Result<Query<FilterQuery>, QueryRejection>) -> Result<Filter, ApiError> {
+pub(crate) fn filter_of(
+    query: Result<Query<FilterQuery>, QueryRejection>,
+) -> Result<Filter, ApiError> {
     let Ok(Query(query)) = query else {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
@@ -496,7 +505,7 @@ async fn duel_of(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use axum::Router;
     use axum::body::Body;
     use axum::http::{Method, StatusCode};
@@ -585,7 +594,7 @@ mod tests {
     }
 
     /// A race on `Home` of Anna (7) before Ben (8).
-    fn race(started_at: &str) -> RaceResult {
+    pub(crate) fn race(started_at: &str) -> RaceResult {
         RaceResult {
             gauges: None,
             bracket: None,

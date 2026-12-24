@@ -6,7 +6,7 @@ How finished runs are saved and replayed, and how records, statistics, race seri
 - [Saved results](#saved-results): saving, storage, the lap log, names of runs, CSV exports, certificates, printouts, the results page.
 - [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race, the UI.
 - [Records](#records): working them out, ghost laps, the records page, the track record during a run.
-- [Statistics](#statistics): facts and figures, rules, API, caching.
+- [Statistics](#statistics): facts and figures, rules, API, caching, activity.
 - [Race series](#race-series): storage, assigning results, the table, export, API, import, setup's choice.
 - [Race evenings](#race-evenings): storage, the state machine, the overview, following the session, series, locks, API.
 
@@ -25,6 +25,7 @@ Everything else in this file is worked out from those saved results:
 | the sample race of the previews | `sample.rs`, `preview_api.rs` |
 | lap records | `records.rs` |
 | statistics | `statistics.rs` |
+| how much went on at the track, with the lap log | `activity.rs` |
 | the tables of race series | `series.rs`, `series_table.rs` |
 | the overviews of race evenings | `evening.rs`, `evening_overview.rs` |
 
@@ -129,6 +130,7 @@ Every lap driven on the track is kept in tables of its own, also of runs that le
 - **Not public:** who drove when is for race control; only what is worked out from it may be public.
 - **Hints** (`hints`): a bouncing sensor from 5 passes less than 0.5 s after the one before and one per 50 laps; a minimum lap time that is too long from 5 passes of runs that came after at least half of what the track profile has now. Free driving is left out of the second, as cars are placed by hand then.
 - **`Database::laps_stamp`** changes with everything that changes the log, for whoever keeps what is worked out from it, as `results_stamp` does for the results. While cars drive that is every 2 s.
+- **All of it at once** (`lap_log/sums.rs`): `SumUp` adds the log up to laps per drive, minute, lane and lane length, with what stays of laps deleted. It reads `LAP_ROWS_STEP` laps at a time, so the database is free in between.
 
 The page is `ui/src/LapLogPage.svelte` (`/lap-log`, `view_lap_log`), with `LapLogDelete.svelte` for administrators (`delete_laps`) and the filter, the period to delete and the words in `ui/src/lib/lapLog.ts`. Its table does not sort or search: only the pages loaded are there to sort.
 
@@ -455,7 +457,26 @@ The server keeps the facts (`StatisticsState`) until the store's `results_stamp`
 - It works the facts out anew outside the database's lock: it holds the database only to fetch the stored rows (`Database::unread_results`), read after it is let go.
 - Requests that find them stale at once (after a heat, from the slide show and every statistics page) wait for one of them to work them out (`StatisticsState::facts`, single-flight).
 - A request holds the database only for the series of its filter and the names it looks up, not while its figures are worked out.
-- Nothing else is kept.
+- Beside the facts only the [activity](#activity) is kept.
+
+### Activity
+
+`slotpilot-store/src/activity.rs` counts how much went on at the track: laps, races, race days, drivers and the way driven, the same for the period before, the laps by month or year, lists of ten (most laps, most race days, longest winning streaks) and the busiest day, the race with the most starters and the closest finish. `activity_api.rs` serves it as `GET /api/statistics/activity` (`getActivity`, tag `statistics`, experimental, in `PUBLIC_READS`), with the filter of the statistics.
+
+An `ActivitySource` is put together from the facts of the statistics and the sums of the lap log; `activity` answers a query from it, and `drivers`, `most_starters` and `closest_finish` can be asked alone.
+
+- **Laps of the track** are all in the lap log, whatever their state, with those deleted for good, by the minute they ended: the same as `/api/laps/totals`. With a series chosen, they are those of its runs; of runs whose laps were deleted, only those their result counts are known.
+- **Laps of a driver** are those the results count, practice and qualifying included, by when the run began: the same as in the statistics. So a run over midnight can fall on another side of a period than its laps.
+- **Left out:** results imported from other installations and runs on the simulator. The track's own past counts.
+- **A race day** is a day of the service's time zone with a race or a heat. A race in heats is one race, on the days of its heats, and its overall result adds no laps.
+- **The way** takes the lane's length as it was driven, else today's from the track profile, else the mean of the track's lanes, which makes it `approximate`. Laps without any length are told in `laps_without`.
+- **A winning streak** goes over the races of more than one starter a driver took part in, by when they were driven, from two wins on. Wins in a team count for everyone in it and are told apart (`wins_in_team`). Of equally long ones the first counts; `running` says that it has not ended.
+- **The closest finish** needs the total times of the first two, with the same laps, in a race decided by laps and time. Of equals the first counts, as for the other two.
+- **The period before** has as many days as have begun of the period: this month to the 10th against the last one to the 10th, a whole month against the whole one before. There is none without a begin.
+- **The course** goes by month up to 36 months, then by year, from the first lap ever at the earliest.
+- **Lists** share places between equals, who go by name.
+
+The server keeps the source (`ActivityState`) until the facts change; when only the lap log does, for 30 s at least. If the log changes while it is read, it is read again, three times at most. The filter, the day and the lane lengths are applied to each request, so a new day or a lane measured counts at once. `measure_the_activity_of_many_laps` ([testing.md](testing.md#tests-that-only-run-by-hand)) measures it: with a release build, 100,000 laps took 30 ms to put together and 500,000 about 150 ms, 2 ms of it at a time with the database held for laps; an answer from it takes up to 4 ms.
 
 ### Statistics page
 

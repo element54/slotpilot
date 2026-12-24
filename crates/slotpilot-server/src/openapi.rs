@@ -135,7 +135,8 @@ pub const DOCS_PATH: &str = "/api/docs";
         (name = "laps", description = "The lap log: every lap driven on the track, also those of \
                                        runs thrown away and those driven without a run"),
         (name = "statistics", description = "Statistics of drivers, cars and saved teams worked \
-                                             out from the saved results"),
+                                             out from the saved results, and how much went on \
+                                             at the track"),
         (name = "series", description = "Race series: rounds, points schemes, the tables \
                                          worked out from the results assigned, and results \
                                          imported from other installations"),
@@ -507,6 +508,7 @@ pub fn specification() -> serde_json::Value {
         crate::token_api::routes().into_openapi(),
         crate::result_api::routes().into_openapi(),
         crate::statistics_api::routes().into_openapi(),
+        crate::activity_api::routes().into_openapi(),
         crate::slideshow_api::routes().into_openapi(),
         crate::signup_api::routes().into_openapi(),
         crate::series_api::routes().into_openapi(),

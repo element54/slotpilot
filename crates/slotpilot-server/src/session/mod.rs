@@ -93,8 +93,8 @@ use self::dto::*;
 use self::free_driving::FreeDriving;
 use self::heats::*;
 pub use self::lap_notes::UnsavedLaps;
-pub(crate) use self::lap_notes::heat_index;
 use self::lap_notes::{LapNoter, Passed, thrown_away};
+pub(crate) use self::lap_notes::{heat_index, lane_lengths_mm};
 use self::result::*;
 
 /// A race control command.

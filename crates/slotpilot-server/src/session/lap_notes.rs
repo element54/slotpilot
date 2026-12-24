@@ -330,7 +330,7 @@ impl Session {
 }
 
 /// The length of each lane of `track`, in millimetres.
-pub(super) fn lane_lengths_mm(track: &TrackProfile) -> Vec<Option<u32>> {
+pub(crate) fn lane_lengths_mm(track: &TrackProfile) -> Vec<Option<u32>> {
     track
         .lanes
         .iter()
