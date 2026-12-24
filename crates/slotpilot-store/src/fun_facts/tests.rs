@@ -808,6 +808,7 @@ fn the_most_improved_of_the_month_got_better_on_the_same_track() {
     // faster years ago, so nothing is left of the step.
     let mut faster = entry(1, 1, 100);
     faster.lap_times_s.clear();
+    faster.untimed_laps = 100;
     faster.best_lap_s = Some(6.2);
     let other = Club::new();
     for (now, entries) in [

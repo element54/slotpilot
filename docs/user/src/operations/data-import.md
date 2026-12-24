@@ -102,6 +102,7 @@ If you have files of both formats, import both, one after the other. Which one i
 
 - **Records:** imported laps do not count for the [records](../race-control/records-statistics-certificates.md) at first, as old times may be wrong, for example when a sensor missed the line or cars cut a corner. Switch **Laps count for the records** on for a track and enter the shortest lap time you believe. Practice never counts.
 - **Statistics:** imported races and practice count for their drivers, cars and teams.
+- **Best laps:** many results of the other program name a best lap but not the single lap times. That best lap counts for the driver, or for the team if the entry was a team's. If nobody knows who drove, it does not count. The statistics take it as the other program has it, so a time a sensor got wrong shows there as well; for the records your shortest lap time keeps it out.
 - **Race series:** with **Take over race series**, race days whose points one points table gives exactly become a series with rounds. The page names the other days.
 
 ## Undoing an import

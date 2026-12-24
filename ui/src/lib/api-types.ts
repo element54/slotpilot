@@ -9403,8 +9403,12 @@ export interface components {
      */
     GhostLap: {
       driver: components['schemas']['ResultDriver'] | null;
-      /** @description The lap of the run it was, counting from 1. */
-      lap: number;
+      /**
+       * @description The lap of the run it was, counting from 1; `null` if not known, as
+       *     of a best lap that a result taken over from another race program
+       *     names without its lap times.
+       */
+      lap: number | null;
       /**
        * Format: int64
        * @description The id of the saved result it is part of.
@@ -12913,8 +12917,12 @@ export interface components {
       kind: components['schemas']['ResultKind'];
       /** @description The lane, counting from 1. */
       lane: number | null;
-      /** @description The lap of the run it was, counting from 1. */
-      lap: number;
+      /**
+       * @description The lap of the run it was, counting from 1; `null` if not known, as
+       *     of a best lap that a result taken over from another race program
+       *     names without its lap times.
+       */
+      lap: number | null;
       mini: boolean;
       /** @description The name race control gave the run, if any. */
       name: string | null;

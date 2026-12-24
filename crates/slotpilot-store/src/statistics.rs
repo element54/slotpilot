@@ -20,6 +20,10 @@
 //!   the overall result of a race in heats repeats its heats and is left
 //!   out. Best laps of disqualified entries do not count, as in the
 //!   records.
+//! - A result taken over from another race program may name a best lap
+//!   without the times of all laps: it counts for whoever drove the entry
+//!   alone, else for the team. How evenly someone lapped comes from single
+//!   laps only.
 //! - The laps of an entry are those its result counts, as in the lap log:
 //!   without those taken off, with those only known as a number.
 //! - Of the past taken over from another race program, the overall result
@@ -205,12 +209,9 @@ pub struct Drove {
     /// `None` for laps of an entry without a driver.
     pub driver: Option<ResultDriver>,
     pub laps: usize,
-    /// The best of them; `None` if the entry was disqualified.
+    /// The best of them, also if a result taken over from another race
+    /// program only names it; `None` if the entry was disqualified.
     pub best_s: Option<f64>,
-    /// The best lap the result names of an entry one driver drove without
-    /// keeping the times of all laps, as many imported ones do: no
-    /// statistics count it, but whoever tells of a best lap has to know it.
-    pub named_best_s: Option<f64>,
 }
 
 impl RunFacts {
@@ -360,7 +361,11 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
                     .filter(|other| !other.disqualified && other.position < entry.position)
                     .count()
             });
-            let drove = if overall { Vec::new() } else { drove(entry) };
+            let drove = if overall {
+                Vec::new()
+            } else {
+                drove(saved, entry)
+            };
             let spread_s = if members.is_empty() && !entry.disqualified {
                 consistency.get(index).and_then(|rating| rating.spread_s)
             } else {
@@ -415,8 +420,8 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
     }
 }
 
-/// Who drove how many of the laps `entry` counts, and their best.
-fn drove(entry: &ResultEntry) -> Vec<Drove> {
+/// Who drove how many of the laps `entry` of `saved` counts, and their best.
+fn drove(saved: &SavedResult, entry: &ResultEntry) -> Vec<Drove> {
     let mut drove: Vec<Drove> = Vec::new();
     let mut last = None;
     for (lap, &time) in entry.lap_times_s.iter().enumerate() {
@@ -440,14 +445,9 @@ fn drove(entry: &ResultEntry) -> Vec<Drove> {
         let index = last.unwrap_or_else(|| part_of(&mut drove, entry.driver.as_ref()));
         drove[index].laps += more;
     }
-    if let [alone] = &mut drove[..]
-        && more > 0
-        && !entry.disqualified
-        && entry.drivers.len() <= 1
-    {
-        alone.named_best_s = entry
-            .best_lap_s
-            .filter(|time| time.is_finite() && *time > 0.0);
+    if let Some((best, driver)) = saved.named_best(entry) {
+        let index = part_of(&mut drove, driver);
+        drove[index].best_s = Some(best);
     }
     drove
 }
@@ -463,7 +463,6 @@ fn part_of(drove: &mut Vec<Drove>, driver: Option<&ResultDriver>) -> usize {
             driver: driver.cloned(),
             laps: 0,
             best_s: None,
-            named_best_s: None,
         });
         drove.len() - 1
     })
@@ -559,7 +558,6 @@ impl Database {
                     driver,
                     laps,
                     best_s: None,
-                    named_best_s: None,
                 }],
                 spread_s: None,
                 reaction_s: None,
@@ -1459,6 +1457,224 @@ mod tests {
                 .iter()
                 .any(|track| track.id == "foreign:Club Track")
         );
+    }
+
+    /// An entry as the data import makes it of a result that names a best
+    /// lap: `laps` counted, those of `timed` with their times.
+    fn past_entry(
+        position: usize,
+        who: Option<ResultDriver>,
+        (laps, best): (usize, f64),
+        timed: &[f64],
+    ) -> ResultEntry {
+        let mut entry = entry(position, who, timed);
+        entry.laps = laps;
+        entry.untimed_laps = laps as i64 - timed.len() as i64;
+        entry.best_lap_s = Some(best);
+        entry
+    }
+
+    /// `results` as those of the track's own past.
+    fn past(results: Vec<RaceResult>) -> Vec<SavedResult> {
+        let mut results = saved(results);
+        for saved in &mut results {
+            saved.past = Some(crate::results::Past {
+                import: 1,
+                records_from_ms: None,
+            });
+        }
+        results
+    }
+
+    /// The best lap in seconds of driver `id` in `results`: that of the
+    /// overview, which has to be that of their own page.
+    fn best_of(results: &[SavedResult], id: i64) -> Option<f64> {
+        let runs = run_facts(results, 50);
+        let home = StatisticsFilter {
+            track: Some("home".to_owned()),
+            ..all()
+        };
+        let rows = overview(&runs, &home).drivers;
+        let row = rows.iter().find(|row| row.driver.id == id)?.best_lap_s;
+        let page = driver_statistics(&runs, &home, id, None).unwrap();
+        assert_eq!(page.best_laps.first().map(|lap| lap.time_s), row);
+        let points = page.laps.iter().map(|lap| lap.time_s);
+        assert_eq!(points.min_by(f64::total_cmp), row);
+        row
+    }
+
+    #[test]
+    fn a_best_lap_a_past_result_names_counts_for_its_only_driver() {
+        let results = past(vec![
+            race(
+                ResultKind::Race,
+                DAY_1,
+                vec![
+                    // No lap has a time; some have; all have.
+                    past_entry(1, Some(anna()), (20, 4.2), &[]),
+                    past_entry(2, Some(ben()), (3, 4.4), &[4.9, 4.6]),
+                    past_entry(3, Some(cleo()), (2, 4.7), &[4.8, 4.7]),
+                ],
+            ),
+            race(
+                ResultKind::Qualifying,
+                DAY_2,
+                vec![past_entry(1, Some(anna()), (5, 4.1), &[])],
+            ),
+        ]);
+        assert_eq!(best_of(&results, 1), Some(4.1));
+        assert_eq!(best_of(&results, 2), Some(4.4));
+        assert_eq!(best_of(&results, 3), Some(4.7));
+        let runs = run_facts(&results, 50);
+        // Each run has its best lap once, and no lap more is counted.
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        let points: Vec<f64> = anna.laps.iter().map(|lap| lap.time_s).collect();
+        assert_eq!(points, [4.2, 4.1]);
+        assert_eq!(anna.figures.laps, 25);
+        assert_eq!(
+            (anna.best_laps[0].result, anna.best_laps[0].time_s),
+            (2, 4.1)
+        );
+        // Entry 1 of both runs drove car 1.
+        let car = car_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(car.best_laps[0].time_s, 4.1);
+        // How evenly someone lapped comes from single laps alone.
+        assert!(anna.consistency.is_empty());
+    }
+
+    #[test]
+    fn a_named_best_lap_counts_whatever_became_of_the_number_of_laps() {
+        // A lap taken off: as many laps as times are left, still the best
+        // of all is none of them.
+        let mut deducted = past_entry(1, Some(anna()), (3, 4.2), &[4.9, 4.6]);
+        deducted.laps = 2;
+        deducted.laps_deducted = 1;
+        // Race control of the other program counted a lap less than driven,
+        // and a lap has no time.
+        let recounted = past_entry(2, Some(ben()), (2, 4.3), &[4.9, 4.6]);
+        let results = past(vec![race(
+            ResultKind::Race,
+            DAY_1,
+            vec![deducted, recounted],
+        )]);
+        assert_eq!(best_of(&results, 1), Some(4.2));
+        assert_eq!(best_of(&results, 2), Some(4.3));
+    }
+
+    #[test]
+    fn a_named_best_lap_of_a_team_is_no_drivers() {
+        let team = |id| {
+            Some(ResultTeam {
+                id: Some(id),
+                name: format!("Team {id}"),
+                short_name: "T".to_owned(),
+            })
+        };
+        // The past knows a team only by its name; a result file may know
+        // its drivers.
+        let mut unknown = past_entry(1, None, (20, 4.2), &[]);
+        unknown.team = team(5);
+        let mut several = past_entry(2, Some(anna()), (3, 4.0), &[4.9]);
+        several.team = team(6);
+        several.drivers = vec![anna(), ben()];
+        let mut alone = past_entry(3, Some(cleo()), (3, 4.5), &[4.9]);
+        alone.team = team(7);
+        alone.drivers = vec![cleo()];
+        let results = past(vec![race(
+            ResultKind::Race,
+            DAY_1,
+            vec![unknown, several, alone],
+        )]);
+        assert_eq!(best_of(&results, 1), Some(4.9));
+        assert_eq!(best_of(&results, 2), None);
+        assert_eq!(best_of(&results, 3), Some(4.5));
+        let runs = run_facts(&results, 50);
+        for (id, best, driver) in [(5, 4.2, None), (6, 4.0, None), (7, 4.5, Some(3))] {
+            let team = team_statistics(&runs, &all(), id, None).unwrap();
+            assert_eq!(team.best_laps[0].time_s, best);
+            assert_eq!(team.best_laps[0].driver.as_ref().map(|d| d.id), driver);
+        }
+    }
+
+    #[test]
+    fn a_named_best_lap_does_not_count_if_nobody_knows_whose_or_disqualified() {
+        let mut disqualified = past_entry(1, Some(anna()), (20, 4.2), &[]);
+        disqualified.disqualified = true;
+        let nobody = past_entry(2, None, (20, 4.1), &[]);
+        let nonsense = past_entry(3, Some(cleo()), (20, 0.0), &[]);
+        let results = past(vec![race(
+            ResultKind::Race,
+            DAY_1,
+            vec![disqualified, nobody, nonsense],
+        )]);
+        let runs = run_facts(&results, 50);
+        for car in 1..=3 {
+            let car = car_statistics(&runs, &all(), car, None).unwrap();
+            assert!(car.best_laps.is_empty());
+        }
+        assert_eq!(best_of(&results, 1), None);
+        assert_eq!(best_of(&results, 3), None);
+    }
+
+    #[test]
+    fn the_overall_result_of_a_past_race_day_gives_no_best_lap() {
+        let mut day = race(
+            ResultKind::Meeting,
+            DAY_1,
+            vec![past_entry(1, Some(anna()), (0, 3.9), &[])],
+        );
+        day.entries[0].untimed_laps = 0;
+        let heat = race(
+            ResultKind::Race,
+            DAY_1,
+            vec![past_entry(1, Some(anna()), (20, 4.2), &[])],
+        );
+        assert_eq!(best_of(&past(vec![day, heat]), 1), Some(4.2));
+    }
+
+    #[test]
+    fn a_result_measured_here_has_only_its_single_laps() {
+        // Whatever an old or corrected result says its best lap is: laps
+        // added by hand, one struck in the qualifying, a time changed.
+        let mut added = entry(1, Some(anna()), &[4.5, 4.4]);
+        added.laps = 5;
+        added.best_lap_s = Some(4.0);
+        let mut struck = entry(2, Some(ben()), &[4.5, 4.4]);
+        struck.laps_deducted = 1;
+        struck.best_lap_s = Some(4.5);
+        let mut without = entry(3, Some(cleo()), &[]);
+        without.laps = 5;
+        without.best_lap_s = Some(4.0);
+        let results = saved(vec![race(
+            ResultKind::Qualifying,
+            DAY_1,
+            vec![added, struck, without],
+        )]);
+        assert_eq!(best_of(&results, 1), Some(4.4));
+        assert_eq!(best_of(&results, 2), Some(4.4));
+        assert_eq!(best_of(&results, 3), None);
+        // The same in the past, which knows more than its single laps.
+        let mut past = results;
+        past[0].past = Some(crate::results::Past {
+            import: 1,
+            records_from_ms: None,
+        });
+        assert_eq!(best_of(&past, 1), Some(4.0));
+        assert_eq!(best_of(&past, 2), Some(4.4));
+    }
+
+    #[test]
+    fn a_past_result_from_another_installation_keeps_its_best_lap() {
+        let mut results = saved(vec![race(
+            ResultKind::Race,
+            DAY_1,
+            vec![past_entry(1, Some(anna()), (20, 4.2), &[])],
+        )]);
+        results[0].imported = true;
+        let runs = run_facts(&results, 50);
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(anna.best_laps[0].time_s, 4.2);
+        assert!(anna.best_laps[0].track.id.starts_with(FOREIGN_TRACK));
     }
 
     #[test]

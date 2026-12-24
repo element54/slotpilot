@@ -26,14 +26,14 @@ Below it, the **Best laps** in tabs:
 - **Sectors**: the best time of each sector per lane, where the track has timing points.
 - **Top speed**: the highest top speed of each driver, where the track measures it.
 
-Each row names the run, its date and the lap; a click on the row opens the run's analysis.
+Each row names the run, its date and the lap ("–" if the lap's number is not known); a click on the row opens the run's analysis.
 
 What counts for the records:
 
 - every counted lap of practice, qualifying, races, mini races and heats, as corrected by race control;
 - not the laps of disqualified drivers;
 - not results imported from another SlotPilot, which count for their series and the statistics only;
-- laps from a [data import](../operations/data-import.md#records-and-statistics) only if an administrator said so for the track;
+- laps from a [data import](../operations/data-import.md#records-and-statistics) only if an administrator said so for the track; then also the best lap of a result that has no single lap times;
 - of two equal times, the older one keeps the record.
 
 A team's laps count for the driver who drove them.
@@ -80,7 +80,7 @@ The tabs **Drivers** (with the saved teams below, under **Teams**) and **Cars** 
 | **Wins**, **Podiums** | Places 1, and 1 to 3, in races of more than one driver. A disqualified driver has no place, and those behind move up. |
 | **DSQ** | Races in which the driver was disqualified. |
 | **Laps** | Every lap driven, in every kind of run, practice and qualifying too. |
-| **Best lap** | The best lap on the chosen track; only when a **Track** is chosen. |
+| **Best lap** | The best lap on the chosen track; only when a **Track** is chosen. Of a result from a [data import](../operations/data-import.md#records-and-statistics) without single lap times, the best lap it names counts. |
 
 Teams in the figures:
 

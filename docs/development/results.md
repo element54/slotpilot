@@ -71,6 +71,12 @@ A [data import](data-import.md) brings results this track saw before SlotPilot. 
 - **Order:** they were saved later than driven, so as soon as there are any, lists, records and statistics go by `started_at` instead of the id (`in_driving_order`, `UnreadResults::read`). Without any, nothing changes.
 - **Records:** they count only if chosen, from a shortest credible lap time on (`records_from_ms`), and practice never (`SavedResult::counts_for_records`).
 - **Statistics:** they count like results measured here. A track only known by its name has the id `former:<name>`, which no track profile can have. The overall result of a race day is left out, as its heats are races of their own there. A series has that result in its round, so the series filter counts those heats instead (`RunFacts::race_day`): the races of the past that ended while the race day lasted, with nobody in them who is not in its standings. Practice laps without a result come from the lap log (`Database::past_practice`) and count for whoever drove them, not as best laps.
+- **Best laps without lap times:** many of these results name an entry's best lap but keep no lap times, or not all. `SavedResult::named_best` gives such a lap and who drove it, and the statistics (`Drove::best_s`), the records and the ghost laps take it from there:
+  - only of a result taken over (of the past, or with `untimed_laps` in a result file), and only if none of the single laps is as fast. A result measured here has every lap there is a time for, so its `best_lap_s` never counts by itself, whatever corrections and penalties did;
+  - for the driver if the entry has only one, else for the team and its car alone; not at all if nobody knows who drove, or for the disqualified;
+  - not of an overall result, whose heats have it;
+  - its lap number is not known (`lap` is `null`), and it has no sector times.
+- **No filter for wrong times:** statistics count every best lap above 0 s, measured or taken over, so one a sensor made is there too. Only the records have a shortest credible time, and the [fun facts](ui.md#fun-facts) leave out who has a best lap under half the usual time.
 - **The slide show's** latest races leave them out.
 - **Laps without times:** `untimed_laps` of an entry says how many laps it counts beyond `lap_times_s`, so a penalty or a correction later starts from the right number. Entries with neither lane nor driver cannot be told apart if there are several: penalties and corrections refuse them (`RaceResult::entry_of`).
 
@@ -364,7 +370,7 @@ Lap records are the track record and the best lap of each driver, car and lane p
 
 `slotpilot-store/src/records.rs` works them out from the saved results (`track_records`, `track_record`):
 
-- every counted lap (`lap_times_s`, as corrected) of every result but the overall result of a race in heats and results imported from another installation (`SavedResult::imported`), of the track's own past only as chosen;
+- every counted lap (`lap_times_s`, as corrected, and a best lap a result of the past [only names](#the-tracks-own-past)) of every result but the overall result of a race in heats and results imported from another installation (`SavedResult::imported`), of the track's own past only as chosen;
 - without disqualified entries;
 - grouped by the result's track profile id;
 - of equal times the older keeps it.
@@ -378,7 +384,7 @@ Lap records are the track record and the best lap of each driver, car and lane p
 - The sector times come from the entry's `lap_timing`, the lap as driven found by `driven_lap`:
   - the same lap in practice;
   - else the timed lap of the same time;
-  - none for a time corrections made.
+  - none for a time corrections made, nor for a best lap a result only names.
 - They are served by `GET /api/records/ghosts?track=<id>` (public, experimental, in `PUBLIC_READS`).
 - They are worked out for every track at once and kept in `ResultState::ghosts` (`GhostCache`) until the results stamp changes.
 
@@ -427,7 +433,7 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
 - A race of one entry is driven but no win or podium.
 - A disqualified entry drove the race without a place (`disqualified` counted apart), and those behind move up.
 - A team's place counts for each of its drivers, counted apart as well (`*_in_team`).
-- Laps and best laps of every kind of run go to the driver who drove them.
+- Laps and best laps of every kind of run go to the driver who drove them; also a best lap a result of the past [only names](#the-tracks-own-past), without a lap more being counted. Consistency and the lap time analysis use single lap times only.
 - Reaction times go to the driver who started the entry; a car and a saved team count those of their entries. `Figures` has the best and the mean (`best_reaction_s`, `mean_reaction_s`, `null` without any, as for results saved before reaction times were kept); the count and sum behind the mean stay out of the API (`#[serde(skip)]`). They follow the filter like every other figure.
 - A saved team has figures of its own.
 - Names are those of the newest result (else of the roster, for a driver, car or team without results; else `unknown_*`).

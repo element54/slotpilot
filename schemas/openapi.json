@@ -9642,9 +9642,12 @@
             ]
           },
           "lap": {
-            "description": "The lap of the run it was, counting from 1.",
+            "description": "The lap of the run it was, counting from 1; `null` if not known, as\nof a best lap that a result taken over from another race program\nnames without its lap times.",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "result": {
             "description": "The id of the saved result it is part of.",
@@ -18328,9 +18331,12 @@
             ]
           },
           "lap": {
-            "description": "The lap of the run it was, counting from 1.",
+            "description": "The lap of the run it was, counting from 1; `null` if not known, as\nof a best lap that a result taken over from another race program\nnames without its lap times.",
             "minimum": 0,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "mini": {
             "type": "boolean"

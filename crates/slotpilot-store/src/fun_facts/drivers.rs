@@ -130,9 +130,7 @@ fn best_laps(known: &Known, days: impl Fn(Day) -> bool) -> BTreeMap<(String, i64
                 continue;
             }
             let key = (run.track.id.clone(), driver.id);
-            let bests = [drove.best_s, drove.named_best_s];
-            let best_s = bests.into_iter().flatten().min_by(f64::total_cmp);
-            let ms = best_s.map(|best| (best * 1_000.0).round() as u32);
+            let ms = drove.best_s.map(|best| (best * 1_000.0).round() as u32);
             if ms.is_some_and(|ms| ms < usual / 2) {
                 doubtful.insert(key.clone());
             }

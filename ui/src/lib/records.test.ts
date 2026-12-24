@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RecordLap, TrackRecords } from './api';
 import { translate } from './i18n';
-import { recordName, recordRows, shownLists, shownTrack } from './records';
+import { recordLapText, recordName, recordRows, shownLists, shownTrack } from './records';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -87,5 +87,12 @@ describe('recordName', () => {
   it('says that a driver is unknown, and nothing of a missing car', () => {
     expect(recordName(lap(4, { driver: null }), 'drivers', t)).toBe('Unknown');
     expect(recordName(lap(4, { car: null }), 'cars', t)).toBe('–');
+  });
+});
+
+describe('recordLapText', () => {
+  it('names the lap of the run, with a dash if it is not known', () => {
+    expect(recordLapText(lap(4), t)).toBe('lap 4');
+    expect(recordLapText(lap(4, { lap: null }), t)).toBe('lap –');
   });
 });

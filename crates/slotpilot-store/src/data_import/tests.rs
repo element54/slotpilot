@@ -789,6 +789,33 @@ fn laps_count_for_records_only_as_chosen() {
 }
 
 #[test]
+fn a_best_lap_counts_without_lap_times() {
+    let club = Club::new();
+    let choice = Choice {
+        records: [(key("Oval").to_string(), 3_000)].into(),
+        ..everything()
+    };
+    club.import_as(&plain(), &choice);
+    let race = club.race_of("first");
+    let entry = &race.result.entries[0];
+    assert!(entry.lap_times_s.is_empty());
+    let (driver, best) = (entry.driver.as_ref().expect("a driver").id, 10.0);
+    assert_eq!(entry.best_lap_s, Some(best));
+    let results = club.db.results().expect("results");
+    let track = &race.result.track.id;
+    assert_eq!(crate::track_record(&results, track), Some(best));
+    let runs = crate::run_facts(&results, 50);
+    let all = crate::StatisticsFilter::default();
+    let page = crate::driver_statistics(&runs, &all, driver, None).expect("the driver");
+    let laps = page.best_laps.iter();
+    let on_track: Vec<f64> = laps
+        .filter(|lap| lap.track.id == *track)
+        .map(|lap| lap.time_s)
+        .collect();
+    assert_eq!(on_track, [best]);
+}
+
+#[test]
 fn records_can_be_chosen_later_and_taken_back_alone() {
     let club = Club::new();
     let model = detailed();

@@ -59,6 +59,11 @@ export function recordDriver(lap: Pick<RecordLap, 'driver'>, t: Translate): stri
   return lap.driver ? shownName(lap.driver) : t('driver.unknown');
 }
 
+/** Which lap of its run a record lap was, a dash if that is not known. */
+export function recordLapText(lap: Pick<RecordLap, 'lap'>, t: Translate): string {
+  return t('records.lap', { lap: lap.lap ?? '–' });
+}
+
 /** Who or what a row of `list` is about. */
 export function recordName(lap: RecordLap, list: RecordList, t: Translate): string {
   switch (list) {

@@ -1051,6 +1051,36 @@ impl SavedResult {
             Some(past) => past.records_from_ms.map(|ms| f64::from(ms) / 1_000.0),
         }
     }
+
+    /// The best lap in seconds that `entry` names but none of its single
+    /// laps is, and who drove it: `None` for a team of which nobody knows
+    /// who did. Results taken over from another race program often name a
+    /// best lap without the times of all laps; one measured here has every
+    /// lap there is a time for, so only those count. There is none for a
+    /// disqualified entry, one of which nobody knows who drove it, and in
+    /// an overall result, whose heats have it.
+    pub(crate) fn named_best<'a>(
+        &self,
+        entry: &'a ResultEntry,
+    ) -> Option<(f64, Option<&'a ResultDriver>)> {
+        let taken_over = self.past.is_some() || entry.untimed_laps != 0;
+        if !taken_over || entry.disqualified || self.result.kind == ResultKind::Meeting {
+            return None;
+        }
+        let credible = |time: f64| time.is_finite() && time > 0.0;
+        let best = entry.best_lap_s.filter(|&best| credible(best))?;
+        if (entry.lap_times_s.iter()).any(|&time| credible(time) && time <= best) {
+            return None;
+        }
+        let driver = match (&entry.driver, &entry.drivers[..], &entry.team) {
+            (Some(driver), [], None) => Some(driver),
+            (Some(driver), [only], _) if only.id == driver.id => Some(driver),
+            (None, [only], _) => Some(only),
+            (None, [], None) => return None,
+            _ => None,
+        };
+        Some((best, driver))
+    }
 }
 
 /// Puts `results` in the order they were driven, oldest first: the order

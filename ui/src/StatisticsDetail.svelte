@@ -146,7 +146,7 @@
               <tr>
                 <td>{trackName(lap.track, t)}</td>
                 <td class="num best">{formatSeconds(lap.time_s)}</td>
-                <td class="num">{lap.lane ?? ''}</td>
+                <td class="num">{lap.lane ?? '–'}</td>
                 <td>
                   {(kind === 'driver' ? lap.car?.name : recordDriver(lap, t)) ?? ''}
                 </td>

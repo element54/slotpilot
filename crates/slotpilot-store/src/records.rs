@@ -8,8 +8,9 @@
 //! heats repeats its heats and is left out, and so are disqualified
 //! drivers and results imported from another installation. Results of the
 //! past, taken over from another race program, count if they are to, from
-//! the shortest credible lap time on ([`crate::results::Past`]). Deleting a
-//! result takes its laps out of the records.
+//! the shortest credible lap time on ([`crate::results::Past`]), also with
+//! a best lap they only name. Deleting a result takes its laps out of the
+//! records.
 
 use std::collections::BTreeMap;
 
@@ -32,8 +33,11 @@ pub struct RecordLap {
     pub driver: Option<ResultDriver>,
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub car: Option<ResultCar>,
-    /// The lap of the run it was, counting from 1.
-    pub lap: usize,
+    /// The lap of the run it was, counting from 1; `null` if not known, as
+    /// of a best lap that a result taken over from another race program
+    /// names without its lap times.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub lap: Option<usize>,
     /// The id of the saved result it is part of.
     pub result: i64,
     pub kind: ResultKind,
@@ -157,8 +161,11 @@ pub struct GhostLap {
     pub driver: Option<ResultDriver>,
     /// The id of the saved result it is part of.
     pub result: i64,
-    /// The lap of the run it was, counting from 1.
-    pub lap: usize,
+    /// The lap of the run it was, counting from 1; `null` if not known, as
+    /// of a best lap that a result taken over from another race program
+    /// names without its lap times.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
+    pub lap: Option<usize>,
 }
 
 /// The laps to drive against on one track profile, as the records count
@@ -177,8 +184,7 @@ pub struct GhostLaps {
 /// `results`, by its id: the track record and each driver's best lap, as
 /// [`track_records`] finds them, with their sector times.
 pub fn ghost_laps(results: &[SavedResult]) -> BTreeMap<String, GhostLaps> {
-    /// A lap of an entry: its index in `lap_times_s`.
-    type Found<'a> = (f64, &'a SavedResult, &'a ResultEntry, usize);
+    type Found<'a> = (Lap<'a>, &'a SavedResult, &'a ResultEntry);
     let mut ordered: Vec<&SavedResult> = results
         .iter()
         .filter(|saved| saved.records_from_s().is_some())
@@ -194,27 +200,27 @@ pub fn ghost_laps(results: &[SavedResult]) -> BTreeMap<String, GhostLaps> {
         let track = result.track.id.as_str();
         let from = saved.records_from_s().unwrap_or(f64::INFINITY);
         for entry in result.entries.iter().filter(|entry| !entry.disqualified) {
-            for (index, &time) in entry.lap_times_s.iter().enumerate() {
-                if !time.is_finite() || time <= 0.0 || time < from {
-                    continue;
-                }
-                let found = (time, saved, entry, index);
+            for lap in laps_in(saved, entry, from) {
+                let found = (lap, saved, entry);
+                let beats = |held: &Found| lap.time_s < held.0.time_s;
                 // Of equal times the older keeps it.
-                if fastest.get(track).is_none_or(|held| time < held.0) {
+                if fastest.get(track).is_none_or(beats) {
                     fastest.insert(track, found);
                 }
-                if let Some(driver) = entry.lap_driver(index) {
+                if let Some(driver) = lap.driver {
                     let key = (track, driver.id);
-                    if drivers.get(&key).is_none_or(|held| time < held.0) {
+                    if drivers.get(&key).is_none_or(beats) {
                         drivers.insert(key, found);
                     }
                 }
             }
         }
     }
-    let ghost = |(time, saved, entry, index): Found| GhostLap {
-        time_ms: millis(time),
-        sectors_ms: driven_lap(entry, index)
+    let ghost = |(lap, saved, entry): Found| GhostLap {
+        time_ms: millis(lap.time_s),
+        sectors_ms: lap
+            .index
+            .and_then(|index| driven_lap(entry, index))
             .and_then(|lap| entry.lap_timing.iter().find(|timing| timing.lap == lap))
             .map(|timing| {
                 timing
@@ -224,9 +230,9 @@ pub fn ghost_laps(results: &[SavedResult]) -> BTreeMap<String, GhostLaps> {
                     .collect()
             })
             .unwrap_or_default(),
-        driver: entry.lap_driver(index).cloned(),
+        driver: lap.driver.cloned(),
         result: saved.id.0,
-        lap: index + 1,
+        lap: lap.index.map(|index| index + 1),
     };
     let mut laps: BTreeMap<String, GhostLaps> = BTreeMap::new();
     for (track, found) in fastest {
@@ -271,6 +277,39 @@ fn driven_lap(entry: &ResultEntry, index: usize) -> Option<usize> {
         .map(|position| position + 1)
 }
 
+/// A lap of an entry that counts for records.
+#[derive(Clone, Copy)]
+struct Lap<'a> {
+    time_s: f64,
+    /// Its index in `lap_times_s`; `None` for a best lap the result only
+    /// names.
+    index: Option<usize>,
+    driver: Option<&'a ResultDriver>,
+}
+
+/// The laps of `entry` of `saved` that took `from` seconds or longer: its
+/// single laps and a best lap it only names.
+fn laps_in<'a>(
+    saved: &SavedResult,
+    entry: &'a ResultEntry,
+    from: f64,
+) -> impl Iterator<Item = Lap<'a>> + use<'a> {
+    let single = entry.lap_times_s.iter().enumerate();
+    let single = single.map(|(index, &time_s)| Lap {
+        time_s,
+        index: Some(index),
+        driver: entry.lap_driver(index),
+    });
+    let named = saved.named_best(entry).map(|(time_s, driver)| Lap {
+        time_s,
+        index: None,
+        driver,
+    });
+    single
+        .chain(named)
+        .filter(move |lap| lap.time_s.is_finite() && lap.time_s > 0.0 && lap.time_s >= from)
+}
+
 /// Every lap of `saved` that counts for records.
 fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
     let result = &saved.result;
@@ -282,27 +321,22 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
         .iter()
         .filter(move |entry| counts && !entry.disqualified)
         .flat_map(move |entry| {
-            entry
-                .lap_times_s
-                .iter()
-                .enumerate()
-                .filter(move |(_, time)| time.is_finite() && **time > 0.0 && **time >= from)
-                .map(move |(index, time)| RecordLap {
-                    time_s: *time,
-                    lane: entry.lane,
-                    driver: entry.lap_driver(index).cloned(),
-                    car: entry.car.clone(),
-                    lap: index + 1,
-                    result: saved.id.0,
-                    kind: result.kind,
-                    heat: result.heat,
-                    mini: result.mini,
-                    started_at: result.started_at.clone(),
-                    name: saved.name.clone(),
-                    sector: None,
-                    speed_m_s: None,
-                    scale: None,
-                })
+            laps_in(saved, entry, from).map(move |lap| RecordLap {
+                time_s: lap.time_s,
+                lane: entry.lane,
+                driver: lap.driver.cloned(),
+                car: entry.car.clone(),
+                lap: lap.index.map(|index| index + 1),
+                result: saved.id.0,
+                kind: result.kind,
+                heat: result.heat,
+                mini: result.mini,
+                started_at: result.started_at.clone(),
+                name: saved.name.clone(),
+                sector: None,
+                speed_m_s: None,
+                scale: None,
+            })
         })
 }
 
@@ -321,7 +355,7 @@ fn timing_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                     lane: entry.lane,
                     driver: entry.driver_of_driven_lap(lap.lap).cloned(),
                     car: entry.car.clone(),
-                    lap: lap.lap,
+                    lap: Some(lap.lap),
                     result: saved.id.0,
                     kind: result.kind,
                     heat: result.heat,
@@ -479,7 +513,7 @@ mod tests {
         let home = &records[1];
         assert_eq!(home.fastest.time_s, 3.95);
         assert_eq!(home.fastest.result, 2);
-        assert_eq!(home.fastest.lap, 1);
+        assert_eq!(home.fastest.lap, Some(1));
         assert_eq!(home.fastest.lane, Some(2));
         assert_eq!(home.fastest.driver.as_ref().map(|d| d.id), Some(7));
         assert_eq!(track_record(&results, "home"), Some(3.95));
@@ -650,7 +684,7 @@ mod tests {
                 )
             })
             .collect();
-        assert_eq!(speeds, [(7, Some(4.5), 2, 2)]);
+        assert_eq!(speeds, [(7, Some(4.5), 2, Some(2))]);
         let json = serde_json::to_value(&home.sectors[0]).unwrap();
         assert_eq!(json["sector"], 1);
         assert!(json.get("speed_m_s").is_none());
@@ -709,7 +743,10 @@ mod tests {
         let laps = ghost_laps(&results);
         let home = &laps["home"];
         let record = home.record.as_ref().unwrap();
-        assert_eq!((record.time_ms, record.result, record.lap), (3_900, 2, 1));
+        assert_eq!(
+            (record.time_ms, record.result, record.lap),
+            (3_900, 2, Some(1))
+        );
         assert_eq!(record.sectors_ms, [Some(1_800), Some(2_100)]);
         assert_eq!(record.driver.as_ref().map(|d| d.id), Some(8));
         let drivers: Vec<_> = home
@@ -757,5 +794,92 @@ mod tests {
         // Practice never does.
         results[1].result.kind = ResultKind::Practice;
         assert_eq!(track_records(&results)[0].fastest.result, 1);
+    }
+
+    /// `result` of the past, whose laps count for records from `from_ms`
+    /// on, with `laps` counted of each entry and the best laps `best`.
+    fn past(id: i64, mut result: RaceResult, from_ms: Option<u32>, best: [f64; 2]) -> SavedResult {
+        for (entry, best) in result.entries.iter_mut().zip(best) {
+            entry.laps = 20;
+            entry.untimed_laps = 20 - entry.lap_times_s.len() as i64;
+            entry.best_lap_s = Some(best);
+        }
+        let mut saved = saved(id, result);
+        saved.past = Some(Past {
+            import: 1,
+            records_from_ms: from_ms,
+        });
+        saved
+    }
+
+    #[test]
+    fn a_best_lap_a_past_result_names_counts_without_a_lap_number() {
+        // Anna, on lane 2, has some lap times; lane 1 nobody known.
+        let result = run("home", &[4.0, 4.5], &[]);
+        let results = [past(1, result, Some(3_000), [3.8, 3.5])];
+        let home = &track_records(&results)[0];
+        let shown = |lap: &RecordLap| (lap.time_s, lap.lane, lap.lap, lap.result);
+        assert_eq!(shown(&home.fastest), (3.8, Some(2), None, 1));
+        assert_eq!(home.drivers.len(), 1);
+        assert_eq!(shown(&home.drivers[0]), (3.8, Some(2), None, 1));
+        assert_eq!(home.cars.len(), 1);
+        assert_eq!(shown(&home.cars[0]), (3.8, Some(2), None, 1));
+        assert_eq!(home.lanes.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&home.fastest).unwrap()["lap"],
+            serde_json::Value::Null
+        );
+        assert_eq!(track_record(&results, "home"), Some(3.8));
+        let ghosts = &ghost_laps(&results)["home"];
+        let ghost = ghosts.record.as_ref().unwrap();
+        assert_eq!((ghost.time_ms, ghost.lap), (3_800, None));
+        assert!(ghost.sectors_ms.is_empty());
+        assert_eq!(ghosts.drivers, std::slice::from_ref(ghost));
+    }
+
+    #[test]
+    fn a_named_best_lap_that_is_a_single_lap_keeps_its_number() {
+        let result = run("home", &[4.5, 4.0], &[]);
+        let results = [past(1, result, Some(3_000), [4.0, 0.0])];
+        assert_eq!(track_records(&results)[0].fastest.lap, Some(2));
+        let ghost = ghost_laps(&results)["home"].record.clone().unwrap();
+        assert_eq!(ghost.lap, Some(2));
+    }
+
+    #[test]
+    fn a_named_best_lap_counts_for_records_only_by_the_rules_of_the_past() {
+        let named = |kind, from_ms, best| {
+            let mut result = run("home", &[4.0], &[]);
+            result.kind = kind;
+            let results = [past(1, result, from_ms, [best, 0.0])];
+            let record = track_record(&results, "home");
+            let records = track_records(&results);
+            assert_eq!(records.first().map(|home| home.fastest.time_s), record);
+            let ghosts = ghost_laps(&results);
+            let ghost = ghosts.get("home").and_then(|laps| laps.record.as_ref());
+            assert_eq!(ghost.map(|lap| lap.time_ms), record.map(millis));
+            record
+        };
+        assert_eq!(named(ResultKind::Race, Some(3_000), 3.0), Some(3.0));
+        // Not chosen; shorter than credible; practice; an overall result.
+        assert_eq!(named(ResultKind::Race, None, 3.0), None);
+        assert_eq!(named(ResultKind::Race, Some(3_000), 2.999), Some(4.0));
+        assert_eq!(named(ResultKind::Practice, Some(3_000), 3.0), None);
+        assert_eq!(named(ResultKind::Meeting, Some(3_000), 3.0), None);
+        // Disqualified.
+        let mut out = past(1, run("home", &[], &[]), Some(3_000), [3.8, 0.0]);
+        out.result.entries[0].disqualified = true;
+        assert_eq!(track_record(&[out], "home"), None);
+    }
+
+    #[test]
+    fn a_result_measured_here_has_records_of_its_single_laps_only() {
+        let mut result = run("home", &[4.0], &[]);
+        result.entries[0].laps = 5;
+        result.entries[0].best_lap_s = Some(3.0);
+        let results = [saved(1, result)];
+        assert_eq!(track_record(&results, "home"), Some(4.0));
+        assert_eq!(track_records(&results)[0].fastest.lap, Some(1));
+        assert_eq!(ghost_laps(&results)["home"].drivers[0].time_ms, 4_000);
     }
 }

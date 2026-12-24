@@ -14,6 +14,7 @@
   import {
     listsLaps,
     recordDriver,
+    recordLapText,
     recordName,
     recordRows,
     shownLists,
@@ -193,13 +194,11 @@
             {:else if column.id === 'with'}
               {(list === 'cars' ? recordDriver(row.lap, t) : row.lap.car?.name) ?? ''}
             {:else if column.id === 'lane'}
-              {row.lap.lane ?? ''}
+              {row.lap.lane ?? '–'}
             {:else if column.id === 'run'}
               <a href={analysisUrl(row.lap.result)}>{resultTitle(row.lap, t, row.lap.name)}</a>
               <span class="muted">
-                · {formatWhen(row.lap.started_at, language)} · {t('records.lap', {
-                  lap: row.lap.lap,
-                })}
+                · {formatWhen(row.lap.started_at, language)} · {recordLapText(row.lap, t)}
               </span>
             {/if}
           {/snippet}
