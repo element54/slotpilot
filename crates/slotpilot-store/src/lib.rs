@@ -54,6 +54,7 @@ pub mod auto_backup;
 pub mod backup;
 pub mod birth_date;
 pub mod builtin_themes;
+pub mod calendar;
 pub mod cars;
 pub mod certificate_file;
 pub mod certificates;
@@ -121,6 +122,7 @@ pub use backup::{
     write_backup_of,
 };
 pub use birth_date::{BirthDate, MIN_BIRTH_YEAR};
+pub use calendar::{Day, LocalTime, Period};
 pub use cars::{Car, CarId, CarInput};
 pub use certificates::{CertificateDesign, CertificateTexts, MAX_CERTIFICATE_TEXT_CHARS};
 pub use command_log::{

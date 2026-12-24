@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::{LocalTime, Period};
 use crate::db::{Database, DbError};
 use crate::results::{ResultDriver, ResultKind, ResultProfile, SavedResult};
 use crate::statistics::{DriverRow, Figures, RunFacts, StatisticsFilter, overview};
@@ -442,27 +443,9 @@ fn most_consistent(runs: &[RunFacts], filter: &StatisticsFilter) -> Option<Highl
 /// in Unix seconds, by the computer's time zone (the C library's, through
 /// SQLite); without one, in UTC.
 pub fn period_starts(now: i64) -> (String, String) {
-    let start = |modifier: &str| -> rusqlite::Result<String> {
-        rusqlite::Connection::open_in_memory()?.query_row(
-            "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1, 'unixepoch', 'localtime', ?2, 'utc')",
-            rusqlite::params![now, modifier],
-            |row| row.get(0),
-        )
-    };
-    let utc = |modifier: &str| -> String {
-        rusqlite::Connection::open_in_memory()
-            .and_then(|db| {
-                db.query_row(
-                    "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ?1, 'unixepoch', ?2)",
-                    rusqlite::params![now, modifier],
-                    |row| row.get(0),
-                )
-            })
-            .unwrap_or_default()
-    };
-    let year = start("start of year").unwrap_or_else(|_| utc("start of year"));
-    let month = start("start of month").unwrap_or_else(|_| utc("start of month"));
-    (year, month)
+    let time = LocalTime::of_this_computer();
+    let begins = |period: Period| period.instants(now, &time).0;
+    (begins(Period::ThisYear), begins(Period::ThisMonth))
 }
 
 #[cfg(test)]

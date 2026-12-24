@@ -4778,8 +4778,8 @@ export interface paths {
      * Duel record of two drivers
      * @description In how many races both drivers drove (each alone or in a team, but not
      *     in the same team) the first came before the second and the other way
-     *     round, in the saved results the filter (`from`, `to`, `track`, `series` as for the
-     *     statistics) lets through. A disqualified driver comes after one placed;
+     *     round, in the saved results the filter (`period`, `from`, `to`, `track`, `series` as
+     *     for the statistics) lets through. A disqualified driver comes after one placed;
      *     equal places decide nothing.
      *
      *     Role: none.
@@ -30343,6 +30343,11 @@ export interface operations {
     parameters: {
       query?: {
         /**
+         * @description Only runs started in this period, by the calendar of the service's
+         *     time zone; not together with `from` or `to`.
+         */
+        period?: 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_12_months';
+        /**
          * @description Only runs started at or after this instant, in UTC (RFC 3339 with
          *     `Z`, e.g. `2026-01-01T00:00:00Z`).
          */
@@ -30375,7 +30380,7 @@ export interface operations {
           'application/json': components['schemas']['StatisticsOverview'];
         };
       };
-      /** @description An instant that is none (`bad_request`) */
+      /** @description An instant or period that is none (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -30392,6 +30397,11 @@ export interface operations {
   getCarStatistics: {
     parameters: {
       query?: {
+        /**
+         * @description Only runs started in this period, by the calendar of the service's
+         *     time zone; not together with `from` or `to`.
+         */
+        period?: 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_12_months';
         /**
          * @description Only runs started at or after this instant, in UTC (RFC 3339 with
          *     `Z`, e.g. `2026-01-01T00:00:00Z`).
@@ -30428,7 +30438,7 @@ export interface operations {
           'application/json': components['schemas']['CarStatistics'];
         };
       };
-      /** @description An instant that is none (`bad_request`) */
+      /** @description An instant or period that is none (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -30457,6 +30467,11 @@ export interface operations {
   getDriverStatistics: {
     parameters: {
       query?: {
+        /**
+         * @description Only runs started in this period, by the calendar of the service's
+         *     time zone; not together with `from` or `to`.
+         */
+        period?: 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_12_months';
         /**
          * @description Only runs started at or after this instant, in UTC (RFC 3339 with
          *     `Z`, e.g. `2026-01-01T00:00:00Z`).
@@ -30493,7 +30508,7 @@ export interface operations {
           'application/json': components['schemas']['DriverStatistics'];
         };
       };
-      /** @description An instant that is none (`bad_request`) */
+      /** @description An instant or period that is none (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -30526,6 +30541,7 @@ export interface operations {
         first: number;
         /** @description The second driver's id. */
         second: number;
+        period?: 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_12_months';
         from?: string;
         to?: string;
         track?: string;
@@ -30564,6 +30580,11 @@ export interface operations {
     parameters: {
       query?: {
         /**
+         * @description Only runs started in this period, by the calendar of the service's
+         *     time zone; not together with `from` or `to`.
+         */
+        period?: 'this_month' | 'last_month' | 'this_year' | 'last_year' | 'last_12_months';
+        /**
          * @description Only runs started at or after this instant, in UTC (RFC 3339 with
          *     `Z`, e.g. `2026-01-01T00:00:00Z`).
          */
@@ -30599,7 +30620,7 @@ export interface operations {
           'application/json': components['schemas']['TeamStatistics'];
         };
       };
-      /** @description An instant that is none (`bad_request`) */
+      /** @description An instant or period that is none (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;

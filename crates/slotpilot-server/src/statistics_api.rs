@@ -11,6 +11,7 @@
 #[cfg(test)]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::extract::rejection::{PathRejection, QueryRejection};
@@ -19,10 +20,10 @@ use axum::middleware;
 use serde::Deserialize;
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, ResultCar, ResultDriver,
-    RunFacts, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview, TeamId, TeamStatistics,
-    car_statistics, driver_statistics, duel, overview, run_facts, team_statistics, utc_instant,
-    with_practice,
+    CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, LocalTime, Period, ResultCar,
+    ResultDriver, RunFacts, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview, TeamId,
+    TeamStatistics, car_statistics, driver_statistics, duel, overview, run_facts, team_statistics,
+    utc_instant, with_practice,
 };
 use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
@@ -147,6 +148,11 @@ fn internal(error: impl std::fmt::Display) -> ApiError {
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 struct FilterQuery {
+    /// Only runs started in this period, by the calendar of the service's
+    /// time zone; not together with `from` or `to`.
+    #[serde(default)]
+    #[param(inline)]
+    period: Option<Period>,
     /// Only runs started at or after this instant, in UTC (RFC 3339 with
     /// `Z`, e.g. `2026-01-01T00:00:00Z`).
     #[serde(default)]
@@ -189,16 +195,30 @@ impl FilterQuery {
                 .map(Some)
                 .ok_or(ApiError::Code(ErrorCode::BadRequest)),
         };
+        let (mut from, mut to) = (instant(self.from)?, instant(self.to)?);
+        if let Some(period) = self.period {
+            if from.is_some() || to.is_some() {
+                return Err(ApiError::Code(ErrorCode::BadRequest));
+            }
+            let (begins, ends) = period.instants(now(), &LocalTime::of_this_computer());
+            (from, to) = (Some(begins), ends);
+        }
         Ok(Filter {
             filter: StatisticsFilter {
-                from: instant(self.from)?,
-                to: instant(self.to)?,
+                from,
+                to,
                 track: self.track.filter(|track| !track.is_empty()),
                 runs: None,
             },
             series: self.series,
         })
     }
+}
+
+/// The time in Unix seconds.
+fn now() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH);
+    since.map_or(0, |since| since.as_secs() as i64)
 }
 
 fn filter_of(query: Result<Query<FilterQuery>, QueryRejection>) -> Result<Filter, ApiError> {
@@ -256,7 +276,7 @@ async fn with_facts<K, T: Send + 'static>(
     params(FilterQuery),
     responses(
         (status = OK, description = "The statistics", body = StatisticsOverview),
-        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = BAD_REQUEST, description = "An instant or period that is none (`bad_request`)"),
     )
 )]
 async fn statistics(
@@ -291,7 +311,7 @@ async fn statistics(
     params(("id" = i64, Path, description = "The driver's id"), FilterQuery),
     responses(
         (status = OK, description = "The driver's statistics", body = DriverStatistics),
-        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = BAD_REQUEST, description = "An instant or period that is none (`bad_request`)"),
         (status = NOT_FOUND, description = "No driver of that id, in the roster or the \
                                             results (`unknown_driver`)"),
     )
@@ -338,7 +358,7 @@ async fn driver(
     params(("id" = i64, Path, description = "The car's id"), FilterQuery),
     responses(
         (status = OK, description = "The car's statistics", body = CarStatistics),
-        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = BAD_REQUEST, description = "An instant or period that is none (`bad_request`)"),
         (status = NOT_FOUND, description = "No car of that id, in the roster or the results \
                                             (`unknown_car`)"),
     )
@@ -380,7 +400,7 @@ async fn car(
     params(("id" = i64, Path, description = "The team's id"), FilterQuery),
     responses(
         (status = OK, description = "The team's statistics", body = TeamStatistics),
-        (status = BAD_REQUEST, description = "An instant that is none (`bad_request`)"),
+        (status = BAD_REQUEST, description = "An instant or period that is none (`bad_request`)"),
         (status = NOT_FOUND, description = "No saved team of that id, in the roster or the \
                                             results (`unknown_team`)"),
     )
@@ -416,6 +436,9 @@ struct DuelQuery {
     /// The second driver's id.
     second: i64,
     #[serde(default)]
+    #[param(inline)]
+    period: Option<Period>,
+    #[serde(default)]
     from: Option<String>,
     #[serde(default)]
     to: Option<String>,
@@ -429,8 +452,8 @@ struct DuelQuery {
 ///
 /// In how many races both drivers drove (each alone or in a team, but not
 /// in the same team) the first came before the second and the other way
-/// round, in the saved results the filter (`from`, `to`, `track`, `series` as for the
-/// statistics) lets through. A disqualified driver comes after one placed;
+/// round, in the saved results the filter (`period`, `from`, `to`, `track`, `series` as
+/// for the statistics) lets through. A disqualified driver comes after one placed;
 /// equal places decide nothing.
 ///
 /// Role: none.
@@ -456,6 +479,7 @@ async fn duel_of(
     };
     let (first, second) = (query.first, query.second);
     let filter = FilterQuery {
+        period: query.period,
         from: query.from,
         to: query.to,
         track: query.track,
@@ -666,6 +690,42 @@ mod tests {
         let (status, body) = f.get("/api/statistics?from=yesterday").await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body, test_support::problem_named("bad_request"));
+    }
+
+    #[tokio::test]
+    async fn the_filter_takes_a_period_by_name() {
+        let f = fixture();
+        f.save(&race("2010-03-01T18:00:00Z"));
+        let last_week = SystemTime::now() - std::time::Duration::from_secs(7 * 86_400);
+        f.save(&race(&slotpilot_store::utc_timestamp(last_week)));
+        let races = async |query: &str| {
+            let (status, body) = f.get(&format!("/api/statistics?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}");
+            let rows = body["drivers"].as_array().unwrap();
+            rows.first()
+                .map_or(0, |row| row["figures"]["races"].as_i64().unwrap())
+        };
+        assert_eq!(races("track=home").await, 2);
+        assert_eq!(races("period=last_12_months").await, 1);
+        // Last week is in one of two periods next to each other.
+        for (this, last) in [("this_month", "last_month"), ("this_year", "last_year")] {
+            let this = races(&format!("period={this}&from=&to=")).await;
+            let last = races(&format!("period={last}")).await;
+            assert_eq!(this + last, 1);
+        }
+        let (_, body) = f
+            .get("/api/statistics/duel?first=7&second=8&period=last_12_months")
+            .await;
+        assert_eq!(body["races"], 1);
+        for wrong in [
+            "period=yesterday",
+            "period=this_year&from=2026-01-01T00:00:00Z",
+            "period=this_year&to=2026-01-01T00:00:00Z",
+        ] {
+            let (status, body) = f.get(&format!("/api/statistics/drivers/7?{wrong}")).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+            assert_eq!(body, test_support::problem_named("bad_request"));
+        }
     }
 
     #[tokio::test]

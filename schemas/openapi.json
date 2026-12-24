@@ -51612,6 +51612,23 @@
         "operationId": "getStatistics",
         "parameters": [
           {
+            "description": "Only runs started in this period, by the calendar of the service's\ntime zone; not together with `from` or `to`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "description": "The periods the statistics offer by name, by the calendar where the\ntrack is.",
+              "enum": [
+                "this_month",
+                "last_month",
+                "this_year",
+                "last_year",
+                "last_12_months"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
             "in": "query",
             "name": "from",
@@ -51683,7 +51700,7 @@
                 }
               }
             },
-            "description": "An instant that is none (`bad_request`)"
+            "description": "An instant or period that is none (`bad_request`)"
           }
         },
         "summary": "Statistics of every driver, car and team",
@@ -51706,6 +51723,23 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only runs started in this period, by the calendar of the service's\ntime zone; not together with `from` or `to`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "description": "The periods the statistics offer by name, by the calendar where the\ntrack is.",
+              "enum": [
+                "this_month",
+                "last_month",
+                "this_year",
+                "last_year",
+                "last_12_months"
+              ],
+              "type": "string"
             }
           },
           {
@@ -51780,7 +51814,7 @@
                 }
               }
             },
-            "description": "An instant that is none (`bad_request`)"
+            "description": "An instant or period that is none (`bad_request`)"
           },
           "404": {
             "content": {
@@ -51828,6 +51862,23 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only runs started in this period, by the calendar of the service's\ntime zone; not together with `from` or `to`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "description": "The periods the statistics offer by name, by the calendar where the\ntrack is.",
+              "enum": [
+                "this_month",
+                "last_month",
+                "this_year",
+                "last_year",
+                "last_12_months"
+              ],
+              "type": "string"
             }
           },
           {
@@ -51902,7 +51953,7 @@
                 }
               }
             },
-            "description": "An instant that is none (`bad_request`)"
+            "description": "An instant or period that is none (`bad_request`)"
           },
           "404": {
             "content": {
@@ -51939,7 +51990,7 @@
     },
     "/api/statistics/duel": {
       "get": {
-        "description": "In how many races both drivers drove (each alone or in a team, but not\nin the same team) the first came before the second and the other way\nround, in the saved results the filter (`from`, `to`, `track`, `series` as for the\nstatistics) lets through. A disqualified driver comes after one placed;\nequal places decide nothing.\n\nRole: none.",
+        "description": "In how many races both drivers drove (each alone or in a team, but not\nin the same team) the first came before the second and the other way\nround, in the saved results the filter (`period`, `from`, `to`, `track`, `series` as\nfor the statistics) lets through. A disqualified driver comes after one placed;\nequal places decide nothing.\n\nRole: none.",
         "operationId": "getDuel",
         "parameters": [
           {
@@ -51960,6 +52011,22 @@
             "schema": {
               "format": "int64",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "description": "The periods the statistics offer by name, by the calendar where the\ntrack is.",
+              "enum": [
+                "this_month",
+                "last_month",
+                "this_year",
+                "last_year",
+                "last_12_months"
+              ],
+              "type": "string"
             }
           },
           {
@@ -52056,6 +52123,23 @@
             }
           },
           {
+            "description": "Only runs started in this period, by the calendar of the service's\ntime zone; not together with `from` or `to`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "description": "The periods the statistics offer by name, by the calendar where the\ntrack is.",
+              "enum": [
+                "this_month",
+                "last_month",
+                "this_year",
+                "last_year",
+                "last_12_months"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "description": "Only runs started at or after this instant, in UTC (RFC 3339 with\n`Z`, e.g. `2026-01-01T00:00:00Z`).",
             "in": "query",
             "name": "from",
@@ -52127,7 +52211,7 @@
                 }
               }
             },
-            "description": "An instant that is none (`bad_request`)"
+            "description": "An instant or period that is none (`bad_request`)"
           },
           "404": {
             "content": {

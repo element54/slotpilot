@@ -446,7 +446,7 @@ The server's `statistics_api.rs` (tag `statistics`, experimental, public, in `PU
   - cars and teams used, or the drivers of a car or team.
 - `/api/statistics/duel?first&second`.
 
-Each takes `from`, `to`, `track`, `series` (`bad_request` for an instant that is none).
+Each takes `track`, `series` and either `from` and `to` or a `period` by name (`bad_request` for an instant or period that is none, and for both together). `calendar.rs` in the store turns a `Period` (`this_month`, `last_month`, `this_year`, `last_year`, `last_12_months`) into instants, by the calendar of the service's time zone: `LocalTime` asks SQLite for it, and tests give it another one.
 
 ### Caching
 

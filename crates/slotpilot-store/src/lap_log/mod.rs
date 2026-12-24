@@ -35,6 +35,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rusqlite::{ErrorCode, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
+use crate::calendar::Day;
 use crate::db::{Database, DbError};
 use crate::results::{RaceResult, ResultId, ResultKind, ResultRound, results_touched};
 
@@ -1122,12 +1123,6 @@ pub fn utc_millis(text: &str) -> Option<i64> {
     let number = |range: std::ops::Range<usize>| text[range].parse::<i64>().ok();
     let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
     let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
-    // A civil date to days (Howard Hinnant's algorithm).
-    let year = year - i64::from(month <= 2);
-    let era = year.div_euclid(400);
-    let yoe = year.rem_euclid(400);
-    let doy = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
+    let days = Day::of(year, month, day).0;
     Some((days * 86_400 + hour * 3_600 + minute * 60 + second) * 1_000)
 }
