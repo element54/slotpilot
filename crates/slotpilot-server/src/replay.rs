@@ -2122,6 +2122,7 @@ mod tests {
             heats: None,
             lap_times_s: timed.iter().map(|lap| lap.time_s).collect(),
             timed_laps: timed,
+            untimed_laps: 0,
             laps_deducted: 0,
             disqualified: false,
             lap_timing: Vec::new(),
@@ -2242,6 +2243,7 @@ mod tests {
             result,
             certificate: None,
             imported: false,
+            past: None,
             name: None,
         }
     }

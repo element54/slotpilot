@@ -11356,6 +11356,8 @@ export interface components {
         worn_laps: number;
         wrong_type_laps: number;
       };
+      /** @description In a result taken over from another race program: how many laps it counts beyond lap_times_s, whose times are not known; negative if it counts fewer than there are times. Missing: none. */
+      untimed_laps?: number;
     };
     RaceResultEvent: {
       /** @description The race clock when it happened: since the start of the run, of the heat or of the qualifying run; negative before the start, e.g. while the start lights count down. */
@@ -11864,6 +11866,12 @@ export interface components {
     };
     /** @description A result as the list shows it. */
     ResultSummary: {
+      /**
+       * Format: int64
+       * @description The data import that brought it from another race program: the
+       *     track's own past, saved later than it was driven.
+       */
+      data_import?: number;
       /** @description When it ended, in UTC (RFC 3339). */
       ended_at: string;
       /** @description How many entries the result has. */
@@ -11969,6 +11977,18 @@ export interface components {
        *     overall result of a race in heats from the laps of its heats).
        */
       consistency: components['schemas']['EntryConsistency'][];
+      /**
+       * @description Whether its laps count for the records of its track: always for a
+       *     result measured here, never for one from another installation, for
+       *     one a data import brought as chosen there.
+       */
+      counts_for_records: boolean;
+      /**
+       * Format: int64
+       * @description The data import that brought it from another race program; `null`
+       *     for a result measured here.
+       */
+      data_import: number | null;
       evening: components['schemas']['ResultEvening'] | null;
       /**
        * Format: int64

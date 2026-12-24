@@ -135,6 +135,8 @@ impl Database {
             Ok(Some(deleted))
         })?;
         laps_touched();
+        // The statistics count imported practice from the log.
+        crate::results::results_touched();
         Ok(deleted)
     }
 
@@ -143,14 +145,15 @@ impl Database {
     fn delete_rows(&self, laps: &str, passes: &str, of: [i64; 2]) -> Result<Gone, DbError> {
         self.conn()
             .prepare_cached(&format!(
-                "INSERT INTO lap_day_totals (day, track, lane, kind, laps, counted, time_ms,
+                "INSERT INTO lap_day_totals (day, track, lane, kind, drive, laps, counted, time_ms,
                      distance_mm, without_length)
                  SELECT date(lap.ended_at / 1000, 'unixepoch', 'localtime'),
-                     coalesce(drive.track, ''), coalesce(lap.lane, 0), drive.kind, {TOTALS}
+                     coalesce(drive.track, ''), coalesce(lap.lane, 0), drive.kind,
+                     iif(drive.import IS NULL, 0, drive.id), {TOTALS}
                  FROM laps AS lap JOIN lap_drives AS drive ON drive.id = lap.drive
                  WHERE lap.id IN ({laps})
-                 GROUP BY 1, 2, 3, 4
-                 ON CONFLICT (day, track, lane, kind) DO UPDATE SET
+                 GROUP BY 1, 2, 3, 4, 5
+                 ON CONFLICT (day, track, lane, kind, drive) DO UPDATE SET
                      laps = laps + excluded.laps, counted = counted + excluded.counted,
                      time_ms = time_ms + excluded.time_ms,
                      distance_mm = distance_mm + excluded.distance_mm,

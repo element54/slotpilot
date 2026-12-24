@@ -151,9 +151,7 @@ impl RaceResult {
             return Err(ResultPenaltyError::NotAllowed);
         }
         let index = self
-            .entries
-            .iter()
-            .position(|entry| target.matches(entry.lane, entry.driver.as_ref()))
+            .entry_of(target)
             .ok_or(ResultPenaltyError::UnknownEntry)?;
         let entry = &self.entries[index];
         let id = self.penalties.len();
@@ -383,6 +381,17 @@ impl RaceResult {
 }
 
 impl RaceResult {
+    /// The entry `target` means, if it is the only one it can mean.
+    pub(crate) fn entry_of(&self, target: PenaltyTarget) -> Option<usize> {
+        let mut found = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| target.matches(entry.lane, entry.driver.as_ref()))
+            .map(|(index, _)| index);
+        found.next().filter(|_| found.next().is_none())
+    }
+
     /// Entry `index`'s laps before any were taken off by penalties: in
     /// races and heats its lap times and the laps race control added or
     /// took off by hand.
@@ -390,8 +399,9 @@ impl RaceResult {
         let entry = &self.entries[index];
         match self.kind {
             ResultKind::Race | ResultKind::Heat => {
-                let count =
-                    (entry.lap_times_s.len() as i64).saturating_add(self.lap_adjustment(index));
+                let count = (entry.lap_times_s.len() as i64)
+                    .saturating_add(entry.untimed_laps)
+                    .saturating_add(self.lap_adjustment(index));
                 usize::try_from(count).unwrap_or(0)
             }
             _ => entry.laps,

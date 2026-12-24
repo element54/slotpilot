@@ -938,6 +938,7 @@ fn results_keep_what_the_fuel_and_tire_gauges_showed() {
         result,
         certificate: None,
         imported: false,
+        past: None,
         name: None,
     };
     let replay = crate::replay::Replay::new(

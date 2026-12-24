@@ -54,6 +54,8 @@ pub enum ResultCorrectionError {
     /// Practice and the overall result of a race in heats have none
     /// (correct the heats).
     NoCorrections,
+    /// There is no such entry, or several (of a result taken over from
+    /// another race program that names neither lane nor driver).
     UnknownEntry,
     /// The entry has no such lap.
     NoSuchLap,
@@ -82,13 +84,13 @@ impl RaceResult {
             return Err(ResultCorrectionError::NoCorrections);
         }
         let index = self
-            .entries
-            .iter()
-            .position(|entry| target.matches(entry.lane, entry.driver.as_ref()))
+            .entry_of(target)
             .ok_or(ResultCorrectionError::UnknownEntry)?;
         self.keep_timed_laps(index);
         let laps = self.book(index).apply(0, &self.raw_laps(index));
-        let count = (laps.len() as i64).saturating_add(self.lap_adjustment(index));
+        let count = (laps.len() as i64)
+            .saturating_add(self.entries[index].untimed_laps)
+            .saturating_add(self.lap_adjustment(index));
         // After the run any lap may end later; only the next lap bounds it.
         let open = Timestamp::from_millis(u64::MAX / 4);
         CorrectionBook::check(core_correction(correction), &laps, count, open).map_err(
@@ -210,6 +212,9 @@ impl RaceResult {
         let adjustment = book.lap_adjustment(0);
         let kind = self.kind;
         let entry = &mut self.entries[index];
+        // Without any lap times, only the number of laps can change.
+        let untimed = entry.untimed_laps != 0 && entry.timed_laps.is_empty();
+        let known = untimed.then_some((entry.time_s, entry.best_lap_s));
         entry.lap_times_s = laps.iter().map(|lap| seconds(lap.time)).collect();
         if !entry.lap_drivers.is_empty() {
             entry.lap_drivers = laps
@@ -223,7 +228,9 @@ impl RaceResult {
         entry.best_lap_s = entry.lap_times_s.iter().copied().reduce(f64::min);
         match kind {
             ResultKind::Qualifying => {
-                let count = (laps.len() as i64).saturating_add(adjustment);
+                let count = (laps.len() as i64)
+                    .saturating_add(entry.untimed_laps)
+                    .saturating_add(adjustment);
                 entry.laps = usize::try_from(count).unwrap_or(0);
             }
             _ => {
@@ -232,6 +239,9 @@ impl RaceResult {
                     round_ms(seconds(end) + entry.penalty_s)
                 });
             }
+        }
+        if let Some((time_s, best_lap_s)) = known {
+            (entry.time_s, entry.best_lap_s) = (time_s, best_lap_s);
         }
     }
 }
@@ -531,5 +541,48 @@ mod tests {
         );
         let read: ResultCorrection = serde_json::from_value(json).unwrap();
         assert_eq!(read, correction);
+    }
+
+    /// A result taken over from another race program: laps only as a number,
+    /// and some without a time.
+    #[test]
+    fn laps_without_times_stay_when_a_result_is_changed() {
+        let mut result = sample();
+        result.entries[0].lap_times_s = Vec::new();
+        result.entries[0].timed_laps = Vec::new();
+        result.entries[0].laps = 30;
+        result.entries[0].untimed_laps = 30;
+        let (time, best) = (result.entries[0].time_s, result.entries[0].best_lap_s);
+        let id = result
+            .correct(WINNER, ResultCorrectionKind::AdjustLaps { laps: -1 })
+            .unwrap();
+        let winner = entry(&result, 2);
+        assert_eq!(
+            (winner.laps, winner.time_s, winner.best_lap_s),
+            (29, time, best)
+        );
+        result
+            .give_penalty(WINNER, crate::ResultPenaltyKind::Laps { laps: 40 }, None)
+            .unwrap();
+        assert_eq!(entry(&result, 2).laps, 0);
+        result.revoke_penalty(result.penalties.len() - 1).unwrap();
+        result.revoke_correction(id).unwrap();
+        assert_eq!(entry(&result, 2).laps, 30);
+    }
+
+    #[test]
+    fn entries_nobody_can_tell_apart_are_not_changed() {
+        let mut result = sample();
+        for entry in &mut result.entries {
+            (entry.lane, entry.driver) = (None, None);
+        }
+        let target = PenaltyTarget {
+            lane: None,
+            driver: None,
+        };
+        assert_eq!(
+            result.correct(target, ResultCorrectionKind::AdjustLaps { laps: 1 }),
+            Err(ResultCorrectionError::UnknownEntry)
+        );
     }
 }

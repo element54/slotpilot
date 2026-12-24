@@ -213,6 +213,7 @@ fn result(
                             end_s: seconds(lap.end.since_origin()),
                         })
                         .collect(),
+                    untimed_laps: 0,
                     laps_deducted: row.laps_deducted,
                     disqualified: row.disqualified,
                     lap_timing: row.timing,

@@ -170,7 +170,8 @@ fn restoring_a_backup_of_before_the_lap_log_takes_its_results_over() {
     // As the database was before there was a lap log.
     let before = "DROP VIEW lap_log; DROP TABLE laps; DROP TABLE lap_passes;
          DROP TABLE lap_drives; DROP TABLE lap_day_totals; DROP INDEX results_lap_log_due;
-         ALTER TABLE results DROP COLUMN lap_log; PRAGMA user_version = 14;";
+         ALTER TABLE results DROP COLUMN lap_log; ALTER TABLE results DROP COLUMN import;
+         ALTER TABLE results DROP COLUMN records_from_ms; PRAGMA user_version = 14;";
     tables.execute_batch(before).unwrap();
     let old = backup(&app);
     drop(tables);

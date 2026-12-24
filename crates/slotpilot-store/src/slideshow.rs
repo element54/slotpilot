@@ -257,12 +257,15 @@ pub struct RecentResult {
 /// The latest `count` races of `results` (newest first, as the database
 /// gives them): races, mini races and races in heats as a whole, not
 /// practice, qualifying or single heats, nor results imported from another
-/// installation, and none without a driver placed.
+/// installation or taken over from another race program (they may be old),
+/// and none without a driver placed.
 pub fn recent_results(results: &[SavedResult], count: usize) -> Vec<RecentResult> {
     let mut races: Vec<&SavedResult> = results
         .iter()
         .filter(|saved| {
-            !saved.imported && matches!(saved.result.kind, ResultKind::Race | ResultKind::Meeting)
+            !saved.imported
+                && saved.past.is_none()
+                && matches!(saved.result.kind, ResultKind::Race | ResultKind::Meeting)
         })
         .collect();
     races.sort_by(|a, b| {
@@ -521,6 +524,7 @@ mod tests {
                 result,
                 certificate: None,
                 imported: false,
+                past: None,
                 name: None,
             })
             .collect();

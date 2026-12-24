@@ -22,6 +22,7 @@ use slotpilot_store::{
     CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, ResultCar, ResultDriver,
     RunFacts, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview, TeamId, TeamStatistics,
     car_statistics, driver_statistics, duel, overview, run_facts, team_statistics, utc_instant,
+    with_practice,
 };
 use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
@@ -80,7 +81,7 @@ impl StatisticsState {
             }
         }
         let _working = self.working.lock_or_recover();
-        let (stamp, outlier_percent, rows) = {
+        let (stamp, outlier_percent, rows, practice) = {
             let db = self.db.lock_or_recover();
             // Another request may have worked them out meanwhile.
             if let Some(kept) = self.kept_for(&db)? {
@@ -92,9 +93,11 @@ impl StatisticsState {
                 stamp,
                 outlier_percent,
                 db.unread_results().map_err(internal)?,
+                db.past_practice().map_err(internal)?,
             )
         };
-        let facts = Arc::new(run_facts(&rows.read(), outlier_percent));
+        let runs = run_facts(&rows.read(), outlier_percent);
+        let facts = Arc::new(with_practice(runs, practice));
         #[cfg(test)]
         self.worked_out.lock_or_recover().push(stamp);
         *self.kept.lock_or_recover() = Some(Kept {
@@ -548,6 +551,7 @@ mod tests {
             scale: None,
             pit_stops: Vec::new(),
             disqualified: false,
+            untimed_laps: 0,
             laps_deducted: 0,
             team: None,
             drivers: Vec::new(),

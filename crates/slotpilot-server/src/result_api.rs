@@ -133,6 +133,11 @@ struct Summary {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(default = false)]
     imported: bool,
+    /// The data import that brought it from another race program: the
+    /// track's own past, saved later than it was driven.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    data_import: Option<i64>,
 }
 
 impl From<SavedResult> for Summary {
@@ -156,6 +161,7 @@ impl From<SavedResult> for Summary {
                 .and_then(|entry| entry.driver.clone()),
             entries: result.entries.len(),
             imported: saved.imported,
+            data_import: saved.past.map(|past| past.import),
         }
     }
 }
@@ -185,6 +191,14 @@ struct Detail {
     /// Imported from another installation (into a series): it counts for
     /// no records.
     imported: bool,
+    /// The data import that brought it from another race program; `null`
+    /// for a result measured here.
+    #[schema(required = true)]
+    data_import: Option<i64>,
+    /// Whether its laps count for the records of its track: always for a
+    /// result measured here, never for one from another installation, for
+    /// one a data import brought as chosen there.
+    counts_for_records: bool,
     /// The rounds of series it is assigned to.
     series: Vec<Assignment>,
     /// The race evening whose section counts its run (for a race in
@@ -196,6 +210,7 @@ struct Detail {
 /// `saved` as answered, with the consistency rating of its entries.
 fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
     let consistency = rate(db, &saved)?;
+    let counts_for_records = saved.counts_for_records();
     let series = db.assignments(saved.id).map_err(internal)?;
     let evening = db.evening_of_run(&saved.run).map_err(internal)?;
     Ok(Detail {
@@ -206,6 +221,8 @@ fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
         certificate: saved.certificate,
         consistency,
         imported: saved.imported,
+        data_import: saved.past.map(|past| past.import),
+        counts_for_records,
         series,
         evening,
     })
@@ -1532,6 +1549,7 @@ mod tests {
                 scale: None,
                 pit_stops: Vec::new(),
                 disqualified: false,
+                untimed_laps: 0,
                 laps_deducted: 0,
                 team: None,
                 drivers: Vec::new(),

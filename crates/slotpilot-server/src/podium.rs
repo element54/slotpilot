@@ -133,6 +133,7 @@ mod tests {
             heats: None,
             lap_times_s: Vec::new(),
             timed_laps: Vec::new(),
+            untimed_laps: 0,
             laps_deducted: 0,
             disqualified: position == 3,
             lap_timing: Vec::new(),

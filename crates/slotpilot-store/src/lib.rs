@@ -230,7 +230,7 @@ pub use statistics::{
     BestLap, CarRow, CarStatistics, CarUse, DriverRow, DriverStatistics, DriverUse, Duel, Figures,
     LapPoint, RunFacts, SpreadPoint, StatTeam, StatisticsFilter, StatisticsOverview, TeamRow,
     TeamStatistics, TeamUse, car_statistics, driver_statistics, duel, last_driven, overview,
-    run_facts, team_statistics, utc_instant,
+    run_facts, team_statistics, utc_instant, with_practice,
 };
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};

@@ -351,6 +351,8 @@ describe('certificates', () => {
       certificate,
       consistency: [],
       imported: false,
+      data_import: null,
+      counts_for_records: true,
       series: [],
       evening: null,
     });

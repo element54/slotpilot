@@ -193,6 +193,11 @@ pub struct ResultEntry {
     /// Missing in practice and in the overall result of a race in heats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timed_laps: Vec<ResultTimedLap>,
+    /// In a result taken over from another race program: how many laps it
+    /// counts beyond `lap_times_s`, whose times are not known; negative if
+    /// it counts fewer than there are times.
+    #[serde(default, skip_serializing_if = "is_none_untimed")]
+    pub untimed_laps: i64,
     /// Laps taken off by penalties; `laps` is without them. In
     /// qualifying, the best laps struck: `best_lap_s` is the best of the
     /// rest.
@@ -471,6 +476,10 @@ pub struct ResultLapTiming {
 pub struct ResultTimedLap {
     pub time_s: f64,
     pub end_s: f64,
+}
+
+fn is_none_untimed(laps: &i64) -> bool {
+    *laps == 0
 }
 
 fn is_zero(value: &usize) -> bool {
@@ -973,8 +982,85 @@ pub struct SavedResult {
     /// Imported from another installation: it counts for no records, and
     /// its best laps go under a track of its own in the statistics.
     pub imported: bool,
+    /// Brought by a data import from another race program: driven here,
+    /// before.
+    pub past: Option<Past>,
     /// The name race control gave its run, if any ([`crate::run_names`]).
     pub name: Option<String>,
+}
+
+/// Marks results of this track's own past, brought by a data import from
+/// another race program, and keeps the day totals of imported laps apart by
+/// drive, so taking an import back takes its share too.
+pub(crate) const OWN_PAST: &str = "
+ALTER TABLE results ADD COLUMN import INTEGER;
+ALTER TABLE results ADD COLUMN records_from_ms INTEGER;
+
+ALTER TABLE lap_day_totals RENAME TO lap_day_totals_before;
+CREATE TABLE lap_day_totals (
+    -- The day as the computer's time zone had it, `2026-12-24`.
+    day TEXT NOT NULL,
+    -- Empty, and lane 0, if unknown.
+    track TEXT NOT NULL,
+    lane INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    -- The drive of imported laps, 0 for all others.
+    drive INTEGER NOT NULL DEFAULT 0,
+    laps INTEGER NOT NULL,
+    -- Those of them that counted.
+    counted INTEGER NOT NULL,
+    time_ms INTEGER NOT NULL,
+    distance_mm INTEGER NOT NULL,
+    -- Those of them whose lane length was not known.
+    without_length INTEGER NOT NULL,
+    PRIMARY KEY (day, track, lane, kind, drive)
+) STRICT, WITHOUT ROWID;
+INSERT INTO lap_day_totals (day, track, lane, kind, laps, counted, time_ms, distance_mm,
+        without_length)
+    SELECT day, track, lane, kind, laps, counted, time_ms, distance_mm, without_length
+    FROM lap_day_totals_before;
+DROP TABLE lap_day_totals_before;
+";
+
+/// What is special about a result of this track's own past.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Past {
+    /// The import that brought it.
+    pub import: i64,
+    /// Its laps count for records if they took at least this long; `None`:
+    /// it counts for none.
+    pub records_from_ms: Option<u32>,
+}
+
+impl SavedResult {
+    /// Whether its laps count for the records of its track, if they are
+    /// long enough to be credible.
+    pub fn counts_for_records(&self) -> bool {
+        self.records_from_s().is_some()
+    }
+
+    /// The shortest lap of it that counts for the records of its track;
+    /// `None` if none does: a result of another installation, or one of the
+    /// past that is not to count, or practice of the past.
+    pub(crate) fn records_from_s(&self) -> Option<f64> {
+        match self.past {
+            _ if self.imported => None,
+            None => Some(0.0),
+            Some(_) if self.result.kind == ResultKind::Practice => None,
+            Some(past) => past.records_from_ms.map(|ms| f64::from(ms) / 1_000.0),
+        }
+    }
+}
+
+/// Puts `results` in the order they were driven, oldest first: the order
+/// they were saved in, unless some are of the past and were saved later.
+pub(crate) fn in_driving_order(results: &mut [&SavedResult]) {
+    if results.iter().any(|saved| saved.past.is_some()) {
+        results
+            .sort_by(|a, b| (a.result.started_at.cmp(&b.result.started_at)).then(a.id.cmp(&b.id)));
+    } else {
+        results.sort_by_key(|saved| saved.id);
+    }
 }
 
 /// Counts every change to the saved results of any database opened by this
@@ -1037,18 +1123,9 @@ impl Database {
         let row = self
             .conn()
             .query_row(
-                "SELECT results.id, results.run, results.document, results.certificate, results.imported, run_names.name FROM results LEFT JOIN run_names ON run_names.run = results.run WHERE results.id = ?1",
+                &format!("{SELECT_RESULTS} WHERE results.id = ?1"),
                 [id.0],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                    ))
-                },
+                row_of,
             )
             .optional()?;
         Ok(row.and_then(saved))
@@ -1064,20 +1141,11 @@ impl Database {
     /// [`UnreadResults::read`] once the database is let go: reading the
     /// documents takes much longer than fetching them.
     pub fn unread_results(&self) -> Result<UnreadResults, DbError> {
-        let mut statement = self.conn().prepare(
-            "SELECT results.id, results.run, results.document, results.certificate, results.imported, run_names.name FROM results LEFT JOIN run_names ON run_names.run = results.run ORDER BY results.id DESC",
-        )?;
+        let mut statement = self
+            .conn()
+            .prepare(&format!("{SELECT_RESULTS} ORDER BY results.id DESC"))?;
         let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                ))
-            })?
+            .query_map([], row_of)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(UnreadResults(rows))
     }
@@ -1086,20 +1154,11 @@ impl Database {
     /// of a race in heats and its overall result. Documents that cannot
     /// be read are left out.
     pub fn run_results(&self, run: &str) -> Result<Vec<SavedResult>, DbError> {
-        let mut statement = self.conn().prepare(
-            "SELECT results.id, results.run, results.document, results.certificate, results.imported, run_names.name FROM results LEFT JOIN run_names ON run_names.run = results.run WHERE results.run = ?1 ORDER BY results.id",
-        )?;
+        let mut statement = self.conn().prepare(&format!(
+            "{SELECT_RESULTS} WHERE results.run = ?1 ORDER BY results.id"
+        ))?;
         let rows = statement
-            .query_map([run], |row| {
-                Ok((
-                    row.get(0)?,
-                    row.get(1)?,
-                    row.get(2)?,
-                    row.get(3)?,
-                    row.get(4)?,
-                    row.get(5)?,
-                ))
-            })?
+            .query_map([run], row_of)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows.into_iter().filter_map(saved).collect())
     }
@@ -1175,29 +1234,68 @@ impl Database {
     }
 }
 
-/// A row of the results table: id, run, document, certificate texts,
-/// whether it was imported, and the name of its run.
-type Row = (i64, String, String, Option<String>, bool, Option<String>);
+/// The columns of a [`Row`].
+const SELECT_RESULTS: &str = "SELECT results.id, results.run, results.document,
+    results.certificate, results.imported, results.import, results.records_from_ms,
+    run_names.name
+    FROM results LEFT JOIN run_names ON run_names.run = results.run";
+
+/// A row of the results table, its document not read yet.
+struct Row {
+    id: i64,
+    run: String,
+    document: String,
+    certificate: Option<String>,
+    imported: bool,
+    past: Option<Past>,
+    name: Option<String>,
+}
+
+fn row_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
+    let import: Option<i64> = row.get(5)?;
+    let records_from_ms = row.get(6)?;
+    Ok(Row {
+        id: row.get(0)?,
+        run: row.get(1)?,
+        document: row.get(2)?,
+        certificate: row.get(3)?,
+        imported: row.get(4)?,
+        past: import.map(|import| Past {
+            import,
+            records_from_ms,
+        }),
+        name: row.get(7)?,
+    })
+}
 
 /// Saved results as stored, not read yet ([`Database::unread_results`]).
 pub struct UnreadResults(Vec<Row>);
 
 impl UnreadResults {
-    /// The results; documents that cannot be read are left out.
+    /// The results, newest first; documents that cannot be read are left
+    /// out.
     pub fn read(self) -> Vec<SavedResult> {
-        self.0.into_iter().filter_map(saved).collect()
+        let mut results: Vec<SavedResult> = self.0.into_iter().filter_map(saved).collect();
+        if results.iter().any(|saved| saved.past.is_some()) {
+            // Those of the past were saved later than driven.
+            results.sort_by(|a, b| {
+                (b.result.started_at.cmp(&a.result.started_at)).then(b.id.cmp(&a.id))
+            });
+        }
+        results
     }
 }
 
-fn saved((id, run, document, certificate, imported, name): Row) -> Option<SavedResult> {
-    let result = serde_json::from_str(&document).ok()?;
+fn saved(row: Row) -> Option<SavedResult> {
+    let result = serde_json::from_str(&row.document).ok()?;
     Some(SavedResult {
-        id: ResultId(id),
-        run,
+        id: ResultId(row.id),
+        run: row.run,
         result,
-        certificate: parse_texts(certificate),
-        imported,
-        name,
+        certificate: parse_texts(row.certificate),
+        imported: row.imported,
+        past: row.past,
+        name: row.name,
     })
 }
 
@@ -1629,6 +1727,7 @@ pub(crate) mod tests {
                     scale: None,
                     pit_stops: Vec::new(),
                     disqualified: false,
+                    untimed_laps: 0,
                     laps_deducted: 0,
                     team: None,
                     drivers: Vec::new(),
@@ -1659,6 +1758,7 @@ pub(crate) mod tests {
                     scale: None,
                     pit_stops: Vec::new(),
                     disqualified: false,
+                    untimed_laps: 0,
                     laps_deducted: 0,
                     team: None,
                     drivers: Vec::new(),

@@ -6,7 +6,10 @@
 //! Every counted lap of a saved run counts (practice, qualifying, races,
 //! heats and mini races), as corrected; the overall result of a race in
 //! heats repeats its heats and is left out, and so are disqualified
-//! drivers and results imported from another installation. Deleting a result takes its laps out of the records.
+//! drivers and results imported from another installation. Results of the
+//! past, taken over from another race program, count if they are to, from
+//! the shortest credible lap time on ([`crate::results::Past`]). Deleting a
+//! result takes its laps out of the records.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +17,7 @@ use serde::Serialize;
 
 use crate::results::{
     ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, SavedResult,
+    in_driving_order,
 };
 
 /// One lap of a saved run.
@@ -82,8 +86,11 @@ pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
     let mut names: BTreeMap<&str, &ResultProfile> = BTreeMap::new();
     // Oldest first, so the first to drive a time keeps it.
     // Results of other installations count for no records here.
-    let mut ordered: Vec<&SavedResult> = results.iter().filter(|saved| !saved.imported).collect();
-    ordered.sort_by_key(|saved| saved.id);
+    let mut ordered: Vec<&SavedResult> = results
+        .iter()
+        .filter(|saved| saved.records_from_s().is_some())
+        .collect();
+    in_driving_order(&mut ordered);
     for saved in ordered {
         let track = &saved.result.track;
         names.insert(&track.id, track);
@@ -128,7 +135,7 @@ pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
 pub fn track_record(results: &[SavedResult], track: &str) -> Option<f64> {
     results
         .iter()
-        .filter(|saved| !saved.imported && saved.result.track.id == track)
+        .filter(|saved| saved.result.track.id == track)
         .flat_map(laps_of)
         .map(|lap| lap.time_s)
         .min_by(f64::total_cmp)
@@ -172,8 +179,11 @@ pub struct GhostLaps {
 pub fn ghost_laps(results: &[SavedResult]) -> BTreeMap<String, GhostLaps> {
     /// A lap of an entry: its index in `lap_times_s`.
     type Found<'a> = (f64, &'a SavedResult, &'a ResultEntry, usize);
-    let mut ordered: Vec<&SavedResult> = results.iter().filter(|saved| !saved.imported).collect();
-    ordered.sort_by_key(|saved| saved.id);
+    let mut ordered: Vec<&SavedResult> = results
+        .iter()
+        .filter(|saved| saved.records_from_s().is_some())
+        .collect();
+    in_driving_order(&mut ordered);
     let mut fastest: BTreeMap<&str, Found> = BTreeMap::new();
     let mut drivers: BTreeMap<(&str, i64), Found> = BTreeMap::new();
     for saved in ordered {
@@ -182,9 +192,10 @@ pub fn ghost_laps(results: &[SavedResult]) -> BTreeMap<String, GhostLaps> {
             continue;
         }
         let track = result.track.id.as_str();
+        let from = saved.records_from_s().unwrap_or(f64::INFINITY);
         for entry in result.entries.iter().filter(|entry| !entry.disqualified) {
             for (index, &time) in entry.lap_times_s.iter().enumerate() {
-                if !time.is_finite() || time <= 0.0 {
+                if !time.is_finite() || time <= 0.0 || time < from {
                     continue;
                 }
                 let found = (time, saved, entry, index);
@@ -263,7 +274,9 @@ fn driven_lap(entry: &ResultEntry, index: usize) -> Option<usize> {
 /// Every lap of `saved` that counts for records.
 fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
     let result = &saved.result;
-    let counts = result.kind != ResultKind::Meeting;
+    let from = saved.records_from_s();
+    let counts = result.kind != ResultKind::Meeting && from.is_some();
+    let from = from.unwrap_or_default();
     result
         .entries
         .iter()
@@ -273,7 +286,7 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                 .lap_times_s
                 .iter()
                 .enumerate()
-                .filter(|(_, time)| time.is_finite() && **time > 0.0)
+                .filter(move |(_, time)| time.is_finite() && **time > 0.0 && **time >= from)
                 .map(move |(index, time)| RecordLap {
                     time_s: *time,
                     lane: entry.lane,
@@ -389,6 +402,7 @@ fn best<'a, K: Ord>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::results::Past;
     use crate::results::tests::sample;
     use crate::results::{RaceResult, ResultId};
 
@@ -399,6 +413,7 @@ mod tests {
             result,
             certificate: None,
             imported: false,
+            past: None,
             name: None,
         }
     }
@@ -719,5 +734,28 @@ mod tests {
         assert_eq!(club.record.as_ref().unwrap().time_ms, 3_500);
         assert!(club.record.as_ref().unwrap().sectors_ms.is_empty());
         assert!(!laps.contains_key("elsewhere"));
+    }
+
+    #[test]
+    fn the_past_counts_for_records_only_as_chosen() {
+        let mut past = saved(9, run("home", &[2.0, 4.0], &[]));
+        past.result.started_at = "2015-01-01T18:00:00Z".to_owned();
+        past.past = Some(Past {
+            import: 1,
+            records_from_ms: None,
+        });
+        let mut results = [saved(1, run("home", &[4.0], &[])), past];
+        assert_eq!(track_records(&results)[0].fastest.result, 1);
+        assert!(!results[1].counts_for_records());
+        // Chosen: laps too short to be true do not count, and who drove a
+        // time first keeps it, whichever result was saved first.
+        results[1].past.as_mut().unwrap().records_from_ms = Some(3_000);
+        assert_eq!(track_record(&results, "home"), Some(4.0));
+        assert_eq!(track_records(&results)[0].fastest.result, 9);
+        let ghost = ghost_laps(&results)["home"].record.clone().unwrap();
+        assert_eq!((ghost.time_ms, ghost.result), (4_000, 9));
+        // Practice never does.
+        results[1].result.kind = ResultKind::Practice;
+        assert_eq!(track_records(&results)[0].fastest.result, 1);
     }
 }

@@ -63,6 +63,16 @@ The server's `results.rs` builds results from the core types, with what the sess
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and administrators.
 
+### The track's own past
+
+A [data import](data-import.md) brings results this track saw before SlotPilot. They are not of another installation (`imported`) but marked with the import that brought them, `SavedResult::past`:
+
+- **Order:** they were saved later than driven, so as soon as there are any, lists, records and statistics go by `started_at` instead of the id (`in_driving_order`, `UnreadResults::read`). Without any, nothing changes.
+- **Records:** they count only if chosen, from a shortest credible lap time on (`records_from_ms`), and practice never (`SavedResult::counts_for_records`).
+- **Statistics:** they count like results measured here. A track only known by its name has the id `former:<name>`, which no track profile can have. The overall result of a race day is left out, as its heats are races of their own there. Practice laps without a result come from the lap log (`Database::past_practice`) and count for whoever drove them, not as best laps.
+- **The slide show's** latest races leave them out.
+- **Laps without times:** `untimed_laps` of an entry says how many laps it counts beyond `lap_times_s`, so a penalty or a correction later starts from the right number. Entries with neither lane nor driver cannot be told apart if there are several: penalties and corrections refuse them (`RaceResult::entry_of`).
+
 ### The lap log
 
 Every lap driven on the track is kept in tables of its own, also of runs that leave no result, with the passes that did not count. The results stay what places, wins and records are worked out from; the log is where laps are counted. `slotpilot-store/src/lap_log/` holds it:
@@ -72,7 +82,7 @@ Every lap driven on the track is kept in tables of its own, also of runs that le
 | `lap_drives` | A run, or a heat of one: its kind, start, track, race profile, `state`, `origin` and, once saved, its `result`. An import later adds its number in `import`. `laps_deleted` marks one whose laps were deleted for good. |
 | `laps` | A lap: driver, team, car, track lane and its length then, number, time, the race clock, when it ended (UTC, ms), place, device, whether it counted. Laps known only as a number, such as laps added by hand, are one row with their number in `laps`: always use `sum(laps)`, never `count(*)`. |
 | `lap_passes` | A pass that did not count, with its `reason` (too soon, in a pause, after the finish, …) and the time since the pass before; `removed` for a lap race control struck. |
-| `lap_day_totals` | What stays of laps deleted for good: how many, how many of them counted, their time and length, by day, track, lane and kind. |
+| `lap_day_totals` | What stays of laps deleted for good: how many, how many of them counted, their time and length, by day, track, lane and kind. Imported laps have their `drive` there, so taking the import back takes their share too. |
 
 - **The view `lap_log`** joins laps and drives with the state of each lap: `under_way`, `counted`, `deducted` (driven, but taken off by a penalty or a correction), `discarded`, `restarted`, `deleted` (its result was deleted). `free` is for laps driven without a run. Read the log through it.
 - **What is unknown is empty**, never guessed: the lap time of a lap known as a number, the lane length of a result taken over.
@@ -347,7 +357,7 @@ Lap records are the track record and the best lap of each driver, car and lane p
 
 `slotpilot-store/src/records.rs` works them out from the saved results (`track_records`, `track_record`):
 
-- every counted lap (`lap_times_s`, as corrected) of every result but the overall result of a race in heats and results imported from another installation (`SavedResult::imported`);
+- every counted lap (`lap_times_s`, as corrected) of every result but the overall result of a race in heats and results imported from another installation (`SavedResult::imported`), of the track's own past only as chosen;
 - without disqualified entries;
 - grouped by the result's track profile id;
 - of equal times the older keeps it.

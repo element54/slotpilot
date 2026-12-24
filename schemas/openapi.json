@@ -14978,6 +14978,10 @@
               "wrong_type_laps"
             ],
             "type": "object"
+          },
+          "untimed_laps": {
+            "description": "In a result taken over from another race program: how many laps it counts beyond lap_times_s, whose times are not known; negative if it counts fewer than there are times. Missing: none.",
+            "type": "integer"
           }
         },
         "required": [
@@ -16212,6 +16216,11 @@
       "ResultSummary": {
         "description": "A result as the list shows it.",
         "properties": {
+          "data_import": {
+            "description": "The data import that brought it from another race program: the\ntrack's own past, saved later than it was driven.",
+            "format": "int64",
+            "type": "integer"
+          },
           "ended_at": {
             "description": "When it ended, in UTC (RFC 3339).",
             "type": "string"
@@ -16495,6 +16504,18 @@
             },
             "type": "array"
           },
+          "counts_for_records": {
+            "description": "Whether its laps count for the records of its track: always for a\nresult measured here, never for one from another installation, for\none a data import brought as chosen there.",
+            "type": "boolean"
+          },
+          "data_import": {
+            "description": "The data import that brought it from another race program; `null`\nfor a result measured here.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "evening": {
             "oneOf": [
               {
@@ -16546,6 +16567,8 @@
           "certificate",
           "consistency",
           "imported",
+          "data_import",
+          "counts_for_records",
           "series",
           "evening"
         ],
