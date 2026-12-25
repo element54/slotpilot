@@ -857,12 +857,6 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     'race-control/records.png',
     'Public → Records, the track record at the top and the Drivers tab',
   );
-  await open(page, '/statistics');
-  await camera.shot(
-    page,
-    'race-control/statistics.png',
-    'Public → Statistics, Drivers tab with the filter above and the teams below',
-  );
   await activity(camera, page);
 
   // A replay at twice the speed on every display; race control's own
@@ -893,6 +887,13 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   await metreLap(camera, seeded);
   const evening = await raceEvening(camera, seeded);
   await series(camera, seeded, [...rounds, evening.race], evening.qualifying);
+  // After all of the races, so that the drivers' figures differ.
+  await open(page, '/statistics');
+  await camera.shot(
+    page,
+    'race-control/statistics.png',
+    'Public → Statistics, Drivers tab with the filter above and the teams below',
+  );
 }
 
 /** The winner screen with three drivers on the podium and a new track
@@ -1306,7 +1307,7 @@ async function heatsAndBracket(
     page,
     'race-control/heats-setup.png',
     'Race page in setup of a race in heats, with Drivers in the race, start order and heat plan',
-    { width: raceWidth, height: 960 },
+    { width: raceWidth, height: 1000 },
   );
   await command(api, { type: 'start' });
   for (let heat = 1; ; heat += 1) {
@@ -2012,7 +2013,7 @@ async function osrpShots(camera: Camera, api: APIRequestContext, page: Page) {
       page,
       'operations/osrp-connector-test.png',
       'Test connector, an OSRP device connected, the pins table and the log',
-      { height: 1880, retouch: true },
+      { height: 1980, retouch: true },
     );
     await page.getByRole('button', { name: 'Disconnect' }).click();
     await settle(page);

@@ -196,7 +196,7 @@ The themes that come with SlotPilot cannot be replaced by an upload: their ids b
 
 The **Layouts** tab lists the layouts, race views of your own made of blocks on a grid. How to make, edit and use one is described in [Own race views](../race-control/own-layouts.md). A layout that is on is offered on **Set up a display** under **Own layouts**; the menu shows it only through a preset with **Show in menu**.
 
-![The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the seven race views to copy.](../images/operations/extensions-layouts.png)
+![The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the eight race views to copy.](../images/operations/extensions-layouts.png)
 
 Each layout in the list shows:
 

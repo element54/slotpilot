@@ -60,7 +60,7 @@ Other programs get the same laps from `GET /api/records/ghosts?track=<id>`: the 
 
 Open **Public** → **Evaluation** → **Statistics**. It counts what drivers, cars and saved teams achieved in the saved results, and how much went on at the track.
 
-![The Statistics page on the Drivers tab, with the period and track filters at the top and a table of the teams below the drivers.](../images/race-control/statistics.png)
+![The Statistics page on the Drivers tab, with the period, track and series filters at the top and a table of the teams below the drivers.](../images/race-control/statistics.png)
 
 ### Filter
 
