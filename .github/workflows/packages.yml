@@ -187,13 +187,13 @@ jobs:
         # hand with the digest the registry gives the tag then.
         image:
           - name: "debian:12"
-            ref: debian:12@sha256:1d04200c2ece1d4d75a2a6f8e11ebce7d86a2ae28b34bb2c9cbb3ee9f4953e75
+            ref: debian:12@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6
           - name: "debian:13"
-            ref: debian:13@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+            ref: debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
           - name: "ubuntu:22.04"
             ref: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
           - name: "ubuntu:24.04"
-            ref: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
+            ref: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
           - name: "ubuntu:26.04"
             ref: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
         arch: [x86_64, aarch64]
@@ -252,11 +252,11 @@ jobs:
           # in that clone: the history and the tags, as in build.
           fetch-depth: 0
       - name: Build and install the packages
-        # The image base-devel-20261206.0.635019; arch.sh takes its packages
+        # The image base-devel-20261220.0.641360; arch.sh takes its packages
         # from the day after.
         run: |
           docker run --rm -v "$PWD:/src:ro" \
-            archlinux@sha256:4ae23828f35c51930f5c86bb48832100e371907cd9762bd1a1ff5dcee6dae062 \
+            archlinux@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36 \
             /src/packaging/test/arch.sh /src
 
   windows:

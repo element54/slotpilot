@@ -10,7 +10,7 @@
 # the day together with the image in .github/workflows/packages.yml.
 set -euo pipefail
 
-day=2026/12/07
+day=2026/12/21
 source=$(cd "${1:?usage: arch.sh <repository>}" && pwd)
 here=$source/packaging/test
 data=/var/lib/slotpilot
