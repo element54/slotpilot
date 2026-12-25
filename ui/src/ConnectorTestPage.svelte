@@ -278,7 +278,7 @@
       connect();
     }}
   >
-    <fieldset disabled={running}>
+    <fieldset class="field-grid" disabled={running}>
       <ControllerConnectionFields
         {api}
         {t}
@@ -510,9 +510,10 @@
     margin-top: 16px;
   }
 
+  /* Columns wide enough for the longest choice of a select. */
   fieldset {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 365px), 1fr));
     gap: 12px;
     margin: 0;
     padding: 0;
@@ -523,6 +524,14 @@
   fieldset :global(> p) {
     grid-column: 1 / -1;
     margin: 0;
+  }
+
+  /* On a phone the text of a select is smaller, to fit in its one column. */
+  @media (max-width: 640px) {
+    .settings fieldset :global(select) {
+      padding-inline: 8px;
+      font-size: var(--text-sm);
+    }
   }
 
   .settings {
