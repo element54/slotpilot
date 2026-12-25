@@ -349,7 +349,10 @@ fn installation(
         return Some(Installation::WindowsSetup);
     }
     if os == "linux" {
-        if appdir.is_some_and(|dir| dir.is_absolute() && exe.starts_with(dir)) {
+        // Every path starts with an empty one. (`has_root` and not
+        // `is_absolute`, so the tests of this also pass on Windows, where a
+        // path without a drive is not absolute.)
+        if appdir.is_some_and(|dir| dir.has_root() && exe.starts_with(dir)) {
             return Some(Installation::AppImage);
         }
         if folder == Path::new("/usr/bin") {
@@ -808,6 +811,7 @@ pub(crate) mod tests {
         );
         // Started from a terminal that is an AppImage itself.
         assert_eq!(how("linux", service, Some("/tmp/.mount_Term"), &[]), None);
+        assert_eq!(how("linux", service, Some(""), &[]), None);
 
         let archive = [
             "/opt/sp/LICENSE",
