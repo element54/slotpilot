@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-SlotPilot is an open-source race management system for slot-car tracks: one local Rust service (with a Svelte UI it serves itself) for Windows, macOS, Linux and Raspberry Pi, aiming to cover the analog feature set of an existing commercial race software. Version 0.2.0 is released (tag `v0.2.0`, 2026-12-20), after 0.1.0 (tag `v0.1.0`, 2026-12-17). What it does is described in the handbook: its introduction, `docs/user/src/introduction.md`, is the short overview with pictures and links, and the details are on the topic pages it links to; the README's highlights pick from both.
+SlotPilot is an open-source race management system for slot-car tracks: one local Rust service (with a Svelte UI it serves itself) for Windows, macOS, Linux and Raspberry Pi, aiming to cover the analog feature set of an existing commercial race software. Version 0.3.0 is released (tag `v0.3.0`, 2026-12-25), after 0.2.0 (tag `v0.2.0`, 2026-12-20) and 0.1.0 (tag `v0.1.0`, 2026-12-17). What it does is described in the handbook: its introduction, `docs/user/src/introduction.md`, is the short overview with pictures and links, and the details are on the topic pages it links to; the README's highlights pick from both.
 
 Tried on a real track so far:
 
@@ -45,7 +45,7 @@ Not tried yet: the Carrera Digital Control Unit (cable and Bluetooth LE, built a
   - The picture grids of the introduction, the race views page and the themes page are HTML with the classes of `docs/user/css/gallery.css`.
   - The README is a short showcase and the handbook's introduction a short overview: keep their claims true to the topic pages, and put details there.
   - `CONTRIBUTING.md` is the guide for contributors.
-  - `CHANGELOG.md` is made from the commits by git-cliff (`cliff.toml`), never edited by hand. The section of 0.1.0 is a summary written in `cliff.toml`'s template, not a list of commits, and that of 0.2.0 has a summary written there above its list of commits; they describe those releases and stay as they are (`docs/development/releasing.md`, "The changelog").
+  - `CHANGELOG.md` is made from the commits by git-cliff (`cliff.toml`), never edited by hand. The section of 0.1.0 is a summary written in `cliff.toml`'s template, not a list of commits, and those of 0.2.0 and 0.3.0 have a summary written there above their lists of commits; they describe those releases and stay as they are (`docs/development/releasing.md`, "The changelog").
   - `docs/API.md` is the API for other programs; the handbook's `reference/api.md` includes it (`{{#include ../../../API.md:body}}`), so its links must be absolute URLs.
 - **Workflows** (`.github/workflows/`): `ci.yml` (with `checks.yml`) checks every push and pull requests from forks, `packages.yml` builds and tries the packages, `release.yml` publishes a tag `v*`, `pages.yml` puts the docs on GitHub Pages; details in `docs/development/testing.md` ("What CI runs") and `releasing.md`.
 - **Pinning:** every action is pinned by its full commit SHA with the exact version as a comment (`uses: owner/action@<sha> # v1.2.3`); add a new one the same way, never by a tag or branch. Tools come in exact versions too (no `-latest` runners) and are raised by hand, every place at once: the list is in `docs/development/releasing.md`, "Raising the pinned tools".

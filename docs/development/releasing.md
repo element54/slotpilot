@@ -19,7 +19,7 @@ The pieces live in the root `Cargo.toml` (the version), `cliff.toml` and `CHANGE
 - [Between releases](#between-releases)
 - [Raising the pinned tools](#raising-the-pinned-tools)
 
-The first release, 0.1.0, came out on 2026-12-17 (tag `v0.1.0`), the second, 0.2.0, on 2026-12-20 (tag `v0.2.0`). The workspace version stays 0.2.0 until the next release is chosen; builds in between are development versions ([Pre-releases and development versions](#pre-releases-and-development-versions)). The section of 0.1.0 in the changelog is a short summary instead of the list of commits ([The first release](#the-first-release)); that of 0.2.0 has a summary above its list ([Summaries of later versions](#summaries-of-later-versions)).
+The first release, 0.1.0, came out on 2026-12-17 (tag `v0.1.0`), the second, 0.2.0, on 2026-12-20 (tag `v0.2.0`), the third, 0.3.0, on 2026-12-25 (tag `v0.3.0`). The workspace version stays 0.3.0 until the next release is chosen; builds in between are development versions ([Pre-releases and development versions](#pre-releases-and-development-versions)). The section of 0.1.0 in the changelog is a short summary instead of the list of commits ([The first release](#the-first-release)); those of 0.2.0 and 0.3.0 have a summary above their lists ([Summaries of later versions](#summaries-of-later-versions)).
 
 ## Version numbers
 
@@ -136,7 +136,7 @@ The links to handbook pages in the issue forms (`.github/ISSUE_TEMPLATE/`), the 
 
 ### Summaries of later versions
 
-Every later version lists its commits. A version may also get a short summary above them, as 0.2.0 has:
+Every later version lists its commits. A version may also get a short summary above them, as 0.2.0 and 0.3.0 have:
 
 - It is written in the template of `cliff.toml`, in the branch `{% if version == "v0.2.0" %}` below the comment "Summaries"; another version gets a branch `{% elif version == "vX.Y.Z" %}` beside it.
 - Its commits then come under the heading **All changes**, with their sections (Added, Changed …) one level lower.

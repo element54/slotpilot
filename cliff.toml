@@ -141,6 +141,83 @@ end of `type`) instead of `{"error": code}`. Programs that read `error` need upd
 kind, one part) are refused; a package now lists its parts by kind.
 - Links and QR codes made by 0.1.0 with `theme=light` or `theme=dark` lose their colour \
 scheme; make them again on Set up a display.
+{% elif version == "v0.3.0" %}
+The data of an earlier race program can be imported; a log keeps every lap driven; and race \
+control gets a new Race page, ready buttons at the track and the metre lap. A summary by area, \
+then every change since 0.2.0.
+
+### Racing
+
+- The metre lap: a time race can end the moment its time is up, with the track power off, and \
+race control enters how far each car got on its last lap.
+- Change the laps or the duration of a run in setup, without another race profile.
+- Ready buttons at the track: each driver says when they are ready, before a race and before \
+each heat; if you like, the start buttons wait for everyone.
+- Rain without tire wear: every car has slicks or rain tires, and the race views show in red \
+who drives on the wrong ones.
+- A new layout of the Race page: setup in two columns, and penalties and corrections right at \
+the driver's row.
+
+### Drivers and guests
+
+- Type a guest's name on a lane, without making a driver first; guests are listed apart from \
+the regular drivers and can be cleared up together.
+- An optional birth date tells drivers of the same name apart: race control sees it, others at \
+most the year, and only where a name appears twice in a run.
+
+### Race views
+
+- Lane boards, a new race view with every value of a lane in a field of its own.
+- With few lanes the race views fill more of the screen, and lists grow with their field in \
+race views of your own too.
+- The chronograph runs with the lap under way at once, and the podium shows every driver's \
+metre lap.
+
+### Results and statistics
+
+- Data import: results, laps, drivers, cars, tracks and more of an earlier race program, with a \
+preview, a backup before it and a way to undo it.
+- The lap log keeps every lap driven on the track, also those of discarded runs and those driven \
+while no run is under way, and names lanes whose sensor or minimum lap time to check.
+- How much went on at the track, on the new Activity tab of the statistics: laps, race days, \
+distance, winning streaks.
+- Fun facts and a quiz question from your own results in the slide show.
+
+### Hardware
+
+- The Bepfe-Impulselektronik, a box with a light sensor and a power relay per lane. It is built \
+against a simulated box and **not yet tried on a real one**.
+- Race control sees within seconds that the connection to a device broke and is being made \
+again, while the race goes on.
+- Firmware updates of OSRP devices are sent faster and show their progress throughout.
+
+### Operations
+
+- Check for a new version on the Service page: SlotPilot looks only when an administrator asks, \
+and installs nothing by itself.
+- A diagnostics package to attach to a bug report, with names and addresses replaced.
+
+### Not yet tried on a real track
+
+These were tried in tests, on the simulator or on a single board only; \
+[tell us](https://github.com/element54/slotpilot/issues) how they do on yours: ready buttons in a \
+race, tire types in the rain without tire wear, the lap log with cars driving, the notice of a \
+broken connection, and the faster firmware updates.
+
+### Upgrading from 0.2.0
+
+Install 0.3.0 as you installed 0.2.0; the database, profiles and settings carry over, after a \
+backup of everything. From 0.1.0 you can update directly too. The \
+[updates page](https://element54.github.io/slotpilot/latest/operations/updates.html) of the \
+handbook has the details. What changes for you:
+
+- Log files written by 0.1.0 and 0.2.0 may hold a Wi-Fi password sent to an OSRP device that \
+did not answer. Look through old log files before you pass them on.
+- What development builds before 0.1.0 left (databases, backups, drivers files of versions 1 \
+and 2, interrupted runs, track profiles with `watchdog_s`) is no longer read; update such an \
+installation through 0.2.0 first.
+- Programs that use the HTTP API: the number of a lap in the records and ghost laps is `null` \
+if it is not known. See also the entries marked **BREAKING** in the list below.
 {% else -%}
 {% set has_summary = false -%}
 {% endif -%}

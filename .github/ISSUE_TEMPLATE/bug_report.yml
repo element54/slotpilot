@@ -13,7 +13,7 @@ body:
     attributes:
       label: SlotPilot version
       description: Shown on **About SlotPilot**, the last entry of the menu, and in the first line the service prints when it starts.
-      placeholder: e.g. 0.2.0
+      placeholder: e.g. 0.3.0
     validations:
       required: true
   - type: dropdown
