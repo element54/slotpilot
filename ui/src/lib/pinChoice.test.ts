@@ -175,6 +175,16 @@ describe('pins of every device', () => {
     expect(devicePinText('Due', { number: 7, label: null })).toBe('Due · 7');
   });
 
+  it('leave out a Bepfe-Impulselektronik where a button or refuel sensor goes', () => {
+    const box = { devices: [newDeviceForm('box', 'Box', 'bepfe'), ...form.devices.slice(1, 2)] };
+    const devices = (levels: boolean) => [
+      ...new Set(devicePinOptions(box, seen, 'input', levels).map((option) => option.device)),
+    ];
+    expect(devicePinOptions(box, seen, 'output').filter((o) => o.device === 'box')).toHaveLength(8);
+    expect(devices(false)).toEqual(['box', 'esp']);
+    expect(devices(true)).toEqual(['esp']);
+  });
+
   it('narrow by any part of the text or the number', () => {
     const options = devicePinOptions(form, seen, 'input');
     expect(matchingDevicePins(options, 'kurve di').map((o) => o.number)).toEqual([4, 5]);

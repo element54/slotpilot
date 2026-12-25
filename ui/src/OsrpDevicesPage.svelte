@@ -84,7 +84,10 @@
   let uid = $state('');
   let boxNumber = $state<number | null>(null);
   const manualLink = $derived(
-    deviceLink({ kind, port, tcpBy, host, tcpPort, uid, boxNumber, address: '' }),
+    deviceLink({
+      ...{ kind, port, tcpBy, host, tcpPort, uid, boxNumber },
+      ...{ address: '', bepfeRelays: 'standard', bepfeLight: null },
+    }),
   );
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);

@@ -304,3 +304,13 @@ describe('an LED light', () => {
     ]);
   });
 });
+
+describe('a Bepfe-Impulselektronik', () => {
+  it('carries no lamps on its relays', () => {
+    const form = dueAndBox();
+    form.devices[1].kind = 'bepfe';
+    expect(lampDevices(form).map((device) => device.id)).toEqual(['due']);
+    form.devices[0].kind = 'bepfe';
+    expect(canAddStartLight(form)).toBe(false);
+  });
+});

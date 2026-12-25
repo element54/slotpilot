@@ -11,6 +11,7 @@ import {
   makerKey,
   offeredKinds,
   osrpKinds,
+  testKinds,
   untriedKey,
   validBoxNumber,
 } from './controllerConnection';
@@ -25,6 +26,8 @@ const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
   tcpPort: null,
   uid: '',
   address: '',
+  bepfeRelays: 'standard',
+  bepfeLight: null,
   ...fields,
 });
 
@@ -103,6 +106,7 @@ describe('controllerConnection', () => {
       'cockpitxp_arduino_due',
       'carrera_cu_serial',
       'carrera_cu_ble',
+      'bepfe',
     ]);
   });
 
@@ -112,6 +116,7 @@ describe('controllerConnection', () => {
       'cockpitxp_usb_box',
       'carrera_cu_serial',
       'carrera_cu_ble',
+      'bepfe',
     ]);
     const notice = (language: 'en' | 'de', kind: ConnectionForm['kind']) =>
       translate(language, 'profiles.independent', { maker: translate(language, makerKey(kind)!) });
@@ -127,6 +132,21 @@ describe('controllerConnection', () => {
     expect(notice('de', 'carrera_cu_serial')).toBe(
       'SlotPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu Carrera.',
     );
+  });
+
+  it('names a Bepfe-Impulselektronik with its relays and start light', () => {
+    const box = form({ kind: 'bepfe', port: ' COM3 ' });
+    expect(connectionKinds).toContain('bepfe');
+    expect(testKinds).toContain('bepfe');
+    expect(connectionValid(form({ kind: 'bepfe' }))).toBe(false);
+    expect(controllerFile(box)).toEqual({ kind: 'bepfe', port: 'COM3' });
+    expect(controllerFile({ ...box, bepfeRelays: 'classic', bepfeLight: 'five_reds' })).toEqual({
+      kind: 'bepfe',
+      port: 'COM3',
+      relays: 'classic',
+      start_light: 'five_reds',
+    });
+    expect(untriedKey('bepfe')).toBe('profiles.bepfe.untried');
   });
 
   it('knows which kinds are found by their port', () => {

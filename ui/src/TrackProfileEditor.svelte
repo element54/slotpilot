@@ -27,6 +27,7 @@
     connectionFile,
     mainDevice,
     onControlUnit,
+    pinHasLevel,
     type DeviceForm,
     type TrackTab,
     type PinForm,
@@ -146,8 +147,9 @@
   }
 </script>
 
-{#snippet devicePin(form: PinForm, label: string, use: 'input' | 'output')}
-  <!-- The pin as "device · pin"; with one device the plain pin field. -->
+{#snippet devicePin(form: PinForm, label: string, use: 'input' | 'output', levels = false)}
+  <!-- The pin as "device · pin"; with one device the plain pin field.
+       With `levels`, only devices whose inputs have any are offered. -->
   <DevicePinInput
     {t}
     pin={form}
@@ -159,6 +161,7 @@
     {seen}
     {use}
     {label}
+    {levels}
   />
 {/snippet}
 
@@ -166,7 +169,7 @@
   <!-- The same fields as `pinCell`, as two cells of a table row. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
   <td>
-    {@render devicePin(form, label, use)}
+    {@render devicePin(form, label, use, true)}
     <PinHint
       {t}
       device={track.devices.find((device) => device.id === form.device)}
@@ -175,12 +178,16 @@
       {use}
     />
   </td>
-  <td>
-    <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
-      <option value="low">{t('profiles.level.low')}</option>
-      <option value="high">{t('profiles.level.high')}</option>
-    </select>
-  </td>
+  {#if pinHasLevel(track, form)}
+    <td>
+      <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
+        <option value="low">{t('profiles.level.low')}</option>
+        <option value="high">{t('profiles.level.high')}</option>
+      </select>
+    </td>
+  {:else}
+    <td class="muted">–</td>
+  {/if}
 {/snippet}
 
 <EditorPanel {t} {title} {form} {onsave} {onback} saveDisabled={preparingLogo} wide novalidate>

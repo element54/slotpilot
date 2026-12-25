@@ -11,7 +11,9 @@
     addTimingPoint,
     maxLanes,
     maxTimingPoints,
+    hasLevels,
     onControlUnit,
+    pinHasLevel,
     refuelKinds,
     speedTrapKinds,
     laneRows,
@@ -38,7 +40,7 @@
     /** What the pin fields hold: with several devices "device · pin". */
     pinHeading: string;
     /** The field of a pin as "device · pin", as the editor has it. */
-    devicePin: Snippet<[form: PinForm, label: string, use: 'input' | 'output']>;
+    devicePin: Snippet<[form: PinForm, label: string, use: 'input' | 'output', levels?: boolean]>;
   }
 
   let { t, track = $bindable(), seen, pinHeading, devicePin }: Props = $props();
@@ -47,6 +49,9 @@
    * at most its six cars and two timing points of its check lanes. */
   const controlUnit = $derived(onControlUnit(track));
 
+  /** Whether the pins of any device have levels to choose. */
+  const anyLevels = $derived(track.devices.some((device) => hasLevels(device.kind)));
+
   /** A number input's value; `null` while empty or not a number. */
   function numberOf(input: HTMLInputElement): number | null {
     return Number.isNaN(input.valueAsNumber) ? null : input.valueAsNumber;
@@ -54,16 +59,18 @@
 </script>
 
 <!-- One input or output of a lane: its number (empty: not wired) and the
-     level at which it is active or on. -->
-{#snippet pinCell(form: PinForm, label: string, level: MessageKey)}
+     level at which it is active or on, where its device has levels. -->
+{#snippet pinCell(form: PinForm, label: string, level: MessageKey, levels = false)}
   <!-- A pin of a lane in one cell: number and level side by side. -->
   {@const use = level === 'profiles.level.on' ? 'output' : 'input'}
   <div class="pin-cell">
-    {@render devicePin(form, label, use)}
-    <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
-      <option value="low">{t('profiles.level.low')}</option>
-      <option value="high">{t('profiles.level.high')}</option>
-    </select>
+    {@render devicePin(form, label, use, levels)}
+    {#if pinHasLevel(track, form)}
+      <select bind:value={form.level} aria-label={`${label}: ${t(level)}`}>
+        <option value="low">{t('profiles.level.low')}</option>
+        <option value="high">{t('profiles.level.high')}</option>
+      </select>
+    {/if}
   </div>
   <PinHint
     {t}
@@ -77,7 +84,9 @@
 {#snippet pinHead(label: string, level: MessageKey)}
   <th scope="col">
     {label}
-    <small>{pinHeading} · {t(level)}</small>
+    <small>
+      {pinHeading}{#if anyLevels}{` · ${t(level)}`}{/if}
+    </small>
   </th>
 {/snippet}
 
@@ -95,7 +104,7 @@
   </th>
 {/snippet}
 
-{#snippet lanePin(form: PinForm | undefined, index: number, name: string)}
+{#snippet lanePin(form: PinForm | undefined, index: number, name: string, levels = false)}
   <!-- An input of a lane; a dash where the lane does not use it. -->
   {#if form}
     <td class="pin">
@@ -103,6 +112,7 @@
         form,
         `${t('profiles.lane', { number: index + 1 })}, ${name}`,
         'profiles.level.active',
+        levels,
       )}
     </td>
   {:else}
@@ -180,7 +190,7 @@
             </td>
             <td class="choice">
               <select bind:value={lane.refuel} aria-label={`${label}: ${t('profiles.refuel')}`}>
-                {#each refuelKinds(track) as kind (kind)}
+                {#each refuelKinds(track, lane.refuel) as kind (kind)}
                   <option value={kind}>{t(`profiles.refuel.${kind}`)}</option>
                 {/each}
               </select>
@@ -335,6 +345,7 @@
                 lane.refuel === 'sensor' ? lane.refuelSensor : undefined,
                 index,
                 t('profiles.refuel_sensor'),
+                true,
               )}
             {/if}
             {#if rows.refuelZone}

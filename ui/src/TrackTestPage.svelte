@@ -189,9 +189,11 @@
    * their types, whose lamps they have. */
   const ledLights = $derived(
     track
-      ? trackLights(trackFormFrom(track)).flatMap(({ device, number, light }) => {
+      ? trackLights(trackFormFrom(track)).flatMap(({ device, number, light, own }) => {
           const entry = devices.find((each) => each.device.id === device.id);
-          return light === null && entry ? [{ entry, number, type: device.ledLight.type }] : [];
+          return light === null && own === null && entry
+            ? [{ entry, number, type: device.ledLight.type }]
+            : [];
         })
       : [],
   );

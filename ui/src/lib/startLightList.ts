@@ -34,9 +34,10 @@ export {
 export { lampOf };
 
 /** Whether a device can carry a start light's lamps: every kind with
- * outputs, so not the simulator, nor an LED light, which is one itself. */
+ * outputs, so not the simulator, nor an LED light, which is one itself, nor
+ * a Bepfe-Impulselektronik, whose relays switch the track power only. */
 function hasLampOutputs(device: DeviceForm): boolean {
-  return device.kind !== 'simulator' && device.kind !== 'adalight';
+  return device.kind !== 'simulator' && device.kind !== 'adalight' && device.kind !== 'bepfe';
 }
 
 /** The devices a new start light may go to, in the form's order. */

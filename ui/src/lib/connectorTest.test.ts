@@ -35,6 +35,8 @@ describe('testSpec', () => {
     tcpPort: null,
     uid: '',
     address: '',
+    bepfeRelays: 'standard' as const,
+    bepfeLight: null,
   };
 
   it('sends the controller as a track profile names it', () => {
@@ -53,6 +55,43 @@ describe('testSpec', () => {
     expect(testSpec({ ...fields, kind: 'cockpitxp_usb_box' }, 3, false)).not.toHaveProperty(
       'lanes',
     );
+  });
+});
+
+describe('testing a Bepfe-Impulselektronik', () => {
+  const box = {
+    ...newDeviceForm('box', 'Box', 'bepfe'),
+    port: 'COM3',
+    bepfeRelays: 'classic' as const,
+    bepfeLight: 'red_green' as const,
+  };
+  const test: DeviceTest = {
+    device: 'box',
+    name: 'Box',
+    connection: connectionFile(box),
+    lanes: 2,
+  };
+
+  it('takes its relays and start light along, also through the address', () => {
+    const url = deviceTestUrl(test);
+    const read = deviceTestFrom(url.slice(url.indexOf('?')));
+    expect(read).toEqual(test);
+    const fields = connectionFormFrom(read!.connection);
+    expect(namesDevice(fields, read)).toBe(true);
+    expect(testSpec(fields, 2, false, read)).toEqual({
+      connection: { kind: 'bepfe', port: 'COM3', relays: 'classic', start_light: 'red_green' },
+      device: 'box',
+      raw: false,
+    });
+  });
+
+  it('tests the relays entered once they differ from the profile', () => {
+    const other = { ...box, bepfeRelays: 'standard' as const };
+    expect(namesDevice(other, test)).toBe(false);
+    expect(testSpec(other, 2, false, test)).toEqual({
+      connection: { kind: 'bepfe', port: 'COM3', start_light: 'red_green' },
+      raw: false,
+    });
   });
 });
 
@@ -381,5 +420,32 @@ describe('logText', () => {
       t,
     );
     expect(text).toBe('0.000\t\tConnecting to /dev/ttyACM0 …\n0.010\t00:01.500\tLane 2: pass\n');
+  });
+});
+
+describe('what a Bepfe-Impulselektronik says besides', () => {
+  it('reads as text in the log', () => {
+    const text = (item: Partial<ConnectorLogEntry> & { kind: string }) => {
+      const line = logLine(entry(1, item), t);
+      return [line.tone, line.text];
+    };
+    expect(text({ kind: 'unknown_message', text: 'HELLO\\x1b' })).toEqual([
+      'alert',
+      'Unknown message: HELLO\\x1b',
+    ]);
+    expect(text({ kind: 'refused', sent: 'abc' })).toEqual([
+      'alert',
+      'The controller refused a command; sent last: abc',
+    ]);
+    expect(text({ kind: 'messages_dropped' })[0]).toBe('info');
+    expect(text({ kind: 'box_chaos', from: 0, to: 1 })).toEqual([
+      'event',
+      'Chaos button of the controller: 0 → 1 (SlotPilot does not act on it)',
+    ]);
+    expect(text({ kind: 'bridge', on: true })).toEqual([
+      'alert',
+      'The bridge switch is on: the relays cannot switch the track power off.',
+    ]);
+    expect(text({ kind: 'bridge', on: false })).toEqual(['info', 'The bridge switch is off.']);
   });
 });

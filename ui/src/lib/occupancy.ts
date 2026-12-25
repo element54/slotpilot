@@ -130,6 +130,8 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'buttons' | 'devices'>
         });
       }
     }
+    // The light plugged into a Bepfe-Impulselektronik uses no outputs.
+    if (device.kind === 'bepfe' && device.bepfeLight !== null) light += 1;
   }
   return pins;
 }

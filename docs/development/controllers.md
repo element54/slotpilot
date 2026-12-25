@@ -398,7 +398,7 @@ Only a real Control Unit can settle:
 
 ## Bepfe-Impulselektronik
 
-`slotpilot-cc-bepfe` connects the Bepfe-Impulselektronik, a box with a light sensor and a power relay for each of up to 8 lanes, on an RS-232 port (also through a USB adapter). A track profile names it as `bepfe`; the track profile editor and the connector test page do not offer it yet, since they lack its fields. **It was never tried on a real box**, so what is said here is what SlotPilot does and assumes.
+`slotpilot-cc-bepfe` connects the Bepfe-Impulselektronik, a box with a light sensor and a power relay for each of up to 8 lanes, on an RS-232 port (also through a USB adapter). A track profile names it as `bepfe` ([its form in the editor](profiles.md#a-bepfe-impulselektronik-in-the-editor)). **It was never tried on a real box**, so what is said here is what SlotPilot does and assumes.
 
 - `codec`: commands and messages, without I/O. Messages it does not know are kept unabridged.
 - `clock`, `outputs`: the controller clock, and what to send for relays and start light.
@@ -575,9 +575,9 @@ These fields come together in `ui/src/ControllerConnectionFields.svelte`: the ki
 Logic is in `ui/src/lib/controllerConnection.ts`:
 
 - `connectionValid`;
-- `controllerFile` for a device's `connection` in the track profile;
+- `controllerFile` for a device's `connection` in the track profile, a Bepfe-Impulselektronik's relays and start light (`BEPFE_RELAYS`, `BEPFE_LIGHTS`) included, so that the connector test connects as the profile does; what only the editor sets (the simulator's options, an LED light's speed) is added by `connectionFile`;
 - `deviceLink` for an OSRP device's link;
-- `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Cockpit-XP Arduino Due and both Control Unit kinds);
+- `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Cockpit-XP Arduino Due, both Control Unit kinds and the Bepfe-Impulselektronik);
 - `makerKey` for the notice below it that SlotPilot is independent of the maker of the devices (now both Cockpit-XP kinds, both Control Unit kinds and the Bepfe-Impulselektronik). `MAKERS` has an entry for every kind, so a new one has to decide; a new maker needs an entry there and its name in the UI texts (`profiles.maker.*`, in the form `profiles.independent` needs it).
 
 ### Connector test page
@@ -585,6 +585,8 @@ Logic is in `ui/src/lib/controllerConnection.ts`:
 `ui/src/ConnectorTestPage.svelte` shows it, `ui/src/lib/connectorTest.ts` writes the log.
 
 The track profile editor's Test button of a device row opens it in a new tab as `?device=&name=&connection=&lanes=` (`deviceTestUrl`, read by `deviceTestFrom`). The form starts with that connection and the test names the device while its fields still do (`namesDevice`).
+
+For a Bepfe-Impulselektronik a hint above the pins says what they are and how to find the right choice for its relays by switching them one by one. The test's status does not tell the relays and start light of a test under way: a page opened anew without a device in its address shows the defaults there.
 
 ## OSRP devices page
 

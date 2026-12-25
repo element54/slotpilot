@@ -750,6 +750,10 @@ A start light at the track shows only the start modes of its type and the green 
 - **Race profile editor:** below each occasion's start mode a hint names the lights that show it, those that show it in part and those that stay dark (`modeHint`, "Shown by: start light 1 (Five-light start lights, Due). Shown in part, as lamps are not wired: … Stays dark: …"); none for no start mode or a track without start lights.
 - **Race page:** before a race or heat, a qualifying run or a mini race (in setup and between runs, not while the lights count down; `nextStartOccasion`) race control sees a notice of the lights that stay dark at that start and of those that show it only in part (`darkLightsNotice`). On a Carrera Control Unit (`onControlUnit` in `ui/src/lib/controller.ts`) the start is always the five-light start its lights count down (`nextStartMode` with `controlUnit`), and the mini race's setup has no start lights choice but says so (`race.carrera_cu.lights`).
 
+### Track power that cannot be switched off
+
+While a device reports that the track has power past its relays (`power_bypassed`, a Bepfe-Impulselektronik whose bridge switch is on), race control sees a warning on every page, in setup and during a run, one per device (`powerBypassNotices` in `ui/src/lib/deviceStatus.ts`), as neither a pause nor chaos stops the cars. The track test says it beside the device's state.
+
 ### A Carrera Control Unit in race control
 
 From the status, race control shows a Control Unit's state with its dot (`controlUnitText` in `ui/src/lib/controlUnit.ts`: firmware, start lights in words, fuel switch, pit lane adapter) and, as notices, which fuel applies to the run under way or the next, and as warnings a switch changed during the run (which keeps how it began) and the Control Unit's fuel without a pit lane adapter (`controlUnitNotices`). The track test shows the same line among the device's facts. The race profile editor's hints are in [profiles.md](profiles.md#race-profile-editor).

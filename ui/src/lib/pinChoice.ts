@@ -6,7 +6,7 @@
 import type { ConnectionKind } from './controllerConnection';
 import { isOsrp } from './osrp';
 import { gpioLabel, RPI_GPIO_FIRST, RPI_GPIO_LAST } from './rpiGpio';
-import { pinLimits, type SeenDevicePins, type TrackForm } from './profiles';
+import { hasLevels, pinLimits, type SeenDevicePins, type TrackForm } from './profiles';
 import type { PinName } from './wiring';
 
 /** A pin a field offers: its number and the device's name for it, if
@@ -95,13 +95,16 @@ export function devicePinText(deviceName: string, option: PinOption): string {
  * in the form's order, each as `pinOptions` gives them for that device
  * (with `seen`, the pins last seen of each device by id); devices whose
  * pins are unknown and offer no list (the simulator, an OSRP device not
- * seen yet) offer none. */
+ * seen yet) offer none. With `levels`, only devices whose inputs tell how
+ * long they are active, as a button and a refuel sensor need. */
 export function devicePinOptions(
   form: Pick<TrackForm, 'devices'>,
   seen: SeenDevicePins,
   use: 'input' | 'output',
+  levels = false,
 ): DevicePinOption[] {
   return form.devices.flatMap((device) => {
+    if (levels && !hasLevels(device.kind)) return [];
     const name = device.name.trim() || device.id;
     const options = pinOptions(device.kind, seen[device.id]?.pins ?? [], use) ?? [];
     return options.map((option) => ({

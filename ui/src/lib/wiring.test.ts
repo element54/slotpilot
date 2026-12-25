@@ -375,6 +375,28 @@ describe('start lights on other devices', () => {
   });
 });
 
+describe('the start light plugged into a Bepfe-Impulselektronik', () => {
+  it('has no outputs and counts among the start lights', () => {
+    const beside: TrackFile = {
+      ...track,
+      devices: [
+        {
+          id: 'box',
+          name: 'Box',
+          connection: { kind: 'bepfe', port: 'COM3', start_light: 'five_reds' },
+        },
+        {
+          ...track.devices[0],
+          start_lights: [{ kind: 'outputs', green: { output: 1, on: 'high' } }],
+        },
+      ],
+    };
+    const io = { inputs: [], outputs: [true] };
+    expect(lightStates(beside, 'box', io)).toEqual([]);
+    expect(lightStates(beside, 'due', io)).toMatchObject([{ kind: 'light_green', light: 2 }]);
+  });
+});
+
 describe('pins on several devices', () => {
   const split: TrackFile = {
     ...track,

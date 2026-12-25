@@ -8,12 +8,14 @@ export { blocking } from './shared';
 export type { Problem, Profile } from './shared';
 export {
   addStartLight,
+  buttonDevice,
   connectionFile,
   connectionFormFrom,
   defaultDevice,
   DEVICE_ID,
   hasClock,
   hasLamp,
+  hasLevels,
   hasPort,
   lampOf,
   mainDevice,
@@ -57,6 +59,7 @@ export {
   maxTimingPoints,
   newTrackForm,
   onControlUnit,
+  pinHasLevel,
   REFUEL_KINDS,
   refuelKinds,
   speedTrapKinds,

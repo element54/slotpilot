@@ -289,8 +289,8 @@ It has up to five tabs (`trackTabs`):
 | general | always | name, grid, bouncing sensors, logo |
 | devices | always | the devices |
 | lanes | always | the lanes |
-| buttons ("Buttons", "Taster") | only when a device has pins to wire (`hasWiredDevice`: any but the simulator, an LED start light and a Control Unit) or the main device is a Control Unit (`onControlUnit`) | the buttons at the track, chaos and start, a Control Unit's start key, and the hold time of start buttons |
-| start lights | only with such a device or an LED start light | the start lights |
+| buttons ("Buttons", "Taster") | only when a device has inputs for buttons (`takesButtons`: any but the simulator, an LED start light, a Control Unit and a Bepfe-Impulselektronik) or the main device is a Control Unit (`onControlUnit`) | the buttons at the track, chaos and start, a Control Unit's start key, and the hold time of start buttons |
+| start lights | only with such a device, an LED start light or a light plugged into a Bepfe-Impulselektronik | the start lights |
 
 A tab the track no longer has, e.g. after the last such device is removed, falls back to general.
 
@@ -317,6 +317,20 @@ The lanes tab has one row per lane: tables for the settings, the wiring and, onc
 The lanes tab has no buttons: they are all in the buttons tab.
 
 With a Control Unit as the main device (`onControlUnit`) the lanes tab hides the wiring and says why, adds lanes up to `CARRERA_CU_LANES` (`maxLanes`) and timing points up to `CARRERA_CU_TIMING_POINTS` (`maxTimingPoints`), and offers only the refuel points and speed traps without inputs (`refuelKinds`, `speedTrapKinds`); `trackFileFrom` writes such a track's lanes without pins (what the form keeps of them is for switching back, and `trackPins` leaves it out of the checks and the occupancy) and its timing points as `{}`. The devices tab offers the Control Unit's kinds only to the main device and only once (`kindsFor`, `addableKinds`), the cable with the warning that only TTL levels may be connected, Bluetooth LE with its address and the search (`CarreraCuBleFields.svelte`); a Control Unit not the main device is a problem (`profiles.devices.problem.carrera_cu_main`). The form keeps a Bluetooth address (`ConnectionForm::address`) and a Control Unit's port.
+
+#### A Bepfe-Impulselektronik in the editor
+
+The device's settings have its relays and the start light plugged into it (`bepfeRelays`, `bepfeLight` of `ConnectionForm`). The editor offers the box only where it can be used and checks what the parser does:
+
+- **Pins:** its pins have no level to choose (`hasLevels`, `pinHasLevel`), and lanes may share a relay whatever level the form keeps.
+- **Refuel sensors and buttons:** the lists of these fields leave its pins out (`levels` of `devicePinOptions`), new ones start on another device (`buttonDevice`), and refuelling at a sensor is not offered where no other device could have one (`refuelKinds`). One wired to it all the same, e.g. after the device's kind was switched, is a problem (`profiles.problem.bepfe_refuel_sensor`, `bepfe_button`).
+- **Start lights:** none can be added on its relays. Those a device had before it became a box stay in the form as a problem (`profiles.lights.problem.bepfe`) until they are removed. The light plugged into it is listed with its number (`TrackLight::own`), as it counts among all, but is set with the device.
+- A tab that only the box would need shows once it holds something, so that buttons and lights in the way can be removed.
+- **Warnings:** lanes with their sensor on it that refuel at start/finish, which cannot work there (`profiles.devices.warning.bepfe_refuel`, naming the refuel zone as the way), and timing inputs on it when it is not the main device, whose times count as of their arrival (`bepfe_timing`).
+
+Two serial ports count as the same as the parser compares them (`plainPort` in `profiles/devices.ts`).
+
+#### The buttons and start lights tabs
 
 The buttons tab is one table of the form's `buttons` (`ButtonForm`: a pin, `action`, `switch` and `lane`, counting from 1 or `null`), each row "Button n" with its pin, level, action, kind and lane (`addButton`, `removeButton`), then the hold time (`startHoldS`, checked against the limits file's `start_button_hold_s_min`/`_max` and left out of the file at `_default`).
 

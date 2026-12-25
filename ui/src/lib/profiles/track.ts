@@ -9,14 +9,18 @@ import { isOsrp } from '../osrp';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from '../rpiGpio';
 import type { PinName } from '../wiring';
 import {
+  buttonDevice,
   defaultDevice,
   deviceFile,
   deviceForm,
   deviceProblems,
+  hasLevels,
   lightProblems,
   mainDevice,
   newDeviceForm,
   pinLimits,
+  takesButtons,
+  trackLights,
   type DeviceForm,
   type LampForm,
   type Level,
@@ -320,12 +324,29 @@ export function maxTimingPoints(form: Pick<TrackForm, 'devices'>): number {
   return onControlUnit(form) ? CARRERA_CU_TIMING_POINTS : MAX_TIMING_POINTS;
 }
 
-/** Where a lane may refuel with the track's main device: not at a sensor
- * or zone of its own beside a Control Unit. */
-export function refuelKinds(form: Pick<TrackForm, 'devices'>): readonly RefuelKind[] {
-  return onControlUnit(form)
-    ? REFUEL_KINDS.filter((kind) => kind === 'start_finish' || kind === 'none')
-    : REFUEL_KINDS;
+/** Where a lane may refuel with the track's devices: not at a sensor or
+ * zone of its own beside a Control Unit, and not at a sensor of its own
+ * where only Bepfe-Impulselektroniks have inputs, which cannot tell how
+ * long a car stands; there `chosen`, what the lane has, stays. */
+export function refuelKinds(
+  form: Pick<TrackForm, 'devices'>,
+  chosen?: RefuelKind,
+): readonly RefuelKind[] {
+  if (onControlUnit(form)) {
+    return REFUEL_KINDS.filter((kind) => kind === 'start_finish' || kind === 'none');
+  }
+  const sensor = form.devices.some(({ kind }) => kind === 'simulator' || takesButtons(kind));
+  return REFUEL_KINDS.filter((kind) => kind !== 'sensor' || sensor || chosen === 'sensor');
+}
+
+/** Whether the level at which a pin is active or on matters: not on a
+ * device whose pins have none. */
+export function pinHasLevel(
+  form: Pick<TrackForm, 'devices'>,
+  pin: Pick<PinForm, 'device'>,
+): boolean {
+  const device = form.devices.find((each) => each.id === pin.device);
+  return device === undefined || hasLevels(device.kind);
 }
 
 /** How a lane's top speed may be measured with the track's main device:
@@ -336,7 +357,8 @@ export function speedTrapKinds(form: Pick<TrackForm, 'devices'>): readonly Speed
     : SPEED_TRAP_KINDS;
 }
 
-function newLane(index: number, device: string): LaneForm {
+/** A new lane, its pins on `device`, its refuel sensor on `refuel`. */
+function newLane(index: number, device: string, refuel = device): LaneForm {
   return {
     name: '',
     color: laneColors[index % laneColors.length],
@@ -345,7 +367,7 @@ function newLane(index: number, device: string): LaneForm {
     sensor: unwired(device),
     power: unwired(device),
     refuel: 'start_finish',
-    refuelSensor: unwired(device),
+    refuelSensor: unwired(refuel),
     refuelEntry: unwired(device),
     refuelExit: unwired(device),
     timingPoints: [],
@@ -389,7 +411,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
       power: outputForm(device, lane.power),
       refuel: lane.refuel?.kind ?? 'start_finish',
       refuelSensor: inputForm(
-        device,
+        buttonDevice({ devices }),
         lane.refuel?.kind === 'sensor' ? lane.refuel.sensor : undefined,
       ),
       refuelEntry: inputForm(device, lane.refuel?.kind === 'zone' ? lane.refuel.entry : undefined),
@@ -602,7 +624,7 @@ function buttonsFile(form: TrackForm): Pick<TrackFile, 'buttons' | 'start_button
 /** Adds a button after the others: a chaos button of no lane, not yet
  * wired. */
 export function addButton(form: TrackForm): TrackForm {
-  return { ...form, buttons: [...form.buttons, newButton(defaultDevice(form))] };
+  return { ...form, buttons: [...form.buttons, newButton(buttonDevice(form))] };
 }
 
 export function removeButton(form: TrackForm, index: number): TrackForm {
@@ -617,7 +639,7 @@ export function addLane(form: TrackForm): TrackForm {
   const color = laneColors.find((c) => !used.has(c)) ?? laneColors[0];
   const last = form.lanes[form.lanes.length - 1];
   const lane = {
-    ...newLane(form.lanes.length, defaultDevice(form)),
+    ...newLane(form.lanes.length, defaultDevice(form), buttonDevice(form)),
     color,
     minLapS: last?.minLapS ?? DEFAULT_MIN_LAP_S,
     lengthCm: last?.lengthCm ?? null,
@@ -713,7 +735,10 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
  * zone's entry and exit are on one device, which times both. Warnings:
  * inputs that time laps (start/finish and refuel sensors, timing points,
  * speed traps) on a Cockpit-XP USB-Box other than the main device, whose clock
- * is matched to the main device's only roughly; input 12 of a Cockpit-XP
+ * is matched to the main device's only roughly, or on such a
+ * Bepfe-Impulselektronik, whose clock is not matched at all; lanes that
+ * refuel at start/finish on a Bepfe-Impulselektronik, which reports passes
+ * and not how long a car stands; input 12 of a Cockpit-XP
  * USB-Box used for anything but chaos, as one variant (the relay card
  * with 12 inputs and 4 relays) switches all its relays off while that
  * input is low, and the profile does not know the variant; chaos inputs
@@ -726,6 +751,8 @@ function roleProblems(form: TrackForm): Problem[] {
   const devices = new Map(form.devices.map((device) => [device.id, device]));
   const timed = new Set<string>();
   const relays = new Set<string>();
+  /** The lanes that refuel at start/finish, by the device of that sensor. */
+  const refuelling = new Map<string, number[]>();
   const chaos = new Set<string>();
   const cutting = new Set<string>();
   for (const pin of trackPins(form)) {
@@ -736,6 +763,12 @@ function roleProblems(form: TrackForm): Problem[] {
     }
     if (TIMING_PURPOSES.has(pin.purpose.kind)) {
       if (main && pin.device !== main.id) timed.add(pin.device);
+      if (
+        pin.purpose.kind === 'sensor' &&
+        form.lanes[pin.purpose.lane - 1].refuel === 'start_finish'
+      ) {
+        refuelling.set(pin.device, [...(refuelling.get(pin.device) ?? []), pin.purpose.lane]);
+      }
     } else if (pin.purpose.kind === 'power') {
       relays.add(pin.device);
     } else if (forChaos) {
@@ -776,6 +809,17 @@ function roleProblems(form: TrackForm): Problem[] {
     if (timed.has(device.id) && device.kind === 'cockpitxp_usb_box') {
       warnings.push({ key: 'profiles.devices.warning.usb_box_timing', params, warning: true });
     }
+    if (timed.has(device.id) && device.kind === 'bepfe') {
+      warnings.push({ key: 'profiles.devices.warning.bepfe_timing', params, warning: true });
+    }
+    const refuel = refuelling.get(device.id);
+    if (refuel && device.kind === 'bepfe') {
+      warnings.push({
+        key: 'profiles.devices.warning.bepfe_refuel',
+        params: { ...params, lanes: refuel.join(', '), count: refuel.length },
+        warning: true,
+      });
+    }
     if (cutting.has(device.id) && device.kind === 'cockpitxp_usb_box') {
       warnings.push({ key: 'profiles.devices.warning.usb_box_input_12', params, warning: true });
     }
@@ -814,7 +858,9 @@ const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
 
 /** The pins: each names a device of the track and lies in its range, and
  * each pin of a device is used once, but for a power relay that lanes
- * share (switched on at one level by all of them); a real main device
+ * share (switched on at one level by all of them); a
+ * Bepfe-Impulselektronik takes neither buttons nor refuel sensors; a real
+ * main device
  * needs a sensor on every lane and the inputs of every refuel point,
  * timing point and speed trap. Pins in range that a device lacked for their use when last seen
  * are warnings. */
@@ -886,6 +932,20 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     }
     const max = pinLimits(device.kind)[pin.use];
     const name = device.name.trim() || device.id;
+    if (!hasLevels(device.kind) && pin.purpose.kind === 'refuel_sensor') {
+      problems.push({
+        key: 'profiles.problem.bepfe_refuel_sensor',
+        params: { number: pin.purpose.lane, device: name },
+      });
+      continue;
+    }
+    if (!hasLevels(device.kind) && pin.purpose.kind === 'button') {
+      problems.push({
+        key: 'profiles.problem.bepfe_button',
+        params: { number: pin.purpose.button, device: name },
+      });
+      continue;
+    }
     if (device.kind === 'rpi_gpio' && !isGpioPin(pin.number)) {
       problems.push({
         key: 'profiles.devices.problem.gpio_pin',
@@ -910,7 +970,7 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     const shared = relays.get(key);
     if (relay !== undefined && shared !== undefined) {
       // Lanes may share a relay, switched on at one level.
-      if (relay !== shared) {
+      if (relay !== shared && hasLevels(device.kind)) {
         problems.push({
           key: 'profiles.occupancy.problem.relay_levels',
           params: { device: name, output: pin.number },
@@ -1030,19 +1090,26 @@ function rangeProblem(purpose: PinPurpose, device: string, max: number): Problem
 }
 
 /** The tabs of the track profile form; the buttons (chaos and start) and
- * start lights only where a device has inputs and outputs to wire, the
- * buttons also for a Control Unit's start key, start lights also with an
- * LED light. */
+ * start lights only where a device has inputs and outputs to wire them to
+ * (a Bepfe-Impulselektronik has none for either), the buttons also for a
+ * Control Unit's start key, start lights also with an LED light. On a
+ * Bepfe-Impulselektronik alone they show once there is one, to see or
+ * remove it. */
 export type TrackTab = 'general' | 'devices' | 'lanes' | 'buttons' | 'lights';
 
-export function trackTabs(form: Pick<TrackForm, 'devices'>): TrackTab[] {
-  const wired = hasWiredDevice(form);
+export function trackTabs(
+  form: Pick<TrackForm, 'devices'> & Partial<Pick<TrackForm, 'buttons'>>,
+): TrackTab[] {
+  const wired = form.devices.some((device) => takesButtons(device.kind));
+  const boxes = form.devices.filter((device) => device.kind === 'bepfe');
+  const buttons = boxes.length > 0 && (form.buttons ?? []).length > 0;
+  const lights = trackLights({ devices: boxes }).length > 0;
   return [
     'general',
     'devices',
     'lanes',
-    ...(wired || onControlUnit(form) ? (['buttons'] as const) : []),
-    ...(wired || form.devices.some((device) => device.kind === 'adalight')
+    ...(wired || buttons || onControlUnit(form) ? (['buttons'] as const) : []),
+    ...(wired || lights || form.devices.some((device) => device.kind === 'adalight')
       ? (['lights'] as const)
       : []),
   ];

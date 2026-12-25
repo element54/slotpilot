@@ -1,7 +1,8 @@
 <script lang="ts">
   // How a controller is reached: its kind, then the fields of that kind (a
   // serial port, an OSRP device on the network by uid or address, one over
-  // Bluetooth LE by uid, a USB box's number; the simulator has none, the
+  // Bluetooth LE by uid, a USB box's number, a Bepfe-Impulselektronik's
+  // port, relays and start light; the simulator has none, the
   // Raspberry Pi's own pins only what to know about them). One
   // look wherever a controller is chosen: the track profile editor, the
   // connector test and the OSRP devices page. What each page adds of its
@@ -10,6 +11,10 @@
   import type { Api } from './lib/api';
   import { controllerKindKey } from './lib/controller';
   import {
+    BEPFE_LIGHTS,
+    BEPFE_RELAYS,
+    type BepfeLight,
+    type BepfeRelays,
     type ConnectionKind,
     MAX_BOX_NUMBER,
     connectionKinds,
@@ -36,6 +41,10 @@
     boxNumber: number | null;
     /** A Control Unit's Bluetooth address; empty: the first one found. */
     address?: string;
+    /** How a Bepfe-Impulselektronik's relays are switched, and the start
+     * light plugged into it (`null`: none). */
+    bepfeRelays?: BepfeRelays;
+    bepfeLight?: BepfeLight | null;
     /** The kinds offered, in this order; with one, no choice is shown. */
     kinds?: readonly ConnectionKind[];
     /** Asked before the kind chosen is taken; false keeps the kind it
@@ -64,6 +73,8 @@
     uid = $bindable(),
     boxNumber = $bindable(),
     address = $bindable(''),
+    bepfeRelays = $bindable('standard'),
+    bepfeLight = $bindable(null),
     kinds = connectionKinds,
     askKind,
     label,
@@ -114,6 +125,28 @@
   />
   {#if kind === 'carrera_cu_serial'}
     <p class="warning">{t('profiles.carrera_cu.ttl_warning')}</p>
+  {:else if kind === 'bepfe'}
+    <div class="labelled">
+      <label for="{id}-relays">{t('profiles.bepfe.relays')}</label>
+      <select id="{id}-relays" bind:value={bepfeRelays} {disabled}>
+        {#each BEPFE_RELAYS as relays (relays)}
+          <option value={relays}>{t(`profiles.bepfe.relays.${relays}`)}</option>
+        {/each}
+      </select>
+    </div>
+    <div class="labelled">
+      <span class="with-help">
+        <label for="{id}-light">{t('profiles.bepfe.light')}</label>
+        <HelpTip {t} topic={t('profiles.bepfe.light')} text={t('profiles.bepfe.light_hint')} />
+      </span>
+      <select id="{id}-light" bind:value={bepfeLight} {disabled}>
+        <option value={null}>{t('profiles.bepfe.light.none')}</option>
+        {#each BEPFE_LIGHTS as light (light)}
+          <option value={light}>{t(`profiles.bepfe.light.${light}`)}</option>
+        {/each}
+      </select>
+    </div>
+    <p class="hint">{t('profiles.bepfe.relays_hint')}</p>
   {/if}
 {:else if kind === 'cockpitxp_usb_box'}
   <div class="labelled narrow">

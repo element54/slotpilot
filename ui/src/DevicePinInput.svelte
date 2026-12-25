@@ -17,7 +17,7 @@
     matchingDevicePins,
     pinOptions,
   } from './lib/pinChoice';
-  import type { DeviceForm, SeenDevicePins } from './lib/profiles';
+  import { hasLevels, type DeviceForm, type SeenDevicePins } from './lib/profiles';
 
   type Pin = { device: string; number: number | null };
 
@@ -37,14 +37,17 @@
     use: 'input' | 'output';
     /** What the field is for, e.g. `Lane 1, Sensor`. */
     label: string;
+    /** Whether only devices whose inputs tell how long they are active are
+     * offered, as a button and a refuel sensor need. */
+    levels?: boolean;
   }
 
-  let { t, pin, onpin, devices, seen, use, label }: Props = $props();
+  let { t, pin, onpin, devices, seen, use, label, levels = false }: Props = $props();
 
   const id = $props.id();
   const form = $derived({ devices });
   const single = $derived(devices.length === 1 ? devices[0] : null);
-  const options = $derived(devicePinOptions(form, seen, use));
+  const options = $derived(devicePinOptions(form, seen, use, levels));
   const textOf = (wanted: Pin) => devicePinFieldText(form, options, wanted);
   const read = (value: string): Pin =>
     devicePinFromText(value, form, options, pin.device) ?? { device: pin.device, number: null };
@@ -91,7 +94,9 @@
     {t}
     number={pin.number}
     onnumber={(number) => onpin({ device: single.id, number })}
-    options={pinOptions(single.kind, seen[single.id]?.pins ?? [], use)}
+    options={levels && !hasLevels(single.kind)
+      ? null
+      : pinOptions(single.kind, seen[single.id]?.pins ?? [], use)}
     {label}
   />
 {:else}

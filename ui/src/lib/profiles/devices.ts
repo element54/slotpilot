@@ -10,6 +10,7 @@ import {
   isCarreraCu,
   validBoxNumber,
   validCuAddress,
+  type BepfeLight,
   type ConnectionForm,
   type ConnectionKind,
 } from '../controllerConnection';
@@ -102,12 +103,6 @@ export interface LampForm {
   level: Level;
 }
 
-type BepfeConnection = Extract<ControllerFile, { kind: 'bepfe' }>;
-/** How a Bepfe-Impulselektronik switches its relays. */
-export type BepfeRelays = NonNullable<BepfeConnection['relays']>;
-/** The start lights a Bepfe-Impulselektronik may have. */
-export type BepfeLight = NonNullable<BepfeConnection['start_light']>;
-
 /** A device as the form edits it: the connection's fields (of every
  * kind, those of kinds not chosen kept for switching back), what only a
  * track profile sets, and the start lights on its outputs. */
@@ -129,10 +124,6 @@ export interface DeviceForm extends ConnectionForm {
    * it on connecting. */
   baud: LedBaud;
   switchWled: boolean;
-  /** How a Bepfe-Impulselektronik's relays are switched, and the start light
-   * plugged into it (`null`: none). */
-  bepfeRelays: BepfeRelays;
-  bepfeLight: BepfeLight | null;
   /** The start lights on its outputs; an LED light has none of them but
    * `ledLight`, which counts for that kind only. */
   startLights: StartLightForm[];
@@ -208,6 +199,31 @@ export function defaultDevice(form: Pick<TrackForm, 'devices'>): string {
     if (wired) return wired.id;
   }
   return (main ?? form.devices[0])?.id ?? '';
+}
+
+/** Whether the pins of a device of the kind have levels: an input is
+ * active, and an output on, when high or low as the track is wired. Those
+ * of a Bepfe-Impulselektronik have none: it reports that a car passed and
+ * not for how long, so it takes neither buttons nor refuel sensors. */
+export function hasLevels(kind: ConnectionKind): boolean {
+  return kind !== 'bepfe';
+}
+
+/** The device that a button or a refuel sensor not wired yet is on: the
+ * usual one (`defaultDevice`) unless its inputs have no levels, then the
+ * first with pins that have, if any. */
+export function buttonDevice(form: Pick<TrackForm, 'devices'>): string {
+  const usual = defaultDevice(form);
+  const kind = form.devices.find((device) => device.id === usual)?.kind;
+  if (kind === undefined || hasLevels(kind)) return usual;
+  const able = form.devices.find((device) => takesButtons(device.kind));
+  return able?.id ?? usual;
+}
+
+/** Whether buttons can be wired to a device of the kind: any with pins
+ * that have levels, so not the simulator, which plays its buttons itself. */
+export function takesButtons(kind: ConnectionKind): boolean {
+  return kind !== 'simulator' && hasLevels(kind) && pinLimits(kind).input > 0;
 }
 
 /** The device marked as the main device (the first, should several be). */
@@ -347,8 +363,7 @@ function tcpForm(
 }
 
 /** A device's connection, with what only a track profile sets: the
- * simulator's options, an LED light's speed unless the usual, and how a
- * Bepfe-Impulselektronik's relays are switched, with its start light. */
+ * simulator's options and an LED light's speed unless the usual. */
 export function connectionFile(device: DeviceForm): ControllerFile {
   if (device.kind === 'simulator') {
     return {
@@ -365,13 +380,6 @@ export function connectionFile(device: DeviceForm): ControllerFile {
       ...(device.switchWled ? { switch_wled: true } : {}),
     };
   }
-  if (controller.kind === 'bepfe') {
-    return {
-      ...controller,
-      ...(device.bepfeRelays === 'standard' ? {} : { relays: device.bepfeRelays }),
-      ...(device.bepfeLight === null ? {} : { start_light: device.bepfeLight }),
-    };
-  }
   return controller;
 }
 
@@ -382,18 +390,34 @@ export interface TrackLight {
   device: DeviceForm;
   index: number;
   number: number;
-  /** `null` for the LEDs of an LED light (`device.ledLight`). */
+  /** `null` for the LEDs of an LED light (`device.ledLight`) and for `own`. */
   light: StartLightForm | null;
+  /** The light plugged into a Bepfe-Impulselektronik, set with its
+   * connection; `null` for every other. */
+  own: BepfeLight | null;
 }
 
-/** Every start light of the track, device by device in their order. */
+/** Every start light of the track, device by device in their order, as the
+ * service counts them. */
 export function trackLights(form: Pick<TrackForm, 'devices'>): TrackLight[] {
   let number = 0;
-  return form.devices.flatMap((device): TrackLight[] =>
-    device.kind === 'adalight'
-      ? [{ device, index: 0, number: ++number, light: null }]
-      : device.startLights.map((light, index) => ({ device, index, number: ++number, light })),
-  );
+  return form.devices.flatMap((device): TrackLight[] => {
+    if (device.kind === 'adalight') {
+      return [{ device, index: 0, number: ++number, light: null, own: null }];
+    }
+    const lights = device.startLights.map((light, index): TrackLight => ({
+      device,
+      index,
+      number: ++number,
+      light,
+      own: null,
+    }));
+    if (device.kind === 'bepfe' && device.bepfeLight !== null) {
+      const own = device.bepfeLight;
+      lights.push({ device, index: lights.length, number: ++number, light: null, own });
+    }
+    return lights;
+  });
 }
 
 /** Adds a start light without lamps to the device with the id `device`;
@@ -523,7 +547,15 @@ function connectionTarget(device: DeviceForm): string | null {
     }
   }
   const port = device.port.trim();
-  return hasPort(device.kind) && port !== '' ? `port:${port}` : null;
+  return hasPort(device.kind) && port !== '' ? `port:${plainPort(port)}` : null;
+}
+
+/** A serial port's name as the service compares two: a COM port in any
+ * case and with or without `\\\\.\\` before it, and macOS's `/dev/tty.X` as
+ * `/dev/cu.X`. */
+function plainPort(port: string): string {
+  const name = port.startsWith('\\\\.\\') ? port.slice(4) : port;
+  return /^com\d+$/i.test(name) ? name.toUpperCase() : name.replace(/^\/dev\/tty\./, '/dev/cu.');
 }
 
 function uidTarget(uid: string): string | null {
@@ -587,15 +619,22 @@ function connectionProblems(device: DeviceForm): Problem[] {
 
 /** The start lights: at most `MAX_START_LIGHTS` over all devices, each
  * with at least one lamp (the form has room for no more than five reds),
- * an LED light also with a size and brightness the service takes. */
+ * an LED light also with a size and brightness the service takes, and none
+ * on the relays of a Bepfe-Impulselektronik. */
 export function lightProblems(form: TrackForm): Problem[] {
   const problems: Problem[] = [];
   const lights = trackLights(form);
   if (lights.length > MAX_START_LIGHTS) {
     problems.push({ key: 'profiles.lights.problem.count', params: { max: MAX_START_LIGHTS } });
   }
-  for (const { device, number, light } of lights) {
-    if (light === null) {
+  for (const { device, number, light, own } of lights) {
+    if (own !== null) continue;
+    if (light !== null && device.kind === 'bepfe') {
+      problems.push({
+        key: 'profiles.lights.problem.bepfe',
+        params: { number, device: device.name.trim() || device.id },
+      });
+    } else if (light === null) {
       const { brightness } = device.ledLight;
       if (ledSize(device.ledLight) === null) {
         problems.push({

@@ -81,11 +81,12 @@ interface Lamp {
 
 /** The lamps of the start lights on the device `device`, in order: those
  * of each light in the order of its type's lamps (`lampSlots`), the lights
- * numbered over all devices in the file's order. */
+ * numbered over all devices in the file's order (the one plugged into a
+ * Bepfe-Impulselektronik counts and has no outputs). */
 function lamps(track: TrackFile, device: string): Lamp[] {
   let light = 0;
-  return track.devices.flatMap((each) =>
-    (each.start_lights ?? []).flatMap((lights) => {
+  return track.devices.flatMap((each) => {
+    const found = (each.start_lights ?? []).flatMap((lights) => {
       light += 1;
       if (each.id !== device || lights.kind !== 'outputs') return [];
       const type = lights.type ?? 'f1';
@@ -98,8 +99,10 @@ function lamps(track: TrackFile, device: string): Lamp[] {
               : [`light_${slot.color}`, null, lights[slot.color]];
         return pin ? [{ kind, light, lamp, pin }] : [];
       });
-    }),
-  );
+    });
+    if (each.connection.kind === 'bepfe' && each.connection.start_light) light += 1;
+    return found;
+  });
 }
 
 /** How the pages name the lamp of a start light a pin is for, as a text of

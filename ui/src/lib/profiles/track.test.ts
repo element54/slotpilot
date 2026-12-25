@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import trackSchema from '../../../../schemas/slotpilot.track.v2.schema.json';
 import fullExample from '../../../../schemas/examples/track.v2.full.json';
 import minimalExample from '../../../../schemas/examples/track.v2.minimal.json';
-import { MAX_INPUT, MAX_OUTPUT, newDeviceForm, RED_LIGHTS, type DeviceFile } from './devices';
+import {
+  addStartLight,
+  buttonDevice,
+  MAX_INPUT,
+  MAX_OUTPUT,
+  MAX_START_LIGHTS,
+  newDeviceForm,
+  RED_LIGHTS,
+  trackLights,
+  type DeviceFile,
+} from './devices';
 import { newRaceForm, raceFileFrom, raceFormFrom } from './race';
 import { blocking } from './shared';
 import {
@@ -17,6 +27,7 @@ import {
   maxTimingPoints,
   newTrackForm,
   onControlUnit,
+  pinHasLevel,
   refuelKinds,
   speedTrapKinds,
   removeButton,
@@ -956,5 +967,196 @@ describe('a Carrera Control Unit as the main device', () => {
       key: 'profiles.devices.problem.carrera_cu_main',
       params: { device: 'CU' },
     });
+  });
+});
+
+describe('a Bepfe-Impulselektronik', () => {
+  /** The box as the main device, timing and switching both lanes. */
+  function boxTrack() {
+    const box = {
+      ...newDeviceForm('box', 'Box', 'bepfe'),
+      main: true,
+      port: 'COM3',
+    };
+    const form = { ...newTrackForm(), name: 'Club', devices: [box] };
+    form.lanes.forEach((lane, index) => {
+      lane.sensor = { device: 'box', number: index + 1, level: 'low' };
+      lane.power = { device: 'box', number: index + 1, level: 'low' };
+      lane.refuel = 'none';
+    });
+    return form;
+  }
+
+  /** The box beside a Due as the main device. */
+  function besideDue() {
+    const form = boxTrack();
+    const due = { ...newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'), main: true };
+    form.devices[0].main = false;
+    return { ...form, devices: [{ ...due, port: 'COM4' }, form.devices[0]] };
+  }
+
+  const keys = (form: ReturnType<typeof boxTrack>) =>
+    trackProblems(form).map((problem) => problem.key);
+
+  it('reads and writes its relays and start light, leaving out the defaults', () => {
+    const form = boxTrack();
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form).devices[0].connection).toEqual({ kind: 'bepfe', port: 'COM3' });
+    form.devices[0].bepfeRelays = 'classic';
+    form.devices[0].bepfeLight = 'red_green';
+    const file = trackFileFrom(form);
+    expect(file.devices[0].connection).toEqual({
+      kind: 'bepfe',
+      port: 'COM3',
+      relays: 'classic',
+      start_light: 'red_green',
+    });
+    expect(trackFileFrom(trackFormFrom(file))).toEqual(file);
+  });
+
+  it('has 8 inputs and 8 outputs', () => {
+    const form = boxTrack();
+    form.lanes[0].sensor.number = 9;
+    form.lanes[1].power.number = 9;
+    expect(trackProblems(form)).toEqual([
+      {
+        key: 'profiles.devices.problem.lane_input',
+        params: { number: 1, device: 'Box', max: 8 },
+      },
+      {
+        key: 'profiles.devices.problem.lane_output',
+        params: { number: 2, device: 'Box', max: 8 },
+      },
+    ]);
+  });
+
+  it('has no refuel sensor, but a refuel zone', () => {
+    const form = boxTrack();
+    form.lanes[1].refuel = 'sensor';
+    form.lanes[1].refuelSensor = { device: 'box', number: 8, level: 'low' };
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.problem.bepfe_refuel_sensor', params: { number: 2, device: 'Box' } },
+    ]);
+    // Nothing of it is lost while it is refused.
+    expect(trackFileFrom(form).lanes[1].refuel).toMatchObject({ sensor: { input: 8 } });
+    form.lanes[1].refuel = 'zone';
+    form.lanes[1].refuelEntry = { device: 'box', number: 7, level: 'low' };
+    form.lanes[1].refuelExit = { device: 'box', number: 8, level: 'low' };
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('takes no button of any kind', () => {
+    for (const action of ['chaos', 'start', 'ready'] as const) {
+      const form = addButton(boxTrack());
+      Object.assign(form.buttons[0], { device: 'box', number: 8, action, lane: 1 });
+      expect(trackProblems(form)).toEqual([
+        { key: 'profiles.problem.bepfe_button', params: { number: 1, device: 'Box' } },
+      ]);
+    }
+  });
+
+  it('has no start lights at its relays, and says so rather than dropping them', () => {
+    const form = addStartLight(boxTrack(), 'box');
+    form.devices[0].startLights[0].green = { number: 5, level: 'high' };
+    expect(trackProblems(form)).toEqual([
+      { key: 'profiles.lights.problem.bepfe', params: { number: 1, device: 'Box' } },
+    ]);
+    expect(trackFileFrom(form).devices[0].start_lights).toHaveLength(1);
+    expect(trackTabs(form)).toContain('lights');
+  });
+
+  it('has a start light of its own that counts among all of them', () => {
+    let form = besideDue();
+    form.devices[1].bepfeLight = 'five_reds';
+    expect(trackLights(form)).toMatchObject([
+      { device: { id: 'box' }, number: 1, light: null, own: 'five_reds' },
+    ]);
+    for (let i = 0; i < MAX_START_LIGHTS; i++) form = addStartLight(form, 'due');
+    form.devices[0].startLights.forEach((light, index) => {
+      light.green = { number: index + 1, level: 'high' };
+    });
+    expect(form.devices[0].startLights).toHaveLength(MAX_START_LIGHTS - 1);
+    expect(keys(form)).not.toContain('profiles.lights.problem.count');
+    // The one plugged in last, with the others there already.
+    form.devices[1].bepfeLight = null;
+    form = addStartLight(form, 'due');
+    form.devices[1].bepfeLight = 'five_reds';
+    expect(keys(form)).toContain('profiles.lights.problem.count');
+  });
+
+  it('pauses the run when it fails if it switches power beside the main device', () => {
+    const form = besideDue();
+    form.devices[1].onFailure = 'warn';
+    expect(keys(form)).toContain('profiles.devices.problem.relay_warn');
+  });
+
+  it('shares its port with no other device, however it is written', () => {
+    const form = besideDue();
+    for (const [box, due, same] of [
+      ['COM3', '\\\\.\\com3', true],
+      ['/dev/tty.usbserial-1', '/dev/cu.usbserial-1', true],
+      ['COM3', 'COM4', false],
+      ['/dev/ttyS0', '/dev/ttys0', false],
+    ] as const) {
+      form.devices[1].port = box;
+      form.devices[0].port = due;
+      expect(keys(form).includes('profiles.devices.problem.same_connection')).toBe(same);
+    }
+  });
+
+  it('has pins without levels, so lanes may share a relay whatever the form keeps', () => {
+    const form = boxTrack();
+    form.lanes[1].power = { device: 'box', number: 1, level: 'high' };
+    expect(trackProblems(form)).toEqual([]);
+    expect(pinHasLevel(form, form.lanes[0].sensor)).toBe(false);
+    expect(pinHasLevel(besideDue(), { device: 'due' })).toBe(true);
+  });
+
+  it('warns that refuelling at start/finish does not work on it', () => {
+    const form = boxTrack();
+    form.lanes[0].refuel = 'start_finish';
+    expect(trackProblems(form)).toEqual([
+      {
+        key: 'profiles.devices.warning.bepfe_refuel',
+        params: { lanes: '1', count: 1, device: 'Box' },
+        warning: true,
+      },
+    ]);
+    form.lanes[0].sensor.number = null;
+    expect(keys(form)).not.toContain('profiles.devices.warning.bepfe_refuel');
+  });
+
+  it('warns of times taken as they arrive when it is not the main device', () => {
+    const form = besideDue();
+    const warning = {
+      key: 'profiles.devices.warning.bepfe_timing',
+      params: { device: 'Box' },
+      warning: true,
+    };
+    expect(trackProblems(form)).toEqual([warning]);
+    form.lanes.forEach((lane, index) => {
+      lane.sensor = { device: 'due', number: index + 1, level: 'low' };
+    });
+    expect(trackProblems(form)).toEqual([]);
+  });
+
+  it('is not offered for refuel sensors, buttons and lamps', () => {
+    const alone = boxTrack();
+    expect(refuelKinds(alone)).toEqual(['start_finish', 'zone', 'none']);
+    // A lane that has one shows it, to be changed.
+    expect(refuelKinds(alone, 'sensor')).toContain('sensor');
+    expect(trackTabs(alone)).toEqual(['general', 'devices', 'lanes']);
+    expect(trackTabs(addButton(alone))).toContain('buttons');
+    alone.devices[0].bepfeLight = 'five_reds';
+    expect(trackTabs(alone)).toContain('lights');
+    const both = besideDue();
+    expect(refuelKinds(both)).toContain('sensor');
+    expect(trackTabs(both)).toEqual(['general', 'devices', 'lanes', 'buttons', 'lights']);
+    both.devices.forEach((device) => (device.main = device.id === 'box'));
+    expect(buttonDevice(both)).toBe('due');
+    expect(addButton(both).buttons[0].device).toBe('due');
+    expect(addLane(both).lanes[2].refuelSensor.device).toBe('due');
+    expect(addLane(both).lanes[2].sensor.device).toBe('box');
+    expect(buttonDevice(alone)).toBe('box');
   });
 });

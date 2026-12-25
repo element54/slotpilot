@@ -44,8 +44,7 @@ const KINDS = {
   adalight: true,
   carrera_cu_serial: true,
   carrera_cu_ble: true,
-  // Not offered until its fields for the relays and the start light exist.
-  bepfe: false,
+  bepfe: true,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** The kinds offered, in their order. */
@@ -80,6 +79,7 @@ export function isCarreraCu(kind: ConnectionKind): boolean {
  * `null` for the others. */
 export function untriedKey(kind: ConnectionKind): MessageKey | null {
   if (kind === 'cockpitxp_arduino_due') return 'profiles.cockpitxp_arduino_due.untried';
+  if (kind === 'bepfe') return 'profiles.bepfe.untried';
   return isCarreraCu(kind) ? 'profiles.carrera_cu.untried' : null;
 }
 
@@ -112,6 +112,24 @@ export const osrpKinds = connectionKinds.filter(isOsrp);
 /** The highest number a USB box can have. */
 export const MAX_BOX_NUMBER = 255;
 
+type BepfeConnection = Extract<TrackController, { kind: 'bepfe' }>;
+/** How a Bepfe-Impulselektronik switches its relays. */
+export type BepfeRelays = NonNullable<BepfeConnection['relays']>;
+/** The start lights that may be plugged into a Bepfe-Impulselektronik. */
+export type BepfeLight = NonNullable<BepfeConnection['start_light']>;
+
+/** Both choices, in the order they are offered (a value the API adds and
+ * this misses fails the type check). */
+export const BEPFE_RELAYS = Object.keys({
+  standard: true,
+  classic: true,
+} satisfies Record<BepfeRelays, true>) as BepfeRelays[];
+export const BEPFE_LIGHTS = Object.keys({
+  five_reds: true,
+  four_reds_green: true,
+  red_green: true,
+} satisfies Record<BepfeLight, true>) as BepfeLight[];
+
 /** The fields of a connection; only those of its kind count. */
 export interface ConnectionForm extends TcpTargetForm {
   kind: ConnectionKind;
@@ -121,6 +139,10 @@ export interface ConnectionForm extends TcpTargetForm {
   /** A Control Unit's Bluetooth address (on macOS the system's id of it);
    * empty: the first one found. */
   address: string;
+  /** How a Bepfe-Impulselektronik's relays are switched, and the start light
+   * plugged into it (`null`: none). */
+  bepfeRelays: BepfeRelays;
+  bepfeLight: BepfeLight | null;
 }
 
 /** Whether the controller is found by its serial port. */
@@ -166,8 +188,7 @@ export function connectionValid(form: ConnectionForm): boolean {
 
 /** The controller as a track profile names it (its `controller`), from
  * the fields of the chosen kind; without what only a track profile sets
- * (what the simulator plays, the speed of an LED light, the relays and the
- * start light of a Bepfe-Impulselektronik). */
+ * (what the simulator plays, the speed of an LED light). */
 export function controllerFile(form: ConnectionForm): TrackController {
   switch (form.kind) {
     case 'simulator':
@@ -187,7 +208,12 @@ export function controllerFile(form: ConnectionForm): TrackController {
     case 'carrera_cu_serial':
       return { kind: 'carrera_cu_serial', port: form.port.trim() };
     case 'bepfe':
-      return { kind: 'bepfe', port: form.port.trim() };
+      return {
+        kind: 'bepfe',
+        port: form.port.trim(),
+        ...(form.bepfeRelays === 'standard' ? {} : { relays: form.bepfeRelays }),
+        ...(form.bepfeLight === null ? {} : { start_light: form.bepfeLight }),
+      };
     case 'carrera_cu_ble': {
       const address = form.address.trim();
       return { kind: 'carrera_cu_ble', ...(address === '' ? {} : { address }) };

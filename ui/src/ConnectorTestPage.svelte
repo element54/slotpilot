@@ -29,6 +29,9 @@
   } from './lib/connectorTest';
   import { controllerKindKey } from './lib/controller';
   import {
+    type BepfeLight,
+    type BepfeRelays,
+    type ConnectionForm,
     connectionValid,
     offeredKinds,
     testKinds,
@@ -79,13 +82,26 @@
   let boxNumber = $state<number | null>(given?.boxNumber ?? null);
   /** A Control Unit over Bluetooth LE; empty: the first one found. */
   let address = $state(given?.address ?? '');
+  /** A Bepfe-Impulselektronik's relays and start light. */
+  let bepfeRelays = $state<BepfeRelays>(given?.bepfeRelays ?? 'standard');
+  let bepfeLight = $state<BepfeLight | null>(given?.bepfeLight ?? null);
   let simLanes = $state(handed === null ? 2 : Math.min(handed.lanes, SIMULATOR_LANES));
   let raw = $state(false);
 
+  const fields = $derived<ConnectionForm>({
+    kind,
+    port,
+    tcpBy,
+    host,
+    tcpPort,
+    uid,
+    boxNumber,
+    address,
+    bepfeRelays,
+    bepfeLight,
+  });
   /** Whether the fields still name the device handed over. */
-  const ofDevice = $derived(
-    namesDevice({ kind, port, tcpBy, host, tcpPort, uid, boxNumber, address }, handed),
-  );
+  const ofDevice = $derived(namesDevice(fields, handed));
 
   /** Whether the service runs on a Raspberry Pi, whose own pins may then be
    * chosen; `null` until it has said so. */
@@ -115,9 +131,7 @@
     'simulator' as const,
   ]);
   const settingsValid = $derived(
-    kind === 'simulator'
-      ? simLanes >= 1 && simLanes <= SIMULATOR_LANES
-      : connectionValid({ kind, port, tcpBy, host, tcpPort, uid, boxNumber, address }),
+    kind === 'simulator' ? simLanes >= 1 && simLanes <= SIMULATOR_LANES : connectionValid(fields),
   );
   /** The names of the pins, kept after the test ends for the log. */
   let pins = $state<PinName[]>([]);
@@ -198,12 +212,7 @@
   }
 
   function connect() {
-    const spec = testSpec(
-      { kind, port, tcpBy, host, tcpPort, uid, boxNumber, address },
-      simLanes,
-      raw,
-      handed,
-    );
+    const spec = testSpec(fields, simLanes, raw, handed);
     clearLog();
     draft = {};
     void act(() => api.startConnectorTest(spec));
@@ -281,6 +290,8 @@
         bind:uid
         bind:boxNumber
         bind:address
+        bind:bepfeRelays
+        bind:bepfeLight
         {kinds}
         label={t('connector_test.kind')}
         disabled={running}
@@ -369,7 +380,11 @@
     {#if rows.length > 0}
       <h3 class="subhead">{t('connector_test.pins')}</h3>
       <p class="muted small">
-        {fixedPins ? t('connector_test.pins_fixed') : t('connector_test.pins_hint')}
+        {#if status.kind === 'bepfe'}
+          {t('connector_test.pins_bepfe')}
+        {:else}
+          {fixedPins ? t('connector_test.pins_fixed') : t('connector_test.pins_hint')}
+        {/if}
         {t('connector_test.outputs_hint')}
       </p>
       <div class="table-frame compact">
@@ -502,6 +517,12 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+
+  /* What to know about a kind of controller, below its fields. */
+  fieldset :global(> p) {
+    grid-column: 1 / -1;
+    margin: 0;
   }
 
   .settings {

@@ -1405,6 +1405,10 @@ const en: Record<keyof typeof de, Message> = {
     'Lane {number}: a Control Unit reports at most {carrera_cu_timing_points} timing points (its check lanes).',
   'profiles.problem.carrera_cu_sensors':
     'Lane {number}: beside a Control Unit there are no sensors of its own: refuel at start/finish or not at all, and measure the speed over a sector only.',
+  'profiles.problem.bepfe_refuel_sensor':
+    'Lane {number}: {device} only reports that a car passed, so it cannot have a refuel sensor. Use a refuel zone with two further sensors.',
+  'profiles.problem.bepfe_button':
+    'Button {number}: buttons cannot be wired to {device}, which only reports passes. Use another device.',
   'profiles.problem.color': 'Lane {number}: the colour must be #rrggbb.',
   'profiles.problem.sensor': 'Lane {number}: the controller needs a sensor input.',
   'profiles.problem.refuel_inputs':
@@ -1439,6 +1443,21 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.carrera_cu.ttl_warning':
     'Connect only a USB to serial adapter with TTL levels (5 V) to the Control Unit’s PC unit socket. An RS-232 adapter, or a plug turned the wrong way, destroys the Control Unit.',
   'profiles.carrera_cu.untried': 'Not tried on a real Control Unit yet.',
+  'profiles.bepfe.untried': 'Not tried on a real box yet.',
+  'profiles.bepfe.relays': 'Relays',
+  'profiles.bepfe.relays.standard': 'Standard (each by itself)',
+  'profiles.bepfe.relays.classic': 'Classic (off only all together)',
+  'profiles.bepfe.relays_hint':
+    'The box does not say how it takes its relays. Try it with the connector test: with the right choice each relay clicks by itself. With “Classic” the other lanes lose power for a moment when one is switched off.',
+  'profiles.bepfe.light': 'Start light',
+  'profiles.bepfe.light.none': 'None',
+  'profiles.bepfe.light.five_reds': '5 reds',
+  'profiles.bepfe.light.four_reds_green': '4 reds and a green',
+  'profiles.bepfe.light.red_green': '1 red and a green',
+  'profiles.bepfe.light_hint':
+    'The start light plugged into the box itself. With 5 or 4 reds it shows the five-light start, with 1 red the traffic light start; in other start modes it stays dark.',
+  'profiles.bepfe.light_device_hint':
+    'This start light is plugged into the box; it is chosen in the Devices tab, in the box’s settings.',
   // The notice below a maker's devices; {maker} is one of `profiles.maker.*`.
   'profiles.independent':
     'SlotPilot is an independent project, not affiliated with or endorsed by {maker}.',
@@ -1637,6 +1656,13 @@ const en: Record<keyof typeof de, Message> = {
     'Lane {lane}: the entry and exit of the refuel zone must be on the same device.',
   'profiles.devices.warning.usb_box_timing':
     '{device} is a Cockpit-XP USB-Box and not the main device: its times are matched to the main device’s clock only to about ±30 ms.',
+  'profiles.devices.warning.bepfe_timing':
+    '{device} is a Bepfe-Impulselektronik and not the main device: its times cannot be matched to the main device’s clock and count from when they arrive.',
+  'profiles.devices.warning.bepfe_refuel': {
+    one: 'Lane {lanes}: refuelling at start/finish does not work on {device}, which only reports passes and not how long a car stands. Use a refuel zone with two further sensors, or choose “Not at all” for refuelling.',
+    other:
+      'Lanes {lanes}: refuelling at start/finish does not work on {device}, which only reports passes and not how long a car stands. Use a refuel zone with two further sensors per lane, or choose “Not at all” for refuelling.',
+  },
   'profiles.devices.warning.usb_box_input_12':
     '{device}: if this Cockpit-XP USB-Box is the relay card with 12 inputs and 4 relays, it switches all its relays off by itself while input 12 is low. Use input 12 there only for a chaos button that is active when low.',
   'profiles.devices.warning.chaos_warn':
@@ -1712,6 +1738,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.lights.title': 'Start light {number} · {device}',
   'profiles.lights.kind.outputs': 'Lamps at outputs',
   'profiles.lights.kind.leds': 'Addressable LEDs',
+  'profiles.lights.kind.bepfe': 'Plugged into the Bepfe-Impulselektronik',
   'profiles.lights.lamps': 'Lamps of start light {number}',
   'profiles.lights.none': 'No start lights connected yet.',
   'profiles.lights.device': 'Device of the new start light',
@@ -1754,6 +1781,8 @@ const en: Record<keyof typeof de, Message> = {
     'Lamps at outputs need a device with outputs. An LED start light is added as a device of its own.',
   'profiles.lights.full': 'All devices together already have the most start lights, {max}.',
   'profiles.lights.problem.count': 'All devices together have at most {max} start lights.',
+  'profiles.lights.problem.bepfe':
+    'Start light {number}: the relays of {device} carry no lamps. Remove this start light; the one plugged into the box is chosen in the Devices tab.',
   'profiles.lights.problem.no_lamp': 'Start light {number}: wire at least one lamp.',
   'profiles.lights.problem.no_led': 'Start light {number}: give at least one lamp an LED.',
   'profiles.lights.problem.leds': 'Start light {number}: it has 1 to {max} LEDs in all.',
@@ -3498,6 +3527,8 @@ const en: Record<keyof typeof de, Message> = {
     'Direction and pull resistor go to the device once you apply them; the test reconnects briefly for that.',
   'connector_test.pins_fixed':
     "This controller's pins are fixed: inputs and outputs cannot be changed.",
+  'connector_test.pins_bepfe':
+    'The inputs are the sensors: each pass shows in the log and sets the level to H for half a second. The outputs are the relays: switch them one by one and listen. If one does not click, or others click with it, try the other choice for the relays.',
   'connector_test.log.pins_changed': 'Pins set up anew, reconnecting.',
   'connector_test.log.sector': '{lane}: timing point {point}',
   'connector_test.log.key': 'Start key pressed',
@@ -3535,11 +3566,14 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.outputs': 'Outputs set directly: {pins}',
   'connector_test.log.outputs_back': 'Outputs handed back.',
   'connector_test.log.unknown_message': 'Unknown message: {text}',
-  'connector_test.log.refused': 'Command refused; sent last: {sent}',
-  'connector_test.log.messages_dropped': 'Many different messages: no more of them are logged.',
-  'connector_test.log.box_chaos': 'The controller’s chaos button: {from} → {to}',
-  'connector_test.log.bridge_on': 'The bridge is on: the relays cannot switch the track power off.',
-  'connector_test.log.bridge_off': 'The bridge is off.',
+  'connector_test.log.refused': 'The controller refused a command; sent last: {sent}',
+  'connector_test.log.messages_dropped':
+    'Too many different messages: further ones are no longer logged.',
+  'connector_test.log.box_chaos':
+    'Chaos button of the controller: {from} → {to} (SlotPilot does not act on it)',
+  'connector_test.log.bridge_on':
+    'The bridge switch is on: the relays cannot switch the track power off.',
+  'connector_test.log.bridge_off': 'The bridge switch is off.',
   'wiring.page': 'Test track profile',
   'wiring.title': 'Test track profile “{name}”',
   'wiring.kind.simulator': 'Simulator',

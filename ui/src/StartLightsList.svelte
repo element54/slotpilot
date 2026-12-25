@@ -5,7 +5,8 @@
   // them) or, for an LED light, its LEDs (LedLightFields.svelte), whether
   // yellow (a drag tree's ambers) flashes and a button to remove it; below
   // them adding one to a device chosen. An LED light is a device of its
-  // own with this one light.
+  // own with this one light; the light plugged into a
+  // Bepfe-Impulselektronik is only named, as it is set with that device.
   import HelpTip from './HelpTip.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import Trash from '@lucide/svelte/icons/trash';
@@ -146,87 +147,99 @@
   {#if lights.length === 0}
     <p class="muted">{t('profiles.lights.none')}</p>
   {/if}
-  {#each lights as { device, index, number, light } (`${device.id}/${index}`)}
+  {#each lights as { device, index, number, light, own } (`${device.id}/${index}`)}
     {@const title = t('profiles.lights.title', { number, device: deviceName(form, device.id) })}
     {@const type = light === null ? device.ledLight.type : light.type}
     {@const typeId = `light-type-${device.id}-${index}`}
-    <fieldset>
-      <legend>{title}</legend>
-      <p class="muted kind">
-        {t(light === null ? 'profiles.lights.kind.leds' : 'profiles.lights.kind.outputs')}
-      </p>
-      <div class="labelled light-type">
-        <span class="with-help">
-          <label for={typeId}>{t('profiles.light_type.label')}</label>
-          <HelpTip
+    {#if own !== null}
+      <fieldset>
+        <legend>{title}</legend>
+        <p class="muted kind">{t('profiles.lights.kind.bepfe')}</p>
+        <p>{t(`profiles.bepfe.light.${own}`)}</p>
+        <p class="hint">{t('profiles.bepfe.light_device_hint')}</p>
+      </fieldset>
+    {:else}
+      <fieldset>
+        <legend>{title}</legend>
+        <p class="muted kind">
+          {t(light === null ? 'profiles.lights.kind.leds' : 'profiles.lights.kind.outputs')}
+        </p>
+        <div class="labelled light-type">
+          <span class="with-help">
+            <label for={typeId}>{t('profiles.light_type.label')}</label>
+            <HelpTip
+              {t}
+              topic={t('profiles.light_type.label')}
+              text={t('profiles.light_type.hint')}
+            />
+          </span>
+          <select
+            id={typeId}
+            value={type}
+            onchange={(e) =>
+              onchange(setLightType(form, device.id, index, lightType(e.currentTarget.value)))}
+          >
+            {#each LIGHT_TYPES as each (each)}
+              <option value={each}>{t(`profiles.light_type.${each}`)}</option>
+            {/each}
+          </select>
+        </div>
+        {#if light === null}
+          <LedLightFields
             {t}
-            topic={t('profiles.light_type.label')}
-            text={t('profiles.light_type.hint')}
+            light={device.ledLight}
+            onchange={(change) => onchange(updateLedLight(form, device.id, change))}
+            label={title}
           />
-        </span>
-        <select
-          id={typeId}
-          value={type}
-          onchange={(e) =>
-            onchange(setLightType(form, device.id, index, lightType(e.currentTarget.value)))}
-        >
-          {#each LIGHT_TYPES as each (each)}
-            <option value={each}>{t(`profiles.light_type.${each}`)}</option>
-          {/each}
-        </select>
-      </div>
-      {#if light === null}
-        <LedLightFields
-          {t}
-          light={device.ledLight}
-          onchange={(change) => onchange(updateLedLight(form, device.id, change))}
-          label={title}
-        />
-      {:else}
-        <div class="table-frame fit whole-fields">
-          <table class="pin-table">
-            <caption class="visually-hidden">{t('profiles.lights.lamps', { number })}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('profiles.lamp')}</th>
-                <th scope="col">{t('profiles.pin_number')}</th>
-                <th scope="col">{t('profiles.level.on')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each lampSlots(light.type) as slot, slotIndex (`${light.type}/${slotIndex}`)}
-                {@render lampRow(device, index, number, slot)}
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-      <label class="check">
-        <input
-          type="checkbox"
-          checked={light === null ? device.ledLight.yellowBlinks : light.yellowBlinks}
-          onchange={(e) =>
-            onchange(setYellowBlinks(form, device.id, index, e.currentTarget.checked))}
-        />
-        <span>
-          {t(
-            type === 'drag_tree'
-              ? 'profiles.light_type.ambers_blink'
-              : 'profiles.light_yellow_blinks',
-          )}
-        </span>
-      </label>
-      {@render problemList(lightProblems(problems, number))}
-      {#if light === null}
-        <p class="hint">{t('profiles.leds.device_hint')}</p>
-      {:else}
-        <div>
-          <button type="button" onclick={() => onchange(removeStartLight(form, device.id, index))}>
-            <Trash />{t('profiles.lights.remove')}
-          </button>
-        </div>
-      {/if}
-    </fieldset>
+        {:else}
+          <div class="table-frame fit whole-fields">
+            <table class="pin-table">
+              <caption class="visually-hidden">{t('profiles.lights.lamps', { number })}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t('profiles.lamp')}</th>
+                  <th scope="col">{t('profiles.pin_number')}</th>
+                  <th scope="col">{t('profiles.level.on')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each lampSlots(light.type) as slot, slotIndex (`${light.type}/${slotIndex}`)}
+                  {@render lampRow(device, index, number, slot)}
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={light === null ? device.ledLight.yellowBlinks : light.yellowBlinks}
+            onchange={(e) =>
+              onchange(setYellowBlinks(form, device.id, index, e.currentTarget.checked))}
+          />
+          <span>
+            {t(
+              type === 'drag_tree'
+                ? 'profiles.light_type.ambers_blink'
+                : 'profiles.light_yellow_blinks',
+            )}
+          </span>
+        </label>
+        {@render problemList(lightProblems(problems, number))}
+        {#if light === null}
+          <p class="hint">{t('profiles.leds.device_hint')}</p>
+        {:else}
+          <div>
+            <button
+              type="button"
+              onclick={() => onchange(removeStartLight(form, device.id, index))}
+            >
+              <Trash />{t('profiles.lights.remove')}
+            </button>
+          </div>
+        {/if}
+      </fieldset>
+    {/if}
   {/each}
   {#if devices.length === 0}
     <p class="hint">{t('profiles.lights.no_device')}</p>

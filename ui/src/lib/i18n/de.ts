@@ -1429,6 +1429,10 @@ const de = {
     'Spur {number}: Eine Control Unit meldet höchstens {carrera_cu_timing_points} Messpunkte (ihre Check Lanes).',
   'profiles.problem.carrera_cu_sensors':
     'Spur {number}: Neben einer Control Unit gibt es keine eigenen Sensoren: Tanken an Start/Ziel oder gar nicht, Geschwindigkeit nur über einen Sektor.',
+  'profiles.problem.bepfe_refuel_sensor':
+    'Spur {number}: {device} meldet nur Durchfahrten und kann keinen Tanksensor haben. Stattdessen eine Tankzone mit zwei weiteren Sensoren nutzen.',
+  'profiles.problem.bepfe_button':
+    'Taster {number}: An {device} lassen sich keine Taster anschließen, da es nur Durchfahrten meldet. Ein anderes Gerät nutzen.',
   'profiles.problem.color': 'Spur {number}: Die Farbe muss #rrggbb sein.',
   'profiles.problem.sensor': 'Spur {number}: Die Zentrale braucht einen Sensor-Eingang.',
   'profiles.problem.refuel_inputs':
@@ -1463,6 +1467,21 @@ const de = {
   'profiles.carrera_cu.ttl_warning':
     'Nur mit einem USB-Seriell-Adapter mit TTL-Pegel (5 V) an die PC-Unit-Buchse der Control Unit anschließen. Ein RS-232-Adapter oder ein verdreht gesteckter Stecker zerstört die Control Unit.',
   'profiles.carrera_cu.untried': 'Noch nicht an einer echten Control Unit getestet.',
+  'profiles.bepfe.untried': 'Noch nicht an einer echten Box getestet.',
+  'profiles.bepfe.relays': 'Relais',
+  'profiles.bepfe.relays.standard': 'Standard (jedes einzeln)',
+  'profiles.bepfe.relays.classic': 'Klassisch (aus nur alle zusammen)',
+  'profiles.bepfe.relays_hint':
+    'Die Box meldet nicht, wie sie ihre Relais schaltet. Mit dem Connector-Test ausprobieren: Bei der richtigen Wahl klickt jedes Relais für sich. Bei „Klassisch“ sind die anderen Spuren kurz ohne Strom, wenn eine abgeschaltet wird.',
+  'profiles.bepfe.light': 'Startampel',
+  'profiles.bepfe.light.none': 'Keine',
+  'profiles.bepfe.light.five_reds': '5× Rot',
+  'profiles.bepfe.light.four_reds_green': '4× Rot und Grün',
+  'profiles.bepfe.light.red_green': '1× Rot und Grün',
+  'profiles.bepfe.light_hint':
+    'Die Startampel, die an der Box selbst angeschlossen ist. Mit 5× oder 4× Rot zeigt sie den Start mit der Fünf-Lampen-Ampel, mit 1× Rot den mit der Verkehrsampel; bei anderen Startarten bleibt sie dunkel.',
+  'profiles.bepfe.light_device_hint':
+    'Diese Startampel ist an der Box angeschlossen; gewählt wird sie im Reiter „Geräte“ in den Einstellungen der Box.',
   'profiles.independent':
     'SlotPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu {maker}.',
   'profiles.maker.carrera': 'Carrera',
@@ -1660,6 +1679,13 @@ const de = {
     'Spur {lane}: Einfahrt und Ausfahrt der Tankzone müssen am selben Gerät liegen.',
   'profiles.devices.warning.usb_box_timing':
     '{device} ist eine Cockpit-XP USB-Box und nicht das Hauptgerät: Ihre Zeiten werden nur auf etwa ±30 ms an die Uhr des Hauptgeräts angeglichen.',
+  'profiles.devices.warning.bepfe_timing':
+    '{device} ist eine Bepfe-Impulselektronik und nicht das Hauptgerät: Ihre Zeiten lassen sich nicht an die Uhr des Hauptgeräts angleichen, es zählt die Ankunftszeit.',
+  'profiles.devices.warning.bepfe_refuel': {
+    one: 'Spur {lanes}: Tanken an Start/Ziel geht an {device} nicht, da nur Durchfahrten gemeldet werden und nicht, wie lange ein Auto steht. Eine Tankzone mit zwei weiteren Sensoren nutzen oder bei „Tanken“ „Gar nicht“ wählen.',
+    other:
+      'Spuren {lanes}: Tanken an Start/Ziel geht an {device} nicht, da nur Durchfahrten gemeldet werden und nicht, wie lange ein Auto steht. Eine Tankzone mit zwei weiteren Sensoren je Spur nutzen oder bei „Tanken“ „Gar nicht“ wählen.',
+  },
   'profiles.devices.warning.usb_box_input_12':
     '{device}: Ist diese Cockpit-XP USB-Box die Relaiskarte mit 12 Eingängen und 4 Relais, schaltet sie von selbst alle Relais ab, solange Eingang 12 auf Low liegt. Eingang 12 dort nur für einen Chaos-Taster nutzen, der bei Low aktiv ist.',
   'profiles.devices.warning.chaos_warn':
@@ -1737,6 +1763,7 @@ const de = {
   'profiles.lights.title': 'Startampel {number} · {device}',
   'profiles.lights.kind.outputs': 'Lampen an Ausgängen',
   'profiles.lights.kind.leds': 'Adressierbare LEDs',
+  'profiles.lights.kind.bepfe': 'An der Bepfe-Impulselektronik angeschlossen',
   'profiles.lights.lamps': 'Lampen von Startampel {number}',
   'profiles.lights.none': 'Noch keine Startampel angeschlossen.',
   'profiles.lights.device': 'Gerät der neuen Startampel',
@@ -1780,6 +1807,8 @@ const de = {
   'profiles.lights.full':
     'Alle Geräte zusammen haben schon die höchstens möglichen {max} Startampeln.',
   'profiles.lights.problem.count': 'Alle Geräte zusammen haben höchstens {max} Startampeln.',
+  'profiles.lights.problem.bepfe':
+    'Startampel {number}: Die Relais von {device} schalten keine Lampen. Diese Startampel entfernen; die an der Box angeschlossene wird im Reiter „Geräte“ gewählt.',
   'profiles.lights.problem.no_lamp': 'Startampel {number}: Mindestens eine Lampe anschließen.',
   'profiles.lights.problem.no_led': 'Startampel {number}: Mindestens einer Lampe LEDs zuordnen.',
   'profiles.lights.problem.leds': 'Startampel {number}: Insgesamt 1 bis {max} LEDs.',
@@ -3542,6 +3571,8 @@ const de = {
     'Richtung und Pull-Widerstand gehen ans Gerät, sobald du sie übernimmst; der Test verbindet dafür kurz neu.',
   'connector_test.pins_fixed':
     'Die Pins dieser Zentrale sind fest: Eingänge und Ausgänge lassen sich nicht umstellen.',
+  'connector_test.pins_bepfe':
+    'Die Eingänge sind die Sensoren: Jede Durchfahrt steht im Log und setzt den Zustand für eine halbe Sekunde auf H. Die Ausgänge sind die Relais: einzeln umschalten und hinhören. Klickt eines nicht oder klicken andere mit, die andere Wahl bei den Relais ausprobieren.',
   'connector_test.log.pins_changed': 'Pins neu eingerichtet, verbinde neu.',
   'connector_test.log.sector': '{lane}: Messpunkt {point}',
   'connector_test.log.key': 'Starttaste gedrückt',
@@ -3580,13 +3611,14 @@ const de = {
   'connector_test.log.outputs': 'Ausgänge direkt gesetzt: {pins}',
   'connector_test.log.outputs_back': 'Ausgänge freigegeben.',
   'connector_test.log.unknown_message': 'Unbekannte Meldung: {text}',
-  'connector_test.log.refused': 'Befehl abgelehnt; zuletzt gesendet: {sent}',
+  'connector_test.log.refused': 'Die Zentrale hat einen Befehl abgelehnt; zuletzt gesendet: {sent}',
   'connector_test.log.messages_dropped':
-    'Viele verschiedene Meldungen: weitere werden nicht protokolliert.',
-  'connector_test.log.box_chaos': 'Chaostaste der Zentrale: {from} → {to}',
+    'Zu viele verschiedene Meldungen: Weitere werden nicht mehr mitgeschrieben.',
+  'connector_test.log.box_chaos':
+    'Chaos-Taster der Zentrale: {from} → {to} (SlotPilot reagiert nicht darauf)',
   'connector_test.log.bridge_on':
-    'Die Überbrückung ist an: Die Relais können den Fahrstrom nicht abschalten.',
-  'connector_test.log.bridge_off': 'Die Überbrückung ist aus.',
+    'Die Überbrückung ist eingeschaltet: Die Relais können den Fahrstrom nicht abschalten.',
+  'connector_test.log.bridge_off': 'Die Überbrückung ist ausgeschaltet.',
   'wiring.page': 'Bahnprofil testen',
   'wiring.title': 'Bahnprofil „{name}“ testen',
   'wiring.kind.simulator': 'Simulator',
