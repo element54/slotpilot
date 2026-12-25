@@ -341,6 +341,19 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
         }),
         'event',
       );
+    case 'unknown_message':
+      return line(t('connector_test.log.unknown_message', { text: entry.text }), 'alert');
+    case 'refused':
+      return line(t('connector_test.log.refused', { sent: entry.sent }), 'alert');
+    case 'messages_dropped':
+      return line(t('connector_test.log.messages_dropped'), 'info');
+    case 'box_chaos':
+      return line(t('connector_test.log.box_chaos', { from: entry.from, to: entry.to }), 'event');
+    case 'bridge':
+      return line(
+        t(entry.on ? 'connector_test.log.bridge_on' : 'connector_test.log.bridge_off'),
+        entry.on ? 'alert' : 'info',
+      );
     case 'outputs':
       return line(
         entry.outputs === null

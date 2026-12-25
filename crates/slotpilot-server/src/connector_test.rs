@@ -14,7 +14,7 @@
 //! of the device too ([`FoundDevices::take_for_test`]).
 //! A test nobody looks at any more ends by itself.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
-use slotpilot_cc_bepfe::{Bepfe, BepfeController};
+use slotpilot_cc_bepfe::{Bepfe, BepfeController, Notice};
 use slotpilot_cc_carrera_cu::CuController;
 use slotpilot_cc_cockpitxp::{
     due::{CockpitXpDue, CockpitXpDueController},
@@ -49,6 +49,10 @@ use crate::protocol::ControllerError;
 pub const LOG_LIMIT: usize = 5_000;
 /// The most entries one status answer carries.
 const PAGE_LIMIT: usize = 1_000;
+/// The most different messages a connection's log shows of those a
+/// Bepfe-Impulselektronik sends and SlotPilot does not know, and of the
+/// commands it refuses.
+const MESSAGE_LIMIT: usize = 200;
 /// How often the test looks for news from the connector.
 const POLL: Duration = Duration::from_millis(5);
 
@@ -283,6 +287,31 @@ pub enum LogItem {
     PitLane {
         lane: usize,
         in_pit: bool,
+    },
+    /// The controller sent a message SlotPilot does not know: `text` is all
+    /// of it, with bytes that are no plain text escaped as in `\\x1b`. The
+    /// same one is logged once per connection.
+    UnknownMessage {
+        text: String,
+    },
+    /// The controller refused a command, one of `sent`, the last ones sent
+    /// to it (escaped likewise, and logged once per connection).
+    Refused {
+        sent: String,
+    },
+    /// Many different unknown messages and refused commands came: no more
+    /// of them are logged on this connection.
+    MessagesDropped,
+    /// What the controller says of its own chaos button changed; the
+    /// service does not evaluate it.
+    BoxChaos {
+        from: u8,
+        to: u8,
+    },
+    /// The controller's bridge was switched on, so that the track has power
+    /// whatever its relays do, or off.
+    Bridge {
+        on: bool,
     },
 }
 
@@ -622,6 +651,7 @@ impl From<Osrp> for Opened {
             connection: device.connection,
             hardware: Hardware::Osrp(device.controller),
             inputs: device.inputs,
+            notices: None,
         }
     }
 }
@@ -632,6 +662,45 @@ pub struct Opened {
     pub hardware: Hardware,
     /// Everything else the controller reports.
     pub inputs: Receiver<InputEvent>,
+    /// What a Bepfe-Impulselektronik says besides.
+    pub notices: Option<Receiver<Notice>>,
+}
+
+/// Turns what a Bepfe-Impulselektronik says besides into log entries, for
+/// a user to send in: each different message once, [`MESSAGE_LIMIT`] at
+/// most.
+#[derive(Default)]
+struct Messages {
+    seen: HashSet<Notice>,
+}
+
+impl Messages {
+    fn item(&mut self, notice: Notice) -> Option<LogItem> {
+        let escaped = |bytes: &[u8]| bytes.escape_ascii().to_string();
+        let item = match &notice {
+            Notice::Bridged(on) => return Some(LogItem::Bridge { on: *on }),
+            Notice::Chaos { from, to } => {
+                return Some(LogItem::BoxChaos {
+                    from: *from,
+                    to: *to,
+                });
+            }
+            Notice::Unknown(text) => LogItem::UnknownMessage {
+                text: escaped(text),
+            },
+            Notice::Refused(sent) => LogItem::Refused {
+                sent: escaped(sent),
+            },
+        };
+        if self.seen.len() > MESSAGE_LIMIT || !self.seen.insert(notice) {
+            return None;
+        }
+        Some(if self.seen.len() > MESSAGE_LIMIT {
+            LogItem::MessagesDropped
+        } else {
+            item
+        })
+    }
 }
 
 impl From<RpiGpio> for Opened {
@@ -640,6 +709,7 @@ impl From<RpiGpio> for Opened {
             connection: gpio.connection,
             hardware: Hardware::RpiGpio(gpio.controller),
             inputs: gpio.inputs,
+            notices: None,
         }
     }
 }
@@ -650,6 +720,7 @@ impl From<CockpitXpDue> for Opened {
             connection: cockpitxp.connection,
             hardware: Hardware::CockpitXpDue(cockpitxp.controller),
             inputs: cockpitxp.inputs,
+            notices: None,
         }
     }
 }
@@ -662,6 +733,7 @@ impl From<slotpilot_cc_carrera_cu::Cu> for Opened {
             connection: cu.connection,
             hardware: Hardware::ControlUnit(cu.controller),
             inputs: std::sync::mpsc::channel().1,
+            notices: None,
         }
     }
 }
@@ -672,6 +744,7 @@ impl From<Bepfe> for Opened {
             connection: device.connection,
             hardware: Hardware::Bepfe(device.controller),
             inputs: device.inputs,
+            notices: Some(device.notices),
         }
     }
 }
@@ -682,6 +755,7 @@ impl From<CockpitXpUsbBox> for Opened {
             connection: usb_box.connection,
             hardware: Hardware::CockpitXpUsbBox(usb_box.controller),
             inputs: usb_box.inputs,
+            notices: None,
         }
     }
 }
@@ -1333,7 +1407,9 @@ impl ConnectorTest {
             connection: Connection { controller, events },
             hardware,
             inputs: extra,
+            notices,
         } = opened;
+        let mut messages = Messages::default();
         let ended = loop {
             if let Some(idle) = self.should_stop() {
                 break Some((TestState::Stopped, LogItem::Stopped { idle }));
@@ -1361,6 +1437,11 @@ impl ConnectorTest {
             }
             while let Ok(event) = extra.try_recv() {
                 if let Some(item) = hardware_item(event, &mut inputs, input_count) {
+                    self.log(item);
+                }
+            }
+            while let Some(notice) = notices.as_ref().and_then(|all| all.try_recv().ok()) {
+                if let Some(item) = messages.item(notice) {
                     self.log(item);
                 }
             }
@@ -2413,6 +2494,71 @@ pub(crate) mod tests {
             test.stop().unwrap();
             assert!(testing(&links).is_empty());
         }
+    }
+
+    #[test]
+    fn what_a_bepfe_box_says_besides_is_logged_to_be_sent_in() {
+        // It takes its relays the other way.
+        let (test, _links, boxes) = bepfe_fixture(|state| {
+            state.variant = slotpilot_cc_bepfe::RelayVariant::Classic;
+            state.bridge = 1;
+        });
+        test.start(
+            bepfe_spec(slotpilot_store::BepfeRelays::Standard),
+            false,
+            None,
+        )
+        .unwrap();
+        let state = boxes.recv_timeout(WAIT).unwrap();
+        wait_for(&test, |s| {
+            has(s, |item| *item == LogItem::Bridge { on: true })
+        });
+        let mut outputs = vec![false; 8];
+        outputs[4] = true;
+        test.set_outputs(Some(outputs)).unwrap();
+        wait_for(&test, |s| {
+            has(
+                s,
+                |item| matches!(item, LogItem::Refused { sent } if !sent.is_empty()),
+            )
+        });
+        for _ in 0..2 {
+            state.lock().unwrap().say("HELLO=\x1b7;");
+        }
+        state.lock().unwrap().chaos = 1;
+        wait_for(&test, |s| {
+            has(s, |item| *item == LogItem::BoxChaos { from: 0, to: 1 })
+        });
+        let hello = LogItem::UnknownMessage {
+            text: "HELLO=\\x1b7".into(),
+        };
+        let told = test.status(0);
+        let count = told.entries.iter().filter(|entry| entry.item == hello);
+        assert_eq!(count.count(), 1, "{:?}", told.entries);
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_noisy_bepfe_box_does_not_fill_the_log() {
+        let mut messages = Messages::default();
+        let noise = |n: usize| Notice::Unknown(format!("noise {n}").into_bytes());
+        for n in 0..MESSAGE_LIMIT {
+            assert!(matches!(
+                messages.item(noise(n)),
+                Some(LogItem::UnknownMessage { .. })
+            ));
+        }
+        assert_eq!(
+            messages.item(noise(MESSAGE_LIMIT)),
+            Some(LogItem::MessagesDropped)
+        );
+        assert_eq!(messages.item(noise(MESSAGE_LIMIT + 1)), None);
+        assert_eq!(messages.item(noise(0)), None);
+        // What stands on the box still shows.
+        assert_eq!(
+            messages.item(Notice::Bridged(false)),
+            Some(LogItem::Bridge { on: false })
+        );
     }
 
     #[test]

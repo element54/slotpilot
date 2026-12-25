@@ -12863,6 +12863,105 @@
               "kind"
             ],
             "type": "object"
+          },
+          {
+            "description": "The controller sent a message SlotPilot does not know: `text` is all\nof it, with bytes that are no plain text escaped as in `\\\\x1b`. The\nsame one is logged once per connection.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "unknown_message"
+                ],
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The controller refused a command, one of `sent`, the last ones sent\nto it (escaped likewise, and logged once per connection).",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "sent": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sent",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Many different unknown messages and refused commands came: no more\nof them are logged on this connection.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "messages_dropped"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "What the controller says of its own chaos button changed; the\nservice does not evaluate it.",
+            "properties": {
+              "from": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "box_chaos"
+                ],
+                "type": "string"
+              },
+              "to": {
+                "format": "int32",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The controller's bridge was switched on, so that the track has power\nwhatever its relays do, or off.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "bridge"
+                ],
+                "type": "string"
+              },
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "on",
+              "kind"
+            ],
+            "type": "object"
           }
         ]
       },

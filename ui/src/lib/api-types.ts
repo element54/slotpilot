@@ -10732,6 +10732,33 @@ export interface components {
           /** @enum {string} */
           kind: 'pit_lane';
           lane: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'unknown_message';
+          text: string;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'refused';
+          sent: string;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'messages_dropped';
+        }
+      | {
+          /** Format: int32 */
+          from: number;
+          /** @enum {string} */
+          kind: 'box_chaos';
+          /** Format: int32 */
+          to: number;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'bridge';
+          on: boolean;
         };
     /** @description A command that took effect, or a start button's press that was refused. */
     LoggedCommand: {

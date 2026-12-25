@@ -60,7 +60,7 @@ pub struct BoxInfo {
 }
 
 /// Something the box said that is no input change.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Notice {
     /// A message SlotPilot does not know, unabridged. A very long one
     /// comes in several pieces.

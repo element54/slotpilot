@@ -3579,6 +3579,14 @@ const de = {
   'connector_test.log.events_lost': 'Ereignisse in der Zentrale verloren: {count}',
   'connector_test.log.outputs': 'Ausgänge direkt gesetzt: {pins}',
   'connector_test.log.outputs_back': 'Ausgänge freigegeben.',
+  'connector_test.log.unknown_message': 'Unbekannte Meldung: {text}',
+  'connector_test.log.refused': 'Befehl abgelehnt; zuletzt gesendet: {sent}',
+  'connector_test.log.messages_dropped':
+    'Viele verschiedene Meldungen: weitere werden nicht protokolliert.',
+  'connector_test.log.box_chaos': 'Chaostaste der Zentrale: {from} → {to}',
+  'connector_test.log.bridge_on':
+    'Die Überbrückung ist an: Die Relais können den Fahrstrom nicht abschalten.',
+  'connector_test.log.bridge_off': 'Die Überbrückung ist aus.',
   'wiring.page': 'Bahnprofil testen',
   'wiring.title': 'Bahnprofil „{name}“ testen',
   'wiring.kind.simulator': 'Simulator',
