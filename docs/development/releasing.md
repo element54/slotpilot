@@ -242,6 +242,7 @@ pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
 2. It fills the older version over its HTTP API:
    - users, an API token, drivers and cars with photos, a team;
    - a track profile with a logo, race profiles with fuel, tires and rain;
+   - profiles whose format changed since: a track profile for each device kind renamed after 0.2.0, under its old name, and a race profile with rain but no tire wear;
    - a practice, a race evening with a race, a series;
    - a preset, a theme, a layout, a certificate design, the example plugin approved, and changed backup settings.
 
@@ -249,6 +250,7 @@ pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
 3. It starts this commit's service on a copy of that data folder and checks:
    - it starts, and backs up before bringing the database up to date if migrations are pending;
    - every list holds what it held, and every profile reads;
+   - the renamed device kinds have their new names and their settings, and the rain without tire wear stayed so;
    - it offers the interrupted race, continues it with its laps, and saves its result;
    - restoring the old backup gives back what it held.
 

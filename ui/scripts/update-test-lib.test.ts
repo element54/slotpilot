@@ -12,8 +12,12 @@ import {
   lapsByLane,
   lapsLost,
   nothingLost,
+  oldKindProblem,
+  oldKindTracks,
   parseArgs,
   passed,
+  rainOnly,
+  rainOnlyProblem,
   reportMarkdown,
   sameInventory,
   updateBackups,
@@ -202,5 +206,30 @@ describe('the report', () => {
     expect(page).toContain('Result: **passed**');
     expect(page).toContain('| way back | note | v0.2.0 refuses the database \\| too new |');
     expect(page).toContain('| drivers | 1 | 0 | 1 | – | – |');
+  });
+});
+
+describe('the profiles in an older format', () => {
+  const [due, box] = oldKindTracks;
+  const arrived = (connection: object) => ({ id: 'x', profile: { devices: [{ connection }] } });
+
+  it('arrive with the device kinds named as now and their settings kept', () => {
+    expect(
+      oldKindProblem(due, arrived({ kind: 'cockpitxp_arduino_due', port: '/dev/ttyACM7' })),
+    ).toBeNull();
+    expect(oldKindProblem(box, arrived({ kind: 'cockpitxp_usb_box', box_number: 2 }))).toBeNull();
+    expect(oldKindProblem(box, arrived({ kind: 'cockpitxp_usb_box' }))).toMatch(/legacy_usb_box/);
+    expect(oldKindProblem(box, arrived({ kind: 'legacy_usb_box', box_number: 2 }))).not.toBeNull();
+    expect(oldKindProblem(due, undefined)).toMatch(/nothing/);
+  });
+
+  it('arrive with rain and still no tire wear', () => {
+    const race = (rain: unknown, tires?: unknown) => ({ profile: { rain, tires } });
+    // The change of tires has moved to the rain since.
+    expect(rainOnlyProblem(race({ ...rainOnly, change_s: 5 }))).toBeNull();
+    expect(rainOnlyProblem(race(rainOnly, null))).toBeNull();
+    expect(rainOnlyProblem(race(rainOnly, { wear_per_lap: 2 }))).toMatch(/tires/);
+    expect(rainOnlyProblem(race({ ...rainOnly, random: null }))).toMatch(/random.every_s/);
+    expect(rainOnlyProblem(undefined)).toMatch(/none/);
   });
 });

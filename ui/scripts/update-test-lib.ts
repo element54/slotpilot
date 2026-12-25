@@ -202,6 +202,83 @@ export type Contents = Record<string, Record<string, unknown>>;
 export const contentsOf = (body: unknown): Record<string, unknown> =>
   Object.fromEntries(itemsOf(body).map((item) => [keyOf(item), item]));
 
+// ---------------------------------------------------------------------------
+// Profiles whose format changed since an older version
+
+/** The device kinds renamed since 0.2.0: their old names, which only older
+ * versions write, and their names now. */
+export const renamedKinds: Readonly<Record<string, string>> = {
+  legacy_arduino_due: 'cockpitxp_arduino_due',
+  legacy_usb_box: 'cockpitxp_usb_box',
+};
+
+/** A track profile for each renamed device kind, under its old name and
+ * with its settings: a relay and a sensor for each of two lanes. */
+export const oldKindTracks = [
+  { kind: 'legacy_arduino_due', port: '/dev/ttyACM7' },
+  { kind: 'legacy_usb_box', box_number: 2 },
+].map((connection) => ({
+  format: 'slotpilot.track',
+  version: 2,
+  name: `Track with ${connection.kind}`,
+  grid: 'past_line',
+  devices: [{ id: 'box', name: 'Box', main: true, connection }],
+  lanes: ['#3b82f6', '#ef4444'].map((color, lane) => ({
+    color,
+    min_lap_s: 1.5,
+    sensor: { device: 'box', input: lane + 1, active: 'low' },
+    power: { device: 'box', output: lane + 1, on: 'high' },
+  })),
+}));
+
+/** The rain of a race profile without tire wear. */
+export const rainOnly = {
+  warning_s: 20,
+  random: { every_s: 240, chance: 30, shortest_s: 60, longest_s: 180 },
+};
+
+/** The value at `path` of `item`; undefined where it leads nowhere. */
+const at = (item: unknown, ...path: (string | number)[]): unknown =>
+  path.reduce<unknown>(
+    (value, key) =>
+      value !== null && typeof value === 'object'
+        ? (value as Record<string | number, unknown>)[key]
+        : undefined,
+    item,
+  );
+
+/** What is wrong with the track profile `after` made from `made`, one of
+ * `oldKindTracks`: its device must have the kind's name now and the other
+ * settings as they were; null if so. */
+export function oldKindProblem(made: (typeof oldKindTracks)[number], after: unknown) {
+  const { connection } = made.devices[0];
+  const wanted = { ...connection, kind: renamedKinds[connection.kind] };
+  const found = at(after, 'profile', 'devices', 0, 'connection');
+  const kept =
+    found !== null &&
+    typeof found === 'object' &&
+    Object.entries(wanted).every(([key, value]) => at(found, key) === value);
+  return kept ? null : `${connection.kind} arrived as ${JSON.stringify(found) ?? 'nothing'}`;
+}
+
+/** What is wrong with the race profile `after` made with `rainOnly`: it
+ * must have that rain and still no tire wear; null if nothing. */
+export function rainOnlyProblem(after: unknown): string | null {
+  const rain = at(after, 'profile', 'rain');
+  const lost = [
+    ...(at(rain, 'warning_s') === rainOnly.warning_s ? [] : ['warning_s']),
+    ...Object.entries(rainOnly.random)
+      .filter(([key, value]) => at(rain, 'random', key) !== value)
+      .map(([key]) => `random.${key}`),
+  ];
+  if (lost.length > 0) return `rain lost ${lost.join(', ')}: ${JSON.stringify(rain) ?? 'none'}`;
+  const tires = at(after, 'profile', 'tires');
+  return tires == null ? null : `tires came on: ${JSON.stringify(tires)}`;
+}
+
+// ---------------------------------------------------------------------------
+// The fields of the items
+
 export interface FieldChanges {
   /** Fields (`list/key: path`) there before and gone after. */
   lost: string[];

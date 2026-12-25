@@ -14,16 +14,18 @@
 // 2. Starts the previous version on a fresh data folder in <out-folder>
 //    and fills it over its HTTP API: users, an API token, drivers and cars
 //    with photos, a team, a track profile with a logo, race profiles with
-//    fuel, tires and rain, a practice, a race evening with a race, a
-//    series, a preset, a theme, a layout, a certificate design, the example
-//    plugin approved, changed backup settings; then downloads a backup and
-//    starts a race on the simulator that it kills mid-run (SIGKILL), so the
-//    journal holds a race interrupted by a crash.
+//    fuel, tires and rain and with rain alone, a track profile for each
+//    device kind renamed since under its old name, a practice, a race evening
+//    with a race, a series, a preset, a theme, a layout, a certificate
+//    design, the example plugin approved, changed backup settings; then
+//    downloads a backup and starts a race on the simulator that it kills
+//    mid-run (SIGKILL), so the journal holds a race interrupted by a crash.
 // 3. Starts this version on a copy of that data folder and checks: it
 //    starts, brings the database up to date (with its backup before the
-//    update), lists everything it held, reads every profile, offers the
-//    interrupted race, continues it with its laps and saves its result,
-//    and restores the old backup to what it held.
+//    update), lists everything it held, reads every profile, those with
+//    renamed device kinds and with rain alone unchanged in what they say,
+//    offers the interrupted race, continues it with its laps and saves its
+//    result, and restores the old backup to what it held.
 // 4. With --backup: restores that file in this version on a fresh data
 //    folder, logs in with a password set by `reset-password` on the copy,
 //    and lists what it holds.
@@ -66,8 +68,12 @@ import {
   lapsByLane,
   lapsLost,
   nothingLost,
+  oldKindProblem,
+  oldKindTracks,
   parseArgs,
   passed,
+  rainOnly,
+  rainOnlyProblem,
   reportMarkdown,
   sameInventory,
   updateBackups,
@@ -317,6 +323,37 @@ async function seedBasics(api: APIRequestContext): Promise<Seeded> {
   return { driverIds, carIds, track, race, long };
 }
 
+/** The profiles whose format changed since an older version, by their id
+ * there: a track profile for each renamed device kind under its old name,
+ * and a race profile with rain but no tire wear. Each on its own, as the
+ * version may refuse some. */
+interface OldFormats {
+  tracks: { id: string; made: (typeof oldKindTracks)[number] }[];
+  rain: string | null;
+  refused: string[];
+}
+
+async function seedOldFormats(api: APIRequestContext): Promise<OldFormats> {
+  const old: OldFormats = { tracks: [], rain: null, refused: [] };
+  const attempt = async (name: string, work: () => Promise<void>) => {
+    try {
+      await work();
+    } catch (error) {
+      old.refused.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+  for (const made of oldKindTracks) {
+    await attempt(made.name, async () => {
+      const { id } = await call<{ id: string }>(api, 'POST', '/api/tracks', made);
+      old.tracks.push({ id, made });
+    });
+  }
+  await attempt('rain without tires', async () => {
+    old.rain = await newRaceProfile(api, { name: 'Rain only', tires: null, rain: rainOnly });
+  });
+  return old;
+}
+
 /** Runs: a practice, and a race evening of one race, which a series gets. */
 async function seedRuns(api: APIRequestContext, watch: RaceWatch, seeded: Seeded) {
   await seatFour(api, seeded, 'practice', seeded.race);
@@ -468,7 +505,8 @@ async function main() {
     const seeded = await seedBasics(oldApi);
     const watch = new RaceWatch(old.base, 'update-test');
     await seedRuns(oldApi, watch, seeded);
-    const refused = await seedExtras(oldApi, oldData, src);
+    const oldFormats = await seedOldFormats(oldApi);
+    const refused = [...oldFormats.refused, ...(await seedExtras(oldApi, oldData, src))];
     note(
       'previous version filled',
       refused.length === 0 ? true : null,
@@ -495,7 +533,9 @@ async function main() {
 
     // 3. This version on a copy.
     const newData = join(out, 'data-current');
-    cpSync(oldData, newData, { recursive: true });
+    // With the files' times, as an update leaves them: the versions of the
+    // photos and logos are made from them.
+    cpSync(oldData, newData, { recursive: true, preserveTimestamps: true });
     const started = Date.now();
     const updated = await step('this version starts on the old data', () =>
       start(newBinary, newData),
@@ -533,6 +573,22 @@ async function main() {
       badTracks.length + badRaces.length === 0
         ? `${keysIn(afterUpdate, 'tracks').length} track and ${keysIn(afterUpdate, 'races').length} race profiles`
         : `unreadable: ${[...badTracks, ...badRaces].join(', ')}`,
+    );
+
+    const problems = [
+      ...oldFormats.tracks.map(({ id, made }) =>
+        oldKindProblem(made, updatedLists.contents.tracks?.[id]),
+      ),
+      ...(oldFormats.rain === null
+        ? []
+        : [rainOnlyProblem(updatedLists.contents.races?.[oldFormats.rain])]),
+    ].filter((problem) => problem !== null);
+    note(
+      'profiles in the older format',
+      problems.length === 0,
+      problems.length === 0
+        ? `${oldFormats.tracks.length} track profiles with renamed device kinds and ${oldFormats.rain === null ? 'no' : 'a'} race profile with rain alone arrived`
+        : problems.join('; '),
     );
 
     // The interrupted race.
@@ -604,7 +660,7 @@ async function main() {
 
     // 5. The way back.
     const wayBack = join(out, 'data-way-back');
-    cpSync(newData, wayBack, { recursive: true });
+    cpSync(newData, wayBack, { recursive: true, preserveTimestamps: true });
     const back = await tryStart(oldBinary, wayBack, src);
     note(
       `${previous} on the updated data`,
