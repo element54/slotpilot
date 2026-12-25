@@ -7,7 +7,7 @@
   // open (`SignupPoster.svelte`). In the look of the winner screen (`ResultFrame.svelte`).
   import { shownName } from '../lib/driverNames';
   import type { Snippet } from 'svelte';
-  import type { RecentResult } from '../lib/api';
+  import type { PodiumPlace, RecentResult } from '../lib/api';
   import { formatSeconds, formatSpread, formatWhen } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
@@ -77,6 +77,11 @@
     result.mini || result.kind !== 'race'
       ? resultTitle({ ...result, heat: null }, t, result.name)
       : withName(result.name, result.race_profile.name, t);
+
+  /** Who took a place: a team by its name, a driver with the year of birth
+   * if another of the race has the same name. */
+  const placed = ({ name, driver }: PodiumPlace) =>
+    driver && driver.name === name ? shownName(driver) : (name ?? t('driver.unknown'));
 </script>
 
 <ResultFrame
@@ -125,7 +130,7 @@
               {#each result.podium as place (place.place)}
                 <li class:gold={place.place === 1}>
                   <span class="pos">{place.place}</span>
-                  <span class="name">{place.name ?? t('driver.unknown')}</span>
+                  <span class="name">{placed(place)}</span>
                   <span class="right">{t('slideshow.laps', { count: place.laps })}</span>
                 </li>
               {/each}
@@ -133,7 +138,7 @@
             {#if result.best_lap}
               <p class="fastest best">
                 {t('slideshow.best_lap', {
-                  name: result.best_lap.name ?? t('driver.unknown'),
+                  name: placed(result.best_lap),
                   time: formatSeconds(result.best_lap.best_lap_s),
                 })}
               </p>

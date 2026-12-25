@@ -302,7 +302,7 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
   3. shows each slide `slide_s`, a quiz question `question_s` and then with its answer `answer_s`;
   4. asks again after each round, keeping what it had if that fails, `RETRY_MS` when there is nothing.
 
-`ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once.
+`ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once. Drivers of the same race with the same name show their year of birth on every slide (`shownName`).
 
 A display switches it off with `slideshow=off` (preset field `slideshow`, missing means on; `ViewSettings.slideshow`, a checkbox on **Set up a display** where `hasSlideshow`).
 
