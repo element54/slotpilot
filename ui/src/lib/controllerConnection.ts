@@ -81,6 +81,28 @@ export function untriedKey(kind: ConnectionKind): MessageKey | null {
   return isCarreraCu(kind) ? 'profiles.carrera_cu.untried' : null;
 }
 
+/** Whose devices each kind connects, for the notice that SlotPilot has
+ * nothing to do with them; `null` where no maker is named (a kind the API
+ * adds and this misses fails the type check). */
+const MAKERS = {
+  simulator: null,
+  cockpitxp_arduino_due: 'profiles.maker.cockpitxp',
+  cockpitxp_usb_box: 'profiles.maker.cockpitxp',
+  osrp_serial: null,
+  osrp_tcp: null,
+  osrp_ble: null,
+  rpi_gpio: null,
+  adalight: null,
+  carrera_cu_serial: 'profiles.maker.carrera',
+  carrera_cu_ble: 'profiles.maker.carrera',
+} satisfies Record<ConnectionKind, MessageKey | null>;
+
+/** The maker the notice of independence names for the kind, as
+ * `profiles.independent` takes it, or `null` for no notice. */
+export function makerKey(kind: ConnectionKind): MessageKey | null {
+  return MAKERS[kind];
+}
+
 /** The kinds that speak OSRP, in the order they are offered. */
 export const osrpKinds = connectionKinds.filter(isOsrp);
 

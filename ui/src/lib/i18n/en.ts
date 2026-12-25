@@ -1438,6 +1438,11 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.carrera_cu.ttl_warning':
     'Connect only a USB to serial adapter with TTL levels (5 V) to the Control Unit’s PC unit socket. An RS-232 adapter, or a plug turned the wrong way, destroys the Control Unit.',
   'profiles.carrera_cu.untried': 'Not tried on a real Control Unit yet.',
+  // The notice below a maker's devices; {maker} is one of `profiles.maker.*`.
+  'profiles.independent':
+    'SlotPilot is an independent project, not affiliated with or endorsed by {maker}.',
+  'profiles.maker.carrera': 'Carrera',
+  'profiles.maker.cockpitxp': 'the makers of Cockpit-XP',
   'profiles.carrera_cu.lights_note':
     'The chosen track runs on a Carrera Control Unit: its own start lights count down before every start and after every pause. Start modes, resuming without start lights and the Le Mans start have no effect there; the settings are kept for other tracks. A false start calls the countdown off and starts it again, without a penalty.',
   'profiles.carrera_cu.power_note':

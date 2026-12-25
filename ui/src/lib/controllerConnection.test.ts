@@ -8,11 +8,13 @@ import {
   deviceLink,
   hasPort,
   isCarreraCu,
+  makerKey,
   offeredKinds,
   osrpKinds,
   untriedKey,
   validBoxNumber,
 } from './controllerConnection';
+import { translate } from './i18n';
 
 const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
   kind: 'osrp_serial',
@@ -102,6 +104,29 @@ describe('controllerConnection', () => {
       'carrera_cu_serial',
       'carrera_cu_ble',
     ]);
+  });
+
+  it('knows whose devices need the notice that SlotPilot is independent', () => {
+    expect(connectionKinds.filter((kind) => makerKey(kind) !== null)).toEqual([
+      'cockpitxp_arduino_due',
+      'cockpitxp_usb_box',
+      'carrera_cu_serial',
+      'carrera_cu_ble',
+    ]);
+    const notice = (language: 'en' | 'de', kind: ConnectionForm['kind']) =>
+      translate(language, 'profiles.independent', { maker: translate(language, makerKey(kind)!) });
+    expect(notice('en', 'cockpitxp_usb_box')).toBe(
+      'SlotPilot is an independent project, not affiliated with or endorsed by the makers of Cockpit-XP.',
+    );
+    expect(notice('en', 'carrera_cu_ble')).toBe(
+      'SlotPilot is an independent project, not affiliated with or endorsed by Carrera.',
+    );
+    expect(notice('de', 'cockpitxp_arduino_due')).toBe(
+      'SlotPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu den Machern von Cockpit-XP.',
+    );
+    expect(notice('de', 'carrera_cu_serial')).toBe(
+      'SlotPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu Carrera.',
+    );
   });
 
   it('knows which kinds are found by their port', () => {

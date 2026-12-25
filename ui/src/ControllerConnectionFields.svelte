@@ -14,6 +14,7 @@
     MAX_BOX_NUMBER,
     connectionKinds,
     hasPort,
+    makerKey,
     untriedKey,
   } from './lib/controllerConnection';
   import type { MessageKey, Params } from './lib/i18n';
@@ -74,6 +75,7 @@
 
   const id = $props.id();
   const untried = $derived(untriedKey(kind));
+  const maker = $derived(makerKey(kind));
 
   async function chooseKind(select: HTMLSelectElement) {
     const next = select.value as ConnectionKind;
@@ -149,4 +151,7 @@
 {/if}
 {#if untried}
   <p class="hint">{t(untried)}</p>
+{/if}
+{#if maker}
+  <p class="hint">{t('profiles.independent', { maker: t(maker) })}</p>
 {/if}

@@ -540,7 +540,8 @@ Logic is in `ui/src/lib/controllerConnection.ts`:
 - `connectionValid`;
 - `controllerFile` for a device's `connection` in the track profile;
 - `deviceLink` for an OSRP device's link;
-- `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Cockpit-XP Arduino Due and both Control Unit kinds).
+- `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Cockpit-XP Arduino Due and both Control Unit kinds);
+- `makerKey` for the notice below it that SlotPilot is independent of the maker of the devices (now both Cockpit-XP kinds and both Control Unit kinds). `MAKERS` has an entry for every kind, so a new one has to decide; a new maker needs an entry there and its name in the UI texts (`profiles.maker.*`, in the form `profiles.independent` needs it).
 
 ### Connector test page
 
