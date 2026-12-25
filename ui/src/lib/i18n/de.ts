@@ -1376,7 +1376,7 @@ const de = {
   'profiles.time_end.finish_lap': 'Laufende Runde zu Ende fahren',
   'profiles.time_end.metre_lap': 'Strom aus, Meterrunde erfassen',
   'profiles.time_end.hint':
-    'Runde zu Ende fahren: Jeder beendet die laufende Runde, wie es der Zieleinlauf sagt. Meterrunde: Bei Zeitende geht der Bahnstrom sofort aus, Durchfahrten zählen nicht mehr; die Rennleitung erfasst dann je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn, und erst dann ist das Rennen (oder der Lauf) zu Ende. Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat; Läufe zählen erst die Runden zusammen, dann die Teilstriche.',
+    'Runde zu Ende fahren: Jeder beendet die laufende Runde, wie es der Zieleinlauf sagt. Meterrunde: Bei Zeitende geht der Fahrstrom sofort aus, Durchfahrten zählen nicht mehr; die Rennleitung erfasst dann je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn, und erst dann ist das Rennen (oder der Lauf) zu Ende. Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat; Läufe zählen erst die Runden zusammen, dann die Teilstriche.',
   'profiles.time_end.no_finish':
     'Das Rennen endet sofort bei Zeitende, der Zieleinlauf gilt daher nicht.',
   'profiles.lane_off': 'Spur abschalten, wenn der Fahrer im Ziel ist',
@@ -4011,7 +4011,7 @@ const de = {
   'lap_log.delete.question':
     'Runden dieses Zeitraums endgültig löschen? Runden: {laps}, Läufe: {runs}, nicht gezählte Durchfahrten: {passes}.',
   'lap_log.delete.detail':
-    'Weg ist, wer wann welche Runde gefahren ist. Ergebnisse, Rekorde und Statistiken bleiben, ebenso Anzahl und Strecke der Runden je Tag, Bahn und Spur. Zurück kommen die Runden nur mit einem Backup von vorher.',
+    'Weg ist, wer wann welche Runde gefahren ist. Ergebnisse, Rekorde und Statistiken bleiben, ebenso Anzahl und Strecke der Runden je Tag, Bahn und Spur. Zurück kommen die Runden nur mit einer Sicherung von vorher.',
   'lap_log.delete.done': 'Gelöschte Runden: {laps}.',
   'lap_log.notice.failing':
     'Die gefahrenen Runden können gerade nicht im Rundenprotokoll gespeichert werden. Der Lauf und die Ergebnisse gehen weiter, SlotPilot versucht es weiter. Ist der Datenträger voll?',
@@ -4322,7 +4322,7 @@ const de = {
   'data_import.series.title': 'Rennserien',
   'data_import.series.take': 'Rennserien übernehmen',
   'data_import.series.help':
-    'Übernimmt Renntage, deren Punkte sich mit einer Punktetabelle genau nachrechnen lassen, als Serie mit Runden.',
+    'Übernimmt Renntage, deren Punkte sich mit einer Punktetabelle genau nachrechnen lassen, als Serie mit Wertungsläufen.',
   'data_import.series.need': 'Dafür muss die Art „Rennen“ gewählt sein.',
   'data_import.summary.title': 'Das passiert beim Import',
   'data_import.summary.blind': 'Übernommen wird:',
