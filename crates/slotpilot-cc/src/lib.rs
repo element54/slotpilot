@@ -184,6 +184,10 @@
 //! reconnects. Lanes without a relay, and controllers without relays,
 //! ignore it; that is the default.
 //!
+//! A device whose track power can be fed past its relays (a bridge switch)
+//! says so with [`Controller::power_bypassed`] while it is, since switching
+//! a relay off then stops no car.
+//!
 //! # Stopping all cars
 //!
 //! A controller without a relay per lane, such as a digital system, may
@@ -508,6 +512,14 @@ pub trait Controller: Send + Sync {
     fn interruption(&self) -> Option<Interruption> {
         None
     }
+
+    /// Whether the device says that the track is fed past its relays right
+    /// now, so that [`Controller::set_power`] cannot stop the cars; `false`
+    /// (the default) for a device that has no such bridge or cannot tell.
+    /// Asked several times a second.
+    fn power_bypassed(&self) -> bool {
+        false
+    }
 }
 
 /// A break of the connection that the connector is bridging: it tries to
@@ -798,6 +810,7 @@ mod tests {
         }
         assert_eq!(Plain.clock_sample(), None);
         assert_eq!(Plain.interruption(), None);
+        assert!(!Plain.power_bypassed());
     }
 
     #[test]

@@ -39,8 +39,9 @@ A connector opens the device and returns a `Connection`:
   gives: track power per lane, halting all cars, start lights, timing
   points, refuel points, chaos;
   race control shows only what the controller has), `io` (input and
-  output levels for testing the wiring) and `clock_sample` (see below;
-  `None` by default). It is called from
+  output levels for testing the wiring), `clock_sample` (see below;
+  `None` by default) and `power_bypassed` (whether the track is fed past
+  the relays, so that none can stop a car; `false` by default). It is called from
   several threads and must never block on the device.
 
 A track may be wired to several devices, e.g. a controller with the lap
