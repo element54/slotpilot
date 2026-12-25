@@ -249,6 +249,12 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 - **Exports:** the file name gets it after the id, made of lowercase letters, digits and hyphens (`slotpilot-result-12-club-race-december.csv`); each CSV begins with a title row of the name alone (only for a run with a name); the JSON file has it as `name`, which the import into a series takes (a file without it reads as before).
 - **Deleting** a run, or the last result of a run that is not under way, deletes its name.
 
+**Drivers files.** `GET /api/drivers/export.json` writes files of version 4, with each driver's birth date and whether they are a guest; up to 0.2.0 it wrote version 3, which `POST /api/drivers/import` still takes.
+
+**Importing a result into a series.** `POST /api/series/{id}/import` (experimental) refuses a file with 409 `ambiguous_driver` when a name in it may be several drivers and `drivers` does not say which; up to 0.2.0 it took the first of the name.
+
+**Teams in the overview of a race evening.** In `GET /api/evenings/{id}` (experimental) the `key` of a team put together for a race is made of its drivers' ids (`n3+7`), up to 0.2.0 of its name, so that two teams of the same name stay apart.
+
 **The lap log.** `GET /api/laps` (experimental, race control) lists every lap driven on the track, newest first, also those of runs thrown away and those driven without a run (`kind` `free`, never with a driver).
 
 - **Pages:** at most 500 laps each (`limit`); `older` of one page is `before` of the next, `null` on the last.
