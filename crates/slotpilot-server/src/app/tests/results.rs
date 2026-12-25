@@ -119,7 +119,7 @@ fn same_named_drivers(app: &App) {
         let db = app.roster().db();
         let id = db
             .create_driver(&DriverInput {
-                birth_date: Some(date.to_owned()),
+                birth_date: Some(Some(date.to_owned())),
                 guest: Some(true),
                 ..DriverInput::named(name, "DRV")
             })
@@ -198,7 +198,7 @@ fn what_is_public_has_at_most_the_years_of_namesakes() {
     {
         let db = app.roster().db();
         let mut driver = DriverInput::named("Jo Other", "JOO");
-        driver.birth_date = Some("1987-05-03".to_owned());
+        driver.birth_date = Some(Some("1987-05-03".to_owned()));
         db.update_driver(DriverId(1), &driver).unwrap();
     }
     app.refresh_lanes();

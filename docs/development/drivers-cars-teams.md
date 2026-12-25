@@ -39,7 +39,7 @@ A name on one line is split by one rule, `DriverName::split` (the last of severa
 
 ### Birth dates and drivers of the same name
 
-A driver has an optional birth date (`BirthDate` in `birth_date.rs`, the column `drivers.birth_date` as ISO text): a real date, from `MIN_BIRTH_YEAR` (1900) to today, else `invalid_birth_date`. Its only use is to tell drivers of the same name apart. "Same name" is `same_name` of `roster_file.rs`: the full name, ignoring case and extra spaces.
+A driver has an optional birth date (`BirthDate` in `birth_date.rs`, the column `drivers.birth_date` as ISO text): a real date, from `MIN_BIRTH_YEAR` (1900) to today, else `invalid_birth_date`. A change without `birth_date` keeps it, `null` removes it (`DriverInput::birth_date` holds whether it was given), so the UI always sends it. Its only use is to tell drivers of the same name apart. "Same name" is `same_name` of `roster_file.rs`: the full name, ignoring case and extra spaces.
 
 **Who sees what.** The full date is for race control: `GET /api/drivers` (`Driver.birth_date`), the drivers file, its CSV and the import's preview. Anything public has at most the year, as `birth_year`, and only where the run needs it. `BirthDate`'s `Debug` prints the year only, so no log gets the date.
 

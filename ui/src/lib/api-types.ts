@@ -1569,8 +1569,8 @@ export interface paths {
     get?: never;
     /**
      * Change a driver
-     * @description Without `guest` a guest stays a guest; `false` makes them a regular
-     *     driver.
+     * @description Without `birth_date` the driver keeps theirs; `null` removes it. Without
+     *     `guest` a guest stays a guest; `false` makes them a regular driver.
      *
      *     Role: race control.
      */
@@ -7993,7 +7993,8 @@ export interface components {
     DriverInput: {
       /**
        * @description The birth date as `YYYY-MM-DD`: a real date, not before 1900 and
-       *     not in the future; empty counts as none.
+       *     not in the future; `null` or empty: none. Not given: a new driver
+       *     has none, one there keeps theirs.
        * @example 1987-05-03
        */
       birth_date?: string | null;

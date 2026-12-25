@@ -3,7 +3,7 @@
 use std::time::SystemTime;
 
 use rusqlite::{OptionalExtension, Row, params};
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
 use crate::birth_date::BirthDate;
 use crate::db::{Database, DbError};
@@ -94,15 +94,25 @@ pub struct DriverInput {
     #[serde(default)]
     pub spoken_name: Option<String>,
     /// The birth date as `YYYY-MM-DD`: a real date, not before 1900 and
-    /// not in the future; empty counts as none.
-    #[serde(default)]
-    #[cfg_attr(feature = "openapi", schema(example = "1987-05-03"))]
-    pub birth_date: Option<String>,
+    /// not in the future; `null` or empty: none. Not given: a new driver
+    /// has none, one there keeps theirs.
+    #[serde(default, deserialize_with = "given")]
+    #[cfg_attr(
+        feature = "openapi",
+        schema(value_type = Option<String>, example = "1987-05-03")
+    )]
+    pub birth_date: Option<Option<String>>,
     /// Whether the driver is a guest, listed apart from the regular
     /// drivers. Not given: a new driver is none, one there stays what they
     /// are.
     #[serde(default)]
     pub guest: Option<bool>,
+}
+
+/// A field that was given, also as `null`; one left out is `None` by its
+/// default.
+fn given<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<String>>, D::Error> {
+    Option::deserialize(deserializer).map(Some)
 }
 
 /// A short name to offer for `name` ("First Last"): the first 3 letters or
@@ -158,8 +168,9 @@ impl DriverInput {
         if name.first.is_empty() {
             return Err(Invalid::EmptyName);
         }
-        let birth_date = optional_text(self.birth_date.as_deref());
-        if let Some(date) = &birth_date {
+        let birth_date = self.birth_date.as_ref();
+        let birth_date = birth_date.map(|date| optional_text(date.as_deref()));
+        if let Some(Some(date)) = &birth_date {
             BirthDate::parse(date, SystemTime::now()).ok_or(Invalid::BirthDate)?;
         }
         Ok(DriverInput {
@@ -172,13 +183,14 @@ impl DriverInput {
         })
     }
 
-    fn with_id(self, id: DriverId, guest: bool) -> Driver {
+    /// The driver saved, with what the input may leave open.
+    fn with_id(self, id: DriverId, birth_date: Option<String>, guest: bool) -> Driver {
         Driver {
             id,
             name: self.name(),
             short_name: self.short_name,
             spoken_name: self.spoken_name,
-            birth_date: self.birth_date.as_deref().and_then(BirthDate::stored),
+            birth_date: birth_date.as_deref().and_then(BirthDate::stored),
             guest,
         }
     }
@@ -207,6 +219,7 @@ impl Database {
     pub fn create_driver(&self, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
         let guest = input.guest.unwrap_or(false);
+        let birth_date = input.birth_date.clone().flatten();
         self.conn().execute(
             "INSERT INTO drivers
                  (first_name, last_name, short_name, spoken_name, birth_date, guest)
@@ -216,11 +229,12 @@ impl Database {
                 input.last_name,
                 input.short_name,
                 input.spoken_name,
-                input.birth_date,
+                birth_date,
                 guest
             ],
         )?;
-        Ok(input.with_id(DriverId(self.conn().last_insert_rowid()), guest))
+        let id = DriverId(self.conn().last_insert_rowid());
+        Ok(input.with_id(id, birth_date, guest))
     }
 
     pub fn driver(&self, id: DriverId) -> Result<Option<Driver>, DbError> {
@@ -253,30 +267,34 @@ impl Database {
         Ok(drivers)
     }
 
+    /// Gives the driver `id` the fields of `input`; a birth date and
+    /// whether they are a guest stay if `input` does not say.
     pub fn update_driver(&self, id: DriverId, input: &DriverInput) -> Result<Driver, RecordError> {
         let input = input.checked()?;
-        let guest = self
+        let (birth_date, guest) = self
             .conn()
             .query_row(
                 "UPDATE drivers
              SET first_name = ?2, last_name = ?3, short_name = ?4, spoken_name = ?5,
-                 birth_date = ?6, guest = coalesce(?7, guest)
+                 birth_date = CASE WHEN ?6 THEN ?7 ELSE birth_date END,
+                 guest = coalesce(?8, guest)
              WHERE id = ?1
-             RETURNING guest",
+             RETURNING birth_date, guest",
                 params![
                     id.0,
                     input.first_name,
                     input.last_name,
                     input.short_name,
                     input.spoken_name,
-                    input.birth_date,
+                    input.birth_date.is_some(),
+                    input.birth_date.clone().flatten(),
                     input.guest
                 ],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()?
             .ok_or(RecordError::NotFound)?;
-        Ok(input.with_id(id, guest))
+        Ok(input.with_id(id, birth_date, guest))
     }
 
     /// Deletes the driver and their photo, and takes them off any lane.
@@ -542,7 +560,7 @@ mod tests {
     fn a_birth_date_is_optional_and_a_real_date() {
         let db = Database::open_in_memory().unwrap();
         let dated = |date: &str| DriverInput {
-            birth_date: Some(date.to_owned()),
+            birth_date: Some(Some(date.to_owned())),
             ..input("Jonas Keller", "JKE")
         };
         let jonas = db.create_driver(&dated(" 1987-05-03 ")).unwrap();
@@ -551,10 +569,22 @@ mod tests {
         for date in ["1987-02-30", "1899-12-31", "2999-01-01", "3.5.1987"] {
             assert_eq!(invalid(db.create_driver(&dated(date))), Invalid::BirthDate);
         }
-        // Empty is none, as is none given.
-        let jonas = db.update_driver(jonas.id, &dated("")).unwrap();
-        assert_eq!(jonas.birth_date, None);
-        assert_eq!(db.driver(jonas.id).unwrap().unwrap().birth_date, None);
+        // Changed by one who knows of no birth dates.
+        let undated = input("Jonas Keller", "JON");
+        let changed = db.update_driver(jonas.id, &undated).unwrap();
+        assert_eq!(changed.birth_date, jonas.birth_date);
+        assert_eq!(db.driver(jonas.id).unwrap().unwrap(), changed);
+        // Empty is none, as is `null`.
+        let null = DriverInput {
+            birth_date: Some(None),
+            ..undated
+        };
+        for none in [dated(""), null] {
+            db.update_driver(jonas.id, &dated("1987-05-03")).unwrap();
+            let jonas = db.update_driver(jonas.id, &none).unwrap();
+            assert_eq!(jonas.birth_date, None);
+            assert_eq!(db.driver(jonas.id).unwrap().unwrap(), jonas);
+        }
     }
 
     #[test]

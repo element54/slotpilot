@@ -452,8 +452,8 @@ async fn create_driver(
 
 /// Change a driver
 ///
-/// Without `guest` a guest stays a guest; `false` makes them a regular
-/// driver.
+/// Without `birth_date` the driver keeps theirs; `null` removes it. Without
+/// `guest` a guest stays a guest; `false` makes them a regular driver.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -2891,6 +2891,11 @@ mod tests {
             .await;
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
         assert!(!String::from_utf8_lossy(&reply.bytes).contains("1987"));
+        // From a program that knows of no birth dates.
+        let undated = json!({"first_name": "Jonas", "short_name": "JOK"});
+        let reply = f.call(Method::PUT, "/api/drivers/1", Some(undated)).await;
+        assert_eq!(reply.json()["short_name"], "JOK");
+        assert_eq!(reply.json()["birth_date"], "1987-05-03");
         let reply = f
             .call(Method::PUT, "/api/drivers/1", Some(jonas(Value::Null)))
             .await;

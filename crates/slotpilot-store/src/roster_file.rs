@@ -355,7 +355,7 @@ impl RosterDriver {
             last_name: self.last_name.clone(),
             short_name: self.short_name.clone(),
             spoken_name: self.spoken_name.clone(),
-            birth_date: self.birth_date.clone(),
+            birth_date: self.birth_date.clone().map(Some),
             guest: self.guest,
         }
     }
@@ -698,18 +698,15 @@ impl Database {
                         db.create_driver(&input)?.id
                     }
                     DriverChoice::Replace(id) => {
-                        let here = known
-                            .iter()
-                            .find(|here| here.id == id && found.may_be(id))
-                            .ok_or(ImportError::Choice(index))?;
+                        if !(known.iter().any(|here| here.id == id) && found.may_be(id)) {
+                            return Err(ImportError::Choice(index));
+                        }
                         if !replaced.insert(id) {
                             return Err(ImportError::ReplacedTwice(id));
                         }
                         if birth_date_of(driver).is_none() {
-                            input.birth_date = here
-                                .birth_date
-                                .as_ref()
-                                .map(|date| date.as_str().to_owned());
+                            // Theirs stays.
+                            input.birth_date = None;
                         }
                         db.update_driver(id, &input)?;
                         counts.replaced += 1;
@@ -837,7 +834,7 @@ mod tests {
         let anna = db
             .create_driver(&DriverInput {
                 spoken_name: Some("Anna Schmitt".to_owned()),
-                birth_date: Some("1987-05-03".to_owned()),
+                birth_date: Some(Some("1987-05-03".to_owned())),
                 ..driver("Anna Schmidt", "SMI")
             })
             .unwrap();
@@ -1309,7 +1306,7 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         for (name, short, date) in drivers {
             db.create_driver(&DriverInput {
-                birth_date: date.map(str::to_owned),
+                birth_date: Some(date.map(str::to_owned)),
                 ..driver(name, short)
             })
             .unwrap();

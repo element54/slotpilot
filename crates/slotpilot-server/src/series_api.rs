@@ -2066,7 +2066,7 @@ mod tests {
         let jonas = |date: Option<&str>| {
             let db = f.app.roster().db();
             db.create_driver(&DriverInput {
-                birth_date: date.map(str::to_owned),
+                birth_date: Some(date.map(str::to_owned)),
                 ..DriverInput::named("Jonas Keller", "JKE")
             })
             .unwrap()

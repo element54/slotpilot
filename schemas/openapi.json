@@ -6663,7 +6663,7 @@
         "description": "A driver to create, or a driver's new fields. Texts are trimmed and\nthe short name is uppercased when saved.",
         "properties": {
           "birth_date": {
-            "description": "The birth date as `YYYY-MM-DD`: a real date, not before 1900 and\nnot in the future; empty counts as none.",
+            "description": "The birth date as `YYYY-MM-DD`: a real date, not before 1900 and\nnot in the future; `null` or empty: none. Not given: a new driver\nhas none, one there keeps theirs.",
             "example": "1987-05-03",
             "type": [
               "string",
@@ -35542,7 +35542,7 @@
         "x-stability": "stable"
       },
       "put": {
-        "description": "Without `guest` a guest stays a guest; `false` makes them a regular\ndriver.\n\nRole: race control.",
+        "description": "Without `birth_date` the driver keeps theirs; `null` removes it. Without\n`guest` a guest stays a guest; `false` makes them a regular driver.\n\nRole: race control.",
         "operationId": "updateDriver",
         "parameters": [
           {

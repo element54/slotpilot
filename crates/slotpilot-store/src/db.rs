@@ -719,7 +719,7 @@ mod tests {
         assert_eq!(jonas.name.full(), "Jonas Keller");
         assert_eq!(jonas.birth_date, None);
         let dated = DriverInput {
-            birth_date: Some("1987-05-03".to_owned()),
+            birth_date: Some(Some("1987-05-03".to_owned())),
             ..DriverInput::named("Jonas Keller", "JKE")
         };
         db.update_driver(jonas.id, &dated).unwrap();
