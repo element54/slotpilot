@@ -12,7 +12,7 @@ Install these tools once, in the Terminal:
 
 1. **Xcode command line tools** (with Git and a C compiler): `xcode-select --install`, then follow the window that opens.
 2. **Rust** 1.100 or newer, with rustup: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`, and accept the defaults. Then open a new Terminal window; `cargo --version` shows the version.
-3. **Node.js 24.24.0**: the macOS installer from [nodejs.org](https://nodejs.org/dist/v24.24.0/) (`node-v24.24.0.pkg`). Then switch on pnpm, which comes with it, with `sudo corepack enable`. pnpm fetches its right version (12.24.0) by itself.
+3. **Node.js 24.24.0**: the macOS installer from [nodejs.org](https://nodejs.org/dist/v24.24.0/) (`node-v24.24.0.pkg`). Then switch on pnpm, which comes with it, with `sudo corepack enable`. pnpm fetches its right version (12.30.1) by itself.
 4. **mdBook 0.5.4**, for the handbook: `cargo install mdbook --version 0.5.4 --locked`. It must be exactly this version.
 5. **jq**: from macOS 15 on it is there already (`jq --version`). On older macOS, install it, e.g. with [Homebrew](https://brew.sh): `brew install jq`.
 

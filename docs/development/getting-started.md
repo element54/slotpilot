@@ -23,7 +23,7 @@ The versions below are the ones the repository pins or CI uses. Newer versions o
 |---|---|---|---|
 | Rust (with `rustfmt` and `clippy`) | 1.100 or newer | `rust-version` in `Cargo.toml` | the service, the tray, the tests |
 | Node.js | 24.24.0 | `NODE_VERSION` in `.github/workflows/checks.yml` and `packages.yml` | the browser UI |
-| pnpm | 12.24.0 | `packageManager` in `ui/package.json` | the browser UI |
+| pnpm | 12.30.1 | `packageManager` in `ui/package.json` | the browser UI |
 | mdBook | 0.5.4 | the workflows, `packaging/check-mdbook.sh` | the handbook |
 | lychee | 0.24.2 | `ci.yml` and `pages.yml` | the link check of the docs |
 | cargo-deny | 0.22.3 | `ci.yml` | the check of advisories and licences |
@@ -59,7 +59,7 @@ CI installs no system packages for building and testing.
 
 The UI in `ui/` is built with Node.js and pnpm. CI uses Node 24.24.0; install Node 24 from [nodejs.org](https://nodejs.org) or your package manager.
 
-pnpm's version is pinned in the `packageManager` field of `ui/package.json` (`pnpm@12.24.0`). You don't have to install exactly that version: any recent pnpm reads the field and runs the pinned version inside `ui/`. Either of these works:
+pnpm's version is pinned in the `packageManager` field of `ui/package.json` (`pnpm@12.30.1`). You don't have to install exactly that version: any recent pnpm reads the field and runs the pinned version inside `ui/`. Either of these works:
 
 ```sh
 corepack enable            # Corepack comes with Node 24 and follows packageManager
@@ -70,7 +70,7 @@ Check it from `ui/`:
 
 ```sh
 cd ui
-pnpm --version   # 12.24.0
+pnpm --version   # 12.30.1
 ```
 
 ### mdBook and lychee
