@@ -117,7 +117,7 @@ describe('controllerNotice', () => {
   it('shows that it connects', () => {
     expect(controllerNotice({ ...cockpitXp, state: 'connecting' }, t)).toEqual({
       alert: false,
-      text: 'Connecting to Legacy Arduino Due at /dev/ttyACM0 …',
+      text: 'Connecting to Cockpit-XP Arduino Due at /dev/ttyACM0 …',
       detail: null,
     });
   });
@@ -134,21 +134,21 @@ describe('controllerNotice', () => {
     );
     expect(notice).toEqual({
       alert: true,
-      text: 'Legacy Arduino Due at /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
+      text: 'Cockpit-XP Arduino Due at /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
       detail: 'cannot open the serial port: No such file or directory',
     });
     expect(controllerNotice({ ...cockpitXp, state: 'failed', error: 'lost' }, t)?.text).toBe(
-      'Legacy Arduino Due at /dev/ttyACM0: the connection broke. Trying again every few seconds.',
+      'Cockpit-XP Arduino Due at /dev/ttyACM0: the connection broke. Trying again every few seconds.',
     );
   });
 
   it('leaves out where the device is when the status does not say', () => {
     const nowhere = { ...cockpitXp, port: null };
     expect(controllerNotice({ ...nowhere, state: 'connecting' }, t)?.text).toBe(
-      'Connecting to Legacy Arduino Due …',
+      'Connecting to Cockpit-XP Arduino Due …',
     );
     expect(controllerNotice({ ...nowhere, state: 'failed', error: 'wiring' }, t)?.text).toBe(
-      `Legacy Arduino Due: ${t('controller.error.wiring')} Trying again every few seconds.`,
+      `Cockpit-XP Arduino Due: ${t('controller.error.wiring')} Trying again every few seconds.`,
     );
   });
 
@@ -195,17 +195,17 @@ describe('controllerNotice', () => {
       box_number: 2,
     };
     expect(controllerNotice({ ...usbBox, state: 'connecting' }, t)?.text).toBe(
-      'Connecting to Legacy USB-Box 2 …',
+      'Connecting to Cockpit-XP USB-Box 2 …',
     );
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'not_found' }, t)?.text).toBe(
-      'Legacy USB-Box 2: no Legacy USB-Box with this box number is plugged in. Trying again every few seconds.',
+      'Cockpit-XP USB-Box 2: no Cockpit-XP USB-Box with this box number is plugged in. Trying again every few seconds.',
     );
     const anyBox: DeviceStatus = { ...usbBox, box_number: null };
     expect(controllerNotice({ ...anyBox, state: 'connecting' }, t)?.text).toBe(
-      'Connecting to the Legacy USB-Box …',
+      'Connecting to the Cockpit-XP USB-Box …',
     );
     expect(controllerNotice({ ...anyBox, state: 'failed', error: 'several_boxes' }, t)?.text).toBe(
-      'Legacy USB-Box: several Legacy USB-Boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
+      'Cockpit-XP USB-Box: several Cockpit-XP USB-Boxes are plugged in; enter the box number in the track profile. Trying again every few seconds.',
     );
   });
 
@@ -218,9 +218,9 @@ describe('controllerNotice', () => {
     };
     const serial: DeviceStatus = { ...cockpitXp, kind: 'osrp_serial' };
     const access =
-      'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Legacy USB-Box (see the handbook, page “Hardware”).';
+      'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Cockpit-XP USB-Box (see the handbook, page “Hardware”).';
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
-      `Legacy USB-Box 2: ${access} Trying again every few seconds.`,
+      `Cockpit-XP USB-Box 2: ${access} Trying again every few seconds.`,
     );
     expect(controllerNotice({ ...serial, state: 'failed', error: 'access' }, t)?.text).toBe(
       `${t('wiring.kind.osrp_serial')} at /dev/ttyACM0: ${access} Trying again every few seconds.`,
@@ -228,7 +228,7 @@ describe('controllerNotice', () => {
     const de = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
       translate('de', key, params);
     expect(controllerNotice({ ...serial, state: 'failed', error: 'access' }, de)?.text).toContain(
-      'Unter Linux braucht sein Benutzer für einen seriellen Anschluss die Gruppe „dialout“ („uucp“ unter Arch Linux), für die Legacy USB-Box eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
+      'Unter Linux braucht sein Benutzer für einen seriellen Anschluss die Gruppe „dialout“ („uucp“ unter Arch Linux), für die Cockpit-XP USB-Box eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
     );
   });
 });

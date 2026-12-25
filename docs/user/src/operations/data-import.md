@@ -12,6 +12,7 @@ Everything is on **Admin** → **System** → **Data import**, for administrator
 - [Both formats](#both-formats)
 - [Records and statistics](#records-and-statistics)
 - [Undoing an import](#undoing-an-import)
+- [Independence from Cockpit-XP](#independence-from-cockpit-xp)
 
 ## What can be imported
 
@@ -120,3 +121,7 @@ What happens:
 - What you use elsewhere or have changed since stays too, for example a driver who is in a new result. The page names it.
 
 > **Note:** Corrections and penalties you gave in imported races are lost with them, and so are their places in race series. The page says how many races that concerns.
+
+## Independence from Cockpit-XP
+
+SlotPilot is an independent project, not affiliated with or endorsed by the makers of Cockpit-XP. Cockpit-XP is a name of its owner.

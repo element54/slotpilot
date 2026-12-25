@@ -45,7 +45,7 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 | `slotpilot-core` | Race logic: modes, laps, times, fuel, qualifying, scoring. No hardware or network code | – |
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by race control's keys (or `POST /api/commands`) | cc |
-| `slotpilot-cc-cockpitxp` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
+| `slotpilot-cc-cockpitxp` | Connectors for Cockpit-XP controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
 | `slotpilot-cc-wiring` | What the wired connectors share (listed below the table) | cc |
 | `slotpilot-cc-osrp` | Connector for devices that speak OSRP (Open Slot Racing Protocol, spec in the `osrp/` submodule, as of its commit `94d7838`) on a serial port, over TCP or over Bluetooth LE; described in [The OSRP connector](#the-osrp-connector) below | cc, cc-wiring |
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on (details below the table) | cc, cc-wiring |
@@ -187,7 +187,7 @@ Lap times use the hardware timestamps (1 ms resolution), never host or browser c
 
 | Hardware | Chaos debounce |
 |---|---|
-| Chaos buttons and switches of the legacy controllers, which report every edge of a bouncing contact | count once they held their level for 30 ms (`Tracker::settle_chaos`, `CHAOS_SETTLE`) |
+| Chaos buttons and switches of the Cockpit-XP controllers, which report every edge of a bouncing contact | count once they held their level for 30 ms (`Tracker::settle_chaos`, `CHAOS_SETTLE`) |
 | OSRP devices | debounce themselves |
 | The connector for the Raspberry Pi's own pins | debounces as they do (sensors 0.5 ms, chaos 20 ms, at the time of the first edge) |
 

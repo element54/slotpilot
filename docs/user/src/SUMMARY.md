@@ -38,7 +38,7 @@
   - [macOS](operations/installation/macos.md)
   - [Raspberry Pi](operations/installation/raspberry-pi.md)
 - [Hardware](operations/hardware.md)
-  - [Legacy control units](operations/hardware/legacy.md)
+  - [Cockpit-XP controllers](operations/hardware/cockpit-xp.md)
   - [OSRP devices](operations/hardware/osrp.md)
     - [The OSRP devices page](operations/hardware/osrp-devices-page.md)
   - [Raspberry Pi GPIO](operations/hardware/raspberry-pi-gpio.md)

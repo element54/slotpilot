@@ -119,8 +119,8 @@ The service runs as the user `slotpilot`. The groups it is in give it access to 
 
 | System | Groups |
 |---|---|
-| Debian, Ubuntu, Raspberry Pi OS | `dialout` (serial ports), `plugdev` (the Legacy USB-Box), `gpio` (the Raspberry Pi's pins) and `bluetooth`, as far as they exist when you install |
-| Arch Linux | `uucp` (serial ports); the Legacy USB-Box belongs to its own group `slotpilot` |
+| Debian, Ubuntu, Raspberry Pi OS | `dialout` (serial ports), `plugdev` (the Cockpit-XP USB-Box), `gpio` (the Raspberry Pi's pins) and `bluetooth`, as far as they exist when you install |
+| Arch Linux | `uucp` (serial ports); the Cockpit-XP USB-Box belongs to its own group `slotpilot` |
 
 If you install BlueZ later, add the service to its group with `sudo usermod -aG bluetooth slotpilot` and restart the service.
 

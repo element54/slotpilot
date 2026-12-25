@@ -40,8 +40,8 @@ body:
       multiple: true
       options:
         - Simulator (no hardware)
-        - Legacy USB-Box
-        - Legacy Arduino Due
+        - Cockpit-XP USB-Box
+        - Cockpit-XP Arduino Due
         - OSRP (serial)
         - OSRP (network)
         - OSRP (Bluetooth LE)

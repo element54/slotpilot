@@ -11,7 +11,7 @@ Every device in the track profile is connected on its own, and race control show
 - A track profile has 1 to 16 devices.
 - **Exactly one is the main device.** Its clock is the race clock. It needs a clock of its own, so an LED start light cannot be the main device.
 - At most one simulator and at most one **Raspberry Pi GPIO** device.
-- No two devices may share a connection: the same serial port, the same Legacy USB-Box, the same OSRP device.
+- No two devices may share a connection: the same serial port, the same Cockpit-XP USB-Box, the same OSRP device.
 - All devices together have at most 16 start lights.
 
 ## Wiring across devices
@@ -59,9 +59,9 @@ How closely a clock is matched depends on the device:
 | Device | Matched |
 |---|---|
 | Simulator | exactly |
-| Legacy Arduino Due | continuously |
+| Cockpit-XP Arduino Due | continuously |
 | OSRP device | at least once a second |
-| Legacy USB-Box that is not the main device | only to about ±30 ms, which the track profile editor warns of |
+| Cockpit-XP USB-Box that is not the main device | only to about ±30 ms, which the track profile editor warns of |
 
 > **Note:** A timing point reported only after the car's next pass at start/finish is not counted.
 
@@ -91,7 +91,7 @@ Devices that only warn and are not connected are named too ("Not connected, the 
 
 > **Warning:** No device switches its outputs off on its own when its connection is lost. Keep a way to cut the track power by hand.
 >
-> - A legacy relay board keeps its relays as they were.
+> - A Cockpit-XP relay board keeps its relays as they were.
 > - An OSRP device keeps its outputs until a chaos input wired to it fires.
 > - The Raspberry Pi's pins keep their levels if SlotPilot is killed.
 

@@ -15,8 +15,8 @@ A track profile lists the devices your track is wired to. Each device has a kind
 | Kind | What it is | More |
 |---|---|---|
 | **Simulator (no hardware)** | Passes from keys on the **Race** page in race control. Lets you try everything without a track. | [Your first race with the simulator](../getting-started/first-race.md) |
-| **Legacy Arduino Due** | A legacy controller on an Arduino Due with its original firmware, over USB serial. | [Legacy control units](hardware/legacy.md) |
-| **Legacy USB-Box** | A legacy controller over USB, with its original firmware. | [Legacy control units](hardware/legacy.md) |
+| **Cockpit-XP Arduino Due** | An Arduino Due with its original firmware, over USB serial. | [Cockpit-XP controllers](hardware/cockpit-xp.md) |
+| **Cockpit-XP USB-Box** | A box over USB, with its original firmware. | [Cockpit-XP controllers](hardware/cockpit-xp.md) |
 | **OSRP (serial)** | A device that speaks the open OSRP protocol, on a USB serial port. | [OSRP devices](hardware/osrp.md) |
 | **OSRP (network)** | An OSRP device over Wi-Fi or a network cable. | [OSRP devices](hardware/osrp.md) |
 | **OSRP (Bluetooth LE)** | An OSRP device over Bluetooth LE. | [OSRP devices](hardware/osrp.md) |
@@ -33,8 +33,8 @@ Lap times come from the device's own timestamps, to the millisecond, never from 
 
 | Kind | Tested so far |
 |---|---|
-| **Legacy Arduino Due** | Against an emulator, not yet on a real track. |
-| **Legacy USB-Box** | On a real box on Linux: the connector test and an evening of races with refuelling and chaos. On Windows at the track too, installed with the installer and run from the tray. macOS is still to come. |
+| **Cockpit-XP Arduino Due** | Against an emulator, not yet on a real track. |
+| **Cockpit-XP USB-Box** | On a real box on Linux: the connector test and an evening of races with refuelling and chaos. On Windows at the track too, installed with the installer and run from the tray. macOS is still to come. |
 | **OSRP** | Against the specification's test vectors and fake devices. The earlier OSRP was tested on a real board (the OSC firmware on a Waveshare ESP32-S3-ETH-8DI-8RO, on Linux, over USB, Wi-Fi and Bluetooth LE), the current, simplified one not yet. |
 | **Raspberry Pi GPIO** | With fake pins, not yet on a real Raspberry Pi. |
 | **LED start light** | Not yet on real hardware. |
@@ -67,9 +67,9 @@ The **Port** field lets you type a port or pick one from the ports the service f
 
 The service needs the rights to open the controller.
 
-**Legacy Arduino Due, an OSRP device on a serial port or an LED start light**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again. Without it, race control says that the service may not open the device.
+**Cockpit-XP Arduino Due, an OSRP device on a serial port or an LED start light**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again. Without it, race control says that the service may not open the device.
 
-**Legacy USB-Box**: it needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](installation/linux.md#as-a-system-service-without-a-desktop). Otherwise install it yourself:
+**Cockpit-XP USB-Box**: it needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](installation/linux.md#as-a-system-service-without-a-desktop). Otherwise install it yourself:
 
 1. Save this rule, e.g. as `/etc/udev/rules.d/70-slotpilot.rules`:
 
@@ -135,7 +135,7 @@ It works in setup only. Passes and chaos buttons are tested on **Test track prof
 Once connected, the page shows the board, its inputs and outputs and its clock, and the **Pins** table with each pin's **Level**:
 
 - **Switching outputs**: click **Toggle** to switch an output. While you set outputs directly, the test sets all of them; **Hand outputs back** ends that.
-- **Setting up pins**: the pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. A legacy controller's pins are fixed.
+- **Setting up pins**: the pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. A Cockpit-XP controller's pins are fixed.
 
 The **Log** lists every input change, the outputs set and, if ticked, the raw bytes. **Follow** keeps the newest line in view, **Clear** empties it, and **Download log** saves it as a text file.
 

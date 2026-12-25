@@ -82,7 +82,7 @@ The simulator has two settings of its own:
 How to choose and connect each kind of device is in the Operations chapter:
 
 - [Hardware](../operations/hardware.md): the kinds, choosing one, access rights, testing the wiring;
-- [Legacy control units](../operations/hardware/legacy.md), [OSRP devices](../operations/hardware/osrp.md), [Raspberry Pi GPIO](../operations/hardware/raspberry-pi-gpio.md), [Adalight start lights](../operations/hardware/adalight.md);
+- [Cockpit-XP controllers](../operations/hardware/cockpit-xp.md), [OSRP devices](../operations/hardware/osrp.md), [Raspberry Pi GPIO](../operations/hardware/raspberry-pi-gpio.md), [Adalight start lights](../operations/hardware/adalight.md);
 - [Several devices per track profile](../operations/hardware/several-devices.md): the main device, **On failure**, pins on several devices and clock matching.
 
 ## Lanes
@@ -159,7 +159,7 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Buttons
 
-The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Legacy Arduino Due, the Legacy USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
+The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
 
 1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
 2. Set its pin and **active when**. Each input is used once, like every other input.

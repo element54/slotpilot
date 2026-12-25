@@ -1110,7 +1110,7 @@ Each chaos entry of the track profile's `buttons` is a button or a switch (`Trac
 A switch is the track event `TrackEvent::ChaosSwitch { lane, on }`:
 
 - reported on and off;
-- on connecting, reported for every switch already on (the legacy tracker reports them at its first sample; the connector maps `ChaosButton::switch`).
+- on connecting, reported for every switch already on (the Cockpit-XP tracker reports them at its first sample; the connector maps `ChaosButton::switch`).
 
 What the session does:
 

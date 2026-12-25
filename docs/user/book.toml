@@ -31,6 +31,7 @@ enable = true
 # Pages that moved, so old links still land. A section that went to another
 # page than the rest gets a line with its fragment of its own.
 [output.html.redirect]
+"/operations/hardware/legacy.html" = "cockpit-xp.html"
 "/race-control/race-nights.html" = "race-evenings.html"
 "/race-control/heats-and-series.html" = "heats.html"
 "/race-control/heats-and-series.html#tournament-brackets" = "brackets.html"

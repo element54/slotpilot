@@ -46,7 +46,7 @@ For the tests of other crates, each hardware connector has a fake device behind 
 
 | Crate | Module | Fakes |
 |---|---|---|
-| `slotpilot-cc-cockpitxp` | `due::fake`, `usbbox::fake` | `FakeBoard` (Legacy Arduino Due) and `FakeBox` (Legacy USB-Box), each over an in-memory stream, with their state in `FakeState` and `FakeBoxState` |
+| `slotpilot-cc-cockpitxp` | `due::fake`, `usbbox::fake` | `FakeBoard` (Cockpit-XP Arduino Due) and `FakeBox` (Cockpit-XP USB-Box), each over an in-memory stream, with their state in `FakeState` and `FakeBoxState` |
 | `slotpilot-cc-osrp` | `fake` | `FakeDevice` over an in-memory stream; `listening()` puts one behind a TCP port on `127.0.0.1`; `FakeAir` and `FakeBle` for Bluetooth LE |
 | `slotpilot-cc-adalight` | `fake` | `FakePort` with a `Board`: a plain Adalight board or one running WLED |
 | `slotpilot-cc-rpigpio` | `fake` | `FakePi`: pins for tests without a Raspberry Pi |
@@ -191,7 +191,7 @@ Tests run many at a time, on busy machines and on slower CI runners (Windows abo
 - **A check that nothing happens** needs some waiting; wait for something that proves enough happened meanwhile (e.g. the device was asked for its clock twice more), not for a fixed time.
 - **Take time from a clock the test controls:** controller timestamps and fake devices' clocks for race timing; for the wall clock the session's `wall_clock`, which its tests set to `ticking_clock`, a second later at every look, so a value read twice where it should be read once differs every time rather than when a second begins in between.
 - **Compare only what does not depend on when the test ran,** e.g. a result made anew ends when it is made: compare it without `ended_at`.
-- **A deadline in the code under test** (a response timeout) must not count time its thread did not run: check once more after the deadline before giving up, as the Legacy Arduino Due's link does.
+- **A deadline in the code under test** (a response timeout) must not count time its thread did not run: check once more after the deadline before giving up, as the Cockpit-XP Arduino Due's link does.
 - **Raising a timeout or retrying a test is no fix.** Find what the test races against; reproduce it by running the test in a loop, under load (e.g. `taskset -c 0,1` beside other test runs) or by delaying one side on purpose for a try.
 
 ### Tests that only run by hand
@@ -370,7 +370,7 @@ Two more workflows test what CI does not:
 
 Automated tests never touch real hardware. To check a controller, a sensor or a new firmware, use the service's own tools, logged in as an administrator, in setup:
 
-- **Test connector** (**Admin** → **Track & devices**) connects one device with settings you type in: Legacy Arduino Due, Legacy USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
+- **Test connector** (**Admin** → **Track & devices**) connects one device with settings you type in: Cockpit-XP Arduino Due, Cockpit-XP USB-Box, an OSRP device on a port, the network or Bluetooth LE, the Raspberry Pi's GPIO pins, or a simulator.
   - It logs every input change with the device's time, and the raw bytes if you want them.
   - It lets you switch outputs and set up pins.
   - Use it to find out which input a sensor is on before you write a track profile.

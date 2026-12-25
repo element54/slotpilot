@@ -16,8 +16,8 @@ body:
       description: The devices you tried. Pick all that apply.
       multiple: true
       options:
-        - Legacy USB-Box
-        - Legacy Arduino Due
+        - Cockpit-XP USB-Box
+        - Cockpit-XP Arduino Due
         - OSRP (serial)
         - OSRP (network)
         - OSRP (Bluetooth LE)
@@ -31,7 +31,7 @@ body:
     attributes:
       label: Board and connection
       description: The board or controller, its firmware, and how it is connected to the computer.
-      placeholder: e.g. OSC firmware on an ESP32-S3 over Wi-Fi; a Legacy USB-Box on a USB hub
+      placeholder: e.g. OSC firmware on an ESP32-S3 over Wi-Fi; a Cockpit-XP USB-Box on a USB hub
   - type: dropdown
     id: system
     attributes:

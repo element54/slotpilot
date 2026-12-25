@@ -16,7 +16,7 @@ Sections:
 
 A track profile lists the devices the track is wired to.
 
-- The server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, legacy controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, an LED start light, or a Carrera Digital Control Unit on its cable or over Bluetooth LE) and reads its events.
+- The server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, Cockpit-XP controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, an LED start light, or a Carrera Digital Control Unit on its cable or over Bluetooth LE) and reads its events.
 - Each connected controller is attached to the session's `DeviceGroup`, which makes the main device's clock the race clock and matches every other device's clock to it.
 - A controller describes itself (`ControllerInfo`, `Features`), and the service remembers each device's pins for the track profile editor.
 - Administrators test the wiring of the chosen track profile and single connectors on two diagnostics pages (`diag_api.rs`, `connector_test.rs`).
@@ -93,14 +93,14 @@ Each device's `WiringConfig` gets the buttons of the profile's one list (`button
 
 - The shared tracker of `slotpilot-cc-wiring` times a hold on the controller clock (`Tracker::start_buttons`, `StartHold`): `InputEvent::StartPressed` once the button has been active for the hold time, at the time it reached it, then nothing until it is released. One active at the first sample, or whose level is unknown after lost events, begins its hold anew. It needs samples while nothing changes, as every wired connector sends them (polls, OSRP's ticks at least every 250 ms, the Raspberry Pi's reads at least every 50 ms), so a hold fires within that time after it is complete.
 - `track_event` makes it `TrackEvent::StartButton { button }`.
-- The legacy connectors and the Raspberry Pi's pins read a start button like any input (the Pi with the buttons' debounce); an OSRP device sets it up as a plain `CFG IN` without `chaos=`, so the device never switches its outputs off for it (`cfg::plan`).
+- The Cockpit-XP connectors and the Raspberry Pi's pins read a start button like any input (the Pi with the buttons' debounce); an OSRP device sets it up as a plain `CFG IN` without `chaos=`, so the device never switches its outputs off for it (`cfg::plan`).
 - The simulator presses one with `Simulator::start_button`.
 
 A ready button is reported once per press, with no hold time: a short tap at the driver's stand must count, and OSRP reports levels only on a change and at its ticks, so a hold shorter than a tick could be missed. Since a press toggles the lane, a bounce must never count twice:
 
 - The tracker (`Tracker::ready_buttons`, `ReadyLatch`) gives `InputEvent::ReadyPressed` on the edge to active, at the sample's time, only if the button had been released for at least `READY_RELEASE` (50 ms) before; a bounce shorter than that is part of the same press. One active at the first sample, or whose level is unknown after lost events, counts only after it was released.
 - `track_event` makes it `TrackEvent::Ready { lane }`, with the button's lane from the configuration.
-- The connectors read it like a start button: the legacy connectors like any input, the Raspberry Pi's pins with the buttons' debounce, an OSRP device as a plain `CFG IN` without `chaos=` with the buttons' debounce.
+- The connectors read it like a start button: the Cockpit-XP connectors like any input, the Raspberry Pi's pins with the buttons' debounce, an OSRP device as a plain `CFG IN` without `chaos=` with the buttons' debounce.
 - The simulator presses one with `Simulator::ready(lane)`.
 
 The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP devices page (`Opened::osrp`, `Link::osrp`).
@@ -111,7 +111,7 @@ The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP 
 
 ### The session's devices
 
-Each new controller is attached as the device it was opened for (`Session::attach_device` into the session's `DeviceGroup`, `devices.rs`) and gets the track power again. Until then every connector keeps its relays off (the legacy connectors' `Shared::new` too), so a connection made during a pause without power switches nothing on. The `DeviceGroup` in short:
+Each new controller is attached as the device it was opened for (`Session::attach_device` into the session's `DeviceGroup`, `devices.rs`) and gets the track power again. Until then every connector keeps its relays off (the Cockpit-XP connectors' `Shared::new` too), so a connection made during a pause without power switches nothing on. The `DeviceGroup` in short:
 
 - the track's devices by their profile ids;
 - the main one's clock is the race clock (`DeviceGroup::now`);
@@ -153,7 +153,7 @@ Events and losses go to the session by device (`Session::device_event`, `Session
 
 No device switches off on its own when its connection is lost:
 
-- a legacy relay board keeps its relays as they were (a known limit);
+- a Cockpit-XP relay board keeps its relays as they were (a known limit);
 - so does an OSRP device until a chaos input wired to it fires;
 - nor have the Raspberry Pi's own pins, which keep their levels past the process (the kernel of Raspberry Pi OS):
   - their connector switches its outputs off whenever it ends, also on a panic;
@@ -181,7 +181,7 @@ The status's `devices` has a `DeviceDto` per device:
 - `state`, error code (`wiring` for a wiring refused), the system's own words;
 - `start_lights`: its start lights in the track profile's order (`DeviceStartLightDto`), each with its `type` (`f1`, `traffic_light`, `drag_tree`) and the `lamps` wired (`LampDto`, `red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`, in this order; an output each, or an LED lamp with cells; `start_light` in `devices.rs`), for hints which light shows a start mode, since race control cannot read track profiles. The track profile keeps every output in its device's range and every LED in its shape, so a lamp listed is one the device can light;
 - `access` when the service may not open the device:
-  - on Linux a serial port while the service's user is not in the port's group (`dialout`, `uucp` on Arch). `port_failure` in `connector.rs` tells it from `port`, the port missing or busy, for the Legacy Arduino Due, an OSRP device and an LED start light;
+  - on Linux a serial port while the service's user is not in the port's group (`dialout`, `uucp` on Arch). `port_failure` in `connector.rs` tells it from `port`, the port missing or busy, for the Cockpit-XP Arduino Due, an OSRP device and an LED start light;
   - or a USB box without the udev rule in the handbook's hardware page, `docs/user/src/operations/hardware.md`.
 
   The UI's text names both remedies, since the connector test's log does not know the device's kind.
@@ -208,7 +208,7 @@ Simulated passes, chaos buttons, start buttons and ready buttons are refused (`n
 
 ### Tests
 
-Tests use the fake legacy controller from `slotpilot-cc-cockpitxp` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_cockpitxp_due_opener` and `fake_cockpitxp_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`, and `app/tests/control_unit.rs` runs races on it end to end through the service: its countdown, false starts, pauses, the start key, fuel, pit stops, masks, the timer reset and sectors).
+Tests use the fake Cockpit-XP controller from `slotpilot-cc-cockpitxp` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_cockpitxp_due_opener` and `fake_cockpitxp_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`, and `app/tests/control_unit.rs` runs races on it end to end through the service: its countdown, false starts, pauses, the start key, fuel, pit stops, masks, the timer reset and sectors).
 
 ## What a controller can do
 
@@ -218,7 +218,7 @@ A controller describes itself so the service knows which pins it has and what it
 
 `Controller::info` gives `ControllerInfo` (firmware, inputs, outputs, the device's own id and the pins it names, `PinName`: number, label such as `DI1`, input, output) and its `Features` (lane power, start light lamps, timing points, refuel points, chaos).
 
-- The legacy connectors:
+- The Cockpit-XP connectors:
   - take the features from their wiring (`WiringConfig::features`);
   - list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0);
   - are told apart by their id where they are connected: `cockpitxp-usb-box:<box number>`, 1 for a box that knows none; `cockpitxp-due:<port>`, given when opened by port (`due::open`/`due::start_at`), none from `due::start`.
@@ -253,7 +253,7 @@ A wired pin in range the device lacked for its use is a warning (`Problem.warnin
 - The field is marked red as well, since the device may have changed since.
 - Connecting still checks the wiring strictly.
 
-A device's settings on the devices tab say how many inputs and outputs a legacy controller had when last seen.
+A device's settings on the devices tab say how many inputs and outputs a Cockpit-XP controller had when last seen.
 
 ### Pin fields in the editor
 
@@ -268,7 +268,7 @@ It is built on `ui/src/PinInput.svelte` and `ComboBox.svelte` (logic in `ui/src/
 Its list (`pinOptions`) offers:
 
 - an OSRP device's known pins of the field's direction as number and name (`4 · DI1`);
-- a legacy controller's numbers as last seen (else 1 to the limit);
+- a Cockpit-XP controller's numbers as last seen (else 1 to the limit);
 - the Raspberry Pi's pins always (`ui/src/lib/rpiGpio.ts`, also their second jobs, each a warning `profiles.devices.warning.gpio_*`);
 - no list for an OSRP device whose pins are unknown.
 
@@ -419,7 +419,7 @@ Two pages for administrators in **Admin** → **Track & devices** test the hardw
 
 The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup only) connects:
 
-- a legacy controller, the Arduino Due on a port or the USB box (the only one, or by its number; settings typed in freely; `hardware_test_opener`);
+- a Cockpit-XP controller, the Arduino Due on a port or the USB box (the only one, or by its number; settings typed in freely; `hardware_test_opener`);
 - an OSRP device on a port, on the network or over Bluetooth LE;
 - the Raspberry Pi's own GPIO pins;
 - a Carrera Control Unit on its cable (raw bytes through `Tap`) or over Bluetooth LE (`Hardware::ControlUnit`): it has no pins, so the test logs what it reports instead (`controller_item`: `pass`, `sector`, `key`, `start_lights`, `lights_out`, `false_start`, `fuel_mode`, `fuel`, `pit_lane`; a leave comes with each pass and is left out) and refuses outputs (`unsupported`);
@@ -437,7 +437,7 @@ The pins of an OSRP device and of the Raspberry Pi itself are set up by the test
 - Then `PinSetup::Chosen` from the page's pin table (`PUT /api/diagnostics/connector/pins`, `ConnectorTest::set_pins`, checked against what each pin can do; the connection then opens again with them, logged as `pins_changed`).
 - A race's connection sets up only the wiring's pins, `PinSetup::Wiring`.
 
-The status's `pin_setup` lists each pin with what it can be and is (empty for the legacy controllers, whose pins are fixed). The table's logic is `pinRows`, `pinChoices` in `ui/src/lib/connectorTest.ts`.
+The status's `pin_setup` lists each pin with what it can be and is (empty for the Cockpit-XP controllers, whose pins are fixed). The table's logic is `pinRows`, `pinChoices` in `ui/src/lib/connectorTest.ts`.
 
 ### Suspending the race's connections
 
@@ -498,7 +498,7 @@ The list is fetched afresh each time it opens, each port with its USB device bel
 
 Connectors open a port with `serial::open` of `slotpilot-cc-wiring` (8N1, no flow control):
 
-- The Legacy Arduino Due raises DTR on opening (`raise_dtr`), as Linux does anyway, so the board behaves alike on every system.
+- The Cockpit-XP Arduino Due raises DTR on opening (`raise_dtr`), as Linux does anyway, so the board behaves alike on every system.
 - An OSRP device gets DTR and RTS lowered, since many boards restart when they change: the port opens with DTR as the system leaves it, then RTS goes low and only then DTR (`lower_lines`), as OSRP's section 3 asks, since an ESP32's own USB port restarts the chip while only RTS is high. Whether a driver on Windows or macOS raises a line on opening, and how a board takes it, is not tried on hardware yet.
 
 ### Combo box
@@ -540,7 +540,7 @@ Logic is in `ui/src/lib/controllerConnection.ts`:
 - `connectionValid`;
 - `controllerFile` for a device's `connection` in the track profile;
 - `deviceLink` for an OSRP device's link;
-- `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Legacy Arduino Due and both Control Unit kinds).
+- `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Cockpit-XP Arduino Due and both Control Unit kinds).
 
 ### Connector test page
 

@@ -334,14 +334,14 @@
     {#if shown.kind === 'cockpitxp_arduino_due' || shown.kind === 'cockpitxp_usb_box'}
       {#if shownKnown}
         <p class="hint">
-          {t('profiles.legacy_pins_known', {
+          {t('profiles.cockpitxp_pins_known', {
             inputs: shownKnown.pins.filter((pin) => pin.input).length,
             outputs: shownKnown.pins.filter((pin) => pin.output).length,
             date: formatWhen(shownKnown.seen_at_s * 1000, language),
           })}
         </p>
       {:else}
-        <p class="hint">{t('profiles.legacy_pins_unknown')}</p>
+        <p class="hint">{t('profiles.cockpitxp_pins_unknown')}</p>
       {/if}
     {/if}
   </fieldset>

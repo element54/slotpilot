@@ -341,14 +341,14 @@ describe('logLine for the USB box', () => {
   it('names the box by its number, once known', () => {
     const connecting = { kind: 'connecting', controller: 'cockpitxp_usb_box', port: null } as const;
     expect(logLine(entry(0, { ...connecting, box_number: 2 }), t).text).toBe(
-      'Connecting to Legacy USB-Box 2 …',
+      'Connecting to Cockpit-XP USB-Box 2 …',
     );
     expect(logLine(entry(0, { ...connecting, box_number: null }), t).text).toBe(
-      'Connecting to the Legacy USB-Box …',
+      'Connecting to the Cockpit-XP USB-Box …',
     );
     expect(
       logLine(entry(1, { kind: 'connected', inputs: 8, outputs: 8, box_number: 3 }), t).text,
-    ).toBe('Connected to Legacy USB-Box 3: 8 inputs, 8 outputs.');
+    ).toBe('Connected to Cockpit-XP USB-Box 3: 8 inputs, 8 outputs.');
   });
 });
 

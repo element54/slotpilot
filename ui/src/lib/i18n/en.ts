@@ -496,16 +496,16 @@ const en: Record<keyof typeof de, Message> = {
   'controller.failed': '{device} at {place}: {reason} Trying again every few seconds.',
   'controller.failed_kind': '{device}: {reason} Trying again every few seconds.',
   'controller.failed_uid': 'OSRP device {uid}: {reason} Trying again every few seconds.',
-  'controller.connecting_box': 'Connecting to Legacy USB-Box {box} …',
-  'controller.failed_box': 'Legacy USB-Box {box}: {reason} Trying again every few seconds.',
-  'controller.connecting_box_any': 'Connecting to the Legacy USB-Box …',
-  'controller.failed_box_any': 'Legacy USB-Box: {reason} Trying again every few seconds.',
+  'controller.connecting_box': 'Connecting to Cockpit-XP USB-Box {box} …',
+  'controller.failed_box': 'Cockpit-XP USB-Box {box}: {reason} Trying again every few seconds.',
+  'controller.connecting_box_any': 'Connecting to the Cockpit-XP USB-Box …',
+  'controller.failed_box_any': 'Cockpit-XP USB-Box: {reason} Trying again every few seconds.',
   'controller.error.port': 'the serial port cannot be opened.',
-  'controller.error.not_found': 'no Legacy USB-Box with this box number is plugged in.',
+  'controller.error.not_found': 'no Cockpit-XP USB-Box with this box number is plugged in.',
   'controller.error.several_boxes':
-    'several Legacy USB-Boxes are plugged in; enter the box number in the track profile.',
+    'several Cockpit-XP USB-Boxes are plugged in; enter the box number in the track profile.',
   'controller.error.access':
-    'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Legacy USB-Box (see the handbook, page “Hardware”).',
+    'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Cockpit-XP USB-Box (see the handbook, page “Hardware”).',
   'controller.error.io': 'talking to the controller failed.',
   'controller.error.no_answer': 'the controller does not answer.',
   'controller.error.unknown_board': 'the controller reports an unknown board.',
@@ -1414,8 +1414,8 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.pin_names_unknown':
     '{device}: the names of its pins are not known yet. Enter the number of the pin, or connect the device once on the page “Test connector”.',
   'profiles.controller.simulator': 'Simulator (no hardware)',
-  'profiles.controller.cockpitxp_arduino_due': 'Legacy Arduino Due',
-  'profiles.controller.cockpitxp_usb_box': 'Legacy USB-Box',
+  'profiles.controller.cockpitxp_arduino_due': 'Cockpit-XP Arduino Due',
+  'profiles.controller.cockpitxp_usb_box': 'Cockpit-XP USB-Box',
   'profiles.controller.osrp_serial': 'OSRP (serial)',
   'profiles.controller.osrp_tcp': 'OSRP (network)',
   'profiles.controller.osrp_ble': 'OSRP (Bluetooth LE)',
@@ -1481,7 +1481,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.sim_own_lights_hint':
     'The simulator then times the start lights itself and reports the red lights, lights out and false starts; the race profile only says when they are used.',
   'profiles.box_number_hint':
-    'Empty: the only Legacy USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the handbook, page “Hardware”).',
+    'Empty: the only Cockpit-XP USB-Box plugged in, whatever its number. Only several boxes need it. On Linux the service needs a udev rule for the box (see the handbook, page “Hardware”).',
   'profiles.port': 'Port',
   'profiles.port_hint': 'e.g. /dev/ttyACM0 or COM3',
   'profiles.gpio_hint':
@@ -1571,9 +1571,9 @@ const en: Record<keyof typeof de, Message> = {
     'The names of the pins come from device {device}, last connected on {date}.',
   'profiles.pins_unknown':
     'The names of the pins show here once the device has been connected (with this track profile or in the connector test).',
-  'profiles.legacy_pins_known':
+  'profiles.cockpitxp_pins_known':
     'When last connected on {date}, the controller had {inputs} inputs and {outputs} outputs.',
-  'profiles.legacy_pins_unknown':
+  'profiles.cockpitxp_pins_unknown':
     'Which inputs and outputs the controller has is known once it has been connected (with this track profile or in the connector test).',
   'profiles.devices.hint':
     'The devices the track is wired to. The main device keeps the race clock.',
@@ -1629,9 +1629,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.zone_split':
     'Lane {lane}: the entry and exit of the refuel zone must be on the same device.',
   'profiles.devices.warning.usb_box_timing':
-    '{device} is a Legacy USB-Box and not the main device: its times are matched to the main device’s clock only to about ±30 ms.',
+    '{device} is a Cockpit-XP USB-Box and not the main device: its times are matched to the main device’s clock only to about ±30 ms.',
   'profiles.devices.warning.usb_box_input_12':
-    '{device}: if this Legacy USB-Box is the relay card with 12 inputs and 4 relays, it switches all its relays off by itself while input 12 is low. Use input 12 there only for a chaos button that is active when low.',
+    '{device}: if this Cockpit-XP USB-Box is the relay card with 12 inputs and 4 relays, it switches all its relays off by itself while input 12 is low. Use input 12 there only for a chaos button that is active when low.',
   'profiles.devices.warning.chaos_warn':
     '{device} has chaos inputs but only warns when it fails; “Pause the run” is safer.',
   'profiles.devices.warning.gpio_i2c':
@@ -3515,7 +3515,7 @@ const en: Record<keyof typeof de, Message> = {
   'connector_test.log.ready': 'Ready.',
   'connector_test.log.connected': 'Connected: {inputs} inputs, {outputs} outputs.',
   'connector_test.log.connected_box':
-    'Connected to Legacy USB-Box {box}: {inputs} inputs, {outputs} outputs.',
+    'Connected to Cockpit-XP USB-Box {box}: {inputs} inputs, {outputs} outputs.',
   'connector_test.log.failed': 'Could not connect: {reason}',
   'connector_test.log.lost': 'The connection was lost.',
   'connector_test.log.stopped': 'Test ended.',
@@ -3530,8 +3530,8 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.page': 'Test track profile',
   'wiring.title': 'Test track profile “{name}”',
   'wiring.kind.simulator': 'Simulator',
-  'wiring.kind.cockpitxp_arduino_due': 'Legacy Arduino Due',
-  'wiring.kind.cockpitxp_usb_box': 'Legacy USB-Box',
+  'wiring.kind.cockpitxp_arduino_due': 'Cockpit-XP Arduino Due',
+  'wiring.kind.cockpitxp_usb_box': 'Cockpit-XP USB-Box',
   'wiring.kind.osrp_serial': 'OSRP device (serial)',
   'wiring.kind.osrp_tcp': 'OSRP device (network)',
   'wiring.kind.osrp_ble': 'OSRP device (Bluetooth LE)',
@@ -3558,7 +3558,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.board_io': '{inputs} inputs, {outputs} outputs',
   'wiring.clock': 'Device clock',
   'wiring.no_io_simulator':
-    'The simulator has no inputs or outputs. Choose a track profile with the Legacy Arduino Due or the Legacy USB-Box in setup.',
+    'The simulator has no inputs or outputs. Choose a track profile with the Cockpit-XP Arduino Due or the Cockpit-XP USB-Box in setup.',
   'wiring.no_io': 'Inputs and outputs appear once the device is connected.',
   'wiring.sensor': 'Start/finish sensor',
   'wiring.chaos': 'Chaos button',

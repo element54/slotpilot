@@ -504,16 +504,16 @@ const de = {
   'controller.failed': '{device} an {place}: {reason} Neuer Versuch alle paar Sekunden.',
   'controller.failed_kind': '{device}: {reason} Neuer Versuch alle paar Sekunden.',
   'controller.failed_uid': 'OSRP-Gerät {uid}: {reason} Neuer Versuch alle paar Sekunden.',
-  'controller.connecting_box': 'Verbinde mit Legacy USB-Box {box} …',
-  'controller.failed_box': 'Legacy USB-Box {box}: {reason} Neuer Versuch alle paar Sekunden.',
-  'controller.connecting_box_any': 'Verbinde mit der Legacy USB-Box …',
-  'controller.failed_box_any': 'Legacy USB-Box: {reason} Neuer Versuch alle paar Sekunden.',
+  'controller.connecting_box': 'Verbinde mit Cockpit-XP USB-Box {box} …',
+  'controller.failed_box': 'Cockpit-XP USB-Box {box}: {reason} Neuer Versuch alle paar Sekunden.',
+  'controller.connecting_box_any': 'Verbinde mit der Cockpit-XP USB-Box …',
+  'controller.failed_box_any': 'Cockpit-XP USB-Box: {reason} Neuer Versuch alle paar Sekunden.',
   'controller.error.port': 'Der serielle Anschluss lässt sich nicht öffnen.',
-  'controller.error.not_found': 'Keine Legacy USB-Box mit dieser Boxnummer ist angeschlossen.',
+  'controller.error.not_found': 'Keine Cockpit-XP USB-Box mit dieser Boxnummer ist angeschlossen.',
   'controller.error.several_boxes':
-    'Mehrere Legacy USB-Boxen sind angeschlossen; bitte die Boxnummer im Bahnprofil eintragen.',
+    'Mehrere Cockpit-XP USB-Boxen sind angeschlossen; bitte die Boxnummer im Bahnprofil eintragen.',
   'controller.error.access':
-    'Der Dienst darf das Gerät nicht öffnen. Unter Linux braucht sein Benutzer für einen seriellen Anschluss die Gruppe „dialout“ („uucp“ unter Arch Linux), für die Legacy USB-Box eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
+    'Der Dienst darf das Gerät nicht öffnen. Unter Linux braucht sein Benutzer für einen seriellen Anschluss die Gruppe „dialout“ („uucp“ unter Arch Linux), für die Cockpit-XP USB-Box eine udev-Regel (siehe Handbuch, Seite „Hardware“).',
   'controller.error.io': 'Die Verständigung mit der Zentrale ist fehlgeschlagen.',
   'controller.error.no_answer': 'Die Zentrale antwortet nicht.',
   'controller.error.unknown_board': 'Die Zentrale meldet eine unbekannte Platine.',
@@ -1438,8 +1438,8 @@ const de = {
   'profiles.problem.pin_names_unknown':
     '{device}: Die Namen der Pins sind noch nicht bekannt. Die Nummer des Pins eingeben oder das Gerät einmal auf der Seite „Connector testen“ verbinden.',
   'profiles.controller.simulator': 'Simulator (ohne Hardware)',
-  'profiles.controller.cockpitxp_arduino_due': 'Legacy Arduino Due',
-  'profiles.controller.cockpitxp_usb_box': 'Legacy USB-Box',
+  'profiles.controller.cockpitxp_arduino_due': 'Cockpit-XP Arduino Due',
+  'profiles.controller.cockpitxp_usb_box': 'Cockpit-XP USB-Box',
   'profiles.controller.osrp_serial': 'OSRP (seriell)',
   'profiles.controller.osrp_tcp': 'OSRP (Netzwerk)',
   'profiles.controller.osrp_ble': 'OSRP (Bluetooth LE)',
@@ -1506,7 +1506,7 @@ const de = {
   'profiles.sim_own_lights_hint':
     'Der Simulator taktet die Startampel dann selbst und meldet die Roten, „Lichter aus“ und Fehlstarts; das Rennprofil sagt nur, wann sie gebraucht wird.',
   'profiles.box_number_hint':
-    'Leer: die einzige angeschlossene Legacy USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe Handbuch, Seite „Hardware“).',
+    'Leer: die einzige angeschlossene Cockpit-XP USB-Box, egal mit welcher Nummer. Nur bei mehreren Boxen nötig. Unter Linux braucht der Dienst eine udev-Regel für die Box (siehe Handbuch, Seite „Hardware“).',
   'profiles.port': 'Anschluss (Port)',
   'profiles.port_hint': 'z. B. /dev/ttyACM0 oder COM3',
   'profiles.gpio_hint':
@@ -1596,9 +1596,9 @@ const de = {
     'Die Namen der Pins kommen von Gerät {device}, zuletzt verbunden am {date}.',
   'profiles.pins_unknown':
     'Die Namen der Pins erscheinen hier, sobald das Gerät einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
-  'profiles.legacy_pins_known':
+  'profiles.cockpitxp_pins_known':
     'Beim letzten Verbinden am {date} hatte die Zentrale {inputs} Eingänge und {outputs} Ausgänge.',
-  'profiles.legacy_pins_unknown':
+  'profiles.cockpitxp_pins_unknown':
     'Welche Eingänge und Ausgänge die Zentrale hat, ist bekannt, sobald sie einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
   'profiles.devices.hint':
     'Die Geräte, an denen die Bahn angeschlossen ist. Das Hauptgerät gibt die Rennuhr vor.',
@@ -1653,9 +1653,9 @@ const de = {
   'profiles.devices.problem.zone_split':
     'Spur {lane}: Einfahrt und Ausfahrt der Tankzone müssen am selben Gerät liegen.',
   'profiles.devices.warning.usb_box_timing':
-    '{device} ist eine Legacy USB-Box und nicht das Hauptgerät: Ihre Zeiten werden nur auf etwa ±30 ms an die Uhr des Hauptgeräts angeglichen.',
+    '{device} ist eine Cockpit-XP USB-Box und nicht das Hauptgerät: Ihre Zeiten werden nur auf etwa ±30 ms an die Uhr des Hauptgeräts angeglichen.',
   'profiles.devices.warning.usb_box_input_12':
-    '{device}: Ist diese Legacy USB-Box die Relaiskarte mit 12 Eingängen und 4 Relais, schaltet sie von selbst alle Relais ab, solange Eingang 12 auf Low liegt. Eingang 12 dort nur für einen Chaos-Taster nutzen, der bei Low aktiv ist.',
+    '{device}: Ist diese Cockpit-XP USB-Box die Relaiskarte mit 12 Eingängen und 4 Relais, schaltet sie von selbst alle Relais ab, solange Eingang 12 auf Low liegt. Eingang 12 dort nur für einen Chaos-Taster nutzen, der bei Low aktiv ist.',
   'profiles.devices.warning.chaos_warn':
     '{device} hat Chaos-Eingänge, warnt bei Ausfall aber nur; „Lauf pausieren“ ist sicherer.',
   'profiles.devices.warning.gpio_i2c':
@@ -3560,7 +3560,7 @@ const de = {
   'connector_test.log.ready': 'Bereit.',
   'connector_test.log.connected': 'Verbunden: {inputs} Eingänge, {outputs} Ausgänge.',
   'connector_test.log.connected_box':
-    'Verbunden mit Legacy USB-Box {box}: {inputs} Eingänge, {outputs} Ausgänge.',
+    'Verbunden mit Cockpit-XP USB-Box {box}: {inputs} Eingänge, {outputs} Ausgänge.',
   'connector_test.log.failed': 'Verbindung fehlgeschlagen: {reason}',
   'connector_test.log.lost': 'Die Verbindung ist abgerissen.',
   'connector_test.log.stopped': 'Test beendet.',
@@ -3576,8 +3576,8 @@ const de = {
   'wiring.page': 'Bahnprofil testen',
   'wiring.title': 'Bahnprofil „{name}“ testen',
   'wiring.kind.simulator': 'Simulator',
-  'wiring.kind.cockpitxp_arduino_due': 'Legacy Arduino Due',
-  'wiring.kind.cockpitxp_usb_box': 'Legacy USB-Box',
+  'wiring.kind.cockpitxp_arduino_due': 'Cockpit-XP Arduino Due',
+  'wiring.kind.cockpitxp_usb_box': 'Cockpit-XP USB-Box',
   'wiring.kind.osrp_serial': 'OSRP-Gerät (seriell)',
   'wiring.kind.osrp_tcp': 'OSRP-Gerät (Netzwerk)',
   'wiring.kind.osrp_ble': 'OSRP-Gerät (Bluetooth LE)',
@@ -3604,7 +3604,7 @@ const de = {
   'wiring.board_io': '{inputs} Eingänge, {outputs} Ausgänge',
   'wiring.clock': 'Uhr des Geräts',
   'wiring.no_io_simulator':
-    'Der Simulator hat keine Ein- und Ausgänge. Wähle in der Einrichtung ein Bahnprofil mit dem Legacy Arduino Due oder der Legacy USB-Box.',
+    'Der Simulator hat keine Ein- und Ausgänge. Wähle in der Einrichtung ein Bahnprofil mit dem Cockpit-XP Arduino Due oder der Cockpit-XP USB-Box.',
   'wiring.no_io': 'Ein- und Ausgänge erscheinen, sobald das Gerät verbunden ist.',
   'wiring.sensor': 'Start/Ziel-Sensor',
   'wiring.chaos': 'Chaos-Taster',

@@ -46,7 +46,7 @@ A race view for every screen, opened by link or QR code without a login, in a li
 1 to 16 lanes, wired to one or more devices ([Hardware](operations/hardware.md), [several devices per track profile](operations/hardware/several-devices.md)):
 
 - **Simulator**: no track needed; keys stand in for the sensors of up to 8 lanes. [Your first race with the simulator](getting-started/first-race.md).
-- **Legacy USB-Box** and **Legacy Arduino Due**: legacy controllers with their original firmware. [Legacy control units](operations/hardware/legacy.md).
+- **Cockpit-XP USB-Box** and **Cockpit-XP Arduino Due**, with their original firmware. [Cockpit-XP controllers](operations/hardware/cockpit-xp.md).
 - **OSRP devices**: open hardware such as the OSC firmware on an ESP32 or a Raspberry Pi Pico 2, over USB, the network or Bluetooth LE. [OSRP devices](operations/hardware/osrp.md).
 - **Raspberry Pi GPIO**: the pins of the Raspberry Pi SlotPilot runs on, without a controller board. [Raspberry Pi GPIO](operations/hardware/raspberry-pi-gpio.md).
 - **Carrera Digital Control Unit**: a Carrera Digital 124 or 132 track through its Control Unit, by cable or Bluetooth LE. Built against the published protocol, not yet tried on a real Control Unit. [Carrera Digital Control Unit](operations/hardware/carrera-control-unit.md).
