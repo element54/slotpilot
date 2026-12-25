@@ -36,12 +36,13 @@ use slotpilot_cc_wiring::{InputEvent, Inputs, PinMode, PinSetup, Pull, Traffic, 
 use slotpilot_core::{CondvarExt, LockExt};
 
 use slotpilot_core::time::saturating_millis;
-use slotpilot_store::ControllerKind;
+use slotpilot_store::{ControllerChoice, ControllerKind, SimulatorOptions};
 
 use crate::app::{IoDto, PinNameDto};
 use crate::bytes::spaced_hex;
 use crate::connector::{Device, Failure, Links, OsrpBluetooth, OsrpNetwork};
 use crate::devices::DeviceId;
+use crate::openapi::TrackControllerFormat;
 use crate::osrp_devices::{FoundDevices, TakeError};
 use crate::protocol::ControllerError;
 
@@ -82,6 +83,40 @@ impl TestSpec {
             TestSpec::Simulator { .. } => ControllerKind::Simulator,
             TestSpec::Hardware { device, .. } => device.kind(),
         }
+    }
+
+    /// The connection as a track profile's device names it; `None` for an
+    /// LED light, which has no test.
+    fn connection(&self) -> Option<ControllerChoice> {
+        let device = match self {
+            TestSpec::Simulator { options, .. } => {
+                return Some(ControllerChoice::Simulator(SimulatorOptions {
+                    halts: options.halts,
+                    own_start_lights: options.own_start_lights,
+                }));
+            }
+            TestSpec::Hardware { device } => device.clone(),
+        };
+        Some(match device {
+            Device::CockpitXpDue(port) => ControllerChoice::CockpitXpDue { port },
+            Device::CockpitXpUsbBox(box_number) => ControllerChoice::CockpitXpUsbBox { box_number },
+            Device::Osrp(port) => ControllerChoice::OsrpSerial { port },
+            Device::OsrpTcp(target) => ControllerChoice::OsrpTcp { target },
+            Device::OsrpBle(uid) => ControllerChoice::OsrpBle { uid },
+            Device::RpiGpio => ControllerChoice::RpiGpio,
+            Device::Adalight(_) => return None,
+            Device::CarreraCu(port) => ControllerChoice::CarreraCuSerial { port },
+            Device::CarreraCuBle(address) => ControllerChoice::CarreraCuBle { address },
+            Device::Bepfe {
+                port,
+                relays,
+                start_light,
+            } => ControllerChoice::Bepfe {
+                port,
+                relays,
+                start_light,
+            },
+        })
     }
 
     /// The serial port (or a network device's address or uid) or the box
@@ -425,6 +460,11 @@ pub struct TestStatus {
     pub device: Option<DeviceId>,
     #[schema(required = true)]
     pub kind: Option<ControllerKind>,
+    /// The connection the test was started with, as a track profile's
+    /// device names it: what is the default there is missing. `null`
+    /// before the first test.
+    #[schema(required = true, value_type = Option<TrackControllerFormat>)]
+    pub connection: Option<ControllerChoice>,
     /// The serial port, or where a device on the network is.
     #[schema(required = true)]
     pub port: Option<String>,
@@ -1227,6 +1267,7 @@ impl ConnectorTest {
         TestStatus {
             device: inner.device,
             kind,
+            connection: inner.spec.as_ref().and_then(TestSpec::connection),
             port,
             box_number: box_number.or(found_box),
             state: inner.state,

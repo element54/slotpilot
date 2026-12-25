@@ -23,6 +23,7 @@
     pinsChanged,
     namesDevice,
     testSpec,
+    testedFields,
     type DeviceTest,
     type PinDraft,
     type PinRow,
@@ -187,15 +188,11 @@
     await ask();
     // Settings of a test under way, so that they show what runs, unless a
     // device was handed over to be tested.
-    if (status?.kind && handed === null) {
-      kind = status.kind;
-      if (status.port !== null && status.kind === 'carrera_cu_ble') {
-        address = status.port;
-      } else if (status.port !== null && status.kind !== 'osrp_tcp' && status.kind !== 'osrp_ble') {
-        port = status.port;
-      }
-      if (status.box_number !== null) boxNumber = status.box_number;
-      if (status.kind === 'simulator') simLanes = status.lanes;
+    const tested = status && handed === null ? testedFields(status) : null;
+    if (status && tested) {
+      ({ kind, port, tcpBy, host, tcpPort, uid, boxNumber, address } = tested);
+      ({ bepfeRelays, bepfeLight } = tested);
+      if (kind === 'simulator') simLanes = status.lanes;
       raw = status.raw;
     }
   })();

@@ -1385,6 +1385,47 @@ mod tests {
         f.send(admin, Method::DELETE, path, None).await;
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_connector_test_tells_the_connection_it_was_started_with() {
+        use crate::openapi::assert_matches;
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/connector";
+        let (_, json) = f.send(admin, Method::GET, path, None).await;
+        assert_eq!(json["connection"], Value::Null);
+        for connection in [
+            json!({"kind": "simulator", "halts": true}),
+            json!({"kind": "cockpitxp_arduino_due", "port": "COM3"}),
+            json!({"kind": "cockpitxp_usb_box"}),
+            json!({"kind": "cockpitxp_usb_box", "box_number": 7}),
+            json!({"kind": "osrp_serial", "port": "COM3"}),
+            json!({"kind": "osrp_tcp", "host": "192.168.1.20"}),
+            json!({"kind": "osrp_tcp", "host": "192.168.1.20", "port": 7000}),
+            json!({"kind": "osrp_tcp", "uid": "7C1F"}),
+            json!({"kind": "osrp_ble", "uid": "7C1F"}),
+            json!({"kind": "rpi_gpio"}),
+            json!({"kind": "carrera_cu_serial", "port": "COM3"}),
+            json!({"kind": "carrera_cu_ble"}),
+            json!({"kind": "carrera_cu_ble", "address": "AA:BB"}),
+            // As in a track profile, what is the default is missing.
+            json!({"kind": "bepfe", "port": "COM3"}),
+            json!({"kind": "bepfe", "port": "COM3", "relays": "classic",
+                   "start_light": "four_reds_green"}),
+        ] {
+            let mut start = json!({"connection": connection});
+            if connection["kind"] == "simulator" {
+                start["lanes"] = json!(2);
+            }
+            let (status, _) = f.send(admin, Method::POST, path, Some(start)).await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{connection}");
+            let (_, json) = f.send(admin, Method::GET, path, None).await;
+            assert_eq!(json["connection"], connection);
+            assert_matches(json!({"$ref": "#/components/schemas/TestStatus"}), &json);
+            // Stopped, unless it has failed already.
+            f.send(admin, Method::DELETE, path, None).await;
+        }
+    }
+
     #[tokio::test]
     async fn administrators_test_the_simulator_as_a_connector() {
         let f = fixture();

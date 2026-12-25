@@ -23269,6 +23269,17 @@
               "null"
             ]
           },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrackProfileController",
+                "description": "The connection the test was started with, as a track profile's\ndevice names it: what is the default there is missing. `null`\nbefore the first test."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "device": {
             "oneOf": [
               {
@@ -23353,6 +23364,7 @@
         "required": [
           "device",
           "kind",
+          "connection",
           "port",
           "box_number",
           "state",

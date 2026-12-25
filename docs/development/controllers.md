@@ -462,7 +462,7 @@ The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup
 - a Bepfe-Impulselektronik on its port, with the relays and start light the connection names (the light is not lit by the test). It is taken to have all 8 inputs and relays. What it says besides is logged for a user to send in: `unknown_message` and `refused` with the bytes unabridged and escaped, each different one once and `MESSAGE_LIMIT` (200) per connection, then `messages_dropped`; `box_chaos` and `bridge` on each change;
 - or a simulator of its own.
 
-`POST` takes `connection` as a track profile's device names it, with an optional `device` (the profile's device id, only echoed in the test's status). It is read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only.
+`POST` takes `connection` as a track profile's device names it, with an optional `device` (the profile's device id, only echoed in the test's status). It is read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only. The status gives the `connection` back as a track profile would hold it (`TestSpec::connection`), what is the default missing.
 
 The test keeps a log: input changes with the controller's time, raw bytes through `Tap` if wanted, outputs set directly. It has no lanes, so no passes or chaos: those are tested on the track test page with a profile.
 
@@ -586,7 +586,9 @@ Logic is in `ui/src/lib/controllerConnection.ts`:
 
 The track profile editor's Test button of a device row opens it in a new tab as `?device=&name=&connection=&lanes=` (`deviceTestUrl`, read by `deviceTestFrom`). The form starts with that connection and the test names the device while its fields still do (`namesDevice`).
 
-For a Bepfe-Impulselektronik a hint above the pins says what they are and how to find the right choice for its relays by switching them one by one. The test's status does not tell the relays and start light of a test under way: a page opened anew without a device in its address shows the defaults there.
+For a Bepfe-Impulselektronik a hint above the pins says what they are and how to find the right choice for its relays by switching them one by one.
+
+A page opened anew without a device in its address fills its fields from the status's `connection` (`testedFields`), so they show what the test under way, else the last one, was started with, for every kind; `lanes` and `raw` have fields of their own in the status. The page has no fields for the simulator's options (`halts`, `own_start_lights`), so it does not show those.
 
 ## OSRP devices page
 

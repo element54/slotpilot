@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ConnectorLogEntry } from './api';
+import type { ConnectorLogEntry, ConnectorTestStatus, TrackController } from './api';
 import {
   appendLog,
   startedAnew,
@@ -10,6 +10,7 @@ import {
   pinRows,
   pinsChanged,
   testSpec,
+  testedFields,
   deviceTestFrom,
   deviceTestUrl,
   namesDevice,
@@ -92,6 +93,52 @@ describe('testing a Bepfe-Impulselektronik', () => {
       connection: { kind: 'bepfe', port: 'COM3', start_light: 'red_green' },
       raw: false,
     });
+  });
+});
+
+describe('testedFields', () => {
+  const status = (connection: TrackController | null) => ({ connection }) as ConnectorTestStatus;
+
+  it('has none before any test', () => {
+    expect(testedFields(status(null))).toBeNull();
+  });
+
+  it('fills in every setting the test was started with', () => {
+    expect(
+      testedFields(
+        status({
+          kind: 'bepfe',
+          port: 'COM3',
+          relays: 'classic',
+          start_light: 'four_reds_green',
+        }),
+      ),
+    ).toMatchObject({
+      kind: 'bepfe',
+      port: 'COM3',
+      bepfeRelays: 'classic',
+      bepfeLight: 'four_reds_green',
+    });
+  });
+
+  it.each<TrackController>([
+    { kind: 'simulator' },
+    { kind: 'cockpitxp_arduino_due', port: 'COM3' },
+    { kind: 'cockpitxp_usb_box' },
+    { kind: 'cockpitxp_usb_box', box_number: 7 },
+    { kind: 'osrp_serial', port: 'COM3' },
+    { kind: 'osrp_tcp', host: '192.168.1.20' },
+    { kind: 'osrp_tcp', host: '192.168.1.20', port: 7000 },
+    { kind: 'osrp_tcp', uid: '7C1F' },
+    { kind: 'osrp_ble', uid: '7C1F' },
+    { kind: 'rpi_gpio' },
+    { kind: 'carrera_cu_serial', port: 'COM3' },
+    { kind: 'carrera_cu_ble' },
+    { kind: 'carrera_cu_ble', address: 'AA:BB' },
+    { kind: 'bepfe', port: 'COM3' },
+  ])('gives back the connection $kind as it was', (connection) => {
+    const fields = testedFields(status(connection))!;
+    expect(testSpec(fields, 2, false).connection).toEqual(connection);
   });
 });
 

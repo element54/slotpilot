@@ -582,6 +582,14 @@ pub(super) enum ControllerFile {
     },
 }
 
+impl Serialize for ControllerChoice {
+    /// As a track profile's device names it in its `connection`, leaving
+    /// out what is the default.
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        ControllerFile::of(self).serialize(serializer)
+    }
+}
+
 impl ControllerFile {
     /// The section to write for `choice`, leaving out what is the default.
     pub(super) fn of(choice: &ControllerChoice) -> ControllerFile {

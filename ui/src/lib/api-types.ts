@@ -14996,6 +14996,7 @@ export interface components {
       box_number: number | null;
       /** Format: int64 */
       clock_ms: number | null;
+      connection: components['schemas']['TrackProfileController'] | null;
       device: components['schemas']['DeviceId'] | null;
       /** @description Whether the outputs are set directly. */
       direct_outputs: boolean;

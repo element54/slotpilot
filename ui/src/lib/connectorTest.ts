@@ -105,6 +105,14 @@ export function testSpec(
     : { connection, ...device, raw };
 }
 
+/** The fields as the test the status is about was started with, so that a
+ * page opened anew shows what runs; `null` before any test. */
+export function testedFields(
+  status: Pick<ConnectorTestStatus, 'connection'>,
+): ConnectionForm | null {
+  return status.connection === null ? null : connectionFormFrom(status.connection);
+}
+
 /** A row of the pin table: what a pin can be set up as, what it is and its
  * level now. */
 export interface PinRow {
