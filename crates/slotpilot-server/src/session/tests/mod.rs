@@ -67,6 +67,7 @@ impl Session {
             interruption: None,
             found_config: None,
             control_unit: None,
+            power_bypassed: false,
         };
         let speech = SpeechDto {
             output: slotpilot_store::SpeechOutput::Auto,

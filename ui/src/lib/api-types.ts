@@ -7767,6 +7767,13 @@ export interface components {
       /** @description The serial port of a controller that has one. */
       port: string | null;
       /**
+       * @description Whether the track has power past the device's relays, so that
+       *     neither a pause nor chaos can stop the cars: a
+       *     Bepfe-Impulselektronik whose bridge is on. Known only while it is
+       *     connected. Missing: false.
+       */
+      power_bypassed?: boolean;
+      /**
        * @description The start lights the track profile gives it, in its order, each
        *     with its type and the lamps wired; empty if it has none. A light
        *     shows only the start modes of its type, and green for race control

@@ -113,6 +113,7 @@ pub fn device_list(
                     detail: link.detail.clone(),
                     found_config: link.found_config,
                     control_unit: link.control_unit.clone(),
+                    power_bypassed: link.power_bypassed,
                     ..listed
                 },
                 None => listed,
@@ -159,6 +160,7 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
             .chain(device.connection.own_start_light().map(own_start_light))
             .collect(),
         control_unit: None,
+        power_bypassed: false,
     }
 }
 
@@ -997,6 +999,7 @@ mod tests {
             interruption: None,
             found_config: None,
             control_unit: None,
+            power_bypassed: false,
         }
     }
 
@@ -1045,6 +1048,7 @@ mod tests {
             interruption: None,
             found_config: None,
             control_unit: None,
+            power_bypassed: false,
         };
         let mut group = DeviceGroup::single(main_id(), Fake::at(0));
         group.set_track(&track);

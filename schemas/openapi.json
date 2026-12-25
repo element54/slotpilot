@@ -6154,6 +6154,10 @@
               "null"
             ]
           },
+          "power_bypassed": {
+            "description": "Whether the track has power past the device's relays, so that\nneither a pause nor chaos can stop the cars: a\nBepfe-Impulselektronik whose bridge is on. Known only while it is\nconnected. Missing: false.",
+            "type": "boolean"
+          },
           "start_lights": {
             "description": "The start lights the track profile gives it, in its order, each\nwith its type and the lamps wired; empty if it has none. A light\nshows only the start modes of its type, and green for race control\nand a Le Mans start, and only with the lamps they need wired.",
             "items": {

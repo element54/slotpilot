@@ -73,6 +73,13 @@ pub struct DeviceDto {
     /// other device and before its first status.
     #[schema(required = true)]
     pub control_unit: Option<ControlUnitDto>,
+    /// Whether the track has power past the device's relays, so that
+    /// neither a pause nor chaos can stop the cars: a
+    /// Bepfe-Impulselektronik whose bridge is on. Known only while it is
+    /// connected. Missing: false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub power_bypassed: bool,
 }
 
 /// A break of the connection to a device that the service is bridging.

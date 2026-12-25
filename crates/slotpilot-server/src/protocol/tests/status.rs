@@ -27,6 +27,7 @@ fn writes_the_status() {
                 found_config: None,
                 start_lights: Vec::new(),
                 control_unit: None,
+                power_bypassed: false,
             },
             DeviceDto {
                 id: DeviceId::new("relays").unwrap(),
@@ -59,6 +60,7 @@ fn writes_the_status() {
                     },
                 ],
                 control_unit: None,
+                power_bypassed: false,
             },
         ],
         speech: SpeechDto {

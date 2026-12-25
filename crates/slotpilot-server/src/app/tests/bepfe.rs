@@ -216,3 +216,38 @@ fn a_track_with_another_device_on_the_boxs_port_is_refused() {
         assert!(refused.is_err(), "{kind}");
     }
 }
+
+#[test]
+fn the_status_says_while_the_box_cannot_take_the_power() {
+    let (app, _folder, boxes, state) = on_the_box();
+    let bypassed = |status: &Value| status["devices"][0]["power_bypassed"] == true;
+    // Left out while all is well.
+    let device = status(&app)["devices"][0].clone();
+    assert!(device.get("power_bypassed").is_none(), "{device}");
+    // The service asks once a second.
+    let until = |wanted: bool| {
+        let until = Instant::now() + Duration::from_secs(20);
+        while bypassed(&status(&app)) != wanted {
+            assert!(Instant::now() < until, "not {wanted}: {}", status(&app));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let mut updates = app.subscribe();
+    state.lock().unwrap().bridge = 1;
+    until(true);
+    // Browsers are told at once.
+    let told = Instant::now() + Duration::from_secs(5);
+    while !std::iter::from_fn(|| updates.try_recv().ok()).any(|m| m.contains("power_bypassed")) {
+        assert!(Instant::now() < told, "no status sent");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    state.lock().unwrap().bridge = 0;
+    until(false);
+    // Nothing is known of a box that is gone.
+    state.lock().unwrap().bridge = 1;
+    until(true);
+    state.lock().unwrap().unplugged = true;
+    until(false);
+    drop(boxes);
+    app.links().stop();
+}

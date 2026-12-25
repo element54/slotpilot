@@ -701,6 +701,8 @@ struct Inner {
     state: State,
     /// The break of the connection race control is told of.
     interruption: Option<Interruption>,
+    /// The device says its relays cannot take the power from the track.
+    power_bypassed: bool,
     stopped: bool,
     /// A connector test runs: no controller is opened meanwhile.
     suspended: bool,
@@ -741,6 +743,9 @@ pub struct LinkStatus {
     pub found_config: Option<crate::protocol::FoundConfig>,
     /// A Carrera Control Unit's state, while connected.
     pub control_unit: Option<crate::protocol::ControlUnitDto>,
+    /// The device says that the track has power past its relays, so that
+    /// they cannot stop the cars.
+    pub power_bypassed: bool,
 }
 
 /// What controller is wanted and how the connection to it stands; shared
@@ -770,6 +775,7 @@ impl Default for Link {
                     generation: 0,
                     state: State::Connected,
                     interruption: None,
+                    power_bypassed: false,
                     stopped: false,
                     suspended: false,
                     main: true,
@@ -797,6 +803,7 @@ impl Link {
                     generation: 0,
                     state: State::Connecting,
                     interruption: None,
+                    power_bypassed: false,
                     stopped: false,
                     suspended: false,
                     main,
@@ -1001,6 +1008,7 @@ impl Link {
                 .and_then(Weak::upgrade)
                 .filter(|_| inner.state == State::Connected && !inner.suspended)
                 .and_then(|cu| control_unit_dto(&cu.state())),
+            power_bypassed: inner.power_bypassed && inner.state == State::Connected,
         }
     }
 
@@ -1032,6 +1040,7 @@ impl Link {
             }
             inner.state = state;
             inner.interruption = None;
+            inner.power_bypassed = false;
             inner.found = found;
         }
     }
@@ -1043,6 +1052,17 @@ impl Link {
         let changed = inner.generation == generation && inner.interruption != interruption;
         if changed {
             inner.interruption = interruption;
+        }
+        changed
+    }
+
+    /// Notes whether the device's relays cannot take the power from the
+    /// track; whether that changed.
+    fn set_power_bypassed(&self, generation: u64, bypassed: bool) -> bool {
+        let mut inner = self.lock();
+        let changed = inner.generation == generation && inner.power_bypassed != bypassed;
+        if changed {
+            inner.power_bypassed = bypassed;
         }
         changed
     }
@@ -1963,7 +1983,9 @@ pub fn run(
                         target,
                         &mut |id| {
                             let told = watch.look(Instant::now(), controller.interruption());
-                            if link.set_interruption(generation, watch.shown()) {
+                            let bypassed = controller.power_bypassed();
+                            let interrupted = link.set_interruption(generation, watch.shown());
+                            if link.set_power_bypassed(generation, bypassed) || interrupted {
                                 target.changed();
                             }
                             if let Some(interrupted) = told {
