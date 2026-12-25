@@ -531,6 +531,13 @@
     }
   }
 
+  @media (max-width: 350px) {
+    .settings fieldset :global(select) {
+      padding-inline: 4px;
+      font-size: var(--text-xs);
+    }
+  }
+
   .settings {
     display: flex;
     flex-direction: column;

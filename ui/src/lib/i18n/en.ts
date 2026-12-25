@@ -1429,7 +1429,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.controller.carrera_cu_ble': 'Carrera Digital Control Unit (Bluetooth LE)',
   'profiles.controller.bepfe': 'Bepfe-Impulselektronik',
   'profiles.tcp_by': 'Find the device',
-  'profiles.tcp_by.uid': 'On the network by its uid (recommended)',
+  'profiles.tcp_by.uid': 'By its uid (recommended)',
   'profiles.tcp_by.address': 'At a fixed address',
   'profiles.host': 'Address',
   'profiles.host_hint': 'e.g. 192.168.1.20 or osrp-7c1f0a93d2e4.local',

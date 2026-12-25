@@ -1453,7 +1453,7 @@ const de = {
   'profiles.controller.carrera_cu_ble': 'Carrera Digital Control Unit (Bluetooth LE)',
   'profiles.controller.bepfe': 'Bepfe-Impulselektronik',
   'profiles.tcp_by': 'Gerät finden',
-  'profiles.tcp_by.uid': 'Im Netzwerk an seiner uid (empfohlen)',
+  'profiles.tcp_by.uid': 'An seiner uid (empfohlen)',
   'profiles.tcp_by.address': 'An einer festen Adresse',
   'profiles.host': 'Adresse',
   'profiles.host_hint': 'z. B. 192.168.1.20 oder osrp-7c1f0a93d2e4.local',
