@@ -117,9 +117,9 @@ struct Best {
 fn best_laps(known: &Known, days: impl Fn(Day) -> bool) -> BTreeMap<(String, i64), Best> {
     let mut best: BTreeMap<(String, i64), Best> = BTreeMap::new();
     let mut doubtful: BTreeSet<(String, i64)> = BTreeSet::new();
-    let usual = &known.laps().usual_ms;
+    let usual = &known.laps().usual;
     for (own, run) in known.runs() {
-        let Some(&usual) = usual.get(&run.track.id) else {
+        let Some(shortest) = usual.shortest_ms(&run.track.id) else {
             continue;
         };
         for drove in run.entries.iter().flat_map(|entry| &entry.drove) {
@@ -131,7 +131,7 @@ fn best_laps(known: &Known, days: impl Fn(Day) -> bool) -> BTreeMap<(String, i64
             }
             let key = (run.track.id.clone(), driver.id);
             let ms = drove.best_s.map(|best| (best * 1_000.0).round() as u32);
-            if ms.is_some_and(|ms| ms < usual / 2) {
+            if ms.is_some_and(|ms| ms < shortest) {
                 doubtful.insert(key.clone());
             }
             if days(own.day) {

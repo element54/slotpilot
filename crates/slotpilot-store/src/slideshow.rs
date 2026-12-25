@@ -474,6 +474,7 @@ pub fn period_starts(now: i64) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lap_log::UsualLaps;
     use crate::results::tests::sample;
     use crate::results::{RaceResult, ResultCar, ResultEntry, ResultId, ResultTeam};
     use crate::statistics::run_facts;
@@ -819,7 +820,7 @@ mod tests {
                 vec![entry(1, ben(), &[5.0; 30])],
             ),
         ]);
-        let runs = run_facts(&results, 50);
+        let runs = run_facts(&results, 50, &UsualLaps::default());
         let highlights = highlights(&runs, "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z");
         let shown: Vec<(HighlightKind, &str, f64, usize)> = highlights
             .iter()
@@ -843,7 +844,7 @@ mod tests {
             "2026-03-05T18:00:00Z",
             vec![entry(1, anna(), &[5.0, 5.0])],
         )]);
-        let runs = run_facts(&results, 50);
+        let runs = run_facts(&results, 50, &UsualLaps::default());
         // One driver alone wins nothing and is not rated with two laps.
         let kinds: Vec<HighlightKind> =
             highlights(&runs, "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z")

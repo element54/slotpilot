@@ -17,7 +17,7 @@
 //!   named ([`Known::career`]).
 //! - Implausibly short laps are never the most of anything. A lap is too
 //!   short if it took less than half of what laps usually take on its track
-//!   (`LapSums::usual_ms`).
+//!   (`UsualLaps::shortest_ms`).
 //! - What an import does not know (lanes, clock times, lap times) is not
 //!   claimed.
 

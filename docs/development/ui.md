@@ -199,7 +199,7 @@ Rules for all kinds:
 - They count as the activity and the statistics do (`fun_facts/tests.rs` holds them to the same numbers), so results of other installations and runs on the simulator are out.
 - Whoever is not known or goes by a stand-in ("Guest 2", `slotpilot_import::is_placeholder`) has no `Career` and is never named. Drivers come as `ResultDriver` with the year of birth where namesakes need it.
 - Nobody is shown up: no facts on who is last or was punished; `nemesis` is told of the one who wins, and only if the other wins races too.
-- Laps under half the usual time of their track (`LapSums::usual_ms`, the median from 100 laps on) are the most of nothing; laps over three times of it do not count for the driving time and the speed.
+- Laps under half the usual time of their track (`UsualLaps::shortest_ms`, half the median from 100 laps on) are the most of nothing; laps over three times of it do not count for the driving time and the speed.
 - A driver's best lap is that of the statistics (`Drove::best_s`), so also one a result of the past [only names](results.md#the-tracks-own-past): else a step forward could be told of somebody who was faster before.
 - What is not known is not claimed: a lane fact needs nine in ten laps on known lanes, a time of day needs a known clock, a tie has no winner.
 - The track is named only if laps were driven on several.

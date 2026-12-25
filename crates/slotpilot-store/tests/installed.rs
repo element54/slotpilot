@@ -26,6 +26,7 @@ use std::time::Duration;
 use serde_json::Value;
 use slotpilot_core::TimeEnd;
 use slotpilot_store::certificates::CertificateChoice;
+use slotpilot_store::lap_log::UsualLaps;
 use slotpilot_store::{
     Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, ExtensionKind,
     FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, RecordLap, Role, StartLight,
@@ -385,7 +386,7 @@ fn the_results_of_version_0_1_0_give_the_same_best_laps() {
     let results = db.results().unwrap();
 
     let all = StatisticsFilter::default();
-    let runs = run_facts(&results, 50);
+    let runs = run_facts(&results, 50, &UsualLaps::default());
     let anna = driver_statistics(&runs, &all, 7, None).unwrap();
     let best: Vec<_> = anna
         .best_laps

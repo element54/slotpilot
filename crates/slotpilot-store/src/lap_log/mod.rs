@@ -50,7 +50,7 @@ pub use query::{
     LapState, LapTotals, LapsRead, LoggedLap, PassesCounted, TrackLane,
 };
 pub(crate) use sums::LapSum;
-pub use sums::{LAP_ROWS_STEP, LapDrives, LapPlace, LapRows, LapSums, SumUp};
+pub use sums::{LAP_ROWS_STEP, LapDrives, LapPlace, LapRows, LapSums, SumUp, UsualLaps};
 
 /// The tables of the lap log. Times are Unix milliseconds in UTC, lengths
 /// millimetres; what is not known is NULL.

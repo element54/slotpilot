@@ -24,6 +24,9 @@
 //!   without the times of all laps: it counts for whoever drove the entry
 //!   alone, else for the team. How evenly someone lapped comes from single
 //!   laps only.
+//! - Best laps of such a result that are too short to be real ones do not
+//!   count: shorter than its import says, else than half the usual lap time
+//!   of the track, if known ([`UsualLaps`]). The laps themselves do.
 //! - The laps of an entry are those its result counts, as in the lap log:
 //!   without those taken off, with those only known as a number.
 //! - Of the past taken over from another race program, the overall result
@@ -42,6 +45,7 @@ use serde::Serialize;
 
 use crate::db::{Database, DbError};
 use crate::drivers::DriverName;
+use crate::lap_log::UsualLaps;
 use crate::namesakes::{name_newest, show_needed_years};
 use crate::race_moments::{RaceMoments, race_moments};
 use crate::results::{
@@ -214,7 +218,8 @@ pub struct Drove {
     pub driver: Option<ResultDriver>,
     pub laps: usize,
     /// The best of them, also if a result taken over from another race
-    /// program only names it; `None` if the entry was disqualified.
+    /// program only names it; `None` if the entry was disqualified, or if
+    /// none of the past is long enough to be credible.
     pub best_s: Option<f64>,
 }
 
@@ -279,7 +284,15 @@ enum Part {
 
 /// The facts of every result in `results`, oldest first; laps more than
 /// `outlier_percent` slower than the median are left out of the spreads.
-pub fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts> {
+///
+/// Best laps of the past too short to be real ones are left out: shorter
+/// than the import says, else than half of what laps `usual`ly take on the
+/// track.
+pub fn run_facts(
+    results: &[SavedResult],
+    outlier_percent: u32,
+    usual: &UsualLaps,
+) -> Vec<RunFacts> {
     let mut ordered: Vec<&SavedResult> = results
         .iter()
         .filter(|saved| saved.past.is_none() || saved.result.kind != ResultKind::Meeting)
@@ -287,7 +300,7 @@ pub fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts>
     in_driving_order(&mut ordered);
     let mut runs: Vec<RunFacts> = ordered
         .iter()
-        .map(|saved| facts_of(saved, outlier_percent))
+        .map(|saved| facts_of(saved, outlier_percent, usual))
         .collect();
     let days: Vec<&SavedResult> = results
         .iter()
@@ -332,8 +345,9 @@ pub fn last_driven(runs: &[RunFacts]) -> BTreeMap<i64, &str> {
     last
 }
 
-fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
+fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> RunFacts {
     let result = &saved.result;
+    let credible_from = saved.credible_from_s(usual);
     let race = matches!(result.kind, ResultKind::Race | ResultKind::Meeting);
     let overall = result.kind == ResultKind::Meeting;
     let placed = race && result.entries.len() > 1;
@@ -368,7 +382,7 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
             let drove = if overall {
                 Vec::new()
             } else {
-                drove(saved, entry)
+                drove(saved, entry, credible_from)
             };
             let spread_s = if members.is_empty() && !entry.disqualified {
                 consistency.get(index).and_then(|rating| rating.spread_s)
@@ -425,8 +439,9 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32) -> RunFacts {
     }
 }
 
-/// Who drove how many of the laps `entry` of `saved` counts, and their best.
-fn drove(saved: &SavedResult, entry: &ResultEntry) -> Vec<Drove> {
+/// Who drove how many of the laps `entry` of `saved` counts, and their best
+/// of those that took `from` seconds or longer.
+fn drove(saved: &SavedResult, entry: &ResultEntry, from: f64) -> Vec<Drove> {
     let mut drove: Vec<Drove> = Vec::new();
     let mut last = None;
     for (lap, &time) in entry.lap_times_s.iter().enumerate() {
@@ -439,6 +454,7 @@ fn drove(saved: &SavedResult, entry: &ResultEntry) -> Vec<Drove> {
         if !entry.disqualified
             && time.is_finite()
             && time > 0.0
+            && time >= from
             && held.best_s.is_none_or(|best| time < best)
         {
             held.best_s = Some(time);
@@ -450,7 +466,7 @@ fn drove(saved: &SavedResult, entry: &ResultEntry) -> Vec<Drove> {
         let index = last.unwrap_or_else(|| part_of(&mut drove, entry.driver.as_ref()));
         drove[index].laps += more;
     }
-    if let Some((best, driver)) = saved.named_best(entry) {
+    if let Some((best, driver)) = saved.named_best(entry, from) {
         let index = part_of(&mut drove, driver);
         drove[index].best_s = Some(best);
     }
@@ -1492,10 +1508,20 @@ mod tests {
         results
     }
 
+    /// The facts of `results` while no usual lap time is known.
+    fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts> {
+        super::run_facts(results, outlier_percent, &UsualLaps::default())
+    }
+
     /// The best lap in seconds of driver `id` in `results`: that of the
     /// overview, which has to be that of their own page.
     fn best_of(results: &[SavedResult], id: i64) -> Option<f64> {
-        let runs = run_facts(results, 50);
+        best_with(results, &UsualLaps::default(), id)
+    }
+
+    /// The same where laps usually take `usual`.
+    fn best_with(results: &[SavedResult], usual: &UsualLaps, id: i64) -> Option<f64> {
+        let runs = super::run_facts(results, 50, usual);
         let home = StatisticsFilter {
             track: Some("home".to_owned()),
             ..all()
@@ -1667,6 +1693,87 @@ mod tests {
         });
         assert_eq!(best_of(&past, 1), Some(4.0));
         assert_eq!(best_of(&past, 2), Some(4.4));
+    }
+
+    /// Laps on the track of the tests usually take 4 s.
+    fn usual() -> UsualLaps {
+        UsualLaps([("home".to_owned(), 4_000)].into())
+    }
+
+    /// A past race of three that name a best lap a sensor made: Anna without
+    /// lap times, Ben with credible ones, Cleo with a single lap as short.
+    fn wrong_times(records_from_ms: Option<u32>) -> Vec<SavedResult> {
+        let mut results = past(vec![race(
+            ResultKind::Race,
+            DAY_1,
+            vec![
+                past_entry(1, Some(anna()), (20, 0.079), &[]),
+                past_entry(2, Some(ben()), (20, 0.3), &[4.3, 4.2]),
+                past_entry(3, Some(cleo()), (20, 0.5), &[4.6, 0.5, 4.5]),
+            ],
+        )]);
+        results[0].past = Some(crate::results::Past {
+            import: 1,
+            records_from_ms,
+        });
+        results
+    }
+
+    #[test]
+    fn past_best_laps_too_short_to_be_real_do_not_count() {
+        for (from_ms, usual) in [(Some(2_700), UsualLaps::default()), (None, usual())] {
+            let results = wrong_times(from_ms);
+            let best = |id| best_with(&results, &usual, id);
+            assert_eq!([best(1), best(2), best(3)], [None, Some(4.2), Some(4.5)]);
+            // Everything else stays.
+            let runs = super::run_facts(&results, 50, &usual);
+            let anna = figures_of(&runs, 1);
+            assert_eq!((anna.races, anna.wins, anna.laps), (1, 1, 20));
+            assert_eq!(figures_of(&runs, 3).laps, 20);
+            assert_eq!(runs[0].entries[2].place, Some(3));
+        }
+    }
+
+    #[test]
+    fn without_a_usual_lap_time_every_past_best_lap_counts() {
+        let results = wrong_times(None);
+        assert_eq!(best_of(&results, 1), Some(0.079));
+        let elsewhere = UsualLaps([("away".to_owned(), 4_000)].into());
+        assert_eq!(best_with(&results, &elsewhere, 2), Some(0.3));
+    }
+
+    #[test]
+    fn a_past_best_lap_at_the_limit_counts() {
+        let named = |best| {
+            let entry = past_entry(1, Some(anna()), (20, best), &[]);
+            past(vec![race(ResultKind::Race, DAY_1, vec![entry])])
+        };
+        assert_eq!(best_with(&named(2.0), &usual(), 1), Some(2.0));
+        assert_eq!(best_with(&named(1.999), &usual(), 1), None);
+        // What the import says goes before the usual time, either way.
+        for (from_ms, best) in [(1_501, None), (1_500, Some(1.5))] {
+            let mut results = named(1.5);
+            results[0].past.as_mut().unwrap().records_from_ms = Some(from_ms);
+            assert_eq!(best_with(&results, &usual(), 1), best);
+        }
+    }
+
+    #[test]
+    fn a_named_best_lap_counts_beside_a_single_one_too_short() {
+        let entry = past_entry(1, Some(anna()), (20, 3.9), &[0.2, 4.1]);
+        let results = past(vec![race(ResultKind::Race, DAY_1, vec![entry])]);
+        assert_eq!(best_with(&results, &usual(), 1), Some(3.9));
+    }
+
+    #[test]
+    fn short_laps_measured_here_or_elsewhere_count() {
+        let short = entry(1, Some(anna()), &[0.5, 4.1]);
+        let mut results = saved(vec![race(ResultKind::Race, DAY_1, vec![short])]);
+        assert_eq!(best_with(&results, &usual(), 1), Some(0.5));
+        results[0].imported = true;
+        let runs = super::run_facts(&results, 50, &usual());
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        assert_eq!(anna.best_laps[0].time_s, 0.5);
     }
 
     #[test]

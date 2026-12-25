@@ -701,7 +701,7 @@ fn laps_are_told_apart_by_what_they_usually_take_on_their_track() {
         .unwrap();
     db.take_over_results(1_000, |_| false).unwrap();
     let sums = db.lap_sums(&time).unwrap();
-    assert!(sums.usual_ms.is_empty());
+    assert!(sums.usual.0.is_empty());
     assert!(sums.laps.iter().all(|sum| sum.short + sum.timed == 0));
 
     // One just too short, one just long enough, one of a car that stood
@@ -717,7 +717,7 @@ fn laps_are_told_apart_by_what_they_usually_take_on_their_track() {
     db.save_result("odd", &result).unwrap();
     db.take_over_results(1_000, |_| false).unwrap();
     let sums = db.lap_sums(&time).unwrap();
-    assert_eq!(sums.usual_ms.values().collect::<Vec<_>>(), [&4_000]);
+    assert_eq!(sums.usual.0.values().collect::<Vec<_>>(), [&4_000]);
     let total = |of: fn(&crate::lap_log::LapSum) -> u64| sums.laps.iter().map(of).sum::<u64>();
     assert_eq!(total(|sum| sum.laps), 103);
     assert_eq!(total(|sum| sum.short), 1);

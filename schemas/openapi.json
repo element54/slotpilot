@@ -53648,7 +53648,7 @@
     },
     "/api/statistics": {
       "get": {
-        "description": "The key figures of every driver, car and saved team with saved results\nthe filter lets through (races, wins, podiums, disqualifications, laps;\nthe best lap only with a track profile chosen), most wins first, and\nevery track profile with saved results. Races are races, mini races\nand races in heats as a whole; a race of a single entry is no win; a\ndisqualified entry drove the race without a place, those behind move\nup; a team's place counts for each of its drivers, apart as well. Laps\nand best laps come from every kind of run, each lap for the driver who\ndrove it.\n\nRole: none.",
+        "description": "The key figures of every driver, car and saved team with saved results\nthe filter lets through (races, wins, podiums, disqualifications, laps;\nthe best lap only with a track profile chosen), most wins first, and\nevery track profile with saved results. Races are races, mini races\nand races in heats as a whole; a race of a single entry is no win; a\ndisqualified entry drove the race without a place, those behind move\nup; a team's place counts for each of its drivers, apart as well. Laps\nand best laps come from every kind of run, each lap for the driver who\ndrove it. Best laps of results from a data import that are too short to\nbe real ones are left out: shorter than the shortest lap time chosen with\nit for the records, else than half the usual one of the track.\n\nRole: none.",
         "operationId": "getStatistics",
         "parameters": [
           {

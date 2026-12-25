@@ -34,7 +34,7 @@ pub(crate) struct LapSum {
     /// their drive began.
     pub clock_known: bool,
     /// Those of them that took too short a time to be real laps: less than
-    /// half the usual one ([`LapSums::usual_ms`]).
+    /// half the usual one ([`UsualLaps::shortest_ms`]).
     pub short: u64,
     /// Those of them that took a credible time, and how long together,
     /// without pauses: neither too short nor longer than three usual ones,
@@ -78,6 +78,19 @@ pub(crate) struct DeletedSum {
 /// known.
 const USUAL_FROM: usize = 100;
 
+/// What a lap usually takes on each track, by its id, in milliseconds: the
+/// median of all with a time, from 100 of them on.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct UsualLaps(pub(crate) BTreeMap<String, u32>);
+
+impl UsualLaps {
+    /// The shortest credible lap time on `track`, half the usual one: a lap
+    /// that took less was no real one. `None` if the usual one is not known.
+    pub(crate) fn shortest_ms(&self, track: &str) -> Option<u32> {
+        self.0.get(track).map(|usual| usual / 2)
+    }
+}
+
 /// Every lap of the log, by drive, lane and minute, whatever became of it.
 #[derive(Debug, Clone, Default)]
 pub struct LapSums {
@@ -88,9 +101,7 @@ pub struct LapSums {
     /// saved here: runs on the simulator, and the overall results of races
     /// in heats.
     pub(crate) left_out: BTreeSet<i64>,
-    /// What a lap usually takes on each track, by its id: the median of
-    /// all with a time, from 100 of them on.
-    pub(crate) usual_ms: BTreeMap<String, u32>,
+    pub(crate) usual: UsualLaps,
 }
 
 /// Rows of the log as read.
@@ -156,7 +167,28 @@ impl SumUp {
         !rows.is_empty()
     }
 
+    /// What a lap usually takes on each track.
+    pub fn usual(&self, known: &LapDrives) -> UsualLaps {
+        let drives = known.drives.iter();
+        let tracks: HashMap<i64, &str> = drives
+            .filter_map(|(id, drive, _)| Some((*id, drive.track.as_deref()?)))
+            .collect();
+        let mut times: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
+        for ((drive, ..), held) in &self.laps {
+            if let Some(track) = tracks.get(drive) {
+                times.entry(track).or_default().extend(&held.times_ms);
+            }
+        }
+        let known = times.into_iter().filter(|(_, t)| t.len() >= USUAL_FROM);
+        let usual = known.map(|(track, mut times)| {
+            let middle = times.len() / 2;
+            (track.to_owned(), *times.select_nth_unstable(middle).1)
+        });
+        UsualLaps(usual.collect())
+    }
+
     pub fn finish(self, known: LapDrives, time: &LocalTime) -> LapSums {
+        let usual = self.usual(&known);
         let mut index = HashMap::with_capacity(known.drives.len());
         let mut drives = Vec::with_capacity(known.drives.len());
         for (id, mut drive, lengths) in known.drives {
@@ -166,7 +198,6 @@ impl SumUp {
             index.insert(id, drives.len());
             drives.push(drive);
         }
-        let usual_ms = usual(&self.laps, &index, &drives);
         let mut days = time.days();
         let laps = self.laps.into_iter();
         let laps = laps.filter_map(|((drive, minute, lane, length_mm, clock_known), held)| {
@@ -175,9 +206,11 @@ impl SumUp {
             let drive = *index.get(&drive)?;
             let track = drives[drive].track.as_ref();
             let (mut short, mut timed, mut time_ms) = (0, 0, 0);
-            if let Some(&usual) = track.and_then(|track| usual_ms.get(track)) {
+            let known =
+                track.and_then(|track| Some((usual.0.get(track)?, usual.shortest_ms(track)?)));
+            if let Some((usual, shortest)) = known {
                 for time in held.times_ms {
-                    if time < usual / 2 {
+                    if time < shortest {
                         short += 1;
                     } else if time <= usual.saturating_mul(3) {
                         timed += 1;
@@ -208,31 +241,9 @@ impl SumUp {
             deleted: deleted.collect(),
             left_out: known.left_out,
             drives,
-            usual_ms,
+            usual,
         }
     }
-}
-
-/// What a lap usually takes on each track.
-fn usual(
-    laps: &HashMap<Key, Held>,
-    index: &HashMap<i64, usize>,
-    drives: &[SummedDrive],
-) -> BTreeMap<String, u32> {
-    let mut times: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
-    for ((drive, ..), held) in laps {
-        let drive = index.get(drive).map(|&drive| &drives[drive]);
-        if let Some(track) = drive.and_then(|drive| drive.track.as_deref()) {
-            times.entry(track).or_default().extend(&held.times_ms);
-        }
-    }
-    let known = times.into_iter().filter(|(_, t)| t.len() >= USUAL_FROM);
-    known
-        .map(|(track, mut times)| {
-            let middle = times.len() / 2;
-            (track.to_owned(), *times.select_nth_unstable(middle).1)
-        })
-        .collect()
 }
 
 impl Database {
@@ -341,5 +352,13 @@ impl Database {
         let mut sums = SumUp::default();
         while sums.add(self.lap_rows(sums.last(), 7)?) {}
         Ok(sums.finish(self.lap_drives()?, time))
+    }
+
+    /// What a lap usually takes on each track, in one go.
+    #[cfg(test)]
+    pub(crate) fn usual_laps(&self) -> UsualLaps {
+        let mut sums = SumUp::default();
+        while sums.add(self.lap_rows(sums.last(), 7).unwrap()) {}
+        sums.usual(&self.lap_drives().unwrap())
     }
 }

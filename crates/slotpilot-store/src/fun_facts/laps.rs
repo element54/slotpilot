@@ -98,7 +98,7 @@ fn place_of(
 fn credible(known: &Known, sum: &LapSum) -> Option<u64> {
     let laps = known.laps();
     let track = laps.drives[sum.drive].track.as_ref()?;
-    let shortest = (*laps.usual_ms.get(track)? / 2).max(1);
+    let shortest = laps.usual.shortest_ms(track)?.max(1);
     let credible = sum.laps - sum.short;
     (credible <= u64::from(60_000 / shortest) + 1).then_some(credible)
 }

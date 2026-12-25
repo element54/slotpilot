@@ -4711,7 +4711,9 @@ export interface paths {
      *     disqualified entry drove the race without a place, those behind move
      *     up; a team's place counts for each of its drivers, apart as well. Laps
      *     and best laps come from every kind of run, each lap for the driver who
-     *     drove it.
+     *     drove it. Best laps of results from a data import that are too short to
+     *     be real ones are left out: shorter than the shortest lap time chosen with
+     *     it for the records, else than half the usual one of the track.
      *
      *     Role: none.
      */

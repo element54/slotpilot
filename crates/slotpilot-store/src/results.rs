@@ -20,6 +20,7 @@ use crate::command_log::CommandGiver;
 use crate::consistency::EntryConsistency;
 use crate::csv::csv_row;
 use crate::db::{Database, DbError};
+use crate::lap_log::UsualLaps;
 use crate::namesakes::with_year;
 use crate::profile::DeviceId;
 use crate::result_corrections::ResultCorrection;
@@ -1081,22 +1082,45 @@ impl SavedResult {
         }
     }
 
+    /// Whether what laps usually take on its track decides which of its best
+    /// laps the statistics believe ([`run_facts`](crate::run_facts)).
+    pub fn needs_usual_laps(&self) -> bool {
+        !self.imported
+            && self.result.kind != ResultKind::Meeting
+            && (self.past).is_some_and(|past| past.records_from_ms.is_none())
+    }
+
+    /// The shortest best lap of it that the statistics believe, in seconds:
+    /// for a result of the past what its import says, else half of what
+    /// laps `usual`ly take on its track; 0 if neither is known, for one
+    /// measured here, whose lanes have a shortest lap time of their own, and
+    /// for one of another installation.
+    pub(crate) fn credible_from_s(&self, usual: &UsualLaps) -> f64 {
+        let past = self.past.filter(|_| !self.imported);
+        let from_ms = past.and_then(|past| {
+            (past.records_from_ms).or_else(|| usual.shortest_ms(&self.result.track.id))
+        });
+        from_ms.map_or(0.0, |ms| f64::from(ms) / 1_000.0)
+    }
+
     /// The best lap in seconds that `entry` names but none of its single
-    /// laps is, and who drove it: `None` for a team of which nobody knows
-    /// who did. Results taken over from another race program often name a
-    /// best lap without the times of all laps; one measured here has every
-    /// lap there is a time for, so only those count. There is none for a
-    /// disqualified entry, one of which nobody knows who drove it, and in
-    /// an overall result, whose heats have it.
+    /// laps is, among those that took `from` seconds or longer, and who
+    /// drove it: `None` for a team of which nobody knows who did. Results
+    /// taken over from another race program often name a best lap without
+    /// the times of all laps; one measured here has every lap there is a
+    /// time for, so only those count. There is none for a disqualified
+    /// entry, one of which nobody knows who drove it, and in an overall
+    /// result, whose heats have it.
     pub(crate) fn named_best<'a>(
         &self,
         entry: &'a ResultEntry,
+        from: f64,
     ) -> Option<(f64, Option<&'a ResultDriver>)> {
         let taken_over = self.past.is_some() || entry.untimed_laps != 0;
         if !taken_over || entry.disqualified || self.result.kind == ResultKind::Meeting {
             return None;
         }
-        let credible = |time: f64| time.is_finite() && time > 0.0;
+        let credible = |time: f64| time.is_finite() && time > 0.0 && time >= from;
         let best = entry.best_lap_s.filter(|&best| credible(best))?;
         if (entry.lap_times_s.iter()).any(|&time| credible(time) && time <= best) {
             return None;

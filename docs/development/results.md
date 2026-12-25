@@ -80,7 +80,12 @@ A [data import](data-import.md) brings results this track saw before SlotPilot. 
   - Laps struck in a qualifying take the named one first, as it is the best for certain. Then the best lap is the best of the laps with a time that are left; without any, there is none, as nobody knows it.
   - Every other penalty and laps added or taken off by number leave it. Splitting a lap or changing its time only replaces it if that makes a faster one.
   - While `best_lap_s` is another one, `named_best_lap_s` keeps the named one, so taking the penalty or correction back brings it back. Results measured here never have it.
-- **No filter for wrong times:** statistics count every best lap above 0 s, measured or taken over, so one a sensor made is there too. Only the records have a shortest credible time, and the [fun facts](ui.md#fun-facts) leave out who has a best lap under half the usual time.
+- **Best laps too short to be real ones,** as a sensor makes them, are left out of the statistics (`SavedResult::credible_from_s`):
+  - The limit is the import's `records_from_ms`. Without one it is half of what laps usually take on the track, the rule of the [fun facts](ui.md#fun-facts) (`UsualLaps::shortest_ms`). If that is not known either (under 100 laps with a time in the lap log), nothing is left out. A lap at the limit counts.
+  - It goes for the best lap a result names and for its single laps. The best credible lap left is the best lap, else there is none. Laps, races and places stay, and the result itself shows what was taken over.
+  - `run_facts` does it once for everything made from its facts: the figures of drivers, cars and teams, the development of the best lap, the slide show and the fun facts. It works on results imported before, as nothing of it is stored.
+  - Consistency is rated as the result itself shows it, with every lap.
+  - Results measured here count with every lap, as in the records: the lanes have a shortest lap time of their own. So do those of other installations, whose best laps are under a track of their own that has no usual time here. The fun facts also leave out who has a best lap measured here under half the usual time.
 - **The slide show's** latest races leave them out.
 - **Laps without times:** `untimed_laps` of an entry says how many laps it counts beyond `lap_times_s`, so a penalty or a correction later starts from the right number. Entries with neither lane nor driver cannot be told apart if there are several: penalties and corrections refuse them (`RaceResult::entry_of`).
 
@@ -438,7 +443,7 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
 - A race of one entry is driven but no win or podium.
 - A disqualified entry drove the race without a place (`disqualified` counted apart), and those behind move up.
 - A team's place counts for each of its drivers, counted apart as well (`*_in_team`).
-- Laps and best laps of every kind of run go to the driver who drove them; also a best lap a result of the past [only names](#the-tracks-own-past), without a lap more being counted. Consistency and the lap time analysis use single lap times only.
+- Laps and best laps of every kind of run go to the driver who drove them; also a best lap a result of the past [only names](#the-tracks-own-past), without a lap more being counted, but none of the past too short to be a real one. Consistency and the lap time analysis use single lap times only.
 - Reaction times go to the driver who started the entry; a car and a saved team count those of their entries. `Figures` has the best and the mean (`best_reaction_s`, `mean_reaction_s`, `null` without any, as for results saved before reaction times were kept); the count and sum behind the mean stay out of the API (`#[serde(skip)]`). They follow the filter like every other figure.
 - A saved team has figures of its own.
 - Names are those of the newest result (else of the roster, for a driver, car or team without results; else `unknown_*`).
@@ -465,6 +470,7 @@ Each takes `track`, `series` and either `from` and `to` or a `period` by name (`
 
 The server keeps the facts (`StatisticsState`) until the store's `results_stamp` changes or the consistency threshold changes. `results_stamp` is a process-wide counter that every save, replacement and deletion of a result and every database opened, such as a restore, advances.
 
+- Only if a result of the past has no limit for its best laps does it also read the lap log for the usual lap times (`StatisticsState::read_laps`, in steps that let go of the database, as for the activity). Laps driven since the results last changed do not count in them yet.
 - It works the facts out anew outside the database's lock: it holds the database only to fetch the stored rows (`Database::unread_results`), read after it is let go.
 - Requests that find them stale at once (after a heat, from the slide show and every statistics page) wait for one of them to work them out (`StatisticsState::facts`, single-flight).
 - A request holds the database only for the series of its filter and the names it looks up, not while its figures are worked out.

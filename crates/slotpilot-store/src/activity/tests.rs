@@ -170,8 +170,8 @@ impl Track {
     }
 
     pub fn source(&self) -> ActivitySource {
-        let facts = run_facts(&self.db.results().unwrap(), 50);
         let laps = self.db.lap_sums(&berlin()).unwrap();
+        let facts = run_facts(&self.db.results().unwrap(), 50, &laps.usual);
         ActivitySource::new(Arc::new(facts), laps, &berlin())
     }
 
@@ -902,7 +902,7 @@ fn it_agrees_with_the_lap_log_and_the_statistics() {
     }
     let agree = |when: &str| {
         let source = track.source();
-        let facts = run_facts(&track.db.results().unwrap(), 50);
+        let facts = run_facts(&track.db.results().unwrap(), 50, &track.db.usual_laps());
         for pair in bounds.chunks(2) {
             let (from, to) = (pair[0].clone().min(pair[1].clone()), pair[1].clone());
             let filter = StatisticsFilter {
@@ -1012,7 +1012,7 @@ fn measure_the_activity_of_many_laps() {
             let kept = laps.laps.len();
             let read = begun.elapsed();
             let step = std::time::Instant::now();
-            let facts = Arc::new(run_facts(&track.db.results().unwrap(), 50));
+            let facts = Arc::new(run_facts(&track.db.results().unwrap(), 50, &laps.usual));
             let of_facts = step.elapsed();
             let step = std::time::Instant::now();
             let source = ActivitySource::new(facts, laps, &time);

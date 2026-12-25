@@ -80,7 +80,7 @@ The tabs **Drivers** (with the saved teams below, under **Teams**) and **Cars** 
 | **Wins**, **Podiums** | Places 1, and 1 to 3, in races of more than one driver. A disqualified driver has no place, and those behind move up. |
 | **DSQ** | Races in which the driver was disqualified. |
 | **Laps** | Every lap driven, in every kind of run, practice and qualifying too. |
-| **Best lap** | The best lap on the chosen track; only when a **Track** is chosen. Of a result from a [data import](../operations/data-import.md#records-and-statistics) without single lap times, the best lap it names counts. |
+| **Best lap** | The best lap on the chosen track; only when a **Track** is chosen. Of a result from a [data import](../operations/data-import.md#records-and-statistics) without single lap times, the best lap it names counts. Imported times too short to be real ones are left out. |
 
 Teams in the figures:
 

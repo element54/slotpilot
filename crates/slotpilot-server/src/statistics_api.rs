@@ -19,17 +19,21 @@ use axum::extract::{Path, Query, State};
 use axum::middleware;
 use serde::Deserialize;
 use slotpilot_core::LockExt;
+use slotpilot_store::lap_log::{LAP_ROWS_STEP, LapDrives, SumUp, UsualLaps};
 use slotpilot_store::{
     CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, LocalTime, Period, ResultCar,
-    ResultDriver, RunFacts, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview, TeamId,
-    TeamStatistics, car_statistics, driver_statistics, duel, overview, run_facts, team_statistics,
-    utc_instant, with_practice,
+    ResultDriver, RunFacts, SavedResult, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview,
+    TeamId, TeamStatistics, car_statistics, driver_statistics, duel, overview, run_facts,
+    team_statistics, utc_instant, with_practice,
 };
 use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, same_origin_only};
+
+/// How often the lap log is read again if it changed meanwhile.
+const READ_AGAIN: usize = 3;
 
 /// The facts of the saved results, and what they were worked out from.
 struct Kept {
@@ -97,7 +101,15 @@ impl StatisticsState {
                 db.past_practice().map_err(internal)?,
             )
         };
-        let runs = run_facts(&rows.read(), outlier_percent);
+        let results = rows.read();
+        // Only for best laps an import brought without a limit of their own.
+        let usual = if results.iter().any(SavedResult::needs_usual_laps) {
+            let (laps, drives, _) = self.read_laps()?;
+            laps.usual(&drives)
+        } else {
+            UsualLaps::default()
+        };
+        let runs = run_facts(&results, outlier_percent, &usual);
         let facts = Arc::new(with_practice(runs, practice));
         #[cfg(test)]
         self.worked_out.lock_or_recover().push(stamp);
@@ -107,6 +119,29 @@ impl StatisticsState {
             facts: facts.clone(),
         });
         Ok(facts)
+    }
+
+    /// The lap log, read in steps that let go of the database in between,
+    /// and its stamp before. If it changes meanwhile, laps could be missed
+    /// or read twice, so it is read again, [`READ_AGAIN`] times at most.
+    pub(crate) fn read_laps(&self) -> Result<(SumUp, LapDrives, u64), ApiError> {
+        let laps_stamp = || self.db.lock_or_recover().laps_stamp();
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let stamp = laps_stamp();
+            let mut sums = SumUp::default();
+            loop {
+                let rows = (self.db.lock_or_recover()).lap_rows(sums.last(), LAP_ROWS_STEP);
+                if !sums.add(rows.map_err(internal)?) {
+                    break;
+                }
+            }
+            let drives = self.db.lock_or_recover().lap_drives().map_err(internal)?;
+            if laps_stamp() == stamp || tries == READ_AGAIN {
+                return Ok((sums, drives, stamp));
+            }
+        }
     }
 
     /// The facts kept, if they are those of the results in `db` as they
@@ -273,7 +308,9 @@ async fn with_facts<K, T: Send + 'static>(
 /// disqualified entry drove the race without a place, those behind move
 /// up; a team's place counts for each of its drivers, apart as well. Laps
 /// and best laps come from every kind of run, each lap for the driver who
-/// drove it.
+/// drove it. Best laps of results from a data import that are too short to
+/// be real ones are left out: shorter than the shortest lap time chosen with
+/// it for the records, else than half the usual one of the track.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -510,6 +547,7 @@ pub(crate) mod tests {
     use axum::body::Body;
     use axum::http::{Method, StatusCode};
     use serde_json::{Value, json};
+    use slotpilot_store::lap_log::{FreeLap, FreeLaps};
     use slotpilot_store::{
         DriverInput, RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultEntry, ResultKind,
         ResultLength, ResultProfile,
@@ -907,6 +945,53 @@ pub(crate) mod tests {
                 &body,
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_past_best_lap_far_under_the_usual_time_is_left_out() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("slotpilot.db");
+        let db = Arc::new(Mutex::new(Database::open(&path).unwrap()));
+        let f = Fixture {
+            service: router(StatisticsState::new(db.clone())).split_for_parts().0,
+            db,
+        };
+        let mut result = race("2014-03-01T18:00:00Z");
+        for (entry, best) in result.entries.iter_mut().zip([0.3, 2.0]) {
+            entry.untimed_laps = entry.laps as i64;
+            entry.lap_times_s.clear();
+            entry.best_lap_s = Some(best);
+        }
+        f.save(&result);
+        let tables = rusqlite::Connection::open(&path).unwrap();
+        (tables.execute("UPDATE results SET import = 1", [])).unwrap();
+        let best_laps = async || {
+            let (_, body) = f.get("/api/statistics?track=home").await;
+            let rows = body["drivers"].as_array().unwrap();
+            let bests = rows.iter().map(|row| row["best_lap_s"].clone());
+            bests.collect::<Vec<_>>()
+        };
+        assert_eq!(best_laps().await, [json!(0.3), json!(2.0)]);
+
+        // From 100 laps on it is known that they usually take 4 s.
+        let lap = |lap: i64| FreeLap {
+            lane: 1,
+            ended_ms: 1_800_000_000_000 + lap * 4_000,
+            time_ms: 4_000,
+            device: None,
+        };
+        let free = FreeLaps {
+            track: ("home".into(), "Home".into()),
+            lane_lengths_mm: Vec::new(),
+            laps: (0..100).map(lap).collect(),
+            passes: Vec::new(),
+        };
+        f.db.lock().unwrap().log_free_laps(&free).unwrap();
+        // They are worked out anew once the results change.
+        let mut elsewhere = race("2026-03-01T18:00:00Z");
+        elsewhere.track.id = "away".to_owned();
+        f.save(&elsewhere);
+        assert_eq!(best_laps().await, [Value::Null, json!(2.0)]);
     }
 
     /// The stamps the facts of `state` were worked out for, checked to

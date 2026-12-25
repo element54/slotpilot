@@ -300,7 +300,7 @@ fn laps_in<'a>(
         index: Some(index),
         driver: entry.lap_driver(index),
     });
-    let named = saved.named_best(entry).map(|(time_s, driver)| Lap {
+    let named = saved.named_best(entry, from).map(|(time_s, driver)| Lap {
         time_s,
         index: None,
         driver,
@@ -870,6 +870,13 @@ mod tests {
         let mut out = past(1, run("home", &[], &[]), Some(3_000), [3.8, 0.0]);
         out.result.entries[0].disqualified = true;
         assert_eq!(track_record(&[out], "home"), None);
+    }
+
+    #[test]
+    fn a_named_best_lap_counts_beside_a_single_one_too_short() {
+        let result = run("home", &[0.2, 4.0], &[]);
+        let results = [past(1, result, Some(3_000), [3.8, 0.0])];
+        assert_eq!(track_record(&results, "home"), Some(3.8));
     }
 
     #[test]

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use crate::activity::{ActivityQuery, ActivitySource, LaneLengths};
 use crate::calendar::LocalTime;
 use crate::drivers::DriverId;
+use crate::lap_log::UsualLaps;
 use crate::results::{
     RaceResult, ResultCar, ResultDriver, ResultId, ResultKind, ResultTeam, SavedResult,
 };
@@ -384,7 +385,7 @@ impl Club {
     fn laps_in_statistics(&self) -> usize {
         let results = self.db.results().expect("results");
         let facts = crate::with_practice(
-            crate::run_facts(&results, 20),
+            crate::run_facts(&results, 20, &self.db.usual_laps()),
             self.db.past_practice().expect("practice"),
         );
         let all = overview(&facts, &StatisticsFilter::default());
@@ -841,7 +842,7 @@ fn a_best_lap_counts_without_lap_times() {
     let results = club.db.results().expect("results");
     let track = &race.result.track.id;
     assert_eq!(crate::track_record(&results, track), Some(best));
-    let runs = crate::run_facts(&results, 50);
+    let runs = crate::run_facts(&results, 50, &UsualLaps::default());
     let all = crate::StatisticsFilter::default();
     let page = crate::driver_statistics(&runs, &all, driver, None).expect("the driver");
     let laps = page.best_laps.iter();
@@ -947,7 +948,8 @@ fn the_overall_result_of_a_day_counts_no_laps_of_its_own() {
         runs: Some(runs.into_iter().collect()),
         ..crate::StatisticsFilter::default()
     };
-    let drivers = crate::overview(&crate::run_facts(&days, 50), &filter).drivers;
+    let drivers =
+        crate::overview(&crate::run_facts(&days, 50, &UsualLaps::default()), &filter).drivers;
     let laps: Vec<usize> = drivers.iter().map(|row| row.figures.laps).collect();
     assert_eq!(laps, [10, 9]);
 }
@@ -961,7 +963,11 @@ fn the_past_is_activity_of_the_track() {
     let time = LocalTime::of_this_computer();
     let activity = |club: &Club| {
         let facts = with_practice(
-            crate::run_facts(&club.db.results().expect("results"), 20),
+            crate::run_facts(
+                &club.db.results().expect("results"),
+                20,
+                &club.db.usual_laps(),
+            ),
             club.db.past_practice().expect("practice"),
         );
         let laps = club.db.lap_sums(&time).expect("laps");

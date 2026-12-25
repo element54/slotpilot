@@ -15,7 +15,7 @@ use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use axum::middleware;
 use slotpilot_core::LockExt;
-use slotpilot_store::lap_log::{LAP_ROWS_STEP, LapPlace, LapSums, SumUp};
+use slotpilot_store::lap_log::LapPlace;
 use slotpilot_store::{Activity, ActivityQuery, ActivitySource, LaneLengths, LocalTime, RunFacts};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -25,8 +25,6 @@ use crate::statistics_api::{FilterQuery, StatisticsState, filter_of};
 
 /// How old the laps counted may be while only the lap log changes.
 const MIN_AGE: Duration = Duration::from_secs(30);
-/// How often the lap log is read again if it changed meanwhile.
-const READ_AGAIN: usize = 3;
 
 /// What is counted, and what it was put together from.
 struct Kept {
@@ -92,7 +90,10 @@ impl ActivityState {
             return Ok(source);
         }
         let time = LocalTime::of_this_computer();
-        let (laps, laps_stamp) = self.lap_sums(&time)?;
+        // If the laps changed each time they were read, what was read last
+        // goes until [`MIN_AGE`] is over.
+        let (laps, drives, laps_stamp) = self.statistics.read_laps()?;
+        let laps = laps.finish(drives, &time);
         let source = Arc::new(ActivitySource::new(facts.clone(), laps, &time));
         *self.kept.lock_or_recover() = Some(Kept {
             facts,
@@ -113,30 +114,6 @@ impl ActivityState {
 
     fn laps_stamp(&self) -> u64 {
         self.statistics.db.lock_or_recover().laps_stamp()
-    }
-
-    /// The lap log summed up, read in steps that let go of the database in
-    /// between, and its stamp before. If it changes meanwhile, laps could be
-    /// missed or read twice, so it is read again; if it changes each time,
-    /// what was read last goes until [`MIN_AGE`] is over.
-    fn lap_sums(&self, time: &LocalTime) -> Result<(LapSums, u64), ApiError> {
-        let db = &self.statistics.db;
-        let mut tries = 0;
-        loop {
-            tries += 1;
-            let stamp = self.laps_stamp();
-            let mut sums = SumUp::default();
-            loop {
-                let rows = db.lock_or_recover().lap_rows(sums.last(), LAP_ROWS_STEP);
-                if !sums.add(rows.map_err(internal)?) {
-                    break;
-                }
-            }
-            let drives = db.lock_or_recover().lap_drives().map_err(internal)?;
-            if self.laps_stamp() == stamp || tries == READ_AGAIN {
-                return Ok((sums.finish(drives, time), stamp));
-            }
-        }
     }
 }
 
