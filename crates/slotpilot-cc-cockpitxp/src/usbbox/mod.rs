@@ -250,10 +250,10 @@ pub struct Identity {
 
 impl Identity {
     /// How the service tells this box apart from others:
-    /// `legacy-usb-box:<box number>`, a box whose firmware does not know
+    /// `cockpitxp-usb-box:<box number>`, a box whose firmware does not know
     /// its number counting as number 1, as when it is looked for.
     pub fn device_id(&self) -> String {
-        format!("legacy-usb-box:{}", self.box_number.unwrap_or(1))
+        format!("cockpitxp-usb-box:{}", self.box_number.unwrap_or(1))
     }
 }
 
@@ -691,7 +691,7 @@ mod tests {
         let (fake, state) = FakeBox::new();
         lock(&state).box_number = 2;
         let info = start(fake, config(), timing()).unwrap().controller.info();
-        assert_eq!(info.device_id.as_deref(), Some("legacy-usb-box:2"));
+        assert_eq!(info.device_id.as_deref(), Some("cockpitxp-usb-box:2"));
         assert_eq!(info.pins.len(), 8);
         assert!(
             info.pins
@@ -731,7 +731,7 @@ mod tests {
         lock(&state).firmware = (3, 5);
         lock(&state).box_number = 4;
         let info = start(fake, config(), timing()).unwrap().controller.info();
-        assert_eq!(info.device_id.as_deref(), Some("legacy-usb-box:1"));
+        assert_eq!(info.device_id.as_deref(), Some("cockpitxp-usb-box:1"));
     }
 
     #[test]

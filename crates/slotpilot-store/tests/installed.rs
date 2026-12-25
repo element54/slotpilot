@@ -518,7 +518,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 18));
+    assert_eq!((pending.from, pending.to), (12, 19));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
@@ -528,6 +528,64 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     drop(db);
     assert_eq!(schema_of(&path), new_schema());
     assert_eq!(pending_migrations(&path).unwrap(), None);
+}
+
+/// The pins of the devices 0.1.0 and 0.2.0 called legacy stay known, under
+/// the ids the connectors give today.
+#[test]
+fn the_pins_of_the_devices_once_called_legacy_stay_known() {
+    let folder = tempfile::tempdir().unwrap();
+    let of_0_1_0 = folder.path().join("v0.1.0.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &of_0_1_0).unwrap();
+    let of_0_2_0 = folder.path().join("v0.2.0.db");
+    let conn = rusqlite::Connection::open(&of_0_2_0).unwrap();
+    conn.execute_batch(SCHEMA_OF_0_2_0).unwrap();
+    conn.execute_batch("PRAGMA user_version = 12;").unwrap();
+    drop(conn);
+    for path in [of_0_1_0, of_0_2_0] {
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO device_pins (device_id, pins, seen_at) VALUES
+                ('legacy-due:/dev/legacy-due:0',
+                 '[{"number":1,"label":"","input":true,"output":false}]', 100),
+                ('legacy-usb-box:3',
+                 '[{"number":2,"label":"","input":false,"output":true}]', 200),
+                ('F00D', '[]', 300);
+            INSERT INTO track_devices VALUES
+                ('club', 'legacy-due:/dev/legacy-due:0'), ('home', 'F00D');
+            INSERT INTO track_device_pins VALUES
+                ('club', 'due', 'legacy-due:/dev/legacy-due:0'),
+                ('club', 'relays', 'legacy-usb-box:3'),
+                ('home', 'main', 'F00D');
+            INSERT INTO settings (key, value) VALUES ('serial_port_devices',
+                '[{"device_id":"legacy-due:COM3","names":["legacy-due:COM3"],"usb":null},
+                  {"device_id":"F00D","names":["COM4"],"usb":null}]');"#,
+        )
+        .unwrap();
+        drop(conn);
+
+        let db = Database::open(&path).unwrap();
+        let due = "cockpitxp-due:/dev/legacy-due:0";
+        let known = db.device_pins(due).unwrap().unwrap();
+        assert_eq!((known.pins[0].number, known.seen_at_s), (1, 100));
+        let known = db.device_pins("cockpitxp-usb-box:3").unwrap().unwrap();
+        assert_eq!((known.pins[0].number, known.seen_at_s), (2, 200));
+        assert!(db.device_pins("F00D").unwrap().is_some());
+        assert_eq!(db.device_pins("legacy-usb-box:3").unwrap(), None);
+        assert_eq!(db.track_device("club").unwrap().as_deref(), Some(due));
+        assert_eq!(db.track_device("home").unwrap().as_deref(), Some("F00D"));
+        let of = |track: &str, device: &str| {
+            db.track_profile_device(track, DeviceId::new(device).unwrap())
+                .unwrap()
+        };
+        assert_eq!(of("club", "due").as_deref(), Some(due));
+        assert_eq!(of("club", "relays").as_deref(), Some("cockpitxp-usb-box:3"));
+        assert_eq!(of("home", "main").as_deref(), Some("F00D"));
+        let ports = db.port_devices().unwrap();
+        assert_eq!(ports[0].device_id, "cockpitxp-due:COM3");
+        assert_eq!(ports[0].names, ["legacy-due:COM3"]);
+        assert_eq!(ports[1].device_id, "F00D");
+    }
 }
 
 /// The design of the certificates printed last, as 0.1.0

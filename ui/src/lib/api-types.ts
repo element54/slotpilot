@@ -20314,7 +20314,7 @@ export interface operations {
         /**
          * @description With `track`, the id of a device of that track profile; else, or
          *     if that device never connected, a device's own id, e.g. an OSRP
-         *     device's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.
+         *     device's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<box number>`.
          */
         device?: string;
         /**

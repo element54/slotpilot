@@ -584,11 +584,11 @@ describe('pins in the track profile editor', () => {
 
   it('asks for a Cockpit-XP controller by its port or box number, else by the track', () => {
     expect(pinsQuery(form('cockpitxp_arduino_due', { port: ' COM3 ' }), null)).toEqual({
-      device: 'legacy-due:COM3',
+      device: 'cockpitxp-due:COM3',
     });
     expect(pinsQuery(form('cockpitxp_arduino_due'), 'club')).toEqual({ track: 'club' });
     expect(pinsQuery(form('cockpitxp_usb_box', { boxNumber: 2 }), 'club')).toEqual({
-      device: 'legacy-usb-box:2',
+      device: 'cockpitxp-usb-box:2',
     });
     expect(pinsQuery(form('cockpitxp_usb_box'), 'club')).toEqual({ track: 'club' });
     expect(pinsQuery(form('cockpitxp_usb_box', { boxNumber: 0 }), null)).toBeNull();

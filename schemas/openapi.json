@@ -33949,7 +33949,7 @@
             }
           },
           {
-            "description": "With `track`, the id of a device of that track profile; else, or\nif that device never connected, a device's own id, e.g. an OSRP\ndevice's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.",
+            "description": "With `track`, the id of a device of that track profile; else, or\nif that device never connected, a device's own id, e.g. an OSRP\ndevice's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<box number>`.",
             "in": "query",
             "name": "device",
             "required": false,

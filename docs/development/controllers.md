@@ -221,7 +221,7 @@ A controller describes itself so the service knows which pins it has and what it
 - The legacy connectors:
   - take the features from their wiring (`WiringConfig::features`);
   - list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0);
-  - are told apart by their id where they are connected: `legacy-usb-box:<box number>`, 1 for a box that knows none; `legacy-due:<port>`, given when opened by port (`due::open`/`due::start_at`), none from `due::start`.
+  - are told apart by their id where they are connected: `cockpitxp-usb-box:<box number>`, 1 for a box that knows none; `cockpitxp-due:<port>`, given when opened by port (`due::open`/`due::start_at`), none from `due::start`.
 - The simulator has every feature.
 - An OSRP device gives its uid and the pins of `PINS`.
 - The Raspberry Pi's own pins are `rpi-gpio`, labelled `GPIO4`.
@@ -236,7 +236,7 @@ Track profiles keep pin numbers; names are only shown. The track test and the co
 
 The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
 
-The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]|port=<port>[&track=…&device=…]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `legacy-due:<port>` or `legacy-usb-box:<number>` from the device's fields, an OSRP device on a serial port by `port=<port>`, else, for the main device only, the saved track. It asks again whenever the form opens or its browser tab is shown again. (`PinHint.svelte`, `pinHint`: nothing beside a pin without a name; for a name typed while an OSRP device's pins are unknown, what to do.)
+The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]|port=<port>[&track=…&device=…]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<number>` from the device's fields, an OSRP device on a serial port by `port=<port>`, else, for the main device only, the saved track. It asks again whenever the form opens or its browser tab is shown again. (`PinHint.svelte`, `pinHint`: nothing beside a pin without a name; for a name typed while an OSRP device's pins are unknown, what to do.)
 
 A track profile names an OSRP device on a serial port by the port alone. So the service also keeps which device it saw on which port when it connects there: for the chosen track, in the connector test and on the OSRP devices page (`App::remember_osrp_device`, `remember_port`; the setting `serial_port_devices` in the store, the latest 64). `port_devices.rs` in the server finds the device on a port:
 

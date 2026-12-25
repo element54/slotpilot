@@ -413,8 +413,8 @@ export type PinsQuery = { track?: string; device?: string; port?: string };
 
 /** What to ask the service for the pins of a device of a track profile in
  * the editor: the device by its id if its fields name it (an OSRP
- * device's uid, the Cockpit-XP Arduino Due's port as `legacy-due:<port>`, the
- * USB box's number as `legacy-usb-box:<number>`), an OSRP device on a
+ * device's uid, the Cockpit-XP Arduino Due's port as `cockpitxp-due:<port>`, the
+ * USB box's number as `cockpitxp-usb-box:<number>`), an OSRP device on a
  * serial port by that port (with the saved profile `id`, which stands in
  * while the service has seen none there), else, for the main device, the
  * device the saved profile `id` connected to last; `null` for the
@@ -431,11 +431,11 @@ export function pinsQuery(
       return null;
     case 'cockpitxp_arduino_due': {
       const port = form.port.trim();
-      return port === '' ? byTrack : { device: `legacy-due:${port}` };
+      return port === '' ? byTrack : { device: `cockpitxp-due:${port}` };
     }
     case 'cockpitxp_usb_box': {
       const box = form.boxNumber;
-      return box !== null && validBoxNumber(box) ? { device: `legacy-usb-box:${box}` } : byTrack;
+      return box !== null && validBoxNumber(box) ? { device: `cockpitxp-usb-box:${box}` } : byTrack;
     }
   }
   if (!isOsrp(form.kind)) return null;

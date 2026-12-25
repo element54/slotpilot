@@ -114,7 +114,7 @@ struct PinsQuery {
     track: Option<String>,
     /// With `track`, the id of a device of that track profile; else, or
     /// if that device never connected, a device's own id, e.g. an OSRP
-    /// device's uid, `legacy-due:<port>` or `legacy-usb-box:<box number>`.
+    /// device's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<box number>`.
     device: Option<String>,
     /// A serial port, by any of its names: the OSRP device last seen on
     /// it, unless another USB device is plugged in there now. A port no

@@ -109,10 +109,10 @@ pub fn open(path: &str, config: WiringConfig) -> Result<CockpitXpDue, OpenError>
 }
 
 /// How the service tells the controller on the serial port `path` apart
-/// from others: `legacy-due:<path>`. The board's own number is always 1,
+/// from others: `cockpitxp-due:<path>`. The board's own number is always 1,
 /// so the port is all there is.
 pub fn device_id(path: &str) -> String {
-    format!("legacy-due:{path}")
+    format!("cockpitxp-due:{path}")
 }
 
 /// Opens the serial port `path` with the controller's settings, e.g. to
@@ -573,7 +573,10 @@ mod tests {
         let (board, _) = fake();
         let cockpitxp = start_at("/dev/ttyACM0", board, config(), timing()).unwrap();
         let info = cockpitxp.controller.info();
-        assert_eq!(info.device_id.as_deref(), Some("legacy-due:/dev/ttyACM0"));
+        assert_eq!(
+            info.device_id.as_deref(),
+            Some("cockpitxp-due:/dev/ttyACM0")
+        );
         assert_eq!(info.pins.len(), 32);
         assert!(
             info.pins

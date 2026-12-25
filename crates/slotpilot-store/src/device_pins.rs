@@ -32,6 +32,38 @@ pub struct KnownDevice {
 /// setting and no table, so it needs no change of the schema.
 const PORT_DEVICES_KEY: &str = "serial_port_devices";
 
+/// The migration that gives the devices of the Cockpit-XP connectors, called
+/// legacy up to 0.2.0, the ids they have now (`cockpitxp-due:<port>`,
+/// `cockpitxp-usb-box:<box number>`), so that their pins stay known. Of a
+/// device kept under both ids, the pins seen last stay.
+pub(crate) const COCKPITXP_IDS: &str = r#"
+CREATE TEMP TABLE renamed (old TEXT NOT NULL, new TEXT NOT NULL);
+INSERT INTO renamed VALUES
+    ('legacy-due:', 'cockpitxp-due:'),
+    ('legacy-usb-box:', 'cockpitxp-usb-box:');
+DELETE FROM device_pins WHERE EXISTS (
+    SELECT 1 FROM renamed JOIN device_pins AS other
+        ON other.device_id = new || substr(device_pins.device_id, length(old) + 1)
+    WHERE device_pins.device_id GLOB old || '*' AND other.seen_at >= device_pins.seen_at
+);
+UPDATE OR REPLACE device_pins
+    SET device_id = new || substr(device_id, length(old) + 1)
+    FROM renamed WHERE device_id GLOB old || '*';
+UPDATE track_devices
+    SET device_id = new || substr(device_id, length(old) + 1)
+    FROM renamed WHERE device_id GLOB old || '*';
+UPDATE track_device_pins
+    SET device_id = new || substr(device_id, length(old) + 1)
+    FROM renamed WHERE device_id GLOB old || '*';
+-- JSON as serde_json writes it; within a text its quotes are escaped, so
+-- only the ids match.
+UPDATE settings SET value = replace(replace(value,
+        '"device_id":"legacy-due:', '"device_id":"cockpitxp-due:'),
+        '"device_id":"legacy-usb-box:', '"device_id":"cockpitxp-usb-box:')
+    WHERE key = 'serial_port_devices';
+DROP TABLE renamed;
+"#;
+
 /// The most devices kept with their serial ports.
 const MAX_PORT_DEVICES: usize = 64;
 
@@ -191,6 +223,36 @@ mod tests {
     }
 
     #[test]
+    fn of_a_device_kept_under_its_old_and_new_id_the_pins_seen_last_stay() {
+        let mut db = Database::open_in_memory().unwrap();
+        for (id, number, seen_at_s) in [
+            ("legacy-due:COM3", 1, 100),
+            ("cockpitxp-due:COM3", 2, 200),
+            ("legacy-usb-box:1", 3, 200),
+            ("cockpitxp-usb-box:1", 4, 100),
+            ("legacy-usb-box:2", 5, 100),
+        ] {
+            db.remember_device_pins(id, &[pin(number, "")], seen_at_s, None)
+                .unwrap();
+        }
+        let tx = db.conn_mut().transaction().unwrap();
+        tx.execute_batch(COCKPITXP_IDS).unwrap();
+        tx.commit().unwrap();
+        let kept = |id: &str| {
+            let known = db.device_pins(id).unwrap()?;
+            Some((known.pins[0].number, known.seen_at_s))
+        };
+        assert_eq!(kept("cockpitxp-due:COM3"), Some((2, 200)));
+        assert_eq!(kept("cockpitxp-usb-box:1"), Some((3, 200)));
+        assert_eq!(kept("cockpitxp-usb-box:2"), Some((5, 100)));
+        let count: i64 = db
+            .conn()
+            .query_row("SELECT count(*) FROM device_pins", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 3);
+    }
+
+    #[test]
     fn the_pins_last_seen_replace_the_earlier_ones() {
         let db = Database::open_in_memory().unwrap();
         db.remember_device_pins("F00D", &[pin(4, "GPIO4")], 100, None)
@@ -217,14 +279,14 @@ mod tests {
         let db = Database::open_in_memory().unwrap();
         let (due, relays) = (profile_device("due"), profile_device("relays"));
         assert_eq!(db.track_profile_device("club", due).unwrap(), None);
-        db.remember_track_device("club", due, "legacy-due:/dev/ttyACM0")
+        db.remember_track_device("club", due, "cockpitxp-due:/dev/ttyACM0")
             .unwrap();
         db.remember_track_device("club", relays, "F00D").unwrap();
         db.remember_track_device("club", relays, "BEEF").unwrap();
         db.remember_track_device("home", relays, "CAFE").unwrap();
         assert_eq!(
             db.track_profile_device("club", due).unwrap().as_deref(),
-            Some("legacy-due:/dev/ttyACM0")
+            Some("cockpitxp-due:/dev/ttyACM0")
         );
         assert_eq!(
             db.track_profile_device("club", relays).unwrap().as_deref(),

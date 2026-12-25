@@ -616,7 +616,7 @@ pub struct ControllerInfo {
     pub features: Features,
     /// The device's own unique id, if it has one (e.g. an OSRP device's
     /// uid), else what tells it apart where it is connected (a Cockpit-XP
-    /// controller's `legacy-due:<port>` or `legacy-usb-box:<box number>`),
+    /// controller's `cockpitxp-due:<port>` or `cockpitxp-usb-box:<box number>`),
     /// so the service can tell devices apart.
     pub device_id: Option<String>,
     /// The pins the controller offers, by number, with the names it gives

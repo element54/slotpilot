@@ -97,7 +97,7 @@ fn the_pins_of_a_cockpitxp_controller_are_known_after_it_connected() {
     let usb_box = usbbox::start(fake, WiringConfig::new(vec![]), timing).unwrap();
     app.attach(&main_id(&app), usb_box.controller.clone());
     let known = app.known_pins(Some("standard"), None).unwrap();
-    assert_eq!(known.device_id, "legacy-usb-box:3");
+    assert_eq!(known.device_id, "cockpitxp-usb-box:3");
     assert_eq!(known.pins.len(), 12);
     let outputs: Vec<u8> = known
         .pins
@@ -112,7 +112,10 @@ fn the_pins_of_a_cockpitxp_controller_are_known_after_it_connected() {
             .iter()
             .all(|pin| pin.input && pin.label.is_empty())
     );
-    assert_eq!(app.known_pins(None, Some("legacy-usb-box:3")), Some(known));
+    assert_eq!(
+        app.known_pins(None, Some("cockpitxp-usb-box:3")),
+        Some(known)
+    );
     // The Arduino Due with 47 inputs, by its port; the track now uses it.
     let (board, state) = due::fake::FakeBoard::new();
     state.lock().unwrap().board = [0x0E, 0x0E];
@@ -125,7 +128,7 @@ fn the_pins_of_a_cockpitxp_controller_are_known_after_it_connected() {
     .unwrap();
     app.attach(&main_id(&app), cockpitxp.controller.clone());
     let known = app.known_pins(Some("standard"), None).unwrap();
-    assert_eq!(known.device_id, "legacy-due:/dev/ttyACM0");
+    assert_eq!(known.device_id, "cockpitxp-due:/dev/ttyACM0");
     assert_eq!(known.pins.len(), 47);
     assert!(known.pins.iter().all(|pin| pin.input && !pin.output));
 }
