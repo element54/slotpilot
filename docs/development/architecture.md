@@ -54,7 +54,7 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 | `slotpilot-cc-bepfe` | Connector for the Bepfe-Impulselektronik, a serial box with a light sensor and a power relay per lane (details below the table) | cc, cc-wiring |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export; extension packages and the built-in themes | core |
 | `slotpilot-import` | Reads the data of other race programs into one neutral model; knows neither the server nor the store ([data-import.md](data-import.md)) | – |
-| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-cockpitxp, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, store, control |
+| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-cockpitxp, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, cc-bepfe, store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |
 

@@ -9,7 +9,7 @@ Sections:
 - [What a controller can do](#what-a-controller-can-do): controller info, pin names, pins remembered, pin fields in the editor
 - [LED start light](#led-start-light)
 - [Carrera Digital Control Unit](#carrera-digital-control-unit): transports, polling, clock, start lights and key, fuel, what the service does with it (profile, status, start key, timer reset and mask, search, connector test), the fake, what is not tried
-- [Bepfe-Impulselektronik](#bepfe-impulselektronik): layers, opening, clock, passes, relays, start light, losing the box, what is not tried
+- [Bepfe-Impulselektronik](#bepfe-impulselektronik): layers, opening, clock, passes, relays, start light, losing the box, what the service does with it, what is not tried
 - [Testing the wiring](#testing-the-wiring): track test, connector test and the fields they share
 - [OSRP devices page](#osrp-devices-page): list, device page, API, settings, restart, name, firmware, devices found
 
@@ -17,7 +17,7 @@ Sections:
 
 A track profile lists the devices the track is wired to.
 
-- The server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, Cockpit-XP controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, an LED start light, or a Carrera Digital Control Unit on its cable or over Bluetooth LE) and reads its events.
+- The server's `connector.rs` turns each into a `Link`, kept by a thread of its own that opens the device (simulator, Cockpit-XP controller, OSRP device over serial, TCP or Bluetooth LE, the Raspberry Pi's own pins, an LED start light, a Carrera Digital Control Unit on its cable or over Bluetooth LE, or a Bepfe-Impulselektronik) and reads its events.
 - Each connected controller is attached to the session's `DeviceGroup`, which makes the main device's clock the race clock and matches every other device's clock to it.
 - A controller describes itself (`ControllerInfo`, `Features`), and the service remembers each device's pins for the track profile editor.
 - Administrators test the wiring of the chosen track profile and single connectors on two diagnostics pages (`diag_api.rs`, `connector_test.rs`).
@@ -179,6 +179,7 @@ The status's `devices` has a `DeviceDto` per device:
 
 - kind, port or box number, network `address` and `uid` (the one found once connected if the profile names none);
 - `interruption` while a break is bridged ([Interrupted connections](#interrupted-connections)): race control sees a notice and a yellow dot (`interrupted` in `ui/src/lib/deviceStatus.ts`, `controllerNotice`), not the red of a failure;
+- `power_bypassed`, only there when true: the track has power past the device's relays, so a pause or chaos cannot stop the cars (a [Bepfe-Impulselektronik](#bepfe-impulselektronik) whose bridge is on; `LinkStatus::power_bypassed`, asked of the controller on every round of `connector::run`). The UI does not show it yet;
 - `state`, error code (`wiring` for a wiring refused), the system's own words;
 - `start_lights`: its start lights in the track profile's order (`DeviceStartLightDto`), each with its `type` (`f1`, `traffic_light`, `drag_tree`) and the `lamps` wired (`LampDto`, `red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`, in this order; an output each, or an LED lamp with cells; `start_light` in `devices.rs`), for hints which light shows a start mode, since race control cannot read track profiles. The track profile keeps every output in its device's range and every LED in its shape, so a lamp listed is one the device can light;
 - `access` when the service may not open the device:
@@ -397,7 +398,7 @@ Only a real Control Unit can settle:
 
 ## Bepfe-Impulselektronik
 
-`slotpilot-cc-bepfe` connects the Bepfe-Impulselektronik, a box with a light sensor and a power relay for each of up to 8 lanes, on an RS-232 port (also through a USB adapter). The crate is complete and tested against its fake; the service has no kind of device for it yet. **It was never tried on a real box**, so what is said here is what SlotPilot does and assumes.
+`slotpilot-cc-bepfe` connects the Bepfe-Impulselektronik, a box with a light sensor and a power relay for each of up to 8 lanes, on an RS-232 port (also through a USB adapter). A track profile names it as `bepfe`; the track profile editor and the connector test page do not offer it yet, since they lack its fields. **It was never tried on a real box**, so what is said here is what SlotPilot does and assumes.
 
 - `codec`: commands and messages, without I/O. Messages it does not know are kept unabridged.
 - `clock`, `outputs`: the controller clock, and what to send for relays and start light.
@@ -418,6 +419,14 @@ Only a real Control Unit can settle:
 **Losing the box.** It is asked once a second how it stands; 3 s without a known message end the connection (`Ended::NoAnswer`), as does a failing port.
 
 **What else it says.** While its bridge feeds the track past the relays, `Controller::power_bypassed` is true, for race control to warn. A change of what it says of its chaos button is logged and not evaluated. These, refused commands (with what was sent last) and unknown messages come as `Notice`s on `Bepfe::notices`; each different unknown message is logged once, 64 at most.
+
+**What the service does with it.**
+
+- **Track profile** ([profiles.md](profiles.md#a-bepfe-impulselektronik)): the store checks what the connector would refuse, so a wiring error when connecting means a box with fewer inputs or relays than wired. `connector.rs` turns the profile's `relays` and `start_light` into the crate's `Options` (`bepfe_options`); a test there holds the store's limits to the crate's. Both are part of the `Device`, so changing one connects anew.
+- **Start light**: the service times it like lamps at outputs, through the session's `DeviceGroup`. The status lists it among the device's `start_lights` with its type and lamps (`own_start_light` in `devices.rs`): `f1` for five reds or four reds and a green, `traffic_light` for one red and one green. It stays dark in the start modes of other types. With four reds the fourth stays lit for the countdown's fifth step. It never blinks, having no yellow.
+- **As another device** it has no clock samples: it is `syncing` for the first 5 s, then `unsynced`, and its passes count from their arrival.
+- **Logs**: raw bytes go through `Tap`, `Notice`s through `ControllerLog::watch_notices`.
+- **Tests**: `app/tests/bepfe.rs` runs races on the fake end to end: passes and power, chaos, the start light, a lost box, two devices on a port, the bridge.
 
 Only a real box can settle: which boxes take which relay variant, how long the relays are off with `Classic`, what the relays do when the cable is pulled, when a green light comes on, how the chaos button shows, whether DTR and RTS matter, whether a box refuses commands sent close together, and how its clock behaves over days.
 
@@ -450,6 +459,7 @@ The connector test (`connector_test.rs`, also under `/api/diagnostics`, in setup
 - an OSRP device on a port, on the network or over Bluetooth LE;
 - the Raspberry Pi's own GPIO pins;
 - a Carrera Control Unit on its cable (raw bytes through `Tap`) or over Bluetooth LE (`Hardware::ControlUnit`): it has no pins, so the test logs what it reports instead (`controller_item`: `pass`, `sector`, `key`, `start_lights`, `lights_out`, `false_start`, `fuel_mode`, `fuel`, `pit_lane`; a leave comes with each pass and is left out) and refuses outputs (`unsupported`);
+- a Bepfe-Impulselektronik on its port, with the relays and start light the connection names (the light is not lit by the test). It is taken to have all 8 inputs and relays. What it says besides is logged for a user to send in: `unknown_message` and `refused` with the bytes unabridged and escaped, each different one once and `MESSAGE_LIMIT` (200) per connection, then `messages_dropped`; `box_chaos` and `bridge` on each change;
 - or a simulator of its own.
 
 `POST` takes `connection` as a track profile's device names it, with an optional `device` (the profile's device id, only echoed in the test's status). It is read as the store's `ControllerChoice` and so checked the same way, the simulator's options played; `lanes` with the simulator only.
@@ -568,7 +578,7 @@ Logic is in `ui/src/lib/controllerConnection.ts`:
 - `controllerFile` for a device's `connection` in the track profile;
 - `deviceLink` for an OSRP device's link;
 - `untriedKey` for the hint below the fields that a kind was not tried on a real device or track yet (now the Cockpit-XP Arduino Due and both Control Unit kinds);
-- `makerKey` for the notice below it that SlotPilot is independent of the maker of the devices (now both Cockpit-XP kinds and both Control Unit kinds). `MAKERS` has an entry for every kind, so a new one has to decide; a new maker needs an entry there and its name in the UI texts (`profiles.maker.*`, in the form `profiles.independent` needs it).
+- `makerKey` for the notice below it that SlotPilot is independent of the maker of the devices (now both Cockpit-XP kinds, both Control Unit kinds and the Bepfe-Impulselektronik). `MAKERS` has an entry for every kind, so a new one has to decide; a new maker needs an entry there and its name in the UI texts (`profiles.maker.*`, in the form `profiles.independent` needs it).
 
 ### Connector test page
 

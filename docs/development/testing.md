@@ -53,9 +53,9 @@ For the tests of other crates, each hardware connector has a fake device behind 
 | `slotpilot-cc-carrera-cu` | `fake` | `FakeCu`: a Carrera Digital Control Unit on an in-memory serial port (`serial()`) or, through `FakeRadio`, over Bluetooth LE, with faults to inject |
 | `slotpilot-cc-bepfe` | `fake` | `FakeBox`: a Bepfe-Impulselektronik over an in-memory stream, with its state in `FakeState` |
 
-The server switches these features on (but that of `slotpilot-cc-bepfe`, which it does not use yet) in its `[dev-dependencies]` only, so no fake ends up in a release build.
+The server switches these features on in its `[dev-dependencies]` only, so no fake ends up in a release build.
 
-Its `connector.rs` tests have openers that hand out fakes instead of real ports (`fake_cockpitxp_due_opener`, `fake_cockpitxp_usb_box_opener`, `fake_osrp_opener`, `fake_led_opener`).
+Its `connector.rs` tests have openers that hand out fakes instead of real ports (`fake_cockpitxp_due_opener`, `fake_cockpitxp_usb_box_opener`, `fake_osrp_opener`, `fake_led_opener`, `fake_bepfe_opener`).
 
 The fakes are for tests only; to try SlotPilot without hardware, use the simulator (below).
 

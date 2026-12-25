@@ -95,6 +95,7 @@ A device's `connection` says how the service connects to it, by its `kind`:
 | `rpi_gpio` | none | The pins of the Raspberry Pi the service runs on: GPIO (BCM) 2 to 27, `RPI_GPIO_PINS`. A pin is either an input or an output, checked by the parser. |
 | `carrera_cu_serial` | `port` | A Carrera Digital 124/132 Control Unit on its serial cable. It has no pins and can only be the main device; see [A Control Unit as the main device](#a-control-unit-as-the-main-device) and [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit). |
 | `carrera_cu_ble` | `address` (optional) | The same over Bluetooth LE (Carrera AppConnect): at its Bluetooth `address` (on macOS the system's id), else the first one found. |
+| `bepfe` | `port`, `relays` and `start_light` (optional) | A Bepfe-Impulselektronik on its serial port; see [A Bepfe-Impulselektronik](#a-bepfe-impulselektronik). |
 
 #### Older kinds
 
@@ -114,6 +115,18 @@ A Control Unit times its lanes itself (`check_control_unit` in `wiring.rs`, the 
 - its start key is an entry of `buttons` (see [Buttons](#buttons)).
 
 `TrackProfile::on_control_unit` tells it. The limits file gives `carrera_cu_lanes` and `carrera_cu_timing_points` to the UI.
+
+#### A Bepfe-Impulselektronik
+
+`relays` says how the box takes its relays: `standard`, the default and then not written, or `classic`. `start_light` names the light plugged into the box: `five_reds`, `four_reds_green` or `red_green`; missing: none ([what the connector does with them](controllers.md#bepfe-impulselektronik)).
+
+It may be the main device or another. Beyond the checks of every device, the parser refuses what it cannot do:
+
+- inputs and outputs above `BEPFE_MAX_PINS` (8, in the limits file as `bepfe_pins`);
+- a refuel sensor, since it reports a pass and not how long a car stands, and any entry of `buttons` on its inputs (`only_passes` in `wiring.rs`). Start/finish, timing points, speed traps and the ends of a refuel zone are fine;
+- `start_lights` on it: its relays carry no lamps, and its own light is `start_light`, which counts to `MAX_START_LIGHTS` (`DeviceProfile::start_light_count`).
+
+The levels of its pins have no meaning and are read as `high` whatever the file says (`without_levels` in `track.rs`), so lanes sharing a relay never disagree about one.
 
 Every uid, also from the network, links and the connector test, goes through `normalize_uid` in core's `device_id.rs`: 2–16 hex digits in pairs, kept in upper case.
 
