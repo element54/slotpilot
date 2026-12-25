@@ -1,0 +1,591 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>API - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="api"><a class="header" href="#api">API</a></h1>
+<!-- Shown only online (docs/user/online/online.css): api/ is beside the online handbook, not the one in the service, whose live Swagger UI is at /api/docs. -->
+<div class="online-only" hidden="">
+<p>The online handbook has the <a href="../api/index.html">API reference</a> of the version it describes beside it: Swagger UI with that version’s OpenAPI specification. A running service shows its own at <code>/api/docs</code>.</p>
+</div>
+
+<p>How other programs read and steer SlotPilot over its HTTP API and WebSocket.</p>
+<p>Everything the browser UI does goes through an HTTP API under <code>/api/</code> and a WebSocket at <code>/ws</code>, and other programs may use both: a scoreboard, a stream overlay, a timing tower of your own, a bot that starts races.</p>
+<p>The API is described as OpenAPI 3.1: every running service serves the specification at <code>/api/openapi.json</code> and a browsable Swagger UI at <code>/api/docs</code> (offline, built into the program), and a copy is checked in as <a href="https://github.com/element54/slotpilot/blob/main/schemas/openapi.json"><code>schemas/openapi.json</code></a>, from which you can generate a client. The WebSocket’s messages are components of the same specification (<code>ServerMessage</code>, <code>Command</code>), and its info text says what goes which way.</p>
+<p><strong>Logging in.</strong> Reading what anyone may see needs no login:</p>
+<ul>
+<li>the run under way, results and their exports, records, statistics, race series and race evenings and their exports;</li>
+<li>what the slide show of the race views shows (<code>GET /api/slideshow</code>), a fun fact and a quiz question among it, and its images;</li>
+<li>driver photos, car images, winner melodies and track profile logos;</li>
+<li>presets, the certificate settings (<code>GET /api/settings/certificates</code>) and the certificate designs of packages (<code>GET /api/certificate-designs</code>, <code>GET /api/certificate-designs/{package}/{part}</code>);</li>
+<li>the logos of printouts (<code>GET /api/settings/print</code>) and the logo for printouts (<code>GET /api/print-logo</code>);</li>
+<li>the fonts and images of extension packages such as themes (<code>GET /api/extensions/{id}/files/{*path}</code>), and the files of packages whose plugins run by the checksum of their code (<code>GET /api/extensions/{id}/v/{checksum}/{*path}</code>);</li>
+<li>the themes and the look of each area (<code>GET /api/appearance</code>, <code>GET /api/themes</code>, <code>GET /api/themes/{package}</code> for the standard and the built-in ones, <code>GET /api/themes/{package}/{part}</code>);</li>
+<li>the layouts (<code>GET /api/layouts</code>, <code>GET /api/layouts/{package}/{part}</code>) and what displays get of packages, their layouts and plugins (<code>GET /api/views</code>);</li>
+<li>the sample race of the previews (<code>GET /api/preview/sample</code>);</li>
+<li>the address for displays (<code>GET /api/display-address</code>), the version and licences (<code>GET /api/about</code>, <code>GET /api/about/licenses</code>) and the specification (<code>/api/openapi.json</code>).</li>
+</ul>
+<p>A guest’s sign-up (<code>GET</code>/<code>POST /api/signup?key=</code>, <code>GET /api/signup/status?token=</code>, <code>GET /api/signup/wifi-qr?key=</code>) needs no login either, but the key of the sign-up open. While the sign-up is open, <code>GET /api/signup/codes</code> (experimental, no login) gives displays what its QR codes carry, the key and the Wi-Fi’s name (<code>{"key": "…", "wifi_name": "Club"}</code>, <code>wifi_name</code> <code>null</code> without a Wi-Fi), whatever the slide show’s settings; while it is closed it answers <code>signup_closed</code> (410).</p>
+<p>Everything else needs a login with a sufficient role:</p>
+<ul>
+<li><strong>Race control open to everyone:</strong> an administrator may open race control to everyone (see <a href="https://element54.github.io/slotpilot/latest/operations/users-and-tokens.html#login-settings">Login settings</a> in the handbook). Then a request without a login has race control’s rights (<code>GET /api/me</code> answers <code>open_race_control: true</code>), and so has a WebSocket without one, unless it was opened from a page of another site.</li>
+<li><strong>Birth dates:</strong> only race control reads a driver’s full birth date (<code>GET /api/drivers</code>, the drivers export). Public answers and messages have at most the year, as <code>birth_year</code> of a driver, and only where drivers of the same run share a name; show it behind the name, “Jonas Keller (1987)”. A write without <code>birth_date</code> leaves a driver’s as it is; <code>null</code> removes it.</li>
+<li><strong>Guests:</strong> <code>guest</code> of a driver marks one entered by name in setup or signed up. Only race control reads it (<code>GET /api/drivers</code>, the drivers export); public answers and messages do not have it. A write without it leaves a driver as they are (a new one: regular). <code>GET /api/drivers/last-driven</code> says when the drivers last drove.</li>
+<li><strong>API tokens:</strong> programs use an API token. An administrator makes one on the page <strong>Admin</strong> → <strong>Access</strong> → <strong>API tokens</strong> (<code>/api-tokens</code>) with a name, a role (administrator or race control) and an expiry, and copies its secret, which is shown only once. Send it as <code>Authorization: Bearer sp_…</code>; the program then has the token’s role. A token cannot change a password or manage tokens (<code>login_only</code>), and a revoked or expired one counts no more from the next request on. An administrator’s token is still as powerful as an administrator: it may create a user and log in as them. Give programs race control where that is enough.</li>
+<li><strong>Pages of other sites:</strong> they may read the public endpoints in the browser (CORS, without cookies). Pages from web addresses an administrator allows on the <strong>API tokens</strong> page (e.g. <code>http://overlay.local:3000</code>) may call every endpoint in the browser, but only with an API token, never with the browser’s login; everything else is only for programs and for the service’s own pages.</li>
+</ul>
+<p><strong>Stability.</strong> Each operation says in <code>x-stability</code> how far you may rely on it. <code>stable</code>: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before. <code>experimental</code>: still taking shape; it may change or go in any release. Versions follow SemVer; before 1.0.0 a breaking change of a stable operation comes with a new minor version.</p>
+<p><strong>Errors.</strong> Every error answer is a problem (Problem Details for HTTP APIs, RFC 9457) sent as <code>application/problem+json</code>, e.g. <code>{"type": "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized", "title": "Not logged in", "status": 401, "detail": "No valid login."}</code>. The <a href="https://element54.github.io/slotpilot/latest/reference/errors.html">Errors</a> page lists every code.</p>
+<ul>
+<li><code>type</code> names what went wrong: the address of the code’s explanation on the handbook’s page Errors, the code (<code>unauthorized</code>) the part after <code>#</code>. It stays the same from version to version, so compare it, or its code, and nothing else.</li>
+<li><code>title</code> and <code>detail</code> are English texts for logs and people; some problems carry more fields (<code>retry_after_s</code>, <code>file</code>, <code>reason</code>, <code>field</code>).</li>
+<li>Each code has exactly one HTTP status, for example 400 for a request the service cannot read or take, 401 without a valid login, 403 for a role too low or a request from a page of another site, 404 for something that does not exist, 409 when the state does not allow it (the race’s, or a name or id already taken), 413 for a body too large, 429 after too many attempts (with <code>retry_after_s</code> and <code>Retry-After</code>).</li>
+<li>Any operation may also answer <code>internal</code> (500), and a method an endpoint does not take answers <code>method_not_allowed</code> (405).</li>
+<li>The component <code>ErrorCode</code> lists every code with its status and meaning, and each operation lists the codes it may answer.</li>
+</ul>
+<p><strong>Live data over the WebSocket.</strong> Connect to <code>ws://&lt;host&gt;:8080/ws</code>. The service sends JSON text messages, told apart by <code>type</code>. Reading needs no login, and every client gets the same messages. Lanes count from 0, times are milliseconds. Ignore types you do not know; later versions may add some.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Message</th><th>When</th><th>What it carries</th></tr>
+</thead>
+<tbody>
+<tr><td><code>status</code></td><td>first, then only when it changes (and with a fresh snapshot if your client was too slow and missed messages): keep the last one</td><td>what changes rarely: the track profile’s devices, their connections and clocks, speech settings, profiles to choose from, the mini race, the length of the chosen kind race control may change in setup, penalty rules, a run interrupted by a crash, whether guests may sign up and how many sign-ups wait (with a <code>revision</code> that changes whenever what the sign-up’s QR codes carry changes), the theme chosen per area with the revision of the look, the revisions of the race views of packages and of the presets</td></tr>
+<tr><td><code>snapshot</code></td><td>after the first <code>status</code>, after every change, and ten times a second while a run is live</td><td>the race as it stands: state, track and lanes, standings, start lights, track power, penalties, …</td></tr>
+<tr><td><code>announcements</code></td><td>after the snapshot that shows them</td><td>the race events (laps, best laps, lead changes, the finish, …) as data: a program makes its own texts</td></tr>
+<tr><td><code>replay</code></td><td>while race control plays a saved run on every display: on connecting, ten times a second while it plays, <code>null</code> once it ends</td><td>its <code>snapshot</code>, what the race views show in place of the race, with where it stands, its length, speed and whether it is paused, and its <code>events</code>, the replay’s race events since its last message (<code>announcements</code> stays about the race)</td></tr>
+<tr><td><code>probe</code></td><td>only while an administrator measures display latency</td><td>nothing to answer</td></tr>
+<tr><td><code>heartbeat</code></td><td>every two seconds, whatever else is sent</td><td>if you hear nothing for several seconds, the connection is dead even if nobody told you: connect anew</td></tr>
+<tr><td><code>error</code></td><td>to the sender of a refused command only</td><td><code>{"type": "error", "code": …}</code>; the codes are explained under <a href="https://element54.github.io/slotpilot/latest/reference/errors.html#websocket">WebSocket</a> on the Errors page</td></tr>
+</tbody>
+</table>
+</div>
+<p>The service drops a client that reads nothing, or does not answer its WebSocket pings (libraries do so by themselves), for 30 seconds. Parameters of the address:</p>
+<ul>
+<li><code>/ws?replay=&lt;result id&gt;</code> (optionally <code>&amp;at_ms=…&amp;speed=1|2|4|8&amp;paused=true</code>) replays a saved result for this client alone: it gets the status and its own <code>replay</code> messages but nothing of the race, and steers its replay with <code>{"type": "replay_control", "speed": 4, "paused": false, "at_ms": 60000}</code> without a login. <code>GET /api/results/{id}/replay?at_ms=…</code> gives a single moment of a replay. An overall result whose heats are not saved (imported, or its heats deleted) has nothing to play: both refuse it with <code>nothing_to_replay</code>, as does <code>replay_start</code>.</li>
+<li>Result 0 is a sample race built into the service, for trying out views without a race of your own: <code>/ws?replay=0</code> plays it (its <code>replay.result</code> is 0), and <code>GET /api/preview/sample</code> (experimental) names its scenes (<code>start_lights</code>, <code>paused</code>, <code>racing</code>, <code>finished</code>) with the <code>at_ms</code> to show each at. It is no saved result, so <code>GET /api/results/0/replay</code> does not know it.</li>
+<li><code>/ws?display=&lt;name&gt;</code> names your client in the service’s log; its commands are then refused with <code>too_late</code>, but for <code>chaos</code>, when the network held them up for seconds.</li>
+</ul>
+<p>A client may send commands as JSON messages (<code>{"type": "pause"}</code>), each at most 64 KiB; a larger message ends the connection. <code>chaos</code> needs no login; every other command needs race control: send the token as <code>Authorization: Bearer</code> with the upgrade request. Browsers cannot set that header on a WebSocket, so a page of another site can read the stream and call chaos, but not command the race.</p>
+<p><strong>Commands over HTTP.</strong> <code>POST /api/commands</code> takes the same JSON as the WebSocket (component <code>Command</code>) and answers 204, or an error with the code the WebSocket would send (<code>bad_message</code> is <code>bad_request</code> there, and <code>unauthorized</code> with a login of too low a role is <code>forbidden</code>). The new state reaches every display over the WebSocket.</p>
+<p><strong>The lap under way.</strong> Once a run has begun, each standing has <code>lap_clock</code> (component <code>LapClock</code>; missing in setup and between the heats of a race in heats): <code>running_ms</code>, how long the driver’s lap under way has run at this snapshot, <code>null</code> while the run is paused and when no lap is timed; the splits at the lane’s timing points; and whether the last lap was timed whole. In a race it is timed as the lap time will count: from the start where the grid stands past the line, through a pause if the race profile keeps the running lap; <code>null</code> for a driver finished, disqualified or knocked out and once the time ran out for the metre lap. A program can show a running lap from it at once, rather than wait for the lane’s next pass.</p>
+<p><strong>The length of a run, set in setup.</strong> Race control may drive the chosen race profile with another length than its own, e.g. one time race profile for races of any duration: <code>{"type": "set_length", "kind": "race", "length": {"kind": "laps", "laps": 15}}</code> (race control, over the WebSocket or <code>POST /api/commands</code>; <code>length</code> <code>{"kind": "time", "duration_s": 900}</code> for a duration, <code>null</code> for the profile’s again). <code>kind</code> is <code>race</code> (laps or duration, per heat in a race in heats; none for a knock-out race of one run), <code>practice</code> (its time limit, only where the profile has one) or <code>qualifying</code> (laps or duration). The length keeps the profile’s kind of length; anything else, a mini race or no length at all is refused with <code>invalid</code>, and outside setup with <code>not_allowed</code>, so a race in heats keeps its length between heats. It holds until another race profile is chosen and is kept over a restart of the service; the profile itself stays as it is. The status’s <code>setup_length</code> (component <code>SetupLength</code>, <code>null</code> where there is none to change) gives the chosen kind’s: <code>profile</code>, the profile’s own, and <code>changed</code>, what race control set (<code>null</code>: none). The snapshot’s <code>mode</code>, <code>practice</code> and <code>qualifying</code> already show the length that will be driven, and results keep it as their <code>length</code>; nothing else marks such a run.</p>
+<p><strong>The metre lap.</strong> A time race (or heat) whose race profile ends it with the metre lap (<code>time_end</code> <code>metre_lap</code>) switches the track power off when its time runs out and waits in the snapshot’s <code>state</code> <code>metre_laps</code>: passes count no more, only one from before the end that a device reports late still does, so the standings are provisional. Race control then sends <code>{"type": "enter_metre_laps", "marks": [12, 47]}</code>, how far each lane’s car got on its last lap in marks along the track (by lane from 0; a lane left out counts 0). Only then is the race or heat over. On the same laps more marks come first; the standings, the podium and saved results carry them as <code>metre_lap</code> (<code>metre_laps</code>, added up, in the overall standings of a race in heats). <code>end</code> meanwhile ends it without them.</p>
+<p><strong>Start lights in the snapshot.</strong> The snapshot’s <code>start_lights</code> (component <code>StartLights</code>, <code>null</code> while none shows) has:</p>
+<ul>
+<li><code>mode</code>, the start mode: <code>f1</code>, <code>traffic_light</code>, <code>drag_sportsman</code>, <code>drag_pro</code>, <code>race_control</code>, <code>le_mans</code>;</li>
+<li><code>counting</code> while a countdown to a start or resume runs: use it to tell a countdown, as <code>red &gt; 0</code> no longer says it (a drag hold or a Le Mans start counts down dark);</li>
+<li><code>step</code>, the countdown steps reached, one tone each;</li>
+<li><code>red</code>, the reds lit on the light of the mode (a five-light start light’s 0 to 5, a traffic light’s or a drag tree’s one), <code>green</code> for 3 s from the start, <code>yellow</code> during a pause, <code>ambers</code> (a bit mask: a traffic light’s yellow is bit 0, a drag tree’s three ambers bits 0 to 2);</li>
+<li><code>false_starts</code>, the lanes whose false start shows red.</li>
+</ul>
+<p>A Le Mans start begins with the announcement <code>to_start_positions</code>; a start by race control has no countdown and shows only green. Lamps at the track show only the start modes of their type: each device in the status lists its start lights in <code>start_lights</code> (component <code>DeviceStartLight</code>), each with its <code>type</code> (<code>f1</code>, <code>traffic_light</code>, <code>drag_tree</code>, component <code>LightType</code>) and the <code>lamps</code> wired (<code>red_1</code> to <code>red_5</code>, <code>green</code>, <code>yellow</code>, <code>amber_1</code> to <code>amber_3</code>, component <code>Lamp</code>). A light stays dark in the other modes but shows the green of <code>race_control</code> and <code>le_mans</code> and every pause, each with the lamps it has wired.</p>
+<p><strong>The kinds of the Cockpit-XP devices.</strong> The status, track profiles and the connector test name them <code>cockpitxp_arduino_due</code> and <code>cockpitxp_usb_box</code>. Up to 0.2.0 they were <code>legacy_arduino_due</code> and <code>legacy_usb_box</code>: requests may still use these, but the service never answers with them. Their own ids (<code>device_id</code>, e.g. in <code>GET /api/diagnostics/pins</code>) are now <code>cockpitxp-due:&lt;port&gt;</code> and <code>cockpitxp-usb-box:&lt;box number&gt;</code>; there the former ones, which began with <code>legacy-</code>, find nothing.</p>
+<p><strong>A Carrera Digital Control Unit.</strong> On a track whose main device is a Control Unit, its own start lights count down at every start and resume, whatever the race profile’s start modes (<code>mode</code> <code>f1</code>). A false start it cannot tie to a car comes as the announcement <code>false_start_restart</code> (no lane): the countdown begins again, without a penalty. Its device in the status has <code>control_unit</code> (component <code>ControlUnit</code>: <code>firmware</code>, <code>lights</code> 0 to 9, <code>fuel_mode</code> <code>off</code>, <code>on</code> or <code>real</code>, <code>pit_lane</code>; <code>null</code> for other devices and before its first status), and the status’s <code>control_unit</code> (component <code>ControlUnitRun</code>, <code>null</code> on other tracks) says how the run under way, else the next, keeps its fuel: <code>fuel</code> <code>control_unit</code> or <code>race_profile</code>, <code>pit_lane</code> (stops count in its pit lane, whose track lanes then have <code>refuel</code> <code>sensor</code>) and <code>changed</code> (the switch changed during the run, which keeps how it began). With the Control Unit’s fuel, the standings’ <code>fuel</code> is its level as a tank. In a track profile its start key is an entry of <code>buttons</code> with <code>key</code> instead of <code>input</code> and <code>active</code> (<code>{"device": "cu", "key": "start", "action": "chaos"}</code>). <code>GET</code>/<code>POST /api/diagnostics/carrera-cu-ble</code> (experimental, administrators) search for Control Units nearby over Bluetooth LE.</p>
+<p><strong>A Bepfe-Impulselektronik.</strong> Its kind is <code>bepfe</code>. In a track profile and for the connector test its connection has <code>port</code>, <code>relays</code> (<code>standard</code>, the default, or <code>classic</code>) and <code>start_light</code> (<code>five_reds</code>, <code>four_reds_green</code> or <code>red_green</code>; missing: none), e.g. <code>{"kind": "bepfe", "port": "COM3", "relays": "classic"}</code>. The status of the connector test gives the connection back the same way (<code>connection</code>, for every kind), without what is the default. While its bridge switch is on, its device in the status has <code>power_bypassed</code> <code>true</code>: the track has power past its relays, so neither a pause nor chaos can stop the cars. This is known only while the box is connected; otherwise, and for every other device, the field is missing, which means <code>false</code>. Its start light is in the device’s <code>start_lights</code> like any other. Not tried on a real box yet.</p>
+<p><strong>Reaction times.</strong> After a start through a start mode (a race, a heat, a qualifying run, a mini race; never a resume, never practice):</p>
+<ul>
+<li>each standing gets <code>reaction_ms</code>, the time from the green to the driver’s first pass at start/finish or a timing point, once they have one, with <code>best_reaction</code> on the shortest of the standings shown and <code>reaction_at_ms</code>, the race clock of <code>elapsed_ms</code> when they reacted (only for the drivers of the latest start); a pause ends the start, so who had not reacted gets none;</li>
+<li>the announcement <code>best_start</code> (<code>lane</code>, <code>reaction_ms</code>) names the fastest once per start, as soon as everyone taking part reacted or 10 s after the green; of a tie, the driver on the first lane;</li>
+<li>saved results have <code>reaction_s</code> per entry and a <code>reaction</code> event per driver (<code>time_s</code>); the results CSV has a <code>reaction_s</code> column once an entry has one.</li>
+</ul>
+<p><strong>Best laps and the track record.</strong> Each standing with a best lap has <code>best_lap_number</code>, the number of that lap among the timed ones (counting from 1, as <code>timed_laps</code> counts them). The snapshot has <code>track_record_ms</code>, the fastest lap saved on the track profile, or a faster one of the run shown; it is missing without a lap saved and in a replay. In the records (<code>GET /api/records</code>, <code>GET /api/slideshow</code>) and the ghost laps (<code>GET /api/records/ghosts</code>), <code>lap</code>, the number of the lap in its run, is <code>null</code> if it is not known, as of a best lap that an imported result only names.</p>
+<p><strong>Start buttons at the track.</strong> A track profile may wire start buttons (entries of <code>buttons</code> with <code>"action": "start"</code>, held for <code>start_button_hold_s</code> before they fire). One held starts what race control’s <code>start</code> would (in setup, and between heats or qualifying runs) or resumes a pause, with the same checks and without a login; during a run and a countdown it does nothing.</p>
+<ul>
+<li>When it can start nothing, the announcement <code>start_refused</code> comes with its <code>reason</code> (component <code>StartRefusal</code>): <code>not_connected</code> (a device the run needs is missing or still matching its clock), <code>update_running</code>, <code>import_running</code> (a data import runs), <code>chaos_switch_on</code>, <code>no_entrants</code> (a race in heats without drivers), <code>recovery_offered</code> (a run interrupted by a crash waits for race control), <code>run_over</code> (a button never restarts), <code>not_ready</code> (the race profile starts only once everyone is ready, see below) or <code>not_allowed</code>.</li>
+<li>The log of commands (<code>GET /api/command-log</code>) names the button of such a start, resume or refusal in <code>button</code> (<code>device</code>, its name then, <code>input</code>, <code>null</code> for a press the simulator played without a start button in the profile, and <code>refused</code>, the reason or <code>null</code>); <code>by</code> is then <code>null</code>. Entries without a button have <code>button</code> <code>null</code>.</li>
+<li>With the simulator, race control presses one with <code>{"type": "sim_start_button", "button": 0}</code> (counting the profile’s start buttons on the simulator from 0; without one there, a button of the simulator’s own).</li>
+</ul>
+<p><strong>Ready buttons at the track.</strong> A track profile may wire ready buttons, each of a lane (entries of <code>buttons</code> with <code>"action": "ready"</code> and <code>lane</code>). Before a race starts from setup, and before each heat of a race in heats (never in practice, qualifying or a mini race, nor before a resume), the lanes with a driver and a ready button are asked: a press says the lane’s driver is ready, a second press not ready any more.</p>
+<ul>
+<li>The snapshot then has <code>ready</code> (component <code>Ready</code>): <code>lanes</code> (the track lanes asked, counting from 0), <code>ready</code> (those ready) and <code>required</code>; it is missing while nothing is asked. A lane waits again after every start and when it gets another driver, car or team, also if it then gets the first one back.</li>
+<li>When the last lane asked becomes ready, the announcement <code>all_ready</code> comes.</li>
+<li>With the race profile’s <code>start_when_ready</code> (<code>required</code>), the start buttons start nothing until everyone is ready (<code>start_refused</code> with <code>not_ready</code>), and race control’s <code>start</code> is refused with <code>not_ready</code> unless it says <code>"anyway": true</code>; such a start is logged in the log of commands with <code>not_ready</code>, the lanes not ready then (counting from 1). Nothing ever starts by itself.</li>
+<li>Race control marks a lane ready or not with <code>{"type": "set_ready", "lane": 0, "ready": true}</code> (logged as <code>mark_ready</code> or <code>mark_waiting</code>); refused with <code>not_allowed</code> while the lane is not asked. With the simulator, <code>{"type": "sim_ready", "lane": 0}</code> presses the lane’s ready button.</li>
+</ul>
+<p><strong>Pursuit races.</strong> In a pursuit race each lane gets its own green after its start gap, worked out from the best laps of the last qualifying.</p>
+<ul>
+<li>Until then the lane is in the snapshot’s <code>power_cut</code> and its track lane has <code>green_in_ms</code>, the running time left (held during a pause; missing once it is green and in any other run).</li>
+<li>At its green the announcement <code>lane_go</code> (<code>lane</code>) comes; a pass before it is logged with <code>pass</code> <code>before_green</code> and does not count, and the first such pass after the first green is a reported <code>false_start</code>.</li>
+<li>In setup the snapshot’s <code>pursuit_without_qualifying</code> is true when the next start is a pursuit race without any qualifying time, so everyone starts together, and <code>pursuit_preview</code> lists the start gap each lane with a driver would get if the race started now (<code>lane</code>, <code>gap_ms</code>, and <code>best_ms</code>, the driver’s best qualifying lap or <code>null</code>), worked out as the start works them out; it is missing in any other case.</li>
+<li>Saved results have <code>start_gap_s</code> per entry (also in the results CSV) and a <code>lane_green</code> event per lane with a gap.</li>
+</ul>
+<p><strong>Extension packages.</strong> A package holds parts, any mix of themes, layouts, certificate designs and plugins, each with an id within the package. Everywhere in the API a part is <code>&lt;package&gt;/&lt;part&gt;</code> (<code>club/colours</code>), and addressed by two parts of the path (<code>/api/themes/club/colours</code>). The themes built into SlotPilot keep their short ids (<code>slotpilot-neon</code>). Administrators manage packages under <code>/api/extensions</code> (experimental):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Request</th><th>What it does</th><th>Refused with</th></tr>
+</thead>
+<tbody>
+<tr><td><code>GET /api/extensions</code></td><td>lists the packages in the data folder, each with its parts (<code>parts: [{id, kind, name}]</code>, <code>counts</code> per kind), <code>author</code>, <code>description</code>, <code>size_bytes</code>, whether it was made with an editor of the service (<code>own</code>), whether its plugins are approved (<code>plugins_approved</code>) and its <code>problem</code> if it is not loaded</td><td></td></tr>
+<tr><td><code>POST /api/extensions</code></td><td>takes a package as a ZIP archive (<code>Content-Type: application/zip</code>, at most 20 MiB) and answers 201; <code>?replace=true</code> replaces one with the same id, and if that one’s plugins were approved and the new version brings a new plugin or asks for more rights, withdraws the approval (<code>approval_withdrawn: {new_plugins, more_rights}</code> in the answer)</td><td><code>extension_exists</code>; <code>extension_invalid</code> with a <code>reason</code> (and <code>file</code> or <code>field</code>): a plugin that asks for something this version cannot do yet, such as code in the service or HTTP requests, is <code>feature_missing</code>, one made for another version of the extension interface <code>api_mismatch</code>; <code>extension_kind_unsupported</code> (parts of a kind this version does not know); <code>too_large</code></td></tr>
+<tr><td><code>GET /api/extensions/{id}/export.zip</code></td><td>downloads one, also a built-in theme (<code>/api/extensions/slotpilot-neon/export.zip</code> gives <code>neon.zip</code>, with the id <code>neon</code>) and <code>standard</code> (<code>my-theme.zip</code>, a template with every value of the standard)</td><td></td></tr>
+<tr><td><code>DELETE /api/extensions/{id}</code></td><td>deletes one with all its parts</td><td><code>builtin_theme</code> for a built-in theme</td></tr>
+<tr><td><code>PUT /api/extensions/{id}/parts/{part}/enabled</code></td><td><code>{"enabled": false}</code> switches a layout or a plugin off, <code>true</code> on again</td><td><code>extension_not_switchable</code> for a theme or a certificate design</td></tr>
+<tr><td><code>PUT /api/extensions/{id}/approval</code></td><td><code>{"approved": true}</code> approves the package’s plugins (see Plugins below)</td><td></td></tr>
+<tr><td><code>DELETE /api/extensions/{id}/parts/{part}</code></td><td>removes a part of a package made with the editors, with the files only it names (<code>{"package_deleted": false}</code>); the last one only with <code>?delete_package=true</code>, which deletes the package (<code>{"package_deleted": true}</code>)</td><td><code>extension_last_part</code> for the last part without the flag</td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>Files:</strong> the fonts and images of packages are public at <code>/api/extensions/{id}/files/&lt;path in the package&gt;</code>, for pages of other sites too.</li>
+<li><strong>Revisions:</strong> uploading or deleting a package or a part changes the revision of the look and that of the views (below), switching a part or approving plugins that of the views. Deleting a package or a theme chosen for an area gives that area the standard.</li>
+<li><strong>Changing parts:</strong> a theme, layout or certificate design of an uploaded package can be copied but not changed (<code>extension_read_only</code>); one made with the editors can.</li>
+<li><strong>Where a new part goes:</strong> making a theme, layout or certificate design takes it as <code>package</code>: <code>{"name": "Club pack"}</code> for a new package (left out: one named as the part), <code>{"id": "club-pack"}</code> for a package made with the editors (<code>unknown_extension</code>, or <code>extension_read_only</code> for an uploaded one). The part’s id within its package comes from its name, told apart from the package’s other parts (<code>club-pack/club-tv</code>, <code>club-pack/club-tv-2</code>); files a copy brings get other names where the package has them already. The package keeps its name when a part is renamed.</li>
+</ul>
+<p><strong>Logo for printouts.</strong> Printouts of results, race evenings and series and the guests’ sign-up poster show a logo at the top: the logo for printouts if an administrator set one, else the track profile’s logo, else the light logo of the display’s theme, else SlotPilot’s. A certificate puts its design’s own logo before all of them.</p>
+<ul>
+<li><code>GET /api/settings/print</code> (experimental, no login) gives where the first two are served with a version that changes with every new file, or <code>null</code>: <code>{"logo": "/api/print-logo?v=…", "track_logo": "/api/tracks/home/logo?v=…"}</code>, where <code>track_logo</code> is the logo of the chosen track profile, as the snapshot’s <code>track.logo</code>.</li>
+<li><code>GET /api/print-logo</code> serves the image (<code>unknown_profile</code> without one).</li>
+<li>Administrators replace it with <code>PUT /api/print-logo</code>, the image as the body (JPEG, PNG, WebP or SVG, up to 25 MiB, stored as a track logo is), and delete it with <code>DELETE /api/print-logo</code>; both answer as <code>GET /api/settings/print</code>.</li>
+</ul>
+<p><strong>Certificate designs.</strong> Certificates are printed in one of the five designs built into SlotPilot (<code>classic</code>, <code>motorsport</code>, <code>minimal</code>, <code>retro</code>, <code>kids</code>) or in a design of the club’s own, a part of an extension package (format on the handbook’s page <a href="https://element54.github.io/slotpilot/latest/reference/certificate-format.html">Certificate format</a>). All of this is experimental.</p>
+<ul>
+<li><strong>Read</strong>, without a login and for pages of other sites too:
+<ul>
+<li><code>GET /api/certificate-designs</code> lists the designs of the packages (<code>[{id, name, version, own, page, problem?}]</code>, sorted by id, <code>id</code> as <code>club-frame/club-frame</code>; <code>page</code> is <code>portrait</code> or <code>landscape</code>, missing for one with a <code>problem</code>); the built-in ones are not listed.</li>
+<li><code>GET /api/certificate-designs/{package}/{part}</code> gives one as it is drawn: <code>{id, name, version, own, design, files, other_files}</code>. <code>design</code> is the design as the manifest holds it with every default filled in (files as paths in the package), <code>files</code> the address of each file by its path (<code>/api/extensions/club-frame/files/images/frame.svg?v=…</code>), <code>other_files</code> the paths the package’s other parts name, which a file cannot be put at.</li>
+<li>An unknown id is <code>unknown_certificate_design</code>, one with a problem <code>certificate_design_unusable</code>.</li>
+</ul>
+</li>
+<li><strong>Choose:</strong> <code>GET /api/settings/certificates</code> gives the design that applies, <code>{"design": "retro"}</code>; a design of one’s own chosen that is gone or has a problem gives <code>classic</code>, but stays chosen. Race control chooses with <code>PUT /api/settings/certificates</code> and <code>{"design": "club-frame/club-frame"}</code>: a built-in name, or the id of a design of a package without a problem (<code>unknown_certificate_design</code>, <code>certificate_design_unusable</code>; anything else of a form neither name nor id is <code>bad_request</code>). <code>design</code> used to be one of the five names only and is now a text; clients that send a built-in name go on working as before.</li>
+<li><strong>Make and change:</strong> administrators make designs of their own, each in a package of their own, and change those; each answers the design as <code>GET /api/certificate-designs/{package}/{part}</code> gives it (the files’ <code>?v=</code> changes with their content).
+<ul>
+<li><code>POST /api/certificate-designs</code> with <code>{"name": "Club frame"}</code> makes one with the starter layout, with <code>"copy_of": "&lt;id&gt;"</code> a copy of another design with the files it names, also one of an uploaded package (201). A new package’s id comes from its name, the design’s id from the design’s: <code>club-frame/club-frame</code> (then <code>club-frame-2/club-frame</code>).</li>
+<li><code>PUT /api/certificate-designs/{package}/{part}</code> with <code>{"name": …, "design": …}</code> replaces the name and the whole design (a design as read may be sent back changed); the files it no longer names are removed. A design of an uploaded package is <code>extension_read_only</code>.</li>
+<li><code>PUT /api/certificate-designs/{package}/{part}/files/&lt;path&gt;</code> with the file as the body puts an image (PNG, JPEG, WebP, SVG, up to 10 MiB) or a font (WOFF2, WOFF, TTF, OTF, up to 5 MiB) at a path such as <code>images/frame.svg</code>, its content fitting the extension; name it in the design after. <code>DELETE</code> on the same address takes out a file the design no longer names. A path another part of the package names is refused (<code>duplicate_path</code>).</li>
+<li>What is not taken is <code>certificate_design_invalid</code> with <code>reason</code> and <code>field</code> as in the body (<code>name</code>, <code>design.fields[3].x</code>) or <code>file</code>; <code>unknown_certificate_design</code>, <code>certificate_design_unusable</code>, <code>too_large</code>. Delete a design’s package with <code>DELETE /api/extensions/{package}</code>.</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-sh">curl http://localhost:8080/api/certificate-designs
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"design": "club-frame/club-frame"}' http://localhost:8080/api/settings/certificates
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" --data-binary @frame.svg \
+  http://localhost:8080/api/certificate-designs/club-frame/club-frame/files/images/frame.svg
+</code></pre>
+<p><strong>Layouts.</strong> A layout is a race view of the club’s own, made of blocks (the clock, the standings, the lane cards, …) placed on a grid, in up to three variants by the shape of the screen: a part of an extension package (format on the handbook’s page <a href="https://element54.github.io/slotpilot/latest/reference/layout-format.html">Layout format</a>). All of this is experimental.</p>
+<ul>
+<li><strong>Read</strong>, without a login and for pages of other sites too:
+<ul>
+<li><code>GET /api/layouts</code> lists them (<code>[{id, name, version, enabled, own, variants, problem?}]</code>, sorted by id, <code>id</code> as <code>club-tv/club-tv</code>; <code>variants</code> names those it has, <code>wide</code>, <code>tall</code>, <code>phone</code>, none for one with a <code>problem</code>).</li>
+<li><code>GET /api/layouts/{package}/{part}</code> gives one as it is drawn, also one that is off: <code>{id, name, version, enabled, own, layout, files, other_files}</code>. <code>layout</code> is the layout as the manifest holds it with every default filled in (images as paths in the package), <code>files</code> the address of each image by its path (<code>/api/extensions/club-tv/files/images/sponsor.png?v=…</code>), <code>other_files</code> the paths the package’s other parts name.</li>
+<li>An unknown id is <code>unknown_layout</code>, one with a problem <code>layout_unusable</code>.</li>
+</ul>
+</li>
+<li><strong>What displays show:</strong> <code>GET /api/views</code> gives <code>{revision, layouts, plugins}</code>: every layout that is on and has no problem as <code>GET /api/layouts/{package}/{part}</code> gives it, and every plugin that runs and has no problem (see Plugins below).
+<ul>
+<li>The status carries <code>views_revision</code>; when it differs from the <code>revision</code> you have, read <code>GET /api/views</code> again.</li>
+<li>It changes with every layout made or changed, every package uploaded or deleted, every part switched, every approval of plugins, and a restored backup. It starts anew with each start of the service, so compare it for being different, not larger. A layout copied into the data folder by hand changes no revision.</li>
+</ul>
+</li>
+<li><strong>Make and change:</strong> administrators make layouts of their own, each in a package of their own, and change those; each answers the layout as <code>GET /api/layouts/{package}/{part}</code> gives it and changes the revision of the views.
+<ul>
+<li><code>POST /api/layouts</code> with <code>{"name": "Club TV"}</code> makes one with the starter layout (the logo, the clock with the weather, the lane cards and the standings), with <code>"copy_of": "&lt;id&gt;"</code> a copy of another layout with the images it names, also one of an uploaded package, with <code>"layout": {…}</code> the layout given (not both; 201). It is on at once. A new package’s id comes from its name, the layout’s id from the layout’s: <code>club-tv/club-tv</code> (then <code>club-tv-2/club-tv</code>; <code>TV</code> gives <code>tv-2/tv</code>).</li>
+<li><code>PUT /api/layouts/{package}/{part}</code> with <code>{"name": …, "layout": …}</code> replaces the name and the whole layout (a layout as read may be sent back changed); the images it no longer names are removed. Whether it is on stays. A layout of an uploaded package is <code>extension_read_only</code>.</li>
+<li><code>PUT /api/layouts/{package}/{part}/files/&lt;path&gt;</code> with the image as the body (PNG, JPEG, WebP, SVG, up to 10 MiB) puts it at a path such as <code>images/sponsor.png</code>, its content fitting the extension; name it in the layout after (blocks <code>image</code> and <code>logo</code>). <code>DELETE</code> on the same address takes out an image the layout no longer names. A path another part of the package names is refused (<code>duplicate_path</code>).</li>
+<li>What is not taken is <code>layout_invalid</code> with <code>reason</code> and <code>field</code> as in the body (<code>name</code>, <code>layout.variants.wide.blocks[3].x</code>) or <code>file</code>; <code>unknown_layout</code>, <code>layout_unusable</code>, <code>too_large</code>. Switch a layout off and on with <code>PUT /api/extensions/{package}/parts/{part}/enabled</code>, delete its package with <code>DELETE /api/extensions/{package}</code>.</li>
+</ul>
+</li>
+</ul>
+<pre><code class="language-sh">curl http://localhost:8080/api/views
+curl -X POST -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name": "Club TV"}' http://localhost:8080/api/layouts
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"enabled": false}' http://localhost:8080/api/extensions/club-tv/parts/club-tv/enabled
+</code></pre>
+<p><strong>Plugins.</strong> A plugin is a part of an extension package: race views and blocks of the club’s own in JavaScript, which the displays’ browsers load from the service (format on the handbook’s page <a href="https://element54.github.io/slotpilot/latest/reference/plugin-format.html">Plugin format</a>).</p>
+<p>A plugin runs while it is on and its package’s plugins are approved. A new package’s plugins are on but not approved; approving them (<code>PUT /api/extensions/{package}/approval</code> with <code>{"approved": true}</code>) lets the code of all of them run in the browser of every display, with the login of whoever looks at it, so approve only plugins you trust; each can still be switched off (<code>PUT /api/extensions/{package}/parts/{part}/enabled</code>).</p>
+<p>All of this is experimental.</p>
+<ul>
+<li><strong>For administrators:</strong> <code>GET /api/plugins</code> lists them (<code>[{id, package, name, version, enabled, approved, checksum, problem?, plugin, settings}]</code>, sorted by id, <code>id</code> as <code>lap-board/board</code>): <code>enabled</code> whether it is on, <code>approved</code> whether its package’s plugins are approved, <code>checksum</code> the SHA-256 of its package’s files, which names this version of its code; <code>plugin</code> what its manifest carries with every default filled in (<code>role</code>, <code>features</code>, <code>settings</code> the form of its settings, <code>views</code> each with its <code>id</code> among the race views, <code>blocks</code> each with its <code>type</code>), <code>null</code> with a <code>problem</code>; <code>settings</code> the values an administrator gave. <code>GET /api/plugins/{package}/{part}</code> gives one (<code>unknown_plugin</code>).</li>
+<li><strong>Settings:</strong> <code>PUT /api/plugins/{package}/{part}/settings</code> with the value of every setting by its key (<code>{"club": "SRC", "units": "ms"}</code>) replaces them all and answers the plugin.
+<ul>
+<li>A text, a choice or a colour is a string, a number a number, a switch <code>true</code> or <code>false</code>; one left out, <code>null</code> or empty has its default.</li>
+<li>A value its form does not take is <code>plugin_settings_invalid</code> with <code>field</code> the key and <code>reason</code> why (<code>required</code>, <code>too_long</code>, <code>below_min</code>, <code>unknown_choice</code>, <code>unknown_key</code>, …); a plugin with a problem is <code>plugin_unusable</code>.</li>
+<li>The values are kept in the service’s database, not in the package, so an export carries none, and every display gets them: a plugin of this version has no secret settings.</li>
+</ul>
+</li>
+<li><strong>Log:</strong> <code>GET /api/plugins/{package}/{part}/log</code> gives the plugin’s last 1000 entries since the service started (<code>{entries: [{n, at, level, text, file?, line?, column?}]}</code>), <code>?after=&lt;n&gt;</code> only those after the number <code>n</code>: when its package was uploaded and its plugins approved, when it was switched and its settings changed, and the errors SlotPilot’s own pages reported when the plugin’s modules failed in an administrator’s browser (<code>POST /api/plugins/{package}/{part}/log</code> with <code>{level, text, file?, line?, column?}</code>, only with an administrator’s login from the service’s own pages).</li>
+<li><strong>What displays get:</strong> each plugin in <code>GET /api/views</code> is <code>{id, name, version, api, features, checksum, base, views, blocks, settings}</code>, with <code>settings</code> the values in effect (given, else the defaults). Its package’s files are public at <code>base</code> (<code>/api/extensions/&lt;package&gt;/v/&lt;checksum&gt;/</code>) followed by their path in the package, for pages of other sites too, JavaScript modules as <code>text/javascript</code>, and may be kept for good (<code>immutable</code>): once the package’s files change, its checksum does, and the old address names no file (<code>not_found</code>). A package none of whose plugins runs serves none.</li>
+</ul>
+<pre><code class="language-sh">curl -H "Authorization: Bearer $SLOTPILOT_TOKEN" http://localhost:8080/api/plugins
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"club": "SRC"}' http://localhost:8080/api/plugins/lap-board/board/settings
+</code></pre>
+<p><strong>Themes.</strong> Each page has a look: the theme of the display (the race views and what covers them) or of the interface (every other page). All of this is experimental.</p>
+<ul>
+<li><strong>Read</strong>, without a login and for pages of other sites too:
+<ul>
+<li><code>GET /api/appearance</code> gives both areas as a page applies them (<code>display</code>, <code>interface</code>: the theme with its colours per colour scheme, its fonts and images with the addresses of their files, <code>null</code> for the standard, also when the theme chosen is gone or has a problem), the choice as stored (<code>chosen</code>) and the <code>revision</code> of the look. The addresses are paths on the service (e.g. <code>/api/extensions/slotpilot-neon/files/images/logo-dark.svg?v=…</code>): a page of another site puts the service’s address in front.</li>
+<li><code>GET /api/themes</code> lists the themes: <code>standard</code> first, then those built into SlotPilot (<code>slotpilot-neon</code>, <code>slotpilot-scanner</code>, <code>slotpilot-masters-of-the-circuit</code>), both with <code>builtin: true</code>, then those of the packages (<code>club-colours/club-colours</code>), each with <code>own</code> and its <code>problem</code> if it has one.</li>
+<li><code>GET /api/themes/{package}/{part}</code> gives one of a package, <code>GET /api/themes/{package}</code> the standard or a built-in one (<code>unknown_theme</code>, or <code>theme_unusable</code> for one with a problem).</li>
+</ul>
+</li>
+<li><strong>Choose:</strong> administrators send <code>PUT /api/settings/appearance</code> with <code>{"display": "slotpilot-neon", "interface": null}</code> (<code>null</code> or <code>standard</code> is the standard).</li>
+<li><strong>Follow changes:</strong> the status carries <code>appearance: {display, interface, revision}</code> (the ids as chosen). When <code>revision</code> differs from the one you have, load <code>GET /api/appearance</code> again. It starts anew with each start of the service, so compare it for being different, not larger. A theme copied into the data folder by hand changes no revision.</li>
+<li><strong>Make and change:</strong> administrators make themes of their own, each in a package of their own, and change those. Each of these answers the theme as <code>GET /api/themes/{package}/{part}</code> gives it and changes the revision.
+<ul>
+<li><code>POST /api/themes</code> with <code>{"name": "Club colours", "copy_of": "slotpilot-neon"}</code> makes one (201). A new package’s id comes from its name, never a reserved one; the theme’s id from the theme’s: <code>club-colours/club-colours</code>. <code>copy_of</code> copies another theme’s values and the files it names, also one of an uploaded package; <code>standard</code> or none gives an empty one.</li>
+<li><code>PUT /api/themes/{package}/{part}</code> with <code>{name, light, dark, fonts: {text: {family, files: [{weight, style}]}}, background: {fit}}</code> replaces its name and values all at once: everything left out goes back to the standard. The theme’s logos and background images stay, and so do the files of each font it names (files change through their slots); a font left out loses its files. A theme read with <code>GET</code> may be sent back changed.</li>
+<li><code>PUT /api/themes/{package}/{part}/files/{slot}</code> with the file as the body puts an image into <code>logo-light</code>, <code>logo-dark</code>, <code>background-light</code> or <code>background-dark</code> (up to 10 MiB and 8192 pixels a side), or a font file into <code>font-text-0</code> (<code>font-&lt;text|numbers|headings&gt;-&lt;n&gt;</code>, <code>n</code> from 0 to 15, up to 5 MiB, with <code>?family=&amp;weight=&amp;style=</code>). <code>DELETE</code> takes it out again.</li>
+</ul>
+</li>
+<li><strong>Errors:</strong> a value against the rules is <code>theme_invalid</code> with <code>field</code> (e.g. <code>dark.accent</code>) and <code>reason</code>; a theme of an uploaded package is <code>extension_read_only</code>.</li>
+</ul>
+<p>The format of a package is on the handbook’s page <a href="https://element54.github.io/slotpilot/latest/reference/theme-format.html">Theme format</a>, with the JSON schema <a href="https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json"><code>schemas/slotpilot.extension.v1.schema.json</code></a>.</p>
+<pre><code class="language-sh">curl http://localhost:8080/api/appearance
+curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"display": "slotpilot-neon", "interface": null}' http://localhost:8080/api/settings/appearance
+</code></pre>
+<pre><code class="language-sh">curl -X POST -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/zip' \
+  --data-binary @club-colours.zip http://localhost:8080/api/extensions
+curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
+  http://localhost:8080/api/extensions/standard/export.zip
+</code></pre>
+<p><strong>Presets.</strong> A preset keeps the settings of a race view under a name. <code>GET /api/presets</code> lists them and <code>GET /api/presets/{slug}</code> gives one, without a login; race control and administrators make, change and delete them.</p>
+<ul>
+<li><strong><code>in_menu</code></strong> is the box <strong>Show in menu</strong>: whether the side menu lists the preset under <strong>Displays</strong>. A write without it leaves it as it is (a new preset: not listed).</li>
+<li><strong>Revision:</strong> the status carries <code>presets_revision</code>, which changes with every preset made, changed or deleted and with a restored backup; when it differs from the one you saw, read <code>GET /api/presets</code> again. Like <code>views_revision</code> it starts anew with each start of the service.</li>
+<li><strong>Drivers, teams and cars:</strong> likewise <code>roster_revision</code> of the status changes with every driver, team or car made, changed or deleted, with an import and with a restored backup.</li>
+<li><strong><code>settings</code></strong> is kept as the UI wrote it; the service does not read it, so older forms come beside the current one:
+<ul>
+<li><code>design</code> is the id of the race view, such as <code>slotpilot-tv</code>, <code>slotpilot-tower</code> or <code>slotpilot-phone</code>; a preset saved by an earlier version names it by its old name, the id without <code>slotpilot-</code> (<code>tv</code>, <code>tower</code>, <code>phone</code> …), until it is saved again. Read both: the UI takes the old name as the view’s id.</li>
+<li>A preset saved before themes has the colour scheme in <code>theme</code> (<code>{"design": "tv", "theme": "dark", …}</code>), one saved since has it in <code>mode</code> and the display’s own theme in <code>theme</code> (<code>{"design": "slotpilot-tv", "mode": "dark", "theme": "slotpilot-neon", …}</code>, <code>theme</code> <code>null</code> for the theme set for the display, <code>standard</code> for the standard). Read a preset without <code>mode</code> whose <code>theme</code> is <code>light</code> or <code>dark</code> as the old form.</li>
+<li><code>options</code> holds the view’s own settings as an object of texts by key (<code>{"title": "Final"}</code>). It is there only when the view has own settings that differ from their defaults, which none of the views built in has, and older versions ignore it. A view’s link carries them as <code>o.&lt;key&gt;=&lt;value&gt;</code>.</li>
+</ul>
+</li>
+<li><strong>Links</strong> of race views have the same parameters, <code>mode=light|dark</code> and <code>theme=&lt;id&gt;</code>; their path is the view’s id, <code>/view/slotpilot-tv</code> (an old link by the old name, <code>/view/tv</code>, still opens the view). A link without <code>mode</code> follows the browser’s colour scheme. An old link with <code>theme=dark</code> or <code>theme=light</code> no longer sets the colour scheme: write <code>mode=dark</code> instead. A <code>theme</code> that is missing or has a problem shows the theme chosen for the display.</li>
+</ul>
+<p><strong>Names of runs.</strong> Race control may name a run, e.g. “Club race December”; every result of the run (<code>run</code>: the heats of a race in heats and its overall result) shares the name.</p>
+<ul>
+<li><strong>Before the start:</strong> the name of the next run is part of the setup every browser of race control shares. Set it with <code>{"type": "name_next_run", "name": "Club race December"}</code> (race control, over the WebSocket or <code>POST /api/commands</code>; at most 60 characters, trimmed, refused with <code>invalid</code> if longer; <code>""</code> or left out takes it away), at any time: it changes nothing of a run under way. The snapshot shows it as <code>next_run_name</code> (left out without one), and it is kept over a restart of the service. Every start that gives no name of its own, also from the buttons over a race view, names the run it begins with it, once it begins, after the start lights; a start that begins no new run, such as the next heat, leaves it unused. It stays for a restart and for a run discarded, which begin the run again under the same name, and <code>back_to_setup</code> empties it.</li>
+<li><strong>At the start:</strong> the start command takes a name of its own as <code>{"type": "start", "name": "Club race December"}</code> (optional, same rules). It wins over the name of the next run and becomes it, so a restart keeps it; a start refused changes nothing.</li>
+<li><strong>Later:</strong> <code>PUT /api/runs/{run}/name</code> (experimental, race control) with <code>{"name": "…"}</code> names a run that has a result saved or is under way, renames it, or with <code>""</code> or <code>null</code> takes the name away; it answers <code>{"run": …, "name": …}</code> (<code>unknown_result</code> for any other run, <code>name_too_long</code>).</li>
+<li><strong>Where it shows:</strong> as <code>name</code> (<code>null</code> without one) in the results list and a result (<code>ResultSummary</code>, <code>SavedResult</code>), the run under way (<code>GET /api/run</code>), a replay (<code>GET /api/results/{id}/replay</code> and the WebSocket’s <code>replay</code>), the records’ laps, the best laps of the statistics of a driver, car or team (with the result’s <code>kind</code> and <code>heat</code> beside it), the slide show’s latest races, the results of a series, the sections of a race evening’s overview and the runs of the log of commands.</li>
+<li><strong>Exports:</strong> the file name gets it after the id, made of lowercase letters, digits and hyphens (<code>slotpilot-result-12-club-race-december.csv</code>); each CSV begins with a title row of the name alone (only for a run with a name); the JSON file has it as <code>name</code>, which the import into a series takes (a file without it reads as before).</li>
+<li><strong>Deleting</strong> a run, or the last result of a run that is not under way, deletes its name.</li>
+</ul>
+<p><strong>Drivers files.</strong> <code>GET /api/drivers/export.json</code> writes files of version 4, with each driver’s birth date and whether they are a guest; up to 0.2.0 it wrote version 3, which <code>POST /api/drivers/import</code> still takes.</p>
+<p><strong>Importing a result into a series.</strong> <code>POST /api/series/{id}/import</code> (experimental) refuses a file with 409 <code>ambiguous_driver</code> when a name in it may be several drivers and <code>drivers</code> does not say which; up to 0.2.0 it took the first of the name.</p>
+<p><strong>Teams in the overview of a race evening.</strong> In <code>GET /api/evenings/{id}</code> (experimental) the <code>key</code> of a team put together for a race is made of its drivers’ ids (<code>n3+7</code>), up to 0.2.0 of its name, so that two teams of the same name stay apart.</p>
+<p><strong>The lap log.</strong> <code>GET /api/laps</code> (experimental, race control) lists every lap driven on the track, newest first, also those of runs thrown away and those driven without a run (<code>kind</code> <code>free</code>, never with a driver).</p>
+<ul>
+<li><strong>Pages:</strong> at most 500 laps each (<code>limit</code>); <code>older</code> of one page is <code>before</code> of the next, <code>null</code> on the last.</li>
+<li><strong>Filters</strong> of the list, <code>GET /api/laps/totals</code> and <code>GET /api/laps/export.csv</code>: <code>from</code> and <code>to</code> (UTC, by when a lap ended), <code>track</code>, <code>lane</code>, <code>driver</code> (an id, or <code>unknown</code>), <code>car</code>, <code>kind</code>, <code>state</code> and <code>origin</code>. <code>GET /api/laps/passes</code> sums the passes that did not count by lane and reason.</li>
+<li><strong>Unknown is <code>null</code></strong>, never a guess. A lap with <code>laps</code> over 1 stands for laps known only by their number, so add up <code>laps</code> instead of counting entries.</li>
+<li><strong>Deleting:</strong> <code>DELETE /api/laps?from=…&amp;to=…</code> (administrators) deletes a period for good; <code>GET /api/laps/deletion</code> with the same period says before what would go. The totals carry what was deleted in <code>deleted</code>.</li>
+</ul>
+<p><strong>Names of penalties.</strong> A penalty’s <code>name</code> (the catalog entry it came from, or what it is for) has at most 60 characters, trimmed, in <code>give_penalty</code> over the WebSocket or <code>POST /api/commands</code> (refused with <code>invalid</code>) and in <code>POST /api/results/{id}/penalties</code> (<code>bad_request</code>); so has a name in a race profile’s <code>penalties.catalog</code> that <code>POST /api/races</code>, <code>PUT /api/races/{id}</code> or the import saves (<code>invalid_profile</code>). Race profiles written before the limit are still read with longer names: such a name stays when its profile is changed or replaced by an import, and a penalty may be given with it while it is in the catalog of the race profile (the chosen one, or the result’s).</p>
+<p><strong>A result’s race evening.</strong> <code>GET /api/results/{id}</code> gives <code>evening</code>, the race evening whose section counts the result’s run, as <code>{"id": 3, "name": "Club night", "section": 2}</code> (the section counted from 0), or <code>null</code>. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. <code>GET /api/evenings/{id}</code> gives that evening.</p>
+<p><strong>Trying requests out.</strong> The Swagger UI at <code>/api/docs</code> of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser’s login or a token entered under Authorize; the copy on GitHub Pages (<a href="https://element54.github.io/slotpilot/latest/api/">of the newest release</a>; each release has its own beside its handbook) only shows the reference.</p>
+<p>Read the run under way and the saved results, without a login (<code>no_run</code> with 404 while nothing runs):</p>
+<pre><code class="language-sh">curl http://localhost:8080/api/run
+curl http://localhost:8080/api/results
+curl http://localhost:8080/api/results/1/export.csv
+</code></pre>
+<p>Start the chosen race with a race control token, then call chaos, which needs none:</p>
+<pre><code class="language-sh">curl -X POST -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"type": "start"}' http://localhost:8080/api/commands
+curl -X POST -H 'Content-Type: application/json' -d '{"type": "chaos"}' http://localhost:8080/api/commands
+</code></pre>
+<p>Follow the race live, in JavaScript (a browser, or Node.js 22 or later, which has <code>WebSocket</code> built in):</p>
+<pre><code class="language-js">const ws = new WebSocket('ws://localhost:8080/ws');
+ws.onmessage = ({ data }) =&gt; {
+  const msg = JSON.parse(data);
+  if (msg.type === 'snapshot') {
+    const rows = msg.standings.map((s) =&gt; `lane ${s.lane + 1}: ${s.laps} laps, best ${s.best_lap_ms ?? '-'} ms`);
+    console.log(msg.state, (msg.elapsed_ms / 1000).toFixed(1), 's |', rows.join(' | '));
+  } else if (msg.type === 'announcements') {
+    for (const event of msg.events) console.log('event:', event.kind);
+  }
+};
+</code></pre>
+<p>A stream overlay is a page of another site, e.g. a browser source in the streaming program. It reads the WebSocket and the public endpoints without a login; the browser sends no cookies. Its pause button works only if an administrator has allowed the page’s address (e.g. <code>http://overlay.local:3000</code>) on the <strong>API tokens</strong> page, and only with an API token of race control in <code>Authorization: Bearer</code>, which anyone who opens the page can read. Since a browser cannot send that header on a WebSocket, the page sends commands with <code>fetch</code> to <code>POST /api/commands</code>:</p>
+<pre><code class="language-html">&lt;!doctype html&gt;
+&lt;meta charset="utf-8"&gt;
+&lt;title&gt;Race overlay&lt;/title&gt;
+&lt;p id="record"&gt;&lt;/p&gt;
+&lt;pre id="standings"&gt;&lt;/pre&gt;
+&lt;button id="pause"&gt;Pause&lt;/button&gt;
+&lt;script&gt;
+  const service = 'http://192.168.1.20:8080'; // where SlotPilot runs
+  const token = 'sp_…'; // an API token with the role race control, for the button only
+  const show = (id, text) =&gt; (document.getElementById(id).textContent = text);
+
+  // Public: no login, no token.
+  fetch(`${service}/api/records`)
+    .then((answer) =&gt; answer.json())
+    .then((tracks) =&gt; show('record', tracks.map((t) =&gt; `${t.track.name}: ${t.fastest.time_s} s`).join(', ')));
+  const ws = new WebSocket(`${service.replace('http', 'ws')}/ws`);
+  ws.onmessage = ({ data }) =&gt; {
+    const msg = JSON.parse(data);
+    if (msg.type === 'snapshot') {
+      show('standings', msg.standings.map((s) =&gt; `lane ${s.lane + 1}: ${s.laps} laps`).join('\n'));
+    }
+  };
+
+  // Race control: only from an address allowed on the API tokens page, with the token.
+  document.getElementById('pause').onclick = async () =&gt; {
+    const answer = await fetch(`${service}/api/commands`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'pause' }),
+    });
+    if (!answer.ok) console.warn('refused:', (await answer.json()).type.split('#')[1]);
+  };
+&lt;/script&gt;
+</code></pre>
+<p>Replay saved result 1 for your own client at twice the speed, then steer it without a login; it stops at its end, paused (a jump beyond the end goes there):</p>
+<pre><code class="language-js">const ws = new WebSocket('ws://localhost:8080/ws?replay=1&amp;speed=2');
+ws.onmessage = ({ data }) =&gt; {
+  const msg = JSON.parse(data);
+  if (msg.type === 'replay' &amp;&amp; msg.replay) {
+    const { at_ms, length_ms, snapshot, events } = msg.replay;
+    console.log(`${at_ms} of ${length_ms} ms`, snapshot.state, ...events.map((e) =&gt; e.kind));
+  } else if (msg.type === 'error') {
+    console.log('refused:', msg.code);
+  }
+};
+// After 5 s on at 4 times the speed from the second minute, after 10 s paused.
+setTimeout(() =&gt; ws.send(JSON.stringify({ type: 'replay_control', at_ms: 60000, speed: 4 })), 5000);
+setTimeout(() =&gt; ws.send(JSON.stringify({ type: 'replay_control', paused: true })), 10000);
+</code></pre>
+<p>Or look at a single moment of it, one minute in (<code>length_ms</code>, <code>parts</code> and the <code>snapshot</code> then):</p>
+<pre><code class="language-sh">curl 'http://localhost:8080/api/results/1/replay?at_ms=60000'
+</code></pre>
+<p>Show the sample race paused at its first scene, as previews of the race views do:</p>
+<pre><code class="language-js">const { scenes } = await (await fetch('http://localhost:8080/api/preview/sample')).json();
+const ws = new WebSocket(`ws://localhost:8080/ws?replay=0&amp;at_ms=${scenes[0].at_ms}&amp;paused=true`);
+</code></pre>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../reference/glossary.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/errors.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../reference/glossary.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/errors.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

@@ -1,0 +1,472 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Results and analysis - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="results-and-analysis"><a class="header" href="#results-and-analysis">Results and analysis</a></h1>
+<p>This page helps you find the results of past runs, print and export them, read a run’s event log and lap time analysis, and play a saved run again on the displays.</p>
+<ul>
+<li><a href="#the-results-page">The results page</a>: the list, a result and its buttons</li>
+<li><a href="#consistency-rating">Consistency rating</a> and <a href="#exports">exports</a></li>
+<li><a href="#event-log-of-a-run">Event log of a run</a>, <a href="#lap-time-analysis">lap time analysis</a> and <a href="#sector-times-and-top-speeds">sector times and top speeds</a></li>
+<li><a href="#replays">Replays</a> on the displays</li>
+</ul>
+<h2 id="saved-results"><a class="header" href="#saved-results">Saved results</a></h2>
+<p>SlotPilot saves every run that ends with a result: practice, qualifying, races and mini races, and in a race in heats each heat and the overall result.</p>
+<ul>
+<li>When race control clicks <strong>End with result</strong>, the run is saved as it stands.</li>
+<li>A run that race control discards leaves no result.</li>
+</ul>
+<p>A saved result keeps:</p>
+<ul>
+<li>all lap times;</li>
+<li>the penalties and lap corrections;</li>
+<li>pit stops, tires and rain, where the race profile used them;</li>
+<li>sector times and top speeds, where the track measures them;</li>
+<li>each driver’s reaction time after a start through a start mode (see <a href="start-lights.html#reaction-times">Reaction times</a>);</li>
+<li>the event log of the run.</li>
+</ul>
+<p>Results are public: everyone can read, print and export them without a login.</p>
+<p>Records, statistics, race series and race evenings are all worked out from the saved results (see <a href="records-statistics-certificates.html">Records, statistics and certificates</a>). So a penalty given afterwards or a result deleted counts there at once.</p>
+<h2 id="the-results-page"><a class="header" href="#the-results-page">The results page</a></h2>
+<p>Open <strong>Public</strong> → <strong>Evaluation</strong> → <strong>Results</strong>. The list shows every saved result, newest first, with the columns <strong>Driven</strong>, <strong>Run</strong>, <strong>Track</strong>, <strong>Race profile</strong>, <strong>Winner</strong> and <strong>Entries</strong>. <strong>Run</strong> names the run, after its name if race control gave it one (see <a href="practice-qualifying-race.html#naming-a-run">Naming a run</a>).</p>
+<ul>
+<li>The results of one run stay together, e.g. the heats of a race in heats and its overall result.</li>
+<li>Type into the search field to find a driver, a track or a race profile.</li>
+<li>Click a column heading to sort by it.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/results-list.png" alt="The results list with a race in heats at the top: its overall result, the final and the two heats, each with the track, the race profile, the winner and the entries."><span class="img-wrapper"><img src="../images/race-control/results-list.png" alt="The results list with a race in heats at the top: its overall result, the final and the two heats, each with the track, the race profile, the winner and the entries."></span></label></p>
+<p>Click a run anywhere in its row to open its result (the keyboard and the middle mouse button use the run’s name, a link). Each row also has an icon to open the <a href="records-statistics-certificates.html">certificates</a> and, for race control, one to delete the result.</p>
+<h3 id="a-result"><a class="header" href="#a-result">A result</a></h3>
+<p>A result of a <a href="race-evenings.html">race evening</a> shows <strong>Part of race evening</strong> with the evening’s name above its buttons; the name opens the evening’s overview. That is the result that counts for a section of the evening: for a race in heats its overall result and its heats. A result that a repeated section replaced, and the results of a deleted evening, show no evening.</p>
+<p>The heading names the run: the name race control gave it, if any, and the kind of run, e.g. “Club race December · Heat 3”, else the kind of run alone, e.g. “Race in heats: heat 3”.</p>
+<p>Race control renames the run under the facts: change <strong>Name of the race</strong> and click <strong>Save</strong>. Empty it and save to take the name away; the results are then titled by the kind of run again. The name is the run’s, so all its results change: the heats of a race in heats and its overall result. On the <a href="records-statistics-certificates.html#texts">certificates</a> it is the <strong>Event</strong> until texts are kept with the result.</p>
+<p>The top of a result shows when it was <strong>Driven</strong>, the <strong>Track</strong>, the <strong>Race profile</strong> with the race’s length, and the <strong>Series</strong> it is assigned to. Below is the classification:</p>
+<ul>
+<li><strong>Pos.</strong>, <strong>Lane</strong>, <strong>Driver</strong> and <strong>Car</strong>: a disqualified driver is marked “(DSQ)”, a driver who did not reach the finish of a race “(not finished)” (not in a race that ends with the <a href="practice-qualifying-race.html#the-metre-lap">metre lap</a>). For a team, the laps of each driver show below its name.</li>
+<li><strong>Laps</strong>, <strong>Time</strong> and <strong>Best</strong>: laps taken off by a penalty show in brackets beside the laps.</li>
+<li><strong>Penalty</strong>: the time penalties added.</li>
+<li><strong>Start gap</strong>: only in a <a href="race-formats.html#racing-it">pursuit race</a>, how long after the first green each driver got their own, pauses not counted. The <strong>Time</strong> counts from the first green, so it includes the gap.</li>
+<li><strong>Reaction</strong>: only after a start through a start mode, each driver’s reaction time at the start, the best highlighted (see <a href="start-lights.html#reaction-times">Reaction times</a>).</li>
+<li><strong>Pit stops</strong>: only when a driver made one; the tooltip lists how long each took.</li>
+<li><strong>Spread (ranking)</strong> in a consistency race, and <strong>Knocked out</strong> in a knock-out race, with the lap and time each driver went out.</li>
+<li><strong>Consistency</strong>: each driver’s consistency rating (see <a href="#consistency-rating">Consistency rating</a>).</li>
+</ul>
+<p>Further down, as far as the run has them:</p>
+<ul>
+<li>the <strong>Tournament bracket</strong> of a race with one, and the <strong>Standings after this heat</strong> of a heat;</li>
+<li><strong>Penalties</strong> and <strong>Lap corrections</strong>, with the forms race control uses to give or take back one after the run (see <a href="penalties-and-corrections.html">Penalties and corrections</a>);</li>
+<li><strong>Lap times</strong>: every lap of each driver, the best one highlighted;</li>
+<li><strong>Sector times and top speed</strong> (see <a href="#sector-times-and-top-speeds">Sector times and top speeds</a>);</li>
+<li><strong>Pit stops</strong>: each stop with its race clock, lap and length;</li>
+<li><strong>Tires and rain</strong>: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see <a href="fuel-and-pit-stops.html">Fuel and pit stops</a>);</li>
+<li><strong>Events (without passes)</strong>: the event log of the run without the single passes.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/results-race.png" alt="A saved race result titled with the name of the race, with the buttons for printing, certificates, exports, the analysis, the event log and the replay at the top, the field to change the name, and the classification below."><span class="img-wrapper"><img src="../images/race-control/results-race.png" alt="A saved race result titled with the name of the race, with the buttons for printing, certificates, exports, the analysis, the event log and the replay at the top, the field to change the name, and the classification below."></span></label></p>
+<h3 id="buttons-of-a-result"><a class="header" href="#buttons-of-a-result">Buttons of a result</a></h3>
+<p>The buttons at the top of a result:</p>
+<ul>
+<li><strong>Back to the list</strong>.</li>
+<li><strong>Print / PDF</strong>: prints the result without the buttons; save it as PDF in the browser’s print dialog. It prints light on white paper, also from the dark colour scheme, with the <a href="#logo-for-printouts">logo for printouts</a> at the top right; a theme does not print. The logo shows only on paper.</li>
+<li><strong>Certificates</strong>: opens the <a href="records-statistics-certificates.html">certificates</a> of this result.</li>
+<li><strong>JSON</strong>, <strong>CSV</strong> and <strong>Sectors as CSV</strong>: download the result (see <a href="#exports">Exports</a>).</li>
+<li><strong>Analysis</strong>: opens the <a href="#lap-time-analysis">lap time analysis</a>.</li>
+<li><strong>Event log</strong>: opens the <a href="#event-log-of-a-run">event log</a> of the run.</li>
+<li><strong>Play on all displays</strong> and <strong>Play in a race view</strong>: replay the run (see <a href="#replays">Replays</a>).</li>
+<li><strong>Delete</strong> (race control): deletes the result after a question. It is gone from the records, statistics and series at once.</li>
+</ul>
+<p>The overall result of a race in heats has no <strong>Analysis</strong> and <strong>Event log</strong> of its own; open them from its heats.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/results-print.png" alt="A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right and the name of the race in the title, without buttons."><span class="img-wrapper"><img src="../images/race-control/results-print.png" alt="A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right and the name of the race in the title, without buttons."></span></label></p>
+<h3 id="assigning-a-result-to-a-series"><a class="header" href="#assigning-a-result-to-a-series">Assigning a result to a series</a></h3>
+<p>Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result:</p>
+<ol>
+<li>Choose the series in <strong>Assign to series</strong>.</li>
+<li>Choose the <strong>Round</strong> (or <strong>Next open one</strong>).</li>
+<li>Click <strong>Assign</strong>.</li>
+</ol>
+<p>The cross beside a series under <strong>Series</strong> at the top (<strong>Take out of the series</strong>) takes it out again.</p>
+<p>Results go there by themselves when a series was chosen in setup. See <a href="series.html#assigning-results">Assigning results</a>.</p>
+<h2 id="imported-results"><a class="header" href="#imported-results">Imported results</a></h2>
+<p>Results from another race program (see <a href="../operations/data-import.html">Data import</a>) are marked <strong>imported</strong> in the list. They are shown, printed, exported and replayed like the others, as far as the old program knew them: single lap times, the lane or the driver may be missing.</p>
+<p>A driver nobody knows shows as <strong>Unknown</strong> in results, printouts, certificates, records and replays. The CSV files leave the driver empty.</p>
+<h2 id="consistency-rating"><a class="header" href="#consistency-rating">Consistency rating</a></h2>
+<p>Every result rates how evenly each driver lapped: the standard deviation of the lap times, in seconds. Smaller is more even.</p>
+<p>The rating leaves out:</p>
+<ul>
+<li>the first lap;</li>
+<li>laps with a pit stop, a pause, chaos or a lost connection;</li>
+<li>outliers: laps more than 50 % slower than the driver’s median lap (the threshold is a setting, see below).</li>
+</ul>
+<p>A driver is rated from 5 laps counted. The column says how many laps were left out.</p>
+<p>The lap time analysis names the most consistent driver of the run, and the statistics show each driver’s consistency over time.</p>
+<p>In a consistency race the drivers are placed by a spread of their own, shown in <strong>Spread (ranking)</strong>. It leaves out only each run’s first lap and adds time penalties. Set it up in the <a href="race-profiles.html">race profile</a>.</p>
+<h3 id="the-results--printing-page"><a class="header" href="#the-results--printing-page">The Results &amp; printing page</a></h3>
+<p>Administrators set the outlier threshold, whether free driving counts and the logo for printouts under <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Results &amp; printing</strong>:</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/result-settings.png" alt="The Results &amp; printing page with the outlier threshold and its example, the box Count free driving, and below them the logo for printouts with its preview and the buttons to choose and remove it."><span class="img-wrapper"><img src="../images/race-control/result-settings.png" alt="The Results &amp; printing page with the outlier threshold and its example, the box Count free driving, and below them the logo for printouts with its preview and the buttons to choose and remove it."></span></label></p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Outliers in the consistency rating from (% slower than the median)</strong></td><td>Laps more than this much slower than the driver’s median are left out of the consistency rating, 1 to 1000. The page shows an example.</td><td>50</td></tr>
+<tr><td><strong>Count free driving</strong></td><td>Whether laps driven while no run is under way go into the lap log, without a driver (see <a href="lap-log.html#free-driving">Free driving</a>).</td><td>on</td></tr>
+<tr><td><strong>Logo for printouts</strong></td><td>The logo at the top of printed results, race evenings, series and the guests’ sign-up notice, and on the certificates.</td><td>none</td></tr>
+</tbody>
+</table>
+</div>
+<p>Click <strong>Save</strong> to keep them. The threshold applies to every result at once, also to results saved before. The consistency race itself leaves no outliers out.</p>
+<h4 id="logo-for-printouts"><a class="header" href="#logo-for-printouts">Logo for printouts</a></h4>
+<p>Printouts show one logo, the first of these that there is:</p>
+<ol>
+<li>the logo for printouts;</li>
+<li>the track profile’s logo (see <a href="track-profiles.html#track-logo">Track logo</a>): for a saved result the logo of the track it was driven on, for race evenings, series and the sign-up notice that of the chosen track profile;</li>
+<li>the logo of the theme set for the displays, in its version for light pages (see <a href="../operations/themes-and-extensions.html">Themes</a>);</li>
+<li>the SlotPilot logo.</li>
+</ol>
+<p>A logo that cannot be loaded, say of a deleted track profile, gives way to the next.</p>
+<p>To set it:</p>
+<ol>
+<li>Under <strong>Logo for printouts</strong>, click <strong>Choose logo</strong> and choose an image file (JPEG, PNG, WebP, HEIC or SVG). The preview shows it.</li>
+<li>Click <strong>Save</strong>.</li>
+</ol>
+<p><strong>Remove logo</strong> and <strong>Save</strong> take it off again; printouts then show the next logo of the list above. Without a logo for printouts, the page says what is printed now, with a small preview: the logo of the chosen track profile, the theme’s logo or the SlotPilot logo.</p>
+<p>The logo for printouts is part of backups. Restoring a backup made before it existed removes it.</p>
+<h2 id="exports"><a class="header" href="#exports">Exports</a></h2>
+<p>A result downloads in three files:</p>
+<ul>
+<li><strong>JSON</strong>: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see <a href="series.html#importing-a-result-of-another-installation">Importing a result of another installation</a>).</li>
+<li><strong>CSV</strong>: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating and one column per lap. Knock-out races, brackets and races with tires add their own columns, a run with reaction times the column <code>reaction_s</code>, a <a href="race-formats.html#racing-it">pursuit race</a> the column <code>start_gap_s</code>, and a race ending with the <a href="practice-qualifying-race.html#the-metre-lap">metre lap</a> the column <code>metre_lap</code>.</li>
+<li><strong>Sectors as CSV</strong>: only when the run measured sector times or top speeds. One row per lap with a column per sector, the top speed in metres per second as the model drove it, and in km/h scaled up by the car’s scale.</li>
+</ul>
+<p>The event log of a run downloads as CSV on its own page (see <a href="#event-log-of-a-run">Event log of a run</a>). Every CSV uses times in seconds with a decimal point, for spreadsheets.</p>
+<p>When race control gave the run a name, such as “Club race December”, every file carries it:</p>
+<ul>
+<li>the file name ends in the name, written with lowercase letters, digits and hyphens (<code>slotpilot-result-12-club-race-december.csv</code>);</li>
+<li>each CSV begins with a title row holding only the name, before the row of column names;</li>
+<li>the JSON file has it as <code>name</code>.</li>
+</ul>
+<p>All results of a run share its name, so the heats of a race in heats and its overall result carry the same one. Deleting the last result of a run deletes its name too.</p>
+<blockquote>
+<p><strong>Note:</strong> Names come from guests too. A field that a spreadsheet would read as a formula (beginning with <code>=</code>, <code>+</code>, <code>-</code> or <code>@</code>) gets a <code>'</code> in front, so it stays text.</p>
+</blockquote>
+<h2 id="event-log-of-a-run"><a class="header" href="#event-log-of-a-run">Event log of a run</a></h2>
+<p>The event log lists everything that happened in a run, with the race clock, the lap and the lane:</p>
+<ul>
+<li>every pass at start/finish and what became of it: counted, or not counted and why (under the minimum lap time, paused, already finished, tank empty, before the own green in a pursuit race, …);</li>
+<li>race control’s commands: start, pause, resume, end, discard, restart, and who gave them;</li>
+<li>the start lights, the track power, chaos buttons and switches, lost and restored connections to the track’s devices;</li>
+<li>penalties and lap corrections given and taken back, and who did it;</li>
+<li>refuelling, the refuel points, timing points, speed traps and the race events (best laps, lead changes, the final lap, the finish, fuel warnings, each driver’s reaction time, each lane’s green in a pursuit race, …).</li>
+</ul>
+<p>What happened before the start, such as the countdown of the start lights or a false start, shows with a negative race clock.</p>
+<p>To open it:</p>
+<ul>
+<li>for the run under way: <strong>Public</strong> → <strong>Evaluation</strong> → <strong>Event log</strong>. It follows the run live. Outside a run it says so; open saved runs from the results.</li>
+<li>for a saved run: <strong>Event log</strong> on its result, or <strong>Full event log</strong> in its analysis.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/results-event-log.png" alt="The event log of a saved race filtered to passes that were not counted, showing one pass rejected as under the minimum lap time."><span class="img-wrapper"><img src="../images/race-control/results-event-log.png" alt="The event log of a saved race filtered to passes that were not counted, showing one pass rejected as under the minimum lap time."></span></label></p>
+<p>Narrow the list down with the filters:</p>
+<ul>
+<li><strong>Kinds</strong>: <strong>Passes</strong>, <strong>Race control</strong>, <strong>Penalties</strong>, <strong>Corrections</strong>, <strong>Chaos and connection</strong>, <strong>Start lights</strong>, <strong>Track power</strong>, <strong>Fuel</strong>, <strong>Sectors and speed</strong> and <strong>Race events</strong>.</li>
+<li><strong>Only passes not counted</strong>: finds missed or bouncing laps quickly.</li>
+<li><strong>Lane</strong>, and <strong>Device</strong> when the run used several devices. Events from a device name it after the text, e.g. “connection lost · Relay board”.</li>
+</ul>
+<p>The columns are <strong>Race clock</strong>, <strong>Lap</strong>, <strong>Lane</strong>, <strong>Event</strong>, <strong>Details</strong> and <strong>By</strong>. <strong>By</strong> names who gave a command, a penalty or a correction; these names are public like the result itself.</p>
+<p>A saved run’s log has the buttons <strong>Analysis</strong> and <strong>Event log as CSV</strong>.</p>
+<p>Race control’s commands of every run, also of runs thrown away and results deleted, are kept in a separate log for race control and administrators (see <a href="../operations/logs.html#race-control-log">Race control log</a>).</p>
+<h2 id="lap-time-analysis"><a class="header" href="#lap-time-analysis">Lap time analysis</a></h2>
+<p>The analysis shows a saved run as charts and figures. It is a page of its own, not a race view.</p>
+<p>Open it with <strong>Analysis</strong> on a result or in a saved run’s event log, or with <strong>View run</strong> on the <strong>Records</strong> page.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/results-analysis.png" alt="The analysis of a race on four lanes, with the lap time chart of each lane and the most consistent driver below it."><span class="img-wrapper"><img src="../images/race-control/results-analysis.png" alt="The analysis of a race on four lanes, with the lap time chart of each lane and the most consistent driver below it."></span></label></p>
+<p>It shows:</p>
+<ul>
+<li><strong>Lap times per lap</strong>: a chart with one line per lane in its colour, each lane’s best lap marked. Laps with a pause or chaos are shaded.</li>
+<li><strong>Most consistent driver</strong>: the driver with the smallest consistency rating, among those rated and not disqualified.</li>
+<li>A card per driver:
+<ul>
+<li><strong>Best lap</strong>, <strong>Average</strong> (without disturbed laps: a pause, an off, a refuelling stop), <strong>Consistency (±)</strong> with the laps left out, and <strong>Laps</strong>;</li>
+<li><strong>Pit stops</strong> with their total length, where there were any;</li>
+<li><strong>Ideal lap</strong>, the best time of each sector (<strong>Best S1</strong>, <strong>Best S2</strong>, …) and the <strong>Top speed</strong> with its lap, where the track measures them;</li>
+<li><strong>Sector times per lap</strong>, which opens and closes.</li>
+</ul>
+</li>
+<li><strong>Events</strong>: the race events with their lap, such as best laps, reaction times, lead changes, pit stops, fuel and tire warnings, rain, penalties and corrections. <strong>Full event log</strong> opens the whole log.</li>
+</ul>
+<h2 id="sector-times-and-top-speeds"><a class="header" href="#sector-times-and-top-speeds">Sector times and top speeds</a></h2>
+<p>Where the track profile has timing points or a speed trap for a lane (see <a href="track-profiles.html">Track profiles</a>), SlotPilot times each sector of every lap and the top speed per lap:</p>
+<ul>
+<li><strong>Sector times</strong>: from start/finish to the first timing point, from timing point to timing point, and from the last one back to start/finish. A sector across a pause does not count.</li>
+<li><strong>Top speed</strong>: from a speed trap of two sensors, or a sector of known length.</li>
+<li><strong>Ideal lap</strong>: the sum of a driver’s best sectors, once every sector was timed.</li>
+</ul>
+<p>Speeds show in km/h, scaled up by the race profile’s scale, else the car’s; without a scale they are the model’s own.</p>
+<p>You find them:</p>
+<ul>
+<li>in the result under <strong>Sector times and top speed</strong>, a table per driver with the best time of each sector highlighted, and its ideal lap; download them with <strong>Sectors as CSV</strong>;</li>
+<li>in the <a href="#lap-time-analysis">analysis</a>;</li>
+<li>on the <strong>Records</strong> page, as the best sector times per lane and the top speeds per driver (see <a href="records-statistics-certificates.html">Records</a>);</li>
+<li>in the event log, kinds <strong>Sectors and speed</strong>;</li>
+<li>live in race control, and as the event “Top speed” when a driver beats the top speed of the run.</li>
+</ul>
+<h2 id="replays"><a class="header" href="#replays">Replays</a></h2>
+<p>A saved run plays again in the race views as it was driven: its laps, pauses, start lights, fuel and tires, announcements and the winner screen at the end.</p>
+<p>The overall result of a race in heats plays its heats one after the other with the finish screen of each heat between them.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/results-replay.png" alt="The TV big screen during a replay at twice the speed, with “Replay · 2×” at the top and the replay bar with pause, position and speed buttons at the bottom."><span class="img-wrapper"><img src="../images/race-control/results-replay.png" alt="The TV big screen during a replay at twice the speed, with “Replay · 2×” at the top and the replay bar with pause, position and speed buttons at the bottom."></span></label></p>
+<p>On a result:</p>
+<ul>
+<li><strong>Play on all displays</strong> (race control): every open race view plays the run.
+<ul>
+<li>It works only while no run is under way (“A replay on all displays is only possible while no run is under way.”).</li>
+<li>A start, or the start lights, ends it at once.</li>
+</ul>
+</li>
+<li><strong>Play in a race view</strong>: choose the design in the list beside it and click the button. The replay opens in a new tab on this display only, also while a run is under way.
+<ul>
+<li>Copy its link to play it on another display. The link remembers where the replay stands, so a reload goes on there.</li>
+</ul>
+</li>
+</ul>
+<p>While a replay plays, the race views say “Replay · 1×” (or the speed) at the top. The replay bar at the bottom has:</p>
+<ul>
+<li><strong>Play</strong> or <strong>Pause</strong>;</li>
+<li>a slider to jump;</li>
+<li>the speeds 1×, 2×, 4× and 8×;</li>
+<li><strong>End replay</strong>.</li>
+</ul>
+<p>A replay on all displays is steered from the bar in race control, on the <strong>Race</strong> page and on the <strong>Results</strong> page. On the displays, the bar shows for race control while the mouse moves or the replay is paused.</p>
+<blockquote>
+<p><strong>Note:</strong> During a replay the views show no race control buttons and no slide show, and the chaos and pause buttons call nothing. Announcements and tones play only at 1×.</p>
+</blockquote>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../race-control/fuel-and-pit-stops.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../race-control/lap-log.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../race-control/fuel-and-pit-stops.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../race-control/lap-log.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

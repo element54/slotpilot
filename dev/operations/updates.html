@@ -1,0 +1,447 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Updates - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="updates"><a class="header" href="#updates">Updates</a></h1>
+<p>This page shows how to update SlotPilot to a new version and what happens to your data on the way.</p>
+<p>In short: make a backup, install the new version as you installed the old one, and restart SlotPilot between races. Before the new version changes the database, it backs up everything by itself.</p>
+<p>SlotPilot updates from version 0.1.0 on. An installation of a version before 0.1.0 updates through 0.2.0 first (see <a href="#updating-from-a-version-before-010">Updating from a version before 0.1.0</a>).</p>
+<p>New versions are on the <a href="https://github.com/element54/slotpilot/releases">releases</a> page. Download the same kind of file you installed from. On macOS you build the new version yourself.</p>
+<h2 id="checking-for-a-new-version"><a class="header" href="#checking-for-a-new-version">Checking for a new version</a></h2>
+<p>SlotPilot never looks for a new version by itself. Administrators check by hand:</p>
+<ol>
+<li>Open <strong>Admin</strong> → <strong>System</strong> → <strong>Service</strong>.</li>
+<li>Click <strong>Check for a new version</strong> beside the <strong>Version</strong>. The computer the service runs on needs internet for this.</li>
+</ol>
+<p>If there is a newer version, the page shows:</p>
+<ul>
+<li><strong>The package</strong> to download, for the computer the service runs on, not for the device you look at the page with. SlotPilot offers the kind it was installed from, for example the Windows installer. If it cannot tell, it lists every kind for that system: choose the one you installed from. With <code>slotpilot-desktop</code> on Debian and Ubuntu, you need both packages listed. Where there is no ready-made package (macOS, Arch Linux), only the release page is linked.</li>
+<li><strong>Release page on GitHub</strong>, with every file of the version.</li>
+<li><strong>Checksums (SHA256SUMS)</strong>, to <a href="installation.html#programs-without-a-signature">check what you downloaded</a>.</li>
+<li><strong>Changes in …</strong>: click it to read what changed, in English. If you skipped versions, each one is listed.</li>
+</ul>
+<p>Release candidates and other pre-releases are never offered. If you run one, SlotPilot offers its finished version once that is out.</p>
+<p>SlotPilot only offers the download. It downloads and installs nothing itself: update as described below. What the check sends is on the page <a href="network.html#what-goes-to-the-internet">Network and display address</a>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>If the page says</th><th>What to do</th></tr>
+</thead>
+<tbody>
+<tr><td>“Cannot reach GitHub.”</td><td>Check the internet connection of the computer the service runs on. Without one, look at the releases page on another device.</td></tr>
+<tr><td>“GitHub takes no more requests from this internet connection for now.”</td><td>GitHub limits the requests per hour from one connection. Try again in an hour, or open the releases page.</td></tr>
+<tr><td>“GitHub answered something unexpected.”</td><td>Try again later, or open the releases page.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="before-you-update"><a class="header" href="#before-you-update">Before you update</a></h2>
+<ol>
+<li><strong>Pick a moment between races.</strong> No package ends a race under way, but the new version only starts with the next start of the service.</li>
+<li><strong>Make a backup.</strong> On <strong>Admin</strong> → <strong>System</strong> → <strong>Backup</strong>, click <strong>Back up now</strong> on the <strong>Automatic backups</strong> tab, or <strong>Download backup</strong> on the <strong>Back up</strong> tab. See <a href="backup-and-restore.html">Backup and restore</a>.</li>
+</ol>
+<blockquote>
+<p><strong>Note:</strong> SlotPilot also backs up by itself when the new version first starts, before it changes the database (see <a href="#the-backup-before-an-update">The backup before an update</a>). A backup of your own, made before you install, also keeps what an update cannot: for instance if the computer fails on the way.</p>
+</blockquote>
+<h2 id="updating"><a class="header" href="#updating">Updating</a></h2>
+<h3 id="windows"><a class="header" href="#windows">Windows</a></h3>
+<p>Open the installer of the new version. It ends SlotPilot first and keeps the data, the folder and the start at login.</p>
+<p>During a run, SlotPilot asks before it ends. If you decline, the installer says that SlotPilot is still running and installs nothing.</p>
+<h3 id="macos"><a class="header" href="#macos">macOS</a></h3>
+<p>Build the new version and replace the app in <strong>Applications</strong> with it, as the page <a href="installation/macos.html#updating">macOS</a> shows.</p>
+<blockquote>
+<p><strong>Note:</strong> Since the app is not signed with a certificate, macOS may take the new version for another app and ask for the access to the local network and Bluetooth again.</p>
+</blockquote>
+<h3 id="debian-ubuntu-and-raspberry-pi-os"><a class="header" href="#debian-ubuntu-and-raspberry-pi-os">Debian, Ubuntu and Raspberry Pi OS</a></h3>
+<p>Install the new packages with the same command as the first time:</p>
+<pre><code class="language-sh">sudo apt install ./slotpilot_*.deb ./slotpilot-desktop_*.deb    # with a desktop
+sudo apt install ./slotpilot_*.deb                              # the system service alone
+</code></pre>
+<p>SlotPilot goes on running as it is; nothing is restarted, since a race may be on. The new version starts with the next start:</p>
+<ul>
+<li><strong>With a desktop</strong>: choose <strong>Quit</strong> in the tray’s menu, then start <strong>SlotPilot</strong> again from the menu.</li>
+<li><strong>The system service</strong>: restart it when it suits you, with <strong>Restart</strong> on the <strong>Service</strong> page or with <code>sudo systemctl restart slotpilot</code>.</li>
+</ul>
+<p>The package also keeps <code>needrestart</code> from restarting the system service after updates of other packages.</p>
+<h3 id="appimage"><a class="header" href="#appimage">AppImage</a></h3>
+<p>Quit SlotPilot and replace the old file with the new one.</p>
+<p>If <strong>Start at login</strong> is on, delete the old file before you open the new one: the new one then takes over the start at login.</p>
+<h3 id="arch-linux"><a class="header" href="#arch-linux">Arch Linux</a></h3>
+<p>Fetch the new version in your clone and build the packages again:</p>
+<pre><code class="language-sh">cd slotpilot
+git fetch --tags
+git checkout v&lt;version&gt;        # the release you want
+cd packaging/arch
+makepkg -si
+</code></pre>
+<p>As on Debian, the running system service is not restarted; restart it when it suits you. With the tray, quit SlotPilot and start it again.</p>
+<h3 id="archives"><a class="header" href="#archives">Archives</a></h3>
+<p>Quit SlotPilot, unpack the new archive and start the programs from the new folder. The data is not in the folder, so it stays.</p>
+<p>If <strong>Start at login</strong> is on, delete the old folder before you start the new one: the new one then takes over the start at login.</p>
+<h2 id="what-carries-over"><a class="header" href="#what-carries-over">What carries over</a></h2>
+<p>You don’t need to do anything for your data. When the new version starts, it takes over what the old one left, from 0.1.0 on:</p>
+<ul>
+<li><strong>The database</strong> (users, drivers, cars, teams, results, settings) is brought up to the new version at the first start, in one step, after a backup of everything (see <a href="#the-backup-before-an-update">The backup before an update</a>). If that fails, the database stays as it was.</li>
+<li><strong>Track and race profiles</strong>, photos, melodies and voices are read as they are.</li>
+<li><strong>Settings</strong> made in the browser stay. A setting that is new in this version starts with its default.</li>
+<li><strong>The tray’s choices</strong> (log files, start at login) stay.</li>
+<li><strong>A run that was interrupted</strong> by the restart is offered for recovery, as after any restart.</li>
+<li><strong>The system service’s settings</strong> in <code>/etc/default/slotpilot</code> stay. Overrides made with <code>systemctl edit slotpilot</code> stay too.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> If both you and the new version changed <code>/etc/default/slotpilot</code>, <code>apt</code> asks which to keep. On Arch Linux the new one is saved beside it as <code>/etc/default/slotpilot.pacnew</code>.</p>
+</blockquote>
+<blockquote>
+<p><strong>Warning:</strong> An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is “newer than this SlotPilot knows”.</p>
+</blockquote>
+<h2 id="the-backup-before-an-update"><a class="header" href="#the-backup-before-an-update">The backup before an update</a></h2>
+<p>When the new version starts for the first time and its database needs changes, it first backs up everything, as an automatic backup would: the database as the old version left it, the track and race profiles, photos, melodies and extensions, and the speech voices if the automatic backups hold them (see <a href="backup-and-restore.html#automatic-backups">Automatic backups</a>). Only then does it change the database.</p>
+<ul>
+<li><strong>Where</strong>: into the folder of the automatic backups, by default <code>backups</code> in the data folder, named <code>slotpilot-before-update-&lt;time&gt;.zip</code> (the time in UTC).</li>
+<li><strong>When</strong>: only if the update changes the database. A new installation and an update that leaves the database as it is make none.</li>
+<li><strong>How many</strong>: the newest 3 stay; older ones are deleted. This does not depend on <strong>Automatic backups to keep</strong>, and automatic backups never delete them.</li>
+<li><strong>Restoring</strong>: the list <strong>Backups</strong> on the <strong>Restore</strong> tab shows them with the kind <strong>Before an update</strong>, to download or restore (see <a href="backup-and-restore.html#restoring-a-backup">Restoring a backup</a>).</li>
+</ul>
+<h3 id="if-the-backup-fails"><a class="header" href="#if-the-backup-fails">If the backup fails</a></h3>
+<p>If the backup cannot be written, for example because the USB stick or network drive set as the folder is not there or the disk is full, the service does not start, and the database stays as it was. The log says why (“cannot back up before the database is brought up to date …”); the tray shows the message too, and the system service writes it to its journal (<code>journalctl -u slotpilot</code>).</p>
+<p>Fix the cause, for example plug in the stick, and start SlotPilot again. If that is not possible, start it once with the option <code>--skip-update-backup</code>: it then changes the database without the backup.</p>
+<ul>
+<li><strong>With a desktop</strong>: quit the tray and run <code>slotpilot-server --skip-update-backup</code> in a terminal. Once the service runs, stop it with <strong>Ctrl</strong> + <strong>C</strong> and start <strong>SlotPilot</strong> as always.</li>
+<li><strong>The system service</strong>: put <code>SLOTPILOT_OPTIONS=--skip-update-backup</code> into <code>/etc/default/slotpilot</code> and restart it with <code>sudo systemctl restart slotpilot</code>. Take the line out again afterwards.</li>
+</ul>
+<h2 id="updating-from-a-version-before-010"><a class="header" href="#updating-from-a-version-before-010">Updating from a version before 0.1.0</a></h2>
+<p>SlotPilot takes over the data of 0.1.0 and every later version. What versions before 0.1.0 left (development builds that were never released) is no longer read:</p>
+<ul>
+<li><strong>The database</strong>: the new version does not start, and the log and the tray say the database is “from a SlotPilot before 0.1.0”. Nothing is changed.</li>
+<li><strong>Backups</strong> made by such a version are refused with “This backup was made by a SlotPilot before 0.1.0.” (<a href="../reference/errors.html#backup_too_old"><code>backup_too_old</code></a>).</li>
+<li><strong>Drivers files</strong> of such a version are refused on import.</li>
+<li><strong>A run that was interrupted</strong> under such a version is not offered for recovery.</li>
+<li><strong>Track profiles</strong> that give an OSRP device a watchdog time (<code>watchdog_s</code>) are listed with a problem.</li>
+</ul>
+<p>To update such an installation:</p>
+<ol>
+<li>Install SlotPilot 0.2.0 and start it once. It brings the database up to date, after its <a href="#the-backup-before-an-update">backup before an update</a>.</li>
+<li>In 0.2.0, open each track profile with an OSRP device and save it again, and export the drivers once more if you keep drivers files from before.</li>
+<li>Install the new version as described above.</li>
+</ol>
+<p>A backup from before 0.1.0 is restored the same way: restore it into 0.2.0 and make a new backup there, which the new version takes.</p>
+<h2 id="updating-from-010-to-020"><a class="header" href="#updating-from-010-to-020">Updating from 0.1.0 to 0.2.0</a></h2>
+<p>SlotPilot 0.1.0 was the first release, 0.2.0 the next. Updating to it needs nothing from you; this section says what changes and what carries over.</p>
+<h3 id="extension-packages"><a class="header" href="#extension-packages">Extension packages</a></h3>
+<ul>
+<li><strong>Packages and parts</strong>: themes, layouts, certificate designs and plugins come in extension packages. A package may hold several of them; each is a part, known as <code>&lt;package&gt;/&lt;part&gt;</code> in links, presets and the API. The <strong>Extensions</strong> page lists the packages on its <strong>Installed</strong> tab and the parts on the <strong>Themes</strong>, <strong>Certificates</strong>, <strong>Layouts</strong> and <strong>Plugins</strong> tabs (see <a href="themes-and-extensions.html">Themes and extensions</a>).</li>
+<li><strong>Layouts</strong>: a club can make race views of its own from blocks (see <a href="../race-control/own-layouts.html">Own race views</a>), offered on <strong>Set up a display</strong> under <strong>Own layouts</strong>. The race views that come with SlotPilot look as before. The TV big screen, the timing tower, the driver cockpit, the driver cockpit in columns, the sports gauges, the chronograph and the vintage board are now made of blocks, which you can copy as layouts.</li>
+<li><strong>Plugins</strong> bring race views and blocks (see <a href="plugins.html">Plugins</a>). SlotPilot comes with none. The plugins of a package run only after an administrator approves them, once for the whole package (see <a href="plugins.html#approving-a-packages-plugins">Approving a package’s plugins</a>). Their code runs in the browsers of the displays with the login of whoever looks at them: install only plugins you trust.</li>
+<li><strong>What plugins can do</strong>: in this version they only show. Connections to other programs, commands and race formats of their own come later (see <a href="plugins.html#what-a-plugin-is">What a plugin is</a>).</li>
+<li><strong>Plugin versions</strong>: a plugin is made for one version of SlotPilot’s interface for plugins (<code>"api": 1</code>) and loads only on a SlotPilot of that version. Updates that only add to the interface keep the version. An update that raises it says so here; a plugin made for the old version is then listed with its problem until its author brings out a new one (see <a href="../reference/writing-plugins.html#versions">Versions</a>).</li>
+<li><strong>The pages</strong> of SlotPilot let in scripts, images, fonts and connections only from SlotPilot itself, which keeps a plugin from loading anything from the internet. Race views can still be shown in a frame of another page (see <a href="network.html#other-programs-and-web-pages">Other programs and web pages</a>).</li>
+<li><strong>Backups</strong> hold the packages, which parts are switched off, and the plugins’ settings and approval (see <a href="backup-and-restore.html#what-a-backup-holds">What a backup holds</a>).</li>
+<li><strong>Packages of development builds</strong>: a package made for a development build before 0.2.0 in the older format, with one part and its kind, is refused. Make it again with the current <a href="../reference/theme-format.html#the-manifest">manifest</a>.</li>
+</ul>
+<h3 id="backups-made-by-010"><a class="header" href="#backups-made-by-010">Backups made by 0.1.0</a></h3>
+<p>A backup made by 0.1.0 holds no extension packages and no logo for printouts. Restoring it into a newer version removes those there are.</p>
+<h3 id="buttons-at-the-track"><a class="header" href="#buttons-at-the-track">Buttons at the track</a></h3>
+<p>The track profile’s <strong>Buttons</strong> tab lists every button and switch at the track in one table: the lanes’ chaos buttons, the chaos buttons of no lane (once on the <strong>Chaos</strong> tab) and the new start buttons (see <a href="../race-control/track-profiles.html#buttons">Buttons</a>).</p>
+<ul>
+<li><strong>Track profiles</strong> of 0.1.0 are read as they are: their chaos buttons appear in the table, the lanes’ first.</li>
+<li><strong>Saving</strong> a track profile writes it in the new form. Profiles you have not saved since the update stay in the old form.</li>
+</ul>
+<h3 id="links-and-presets-from-older-versions"><a class="header" href="#links-and-presets-from-older-versions">Links and presets from older versions</a></h3>
+<p>A race view’s link now names its colour scheme with <code>mode=light</code> or <code>mode=dark</code> and may name a theme with <code>theme=&lt;id&gt;</code>. The race views have new names in their links too: <code>/view/slotpilot-tv</code> instead of <code>/view/tv</code>, and so on for every design (<code>slotpilot-tower</code>, <code>slotpilot-phone</code>, <code>slotpilot-chaos</code> …).</p>
+<ul>
+<li><strong>Links, QR codes and bookmarks</strong> with the old names (<code>/view/tv</code>) still open their design, with all their settings; the address bar then shows the new name. You don’t need to print QR codes again for this.</li>
+<li><strong>New links and QR codes</strong> use the new names.</li>
+<li><strong>Links and QR codes</strong> made by 0.1.0, with <code>theme=light</code> or <code>theme=dark</code>, lose their colour scheme: the display shows the theme set for all displays in the device’s colour scheme. Make them again on <strong>Set up a display</strong> (printed QR codes too) to get the colour scheme back.</li>
+<li><strong>Presets</strong> keep their design and their colour scheme: SlotPilot reads the old form as it is, and saving a preset again writes the new one, with the new name. Nothing is changed in the database.</li>
+<li><strong>One logo</strong>: the race views show one logo instead of the SlotPilot logo or the theme’s beside the track’s: the track profile’s, else the theme’s, else the SlotPilot logo (see <a href="../race-control/race-views.html#the-designs">The designs</a>). The timing tower, the vintage board and the phone show it too.</li>
+<li><strong>Show logo</strong>: the switch <strong>Track logo</strong> is now <strong>Show logo</strong> and hides the one logo. Links with <code>track_logo=off</code> and presets that hid the track logo now hide it, and layouts keep the settings of their blocks <strong>Logo</strong> and <strong>Head</strong>.</li>
+</ul>
+<h3 id="the-menu"><a class="header" href="#the-menu">The menu</a></h3>
+<ul>
+<li><strong>Set up a display</strong> is in the section <strong>Public</strong>, below <strong>Race</strong>.</li>
+<li><strong>Pages are grouped by task.</strong> In <strong>Public</strong>, <strong>Results</strong>, <strong>Records</strong>, <strong>Statistics</strong> and <strong>Event log</strong> are in the group <strong>Evaluation</strong>, <strong>Series</strong> and <strong>Race evenings</strong> in <strong>Competitions</strong>. <strong>Admin</strong> has only groups: <strong>Track &amp; devices</strong>, <strong>Access</strong>, <strong>Appearance &amp; output</strong> and <strong>System</strong>. The groups <strong>Settings</strong> and <strong>Tools</strong> are gone, and the settings page <strong>Results</strong> is now <strong>Results &amp; printing</strong>. The admin groups start folded; which sections were open stays as it was.</li>
+<li><strong>Displays</strong> lists only the presets marked <strong>Show in menu</strong> on the <strong>Presets</strong> tab of <strong>Set up a display</strong> (see <a href="../race-control/race-views.html#the-presets-tab">The Presets tab</a>). The designs and your layouts are no longer listed there; choose them on <strong>Set up a display</strong>. Presets saved before the update are not marked, so the section is hidden until race control marks one.</li>
+</ul>
+<h3 id="printouts-and-certificates"><a class="header" href="#printouts-and-certificates">Printouts and certificates</a></h3>
+<ul>
+<li><strong>Always light.</strong> Printed results, race evenings, series and the guests’ sign-up notice print light on white paper, also from dark mode, and never in a theme.</li>
+<li><strong>A logo at the top.</strong> They show the <a href="../race-control/results-and-analysis.html#logo-for-printouts">logo for printouts</a> at the top, else the track logo, else the logo of the theme set for the displays, else the SlotPilot logo. Certificates show it too, and those of race evenings and series now have a logo as well. The designs that come with SlotPilot no longer have a small SlotPilot logo of their own; their logo place shows this logo.</li>
+<li><strong>The design chosen for certificates</strong> stays: the five designs that come with SlotPilot keep their names, so the design race control chose last is offered first again. Designs of your own are new (<a href="certificate-designs.html">Certificate designs</a>).</li>
+<li><strong>Backups</strong> hold the logo for printouts and your certificate designs.</li>
+</ul>
+<h3 id="names-of-runs"><a class="header" href="#names-of-runs">Names of runs</a></h3>
+<p>Race control can name a run in setup before it starts it, or later on its result (see <a href="../race-control/practice-qualifying-race.html#naming-a-run">Naming a run</a>). The name belongs to the setup: every browser of race control shows it, and a start from the buttons over a race view uses it too. Runs saved before the update have no name and show as before. Backups hold the names.</p>
+<h3 id="browser-settings"><a class="header" href="#browser-settings">Browser settings</a></h3>
+<p><strong>Admin</strong> → <strong>System</strong> → <strong>Browser settings</strong> now ticks what opens after the service starts: the start page and any number of presets (see <a href="service-and-tray.html#opening-a-browser-after-the-start">Opening a browser after the start</a>). The earlier choice stays: <strong>Nothing</strong> has no box ticked, <strong>Start page</strong> the start page, and a preset that preset.</p>
+<h3 id="programs-that-use-the-api"><a class="header" href="#programs-that-use-the-api">Programs that use the API</a></h3>
+<p>Programs that talk to SlotPilot’s <a href="../reference/api.html">API</a>, such as a stream overlay, may need changes:</p>
+<ul>
+<li><strong>Errors</strong> come as problems (<code>application/problem+json</code>). The code is the part of <code>type</code> after <code>#</code>. Programs that read <code>error</code> from an error answer need updating. See <a href="../reference/errors.html#problems">Errors</a>.</li>
+<li><strong>Track profiles</strong> list their buttons in <code>buttons</code>, each with its device, input, kind, what it does and, for a chaos button, its lane, instead of the lanes’ <code>chaos_button</code> and the profile’s <code>chaos_buttons</code>. The API serves every track profile this way, the ones saved by 0.1.0 too. A profile sent with both is refused.</li>
+<li><strong>Links</strong> to race views name the colour scheme with <code>mode=</code>, no longer with <code>theme=</code> (see above), and the design by its new name, <code>/view/slotpilot-tv</code> (the old names still work).</li>
+<li><strong>Presets</strong> have <code>in_menu</code>, whether the menu lists them; a program that changes a preset and leaves it out keeps it as it is. The status has <code>presets_revision</code>, which changes with every preset made, changed or deleted.</li>
+<li><strong>Presets</strong> name their design in <code>design</code> by the new name, such as <code>slotpilot-tv</code>; presets saved before the update still have the old one (<code>tv</code>) until they are saved again. Read both.</li>
+<li><strong>Extensions</strong>: themes, layouts, certificate designs and plugins are named <code>&lt;package&gt;/&lt;part&gt;</code>.</li>
+<li><strong>Names of runs</strong>: results, the run under way and replays have <code>name</code> (<code>null</code> without one). A CSV export of a named run begins with a title row of the name, and its file name carries the name too. The command <code>name_next_run</code> names the next run, which the snapshot shows as <code>next_run_name</code>; a start without a name of its own names its run with it.</li>
+</ul>
+<h2 id="updating-from-020-to-030"><a class="header" href="#updating-from-020-to-030">Updating from 0.2.0 to 0.3.0</a></h2>
+<p>Updating to 0.3.0 needs nothing from you either; this section says what changes and what carries over. From 0.1.0 you can update to 0.3.0 directly: the section before this one then holds for you too.</p>
+<h3 id="the-menu-1"><a class="header" href="#the-menu-1">The menu</a></h3>
+<ul>
+<li><strong>Lap log</strong> is new under <strong>Race control</strong>: every lap driven on the track (see <a href="../race-control/lap-log.html">Lap log</a>). It takes over the laps of the results you have.</li>
+<li><strong>Data import</strong> is new under <strong>Admin</strong> → <strong>System</strong>: results, laps, drivers and more from another race program (see <a href="data-import.html">Data import</a>).</li>
+<li><strong>Statistics</strong> has the new tab <strong>Activity</strong>: how much went on at the track (see <a href="../race-control/records-statistics-certificates.html#activity">Activity</a>).</li>
+</ul>
+<h3 id="names-of-the-cockpit-xp-devices"><a class="header" href="#names-of-the-cockpit-xp-devices">Names of the Cockpit-XP devices</a></h3>
+<p>The devices called “Legacy Arduino Due” and “Legacy USB-Box” are now <strong>Cockpit-XP Arduino Due</strong> and <strong>Cockpit-XP USB-Box</strong>, in SlotPilot, its logs and this handbook (see <a href="hardware/cockpit-xp.html">Cockpit-XP controllers</a>). They work as before.</p>
+<ul>
+<li><strong>Track profiles</strong> with such a device keep working as they are. A profile gets the new name in its file when you save it.</li>
+<li><strong>Log settings</strong>: if you start the service with <code>--log-level</code> or <code>RUST_LOG</code> and name <code>slotpilot_cc_legacy</code> there, write <code>slotpilot_cc_cockpitxp</code> instead.</li>
+</ul>
+<h3 id="drivers-files"><a class="header" href="#drivers-files">Drivers files</a></h3>
+<p>Exported drivers files hold birth dates and who is a guest, and have version 4. Files of version 3, exported by 0.1.0 and 0.2.0, are still read (see <a href="../race-control/drivers-cars-teams.html#export-and-import">Export and import</a>).</p>
+<h3 id="old-log-files"><a class="header" href="#old-log-files">Old log files</a></h3>
+<p><a href="logs.html#log-files">Log files</a> written by 0.1.0 and 0.2.0 may hold a Wi-Fi password: one that you sent to an OSRP device which did not answer. New ones never do. Look through old log files before you pass them on, or delete them.</p>
+<h3 id="data-of-development-builds"><a class="header" href="#data-of-development-builds">Data of development builds</a></h3>
+<p>What versions before 0.1.0 left is no longer read. See <a href="#updating-from-a-version-before-010">Updating from a version before 0.1.0</a>.</p>
+<h3 id="programs-that-use-the-api-1"><a class="header" href="#programs-that-use-the-api-1">Programs that use the API</a></h3>
+<p>Programs that talk to SlotPilot’s <a href="../reference/api.html">API</a> may need changes:</p>
+<ul>
+<li><strong>Records and ghost laps</strong>: <code>lap</code>, the number of the lap, may be <code>null</code>, as of a best lap that an imported result only names.</li>
+<li><strong>Cockpit-XP devices</strong> are named <code>cockpitxp_arduino_due</code> and <code>cockpitxp_usb_box</code> instead of <code>legacy_arduino_due</code> and <code>legacy_usb_box</code>. Requests may still use the old names; the answers have the new ones.</li>
+<li><strong>Drivers files</strong> have version 4; version 3 is still taken.</li>
+<li><strong>Importing a result into a series</strong> is refused with <a href="../reference/errors.html#ambiguous_driver"><code>ambiguous_driver</code></a> when a name may be several drivers and the request does not say which.</li>
+<li><strong>Race evenings</strong>: the <code>key</code> of a team put together for a race is made of its drivers’ ids instead of its name.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../operations/data-import.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../operations/logs.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../operations/data-import.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../operations/logs.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

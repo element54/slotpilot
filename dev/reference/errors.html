@@ -1,0 +1,666 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Errors - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="errors"><a class="header" href="#errors">Errors</a></h1>
+<p>This page lists the codes of SlotPilot’s errors and what they mean, for programs that use its <a href="api.html">API</a>.</p>
+<h2 id="problems"><a class="header" href="#problems">Problems</a></h2>
+<p>When the HTTP API under <code>/api/</code> refuses a request, it answers with an error status and a problem as the body (Problem Details for HTTP APIs, <a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457</a>), as <code>application/problem+json</code>:</p>
+<pre><code class="language-json">{
+  "type": "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver",
+  "title": "Unknown driver",
+  "status": 404,
+  "detail": "No driver with that id."
+}
+</code></pre>
+<ul>
+<li><code>type</code> says what went wrong: the address of the code’s entry on this page. The code is the part after <code>#</code>; compare either the whole address or the code. The address stays the same from version to version.</li>
+<li><code>title</code> is a short English title, the same for every answer with the code.</li>
+<li><code>status</code> is the HTTP status of the answer. Each code has exactly one.</li>
+<li><code>detail</code> is an English sentence on this case, or else what the code means.</li>
+<li>Some problems carry more: <code>retry_after_s</code> (after how many seconds to try again, with <code>too_many_attempts</code>, as the <code>Retry-After</code> header says too), <code>file</code> (the file the problem is in), <code>reason</code> (why, as a word for programs, where a code has several reasons) and <code>field</code> (the field whose value is not taken).</li>
+</ul>
+<p><code>title</code> and <code>detail</code> are for logs and for people reading them; a program decides by the code, and the SlotPilot UI shows texts of its own in its language.</p>
+<h2 id="codes-of-the-api"><a class="header" href="#codes-of-the-api">Codes of the API</a></h2>
+<p>Each code with its HTTP status and what it means, in alphabetical order. Each operation of the API lists the codes it may answer, in the <a href="api.html">OpenAPI specification</a>. Besides, any operation may answer <code>internal</code>, <code>bad_request</code> for a path or query parameter that does not parse, and <code>too_large</code> for a body over its limit.</p>
+<h3 id="ambiguous_driver"><a class="header" href="#ambiguous_driver">ambiguous_driver</a></h3>
+<p><strong>409 Conflict.</strong> Several drivers may be the driver of the imported file, by the name: race control has to say who it is.</p>
+<h3 id="backup_failed"><a class="header" href="#backup_failed">backup_failed</a></h3>
+<p><strong>500 Internal Server Error.</strong> The backup before a data import, or before taking one back, could not be made, so nothing was changed. The log says why, e.g. a full disk.</p>
+<h3 id="backup_too_large"><a class="header" href="#backup_too_large">backup_too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The backup is larger than the service accepts.</p>
+<h3 id="backup_too_new"><a class="header" href="#backup_too_new">backup_too_new</a></h3>
+<p><strong>409 Conflict.</strong> The backup was made by a newer SlotPilot.</p>
+<h3 id="backup_too_old"><a class="header" href="#backup_too_old">backup_too_old</a></h3>
+<p><strong>409 Conflict.</strong> The backup was made by a SlotPilot before 0.1.0, whose database this version no longer brings up to date. Restore it into SlotPilot 0.2.0 first and make a new backup there, or restore a backup of 0.1.0 or later (see <a href="../operations/updates.html#updating-from-a-version-before-010">Updating from a version before 0.1.0</a>).</p>
+<h3 id="bad_request"><a class="header" href="#bad_request">bad_request</a></h3>
+<p><strong>400 Bad Request.</strong> The request is not as expected: its body (e.g. not the expected JSON), a path or a query parameter.</p>
+<h3 id="builtin_theme"><a class="header" href="#builtin_theme">builtin_theme</a></h3>
+<p><strong>409 Conflict.</strong> The standard theme and the themes built into SlotPilot can be neither changed nor deleted; copy one to change it.</p>
+<h3 id="catalog_unavailable"><a class="header" href="#catalog_unavailable">catalog_unavailable</a></h3>
+<p><strong>502 Bad Gateway.</strong> The Piper voice catalogue on the internet cannot be read.</p>
+<h3 id="certificate_design_invalid"><a class="header" href="#certificate_design_invalid">certificate_design_invalid</a></h3>
+<p><strong>400 Bad Request.</strong> A certificate design, its name or a file put into it is not taken. <code>field</code> names the value in the body of the change (<code>name</code>, <code>design.paper</code>, <code>design.fields[3].x</code>, <code>design.background.file</code>), <code>file</code> the file, and <code>reason</code> says why, with the reasons of <a href="#extension_invalid">extension_invalid</a>, mostly:</p>
+<ul>
+<li><code>bad_value</code>, <code>bad_color</code>, <code>unknown_value</code>, <code>bad_family</code>, <code>unknown_family</code>, <code>unknown_placeholder</code>;</li>
+<li><code>bad_id</code>: an id of a field;</li>
+<li><code>bad_manifest</code>: a design that is not an object;</li>
+<li><code>missing_file</code>: a file named that was not put into the design first, or a file taken out that the design still names;</li>
+<li><code>forbidden_file</code>: a path that is no image or font; <code>wrong_file_kind</code>, <code>bad_path</code>, <code>unsafe_path</code>;</li>
+<li><code>type_mismatch</code>: content that does not fit the path’s extension; <code>image_too_large</code>.</li>
+</ul>
+<h3 id="certificate_design_unusable"><a class="header" href="#certificate_design_unusable">certificate_design_unusable</a></h3>
+<p><strong>409 Conflict.</strong> The certificate design has a problem and can be neither chosen nor printed; <code>reason</code> says which, as the list of extensions does.</p>
+<h3 id="chaos_switch_on"><a class="header" href="#chaos_switch_on">chaos_switch_on</a></h3>
+<p><strong>409 Conflict.</strong> A chaos switch is on: nothing starts or resumes until it is off.</p>
+<h3 id="correction_not_allowed"><a class="header" href="#correction_not_allowed">correction_not_allowed</a></h3>
+<p><strong>409 Conflict.</strong> This kind of result takes no corrections: practice and the overall result of a race in heats.</p>
+<h3 id="device_busy"><a class="header" href="#device_busy">device_busy</a></h3>
+<p><strong>409 Conflict.</strong> The OSRP devices page is still working with a device, which a connector test would cut off: try again in a moment.</p>
+<h3 id="device_in_test"><a class="header" href="#device_in_test">device_in_test</a></h3>
+<p><strong>409 Conflict.</strong> A connector test has the OSRP device found, or one that may be it: it can be managed again once the test is over.</p>
+<h3 id="device_refused"><a class="header" href="#device_refused">device_refused</a></h3>
+<p><strong>502 Bad Gateway.</strong> The device refused or did not answer.</p>
+<h3 id="download_running"><a class="header" href="#download_running">download_running</a></h3>
+<p><strong>409 Conflict.</strong> A voice download runs already.</p>
+<h3 id="driver_twice"><a class="header" href="#driver_twice">driver_twice</a></h3>
+<p><strong>400 Bad Request.</strong> A driver is listed twice in a team or on a lane.</p>
+<h3 id="empty_name"><a class="header" href="#empty_name">empty_name</a></h3>
+<p><strong>400 Bad Request.</strong> A name must not be empty.</p>
+<h3 id="evening_finished"><a class="header" href="#evening_finished">evening_finished</a></h3>
+<p><strong>409 Conflict.</strong> The race evening is finished.</p>
+<h3 id="evening_open"><a class="header" href="#evening_open">evening_open</a></h3>
+<p><strong>409 Conflict.</strong> Another race evening is open: finish it first.</p>
+<h3 id="evening_run_under_way"><a class="header" href="#evening_run_under_way">evening_run_under_way</a></h3>
+<p><strong>409 Conflict.</strong> A run of the race evening is under way.</p>
+<h3 id="extension_exists"><a class="header" href="#extension_exists">extension_exists</a></h3>
+<p><strong>409 Conflict.</strong> An extension package with this id is in the data folder already; upload it again with <code>?replace=true</code> to replace it.</p>
+<h3 id="extension_invalid"><a class="header" href="#extension_invalid">extension_invalid</a></h3>
+<p><strong>400 Bad Request.</strong> The extension package breaks a rule of the package format. <code>reason</code> says which, as a word for programs, and <code>file</code> names the file of the package and <code>field</code> the value of the manifest, where known:</p>
+<ul>
+<li>the archive: <code>not_a_zip</code>, <code>too_many_entries</code>, <code>unpacked_too_large</code>;</li>
+<li>a file: <code>file_too_large</code>, <code>image_too_large</code>, <code>unsafe_path</code> (a path that leaves the package, or a link), <code>bad_path</code>, <code>duplicate_path</code> (two paths that differ only in case), <code>forbidden_file</code> (a type the package may not hold, such as <code>.js</code> in a package without a plugin), <code>type_mismatch</code> (content that does not fit the extension), <code>unreadable</code>;</li>
+<li>the manifest: <code>no_manifest</code>, <code>bad_manifest</code>, <code>wrong_format</code>, <code>api_too_new</code> (made for a newer SlotPilot), <code>kind_unsupported</code> (parts of a kind this version does not know), <code>api_mismatch</code> (a package with a plugin made for another version of the extension interface), <code>feature_missing</code> (a plugin that asks for something this version cannot do yet, such as code in the service or HTTP requests: <code>field</code> names what), <code>bad_id</code> (also a part’s id given twice in the package), <code>id_mismatch</code>, <code>reserved_id</code> (an id that belongs to SlotPilot, such as <code>standard</code> or one starting with <code>slotpilot-</code>);</li>
+<li>a theme, layout, certificate design or plugin, named in <code>field</code> by its place in the manifest (<code>themes[0].dark.accent</code>): <code>unknown_value</code>, <code>bad_color</code> (colours only in hex), <code>bad_family</code>, <code>unknown_family</code>, <code>bad_value</code>, <code>unknown_placeholder</code> (a text of a certificate design that names a placeholder the format does not know, or has a brace without its partner), <code>missing_file</code>, <code>wrong_file_kind</code> (see <a href="theme-format.html#checks">Theme format</a>, <a href="layout-format.html#checks">Layout format</a>, <a href="certificate-format.html#checks">Certificate format</a> and <a href="plugin-format.html#checks">Plugin format</a>).</li>
+</ul>
+<p>The same reasons are the <code>code</code> of a package’s <code>problem</code> in the list of packages.</p>
+<h3 id="extension_kind_unsupported"><a class="header" href="#extension_kind_unsupported">extension_kind_unsupported</a></h3>
+<p><strong>400 Bad Request.</strong> An extension package with parts of a kind this version of SlotPilot does not know, e.g. one added by a later version.</p>
+<h3 id="extension_last_part"><a class="header" href="#extension_last_part">extension_last_part</a></h3>
+<p><strong>409 Conflict.</strong> The part is the last of its extension package: removing it would leave the package empty, so it goes only with the whole package (<code>delete_package=true</code>).</p>
+<h3 id="extension_not_switchable"><a class="header" href="#extension_not_switchable">extension_not_switchable</a></h3>
+<p><strong>409 Conflict.</strong> The part of the extension package cannot be switched off and on: only layouts and plugins can, not themes or certificate designs; or the package has no plugins to approve.</p>
+<h3 id="extension_read_only"><a class="header" href="#extension_read_only">extension_read_only</a></h3>
+<p><strong>409 Conflict.</strong> The theme, layout or certificate design belongs to an uploaded package, not to a package made here: it can be copied into a new package or one made here, not changed. Nor can a part be added to or removed from such a package.</p>
+<h3 id="firmware_on_trial"><a class="header" href="#firmware_on_trial">firmware_on_trial</a></h3>
+<p><strong>409 Conflict.</strong> The OSRP device still runs the firmware of its last update on trial: it takes another only once it kept that one (or restarted).</p>
+<h3 id="forbidden"><a class="header" href="#forbidden">forbidden</a></h3>
+<p><strong>403 Forbidden.</strong> The role may not do this, or the request comes from another site.</p>
+<h3 id="foreign_configuration"><a class="header" href="#foreign_configuration">foreign_configuration</a></h3>
+<p><strong>409 Conflict.</strong> The OSRP device holds a configuration that is not SlotPilot’s, e.g. of another program: it is left as it is.</p>
+<h3 id="image_too_large"><a class="header" href="#image_too_large">image_too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The firmware image is larger than the service or the device takes.</p>
+<h3 id="import_records_damaged"><a class="header" href="#import_records_damaged">import_records_damaged</a></h3>
+<p><strong>500 Internal Server Error.</strong> What an earlier data import brought cannot be read any more, so nothing was changed: going on would delete its races. The log names the number of that import. Take it back, which still works if it is the only one damaged, or restore a backup.</p>
+<h3 id="import_running"><a class="header" href="#import_running">import_running</a></h3>
+<p><strong>409 Conflict.</strong> Data of another race program is being imported, or an import taken back: nothing starts and no second import runs until it is over.</p>
+<h3 id="import_too_large"><a class="header" href="#import_too_large">import_too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The files for a data import are larger, or more, than the service accepts.</p>
+<h3 id="internal"><a class="header" href="#internal">internal</a></h3>
+<p><strong>500 Internal Server Error.</strong> Something went wrong in the service; its log says what.</p>
+<h3 id="invalid"><a class="header" href="#invalid">invalid</a></h3>
+<p><strong>400 Bad Request.</strong> The settings do not make a valid race, e.g. a mini race of 0 laps.</p>
+<h3 id="invalid_backup"><a class="header" href="#invalid_backup">invalid_backup</a></h3>
+<p><strong>400 Bad Request.</strong> The file is not a SlotPilot backup, or a broken one.</p>
+<h3 id="invalid_backup_settings"><a class="header" href="#invalid_backup_settings">invalid_backup_settings</a></h3>
+<p><strong>400 Bad Request.</strong> The settings of automatic backups are not usable: a time that is not <code>HH:MM</code>, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.</p>
+<h3 id="invalid_device_name"><a class="header" href="#invalid_device_name">invalid_device_name</a></h3>
+<p><strong>400 Bad Request.</strong> A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.</p>
+<h3 id="invalid_display_address"><a class="header" href="#invalid_display_address">invalid_display_address</a></h3>
+<p><strong>400 Bad Request.</strong> An address for displays must be <code>http://</code> or <code>https://</code>, a host and maybe a port, nothing else.</p>
+<h3 id="invalid_evening"><a class="header" href="#invalid_evening">invalid_evening</a></h3>
+<p><strong>400 Bad Request.</strong> An evening has 1 to 40 sections, each with a race profile.</p>
+<h3 id="invalid_expiry"><a class="header" href="#invalid_expiry">invalid_expiry</a></h3>
+<p><strong>400 Bad Request.</strong> An API token expires after 1 to 3650 days, or never.</p>
+<h3 id="invalid_import_choice"><a class="header" href="#invalid_import_choice">invalid_import_choice</a></h3>
+<p><strong>400 Bad Request.</strong> What was chosen for a data import does not go together. <code>reason</code> says why: <code>no_day</code>, <code>unknown_key</code> (a name or track that is not in the files), <code>name_circle</code> (a name is the same as itself), <code>unknown_driver</code>, <code>unknown_team</code>, <code>unknown_track</code>, <code>track_not_clear</code> (too little is known of the track for a track profile) or <code>records</code> (they need a track profile and a shortest lap time).</p>
+<h3 id="invalid_import_source"><a class="header" href="#invalid_import_source">invalid_import_source</a></h3>
+<p><strong>400 Bad Request.</strong> The files uploaded cannot be read as the source format chosen. <code>reason</code> says why: <code>files_missing</code>, <code>several_copies</code> (the same files in several folders), <code>bad_archive</code>, <code>still_in_use</code> (the other program is still running), <code>encrypted</code> or <code>damaged</code>; <code>file</code> names the file, if it is one.</p>
+<h3 id="invalid_lap_time"><a class="header" href="#invalid_lap_time">invalid_lap_time</a></h3>
+<p><strong>409 Conflict.</strong> The lap time must be above 0 and end before the next lap does.</p>
+<h3 id="invalid_laps"><a class="header" href="#invalid_laps">invalid_laps</a></h3>
+<p><strong>409 Conflict.</strong> Laps to add or take off must not be 0 nor leave fewer than none.</p>
+<h3 id="invalid_lifetime"><a class="header" href="#invalid_lifetime">invalid_lifetime</a></h3>
+<p><strong>400 Bad Request.</strong> A login must last from 1 hour to 30 days, in whole hours.</p>
+<h3 id="invalid_name"><a class="header" href="#invalid_name">invalid_name</a></h3>
+<p><strong>400 Bad Request.</strong> The name of a user or API token must not be empty, longer than 40 characters or hold control characters.</p>
+<h3 id="invalid_origin"><a class="header" href="#invalid_origin">invalid_origin</a></h3>
+<p><strong>400 Bad Request.</strong> A web address must be <code>http://</code> or <code>https://</code>, a host and maybe a port, nothing else; at most 32.</p>
+<h3 id="invalid_profile"><a class="header" href="#invalid_profile">invalid_profile</a></h3>
+<p><strong>400 Bad Request.</strong> The profile breaks a rule of its file format; <code>detail</code> names the rule.</p>
+<h3 id="invalid_result_file"><a class="header" href="#invalid_result_file">invalid_result_file</a></h3>
+<p><strong>400 Bad Request.</strong> Not a valid <code>slotpilot.result</code> file.</p>
+<h3 id="invalid_roster"><a class="header" href="#invalid_roster">invalid_roster</a></h3>
+<p><strong>400 Bad Request.</strong> The file is not a roster file of drivers and cars, or a broken one.</p>
+<h3 id="invalid_scale"><a class="header" href="#invalid_scale">invalid_scale</a></h3>
+<p><strong>400 Bad Request.</strong> A car’s scale is 1:1 to 1:1000.</p>
+<h3 id="invalid_scheme"><a class="header" href="#invalid_scheme">invalid_scheme</a></h3>
+<p><strong>400 Bad Request.</strong> A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.</p>
+<h3 id="invalid_series"><a class="header" href="#invalid_series">invalid_series</a></h3>
+<p><strong>400 Bad Request.</strong> A series drops at most 100 results, and a round’s date is <code>YYYY-MM-DD</code>.</p>
+<h3 id="invalid_setting_value"><a class="header" href="#invalid_setting_value">invalid_setting_value</a></h3>
+<p><strong>400 Bad Request.</strong> A value the device’s setting does not take.</p>
+<h3 id="invalid_birth_date"><a class="header" href="#invalid_birth_date">invalid_birth_date</a></h3>
+<p><strong>400 Bad Request.</strong> A birth date is a real date, written as <code>YYYY-MM-DD</code>, not before 1900 and not in the future.</p>
+<h3 id="invalid_short_name"><a class="header" href="#invalid_short_name">invalid_short_name</a></h3>
+<p><strong>400 Bad Request.</strong> A short name has exactly 3 characters, without spaces.</p>
+<h3 id="invalid_signup"><a class="header" href="#invalid_signup">invalid_signup</a></h3>
+<p><strong>400 Bad Request.</strong> What a guest entered is not taken: no first name, a name, maker or model over 40 characters (a spoken name over 60), control characters, or a new car without maker and model.</p>
+<h3 id="invalid_signup_hours"><a class="header" href="#invalid_signup_hours">invalid_signup_hours</a></h3>
+<p><strong>400 Bad Request.</strong> The sign-up opens for 1 to 72 hours.</p>
+<h3 id="invalid_slideshow"><a class="header" href="#invalid_slideshow">invalid_slideshow</a></h3>
+<p><strong>400 Bad Request.</strong> Slide show settings with a kind of slide twice or a time out of range.</p>
+<h3 id="invalid_svg"><a class="header" href="#invalid_svg">invalid_svg</a></h3>
+<p><strong>415 Unsupported Media Type.</strong> An SVG image the service cannot read as SVG or make safe: not well-formed XML, no <code>svg</code> drawing, or a document type that declares entities.</p>
+<h3 id="invalid_voice"><a class="header" href="#invalid_voice">invalid_voice</a></h3>
+<p><strong>400 Bad Request.</strong> The uploaded files are no Piper voice (a <code>.onnx</code> model and its config).</p>
+<h3 id="invalid_wifi"><a class="header" href="#invalid_wifi">invalid_wifi</a></h3>
+<p><strong>400 Bad Request.</strong> The Wi-Fi’s name must have 1 to 32 bytes, its password 8 to 63 characters (or none for an open network), without control characters.</p>
+<h3 id="last_admin"><a class="header" href="#last_admin">last_admin</a></h3>
+<p><strong>409 Conflict.</strong> The last administrator cannot be deleted or demoted.</p>
+<h3 id="last_profile"><a class="header" href="#last_profile">last_profile</a></h3>
+<p><strong>409 Conflict.</strong> The last track or race profile cannot be deleted.</p>
+<h3 id="layout_invalid"><a class="header" href="#layout_invalid">layout_invalid</a></h3>
+<p><strong>400 Bad Request.</strong> A layout, its name or an image put into it is not taken. <code>field</code> names the value in the body (<code>name</code>, <code>layout.variants.wide.columns</code>, <code>layout.variants.wide.blocks[3].x</code>, <code>layout.variants.tall.blocks[1].image</code>), <code>file</code> the image, and <code>reason</code> says why, with the reasons of <a href="#extension_invalid">extension_invalid</a>, mostly:</p>
+<ul>
+<li><code>bad_value</code>, <code>unknown_value</code>;</li>
+<li><code>bad_manifest</code>: a layout that is not an object;</li>
+<li><code>missing_file</code>: an image named that was not put into the layout first, or an image taken out that the layout still names;</li>
+<li><code>forbidden_file</code>: a path that is no image; <code>bad_path</code>, <code>unsafe_path</code>;</li>
+<li><code>type_mismatch</code>: content that does not fit the path’s extension; <code>image_too_large</code>.</li>
+</ul>
+<h3 id="layout_unusable"><a class="header" href="#layout_unusable">layout_unusable</a></h3>
+<p><strong>409 Conflict.</strong> The layout has a problem and can be neither shown, changed nor copied; <code>reason</code> says which, as the list of extensions does.</p>
+<h3 id="login_only"><a class="header" href="#login_only">login_only</a></h3>
+<p><strong>403 Forbidden.</strong> Only a user’s login may do this, not an API token.</p>
+<h3 id="melody_too_large"><a class="header" href="#melody_too_large">melody_too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The melody is larger than the service accepts (2 MiB).</p>
+<h3 id="method_not_allowed"><a class="header" href="#method_not_allowed">method_not_allowed</a></h3>
+<p><strong>405 Method Not Allowed.</strong> The endpoint does not take this method; <code>Allow</code> lists those it takes.</p>
+<h3 id="name_taken"><a class="header" href="#name_taken">name_taken</a></h3>
+<p><strong>409 Conflict.</strong> A user of this name exists already.</p>
+<h3 id="name_too_long"><a class="header" href="#name_too_long">name_too_long</a></h3>
+<p><strong>400 Bad Request.</strong> A name is longer than allowed.</p>
+<h3 id="no_entrants"><a class="header" href="#no_entrants">no_entrants</a></h3>
+<p><strong>409 Conflict.</strong> A race in heats needs at least one driver.</p>
+<h3 id="no_osrp_device"><a class="header" href="#no_osrp_device">no_osrp_device</a></h3>
+<p><strong>409 Conflict.</strong> No OSRP device answers on the serial port opened: something else is plugged in there, or nothing that speaks OSRP yet.</p>
+<h3 id="no_profiles"><a class="header" href="#no_profiles">no_profiles</a></h3>
+<p><strong>409 Conflict.</strong> The profile folder has no usable track or race profile.</p>
+<h3 id="no_relay"><a class="header" href="#no_relay">no_relay</a></h3>
+<p><strong>409 Conflict.</strong> The lane has no relay in the track profile.</p>
+<h3 id="no_run"><a class="header" href="#no_run">no_run</a></h3>
+<p><strong>404 Not Found.</strong> Nothing runs: no live result.</p>
+<h3 id="no_such_lap"><a class="header" href="#no_such_lap">no_such_lap</a></h3>
+<p><strong>409 Conflict.</strong> The entry has no such lap to correct.</p>
+<h3 id="no_wifi"><a class="header" href="#no_wifi">no_wifi</a></h3>
+<p><strong>404 Not Found.</strong> No Wi-Fi is set for the sign-up.</p>
+<h3 id="not_allowed"><a class="header" href="#not_allowed">not_allowed</a></h3>
+<p><strong>409 Conflict.</strong> The command does not fit the state of the race now.</p>
+<h3 id="not_connected"><a class="header" href="#not_connected">not_connected</a></h3>
+<p><strong>409 Conflict.</strong> The track controller is not connected.</p>
+<h3 id="not_countable"><a class="header" href="#not_countable">not_countable</a></h3>
+<p><strong>409 Conflict.</strong> Practice, a heat or a mini race counts for no series.</p>
+<h3 id="not_found"><a class="header" href="#not_found">not_found</a></h3>
+<p><strong>404 Not Found.</strong> No such endpoint.</p>
+<h3 id="not_in_setup"><a class="header" href="#not_in_setup">not_in_setup</a></h3>
+<p><strong>409 Conflict.</strong> Only in setup, not while a run is under way or offered for recovery.</p>
+<h3 id="not_latest_correction"><a class="header" href="#not_latest_correction">not_latest_correction</a></h3>
+<p><strong>409 Conflict.</strong> Only the latest correction of an entry still in force can be taken back.</p>
+<h3 id="not_ready"><a class="header" href="#not_ready">not_ready</a></h3>
+<p><strong>409 Conflict.</strong> The race profile starts a race or heat only once every lane with a driver is ready, and some are not: race control starts all the same with <code>anyway</code>.</p>
+<h3 id="not_simulated"><a class="header" href="#not_simulated">not_simulated</a></h3>
+<p><strong>409 Conflict.</strong> The simulator is not the track’s controller.</p>
+<h3 id="not_update_image"><a class="header" href="#not_update_image">not_update_image</a></h3>
+<p><strong>409 Conflict.</strong> The firmware image cannot be sent as an update, e.g. an image of the Arduino Due linked to be flashed by cable.</p>
+<h3 id="nothing_to_replay"><a class="header" href="#nothing_to_replay">nothing_to_replay</a></h3>
+<p><strong>409 Conflict.</strong> The saved result has nothing to play back: an overall result of a race in heats whose heats are not saved (imported, or deleted).</p>
+<h3 id="old_firmware"><a class="header" href="#old_firmware">old_firmware</a></h3>
+<p><strong>409 Conflict.</strong> The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware’s own tool.</p>
+<h3 id="old_osrp_image"><a class="header" href="#old_osrp_image">old_osrp_image</a></h3>
+<p><strong>409 Conflict.</strong> The firmware image is one of an older OSRP, which SlotPilot no longer speaks.</p>
+<h3 id="own_account"><a class="header" href="#own_account">own_account</a></h3>
+<p><strong>409 Conflict.</strong> Administrators cannot delete their own account.</p>
+<h3 id="password_too_long"><a class="header" href="#password_too_long">password_too_long</a></h3>
+<p><strong>400 Bad Request.</strong> The password is longer than allowed.</p>
+<h3 id="password_too_short"><a class="header" href="#password_too_short">password_too_short</a></h3>
+<p><strong>400 Bad Request.</strong> The password is shorter than allowed.</p>
+<h3 id="penalty_not_allowed"><a class="header" href="#penalty_not_allowed">penalty_not_allowed</a></h3>
+<p><strong>409 Conflict.</strong> This kind of penalty does not exist in this kind of result.</p>
+<h3 id="penalty_revoked"><a class="header" href="#penalty_revoked">penalty_revoked</a></h3>
+<p><strong>409 Conflict.</strong> The penalty was already taken back.</p>
+<h3 id="photo_too_large"><a class="header" href="#photo_too_large">photo_too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The photo is larger than the service accepts.</p>
+<h3 id="plugin_settings_invalid"><a class="header" href="#plugin_settings_invalid">plugin_settings_invalid</a></h3>
+<p><strong>400 Bad Request.</strong> A value given for a setting of the plugin is not taken. <code>field</code> names its key and <code>reason</code> says why:</p>
+<ul>
+<li><code>required</code>: a required setting without a default has no value;</li>
+<li><code>too_long</code>: a text longer than its setting allows;</li>
+<li><code>not_a_number</code>, <code>below_min</code>, <code>above_max</code>;</li>
+<li><code>step</code>: a number that is not the setting’s smallest value, or 0, plus a whole number of steps;</li>
+<li><code>not_hex</code>: no colour in hex; <code>no_opacity</code>: a partly transparent colour where the setting takes none;</li>
+<li><code>unknown_choice</code>: none of the options;</li>
+<li><code>wrong_type</code>: a value of another kind than the setting’s, such as a number for a text;</li>
+<li><code>unknown_key</code>: the plugin has no such setting.</li>
+</ul>
+<h3 id="plugin_unusable"><a class="header" href="#plugin_unusable">plugin_unusable</a></h3>
+<p><strong>409 Conflict.</strong> The plugin has a problem, so its settings cannot be changed; <code>reason</code> says which, as the list of extensions does.</p>
+<h3 id="profile_device"><a class="header" href="#profile_device">profile_device</a></h3>
+<p><strong>409 Conflict.</strong> The OSRP device found is the one the chosen track profile uses: manage it as that one, never through a session of its own.</p>
+<h3 id="profile_exists"><a class="header" href="#profile_exists">profile_exists</a></h3>
+<p><strong>409 Conflict.</strong> A profile with this id exists already.</p>
+<h3 id="profile_in_use"><a class="header" href="#profile_in_use">profile_in_use</a></h3>
+<p><strong>409 Conflict.</strong> The chosen profile cannot be deleted.</p>
+<h3 id="run_under_way"><a class="header" href="#run_under_way">run_under_way</a></h3>
+<p><strong>409 Conflict.</strong> The result belongs to the run under way; race control changes it.</p>
+<h3 id="serial_only"><a class="header" href="#serial_only">serial_only</a></h3>
+<p><strong>409 Conflict.</strong> Only over a serial link (USB): a firmware update.</p>
+<h3 id="series_closed"><a class="header" href="#series_closed">series_closed</a></h3>
+<p><strong>409 Conflict.</strong> The series is closed: open it again to change it.</p>
+<h3 id="setup_done"><a class="header" href="#setup_done">setup_done</a></h3>
+<p><strong>409 Conflict.</strong> The first administrator exists already.</p>
+<h3 id="shutting_down"><a class="header" href="#shutting_down">shutting_down</a></h3>
+<p><strong>409 Conflict.</strong> The service stops or restarts already.</p>
+<h3 id="signup_closed"><a class="header" href="#signup_closed">signup_closed</a></h3>
+<p><strong>410 Gone.</strong> Guests cannot sign up now: race control closed the sign-up, or the link is from an earlier opening.</p>
+<h3 id="signup_decided"><a class="header" href="#signup_decided">signup_decided</a></h3>
+<p><strong>409 Conflict.</strong> The sign-up was accepted, merged or rejected already.</p>
+<h3 id="speech_busy"><a class="header" href="#speech_busy">speech_busy</a></h3>
+<p><strong>503 Service Unavailable.</strong> Too many announcements wait to be spoken; try again later.</p>
+<h3 id="speech_unavailable"><a class="header" href="#speech_unavailable">speech_unavailable</a></h3>
+<p><strong>503 Service Unavailable.</strong> No speech engine is installed.</p>
+<h3 id="test_not_running"><a class="header" href="#test_not_running">test_not_running</a></h3>
+<p><strong>409 Conflict.</strong> No connector test runs.</p>
+<h3 id="test_running"><a class="header" href="#test_running">test_running</a></h3>
+<p><strong>409 Conflict.</strong> A connector test runs already.</p>
+<h3 id="text_too_long"><a class="header" href="#text_too_long">text_too_long</a></h3>
+<p><strong>400 Bad Request.</strong> The text to speak is longer than the service accepts.</p>
+<h3 id="theme_invalid"><a class="header" href="#theme_invalid">theme_invalid</a></h3>
+<p><strong>400 Bad Request.</strong> A value of the theme, its name or a file put into it is not taken. <code>field</code> names it, as in the manifest (<code>dark.accent</code>, <code>fonts.text.family</code>, <code>name</code>, <code>logo.light</code>, <code>fonts.text.files[0].file</code>), and <code>reason</code> says why, with the reasons of <a href="#extension_invalid">extension_invalid</a>: mostly <code>bad_value</code>, <code>bad_color</code>, <code>unknown_value</code>, <code>bad_family</code>, <code>unknown_family</code>, <code>missing_file</code> (a font file described that was not put into its slot first), <code>type_mismatch</code> (a file that is not an image or font as its slot wants), <code>file_too_large</code> and <code>image_too_large</code>.</p>
+<h3 id="theme_unusable"><a class="header" href="#theme_unusable">theme_unusable</a></h3>
+<p><strong>409 Conflict.</strong> The theme has a problem and cannot be used; <code>reason</code> says which, as the list of extensions does.</p>
+<h3 id="too_large"><a class="header" href="#too_large">too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The request body is larger than the service accepts.</p>
+<h3 id="too_many_attempts"><a class="header" href="#too_many_attempts">too_many_attempts</a></h3>
+<p><strong>429 Too Many Requests.</strong> Too many failed logins; <code>retry_after_s</code> says when to try again.</p>
+<h3 id="too_many_signups"><a class="header" href="#too_many_signups">too_many_signups</a></h3>
+<p><strong>429 Too Many Requests.</strong> Too many sign-ups in the last hour or at the same time, from this device or in all; try again later.</p>
+<h3 id="too_many_slide_images"><a class="header" href="#too_many_slide_images">too_many_slide_images</a></h3>
+<p><strong>409 Conflict.</strong> The slide show has as many own images as it may (50).</p>
+<h3 id="unauthorized"><a class="header" href="#unauthorized">unauthorized</a></h3>
+<p><strong>401 Unauthorized.</strong> No valid login.</p>
+<h3 id="unknown_backup"><a class="header" href="#unknown_backup">unknown_backup</a></h3>
+<p><strong>404 Not Found.</strong> No backup file of the service has this name.</p>
+<h3 id="unknown_car"><a class="header" href="#unknown_car">unknown_car</a></h3>
+<p><strong>404 Not Found.</strong> No car with that id.</p>
+<h3 id="unknown_certificate_design"><a class="header" href="#unknown_certificate_design">unknown_certificate_design</a></h3>
+<p><strong>404 Not Found.</strong> No certificate design with that id: no part <code>&lt;package&gt;/&lt;part&gt;</code> of that kind of an extension package. The five designs built into SlotPilot are no packages.</p>
+<h3 id="unknown_correction"><a class="header" href="#unknown_correction">unknown_correction</a></h3>
+<p><strong>404 Not Found.</strong> The result has no such correction.</p>
+<h3 id="unknown_driver"><a class="header" href="#unknown_driver">unknown_driver</a></h3>
+<p><strong>404 Not Found.</strong> No driver with that id.</p>
+<h3 id="unknown_entry"><a class="header" href="#unknown_entry">unknown_entry</a></h3>
+<p><strong>404 Not Found.</strong> The result has no such entry to penalise.</p>
+<h3 id="unknown_evening"><a class="header" href="#unknown_evening">unknown_evening</a></h3>
+<p><strong>404 Not Found.</strong> No race evening with that id.</p>
+<h3 id="unknown_evening_template"><a class="header" href="#unknown_evening_template">unknown_evening_template</a></h3>
+<p><strong>404 Not Found.</strong> No evening template with that id.</p>
+<h3 id="unknown_extension"><a class="header" href="#unknown_extension">unknown_extension</a></h3>
+<p><strong>404 Not Found.</strong> No extension package with that id in the data folder.</p>
+<h3 id="unknown_import"><a class="header" href="#unknown_import">unknown_import</a></h3>
+<p><strong>404 Not Found.</strong> No data import with that id; it may have been taken back.</p>
+<h3 id="unknown_import_format"><a class="header" href="#unknown_import_format">unknown_import_format</a></h3>
+<p><strong>404 Not Found.</strong> There is no source format with that id.</p>
+<h3 id="unknown_lane"><a class="header" href="#unknown_lane">unknown_lane</a></h3>
+<p><strong>404 Not Found.</strong> The track has no such lane.</p>
+<h3 id="unknown_layout"><a class="header" href="#unknown_layout">unknown_layout</a></h3>
+<p><strong>404 Not Found.</strong> No layout with that id: no part <code>&lt;package&gt;/&lt;part&gt;</code> of that kind of an extension package (the race views built into SlotPilot are no packages).</p>
+<h3 id="unknown_penalty"><a class="header" href="#unknown_penalty">unknown_penalty</a></h3>
+<p><strong>404 Not Found.</strong> The result has no such penalty.</p>
+<h3 id="unknown_plugin"><a class="header" href="#unknown_plugin">unknown_plugin</a></h3>
+<p><strong>404 Not Found.</strong> No plugin with that id: no part <code>&lt;package&gt;/&lt;part&gt;</code> of that kind of an extension package.</p>
+<h3 id="unknown_preset"><a class="header" href="#unknown_preset">unknown_preset</a></h3>
+<p><strong>404 Not Found.</strong> No view preset with that slug.</p>
+<h3 id="unknown_profile"><a class="header" href="#unknown_profile">unknown_profile</a></h3>
+<p><strong>404 Not Found.</strong> No track or race profile with that id.</p>
+<h3 id="unknown_result"><a class="header" href="#unknown_result">unknown_result</a></h3>
+<p><strong>404 Not Found.</strong> No saved result with that id.</p>
+<h3 id="unknown_round"><a class="header" href="#unknown_round">unknown_round</a></h3>
+<p><strong>404 Not Found.</strong> The series has no round with that id.</p>
+<h3 id="unknown_scheme"><a class="header" href="#unknown_scheme">unknown_scheme</a></h3>
+<p><strong>404 Not Found.</strong> No saved points scheme with that id.</p>
+<h3 id="unknown_section"><a class="header" href="#unknown_section">unknown_section</a></h3>
+<p><strong>404 Not Found.</strong> The evening has no section with that index.</p>
+<h3 id="unknown_series"><a class="header" href="#unknown_series">unknown_series</a></h3>
+<p><strong>404 Not Found.</strong> No race series with that id.</p>
+<h3 id="unknown_setting"><a class="header" href="#unknown_setting">unknown_setting</a></h3>
+<p><strong>404 Not Found.</strong> The OSRP device has no setting with that key.</p>
+<h3 id="unknown_signup"><a class="header" href="#unknown_signup">unknown_signup</a></h3>
+<p><strong>404 Not Found.</strong> No sign-up with that id or token (decided ones are kept a week).</p>
+<h3 id="unknown_slide_image"><a class="header" href="#unknown_slide_image">unknown_slide_image</a></h3>
+<p><strong>404 Not Found.</strong> No image of the slide show with that number.</p>
+<h3 id="unknown_team"><a class="header" href="#unknown_team">unknown_team</a></h3>
+<p><strong>404 Not Found.</strong> No team with that id.</p>
+<h3 id="unknown_theme"><a class="header" href="#unknown_theme">unknown_theme</a></h3>
+<p><strong>404 Not Found.</strong> No theme with that id: neither the standard, nor one built into SlotPilot, nor a part <code>&lt;package&gt;/&lt;part&gt;</code> of that kind of an extension package.</p>
+<h3 id="unknown_token"><a class="header" href="#unknown_token">unknown_token</a></h3>
+<p><strong>404 Not Found.</strong> No API token with that id.</p>
+<h3 id="unknown_upload"><a class="header" href="#unknown_upload">unknown_upload</a></h3>
+<p><strong>404 Not Found.</strong> The files uploaded for a data import are not there (any more): they are deleted an hour after they were last used.</p>
+<h3 id="unknown_user"><a class="header" href="#unknown_user">unknown_user</a></h3>
+<p><strong>404 Not Found.</strong> No user with that id.</p>
+<h3 id="unknown_voice"><a class="header" href="#unknown_voice">unknown_voice</a></h3>
+<p><strong>404 Not Found.</strong> A voice that cannot speak the language it was chosen for.</p>
+<h3 id="unsupported"><a class="header" href="#unsupported">unsupported</a></h3>
+<p><strong>409 Conflict.</strong> The controller, or the connector under test, cannot do this.</p>
+<h3 id="unsupported_melody"><a class="header" href="#unsupported_melody">unsupported_melody</a></h3>
+<p><strong>415 Unsupported Media Type.</strong> Winner melodies must be MP3, Ogg or WAV files.</p>
+<h3 id="unsupported_photo"><a class="header" href="#unsupported_photo">unsupported_photo</a></h3>
+<p><strong>415 Unsupported Media Type.</strong> Photos must be JPEG, PNG, WebP or SVG.</p>
+<h3 id="update_running"><a class="header" href="#update_running">update_running</a></h3>
+<p><strong>409 Conflict.</strong> A firmware update, or the upload of an image, runs already.</p>
+<h3 id="updates_refused"><a class="header" href="#updates_refused">updates_refused</a></h3>
+<p><strong>502 Bad Gateway.</strong> GitHub, asked for new versions of SlotPilot, refuses to answer: too many requests came from this internet connection. Try again in an hour.</p>
+<h3 id="updates_unreachable"><a class="header" href="#updates_unreachable">updates_unreachable</a></h3>
+<p><strong>502 Bad Gateway.</strong> GitHub, asked for new versions of SlotPilot, cannot be reached: the computer the service runs on has no internet, or GitHub did not answer in time.</p>
+<h3 id="updates_unreadable"><a class="header" href="#updates_unreadable">updates_unreadable</a></h3>
+<p><strong>502 Bad Gateway.</strong> GitHub, asked for new versions of SlotPilot, answered something this version cannot read; the service’s log says what.</p>
+<h3 id="voice_exists"><a class="header" href="#voice_exists">voice_exists</a></h3>
+<p><strong>409 Conflict.</strong> A voice of this name is installed already.</p>
+<h3 id="voice_too_large"><a class="header" href="#voice_too_large">voice_too_large</a></h3>
+<p><strong>413 Content Too Large.</strong> The voice is larger than the service accepts.</p>
+<h3 id="websocket_only"><a class="header" href="#websocket_only">websocket_only</a></h3>
+<p><strong>400 Bad Request.</strong> The command is taken over the WebSocket only.</p>
+<h3 id="wrong_board"><a class="header" href="#wrong_board">wrong_board</a></h3>
+<p><strong>409 Conflict.</strong> The firmware image is made for another board.</p>
+<h3 id="wrong_credentials"><a class="header" href="#wrong_credentials">wrong_credentials</a></h3>
+<p><strong>401 Unauthorized.</strong> Wrong user name or password.</p>
+<h3 id="wrong_entrants"><a class="header" href="#wrong_entrants">wrong_entrants</a></h3>
+<p><strong>409 Conflict.</strong> A race with teams in a driver series, or one not of saved teams in a team series.</p>
+<h2 id="websocket"><a class="header" href="#websocket">WebSocket</a></h2>
+<p>A command over the WebSocket that is refused is answered only to its sender, with the message <code>{"type": "error", "code": "&lt;code&gt;"}</code>. These are its codes; <code>POST /api/commands</code> answers the problem of the API’s code of the same name instead (<code>bad_message</code> is <code>bad_request</code> there, <code>too_late</code> is <code>not_allowed</code>, and <code>unauthorized</code> is <code>forbidden</code> for a login whose role is too low).</p>
+<h3 id="bad_message"><a class="header" href="#bad_message">bad_message</a></h3>
+<p>The message could not be read.</p>
+<h3 id="chaos_switch_on-1"><a class="header" href="#chaos_switch_on-1">chaos_switch_on</a></h3>
+<p>A chaos switch is on: nothing starts or resumes until it is off.</p>
+<h3 id="driver_twice-1"><a class="header" href="#driver_twice-1">driver_twice</a></h3>
+<p>A driver is listed twice in a team or on a lane.</p>
+<h3 id="import_running-1"><a class="header" href="#import_running-1">import_running</a></h3>
+<p>Data of another race program is being imported, or an import taken back: nothing starts or resumes until it is over.</p>
+<h3 id="invalid-1"><a class="header" href="#invalid-1">invalid</a></h3>
+<p>The settings do not make a valid race, e.g. a mini race of 0 laps; or a correction or penalty adds or takes off more than 10,000 laps at once.</p>
+<h3 id="no_entrants-1"><a class="header" href="#no_entrants-1">no_entrants</a></h3>
+<p>A race in heats needs at least one driver.</p>
+<h3 id="no_profiles-1"><a class="header" href="#no_profiles-1">no_profiles</a></h3>
+<p>The profile folder has no usable track or race profile.</p>
+<h3 id="not_allowed-1"><a class="header" href="#not_allowed-1">not_allowed</a></h3>
+<p>The command does not fit the current race state.</p>
+<h3 id="not_connected-1"><a class="header" href="#not_connected-1">not_connected</a></h3>
+<p>The track controller is not connected, so nothing can start.</p>
+<h3 id="not_ready-1"><a class="header" href="#not_ready-1">not_ready</a></h3>
+<p>The race profile starts a race or heat only once every lane with a driver is ready, and some are not; <code>start</code> with <code>anyway</code> starts all the same.</p>
+<h3 id="not_simulated-1"><a class="header" href="#not_simulated-1">not_simulated</a></h3>
+<p>The simulator is not the track’s controller.</p>
+<h3 id="nothing_to_replay-1"><a class="header" href="#nothing_to_replay-1">nothing_to_replay</a></h3>
+<p>The saved result has nothing to play back: an overall result of a race in heats whose heats are not saved (imported, or deleted).</p>
+<h3 id="too_late"><a class="header" href="#too_late">too_late</a></h3>
+<p>The command was held up on the way for seconds, as the Wi-Fi stalled, so it was not run; give it again if it still fits. Only to clients that named themselves with <code>display</code>, and never for <code>chaos</code>.</p>
+<h3 id="unauthorized-1"><a class="header" href="#unauthorized-1">unauthorized</a></h3>
+<p>The message changes something and needs a login with a role that may do it; the WebSocket was opened without one, or it has expired.</p>
+<h3 id="unknown_car-1"><a class="header" href="#unknown_car-1">unknown_car</a></h3>
+<p>No car with that id.</p>
+<h3 id="unknown_driver-1"><a class="header" href="#unknown_driver-1">unknown_driver</a></h3>
+<p>No driver with that id.</p>
+<h3 id="unknown_lane-1"><a class="header" href="#unknown_lane-1">unknown_lane</a></h3>
+<p>The lane does not exist.</p>
+<h3 id="unknown_profile-1"><a class="header" href="#unknown_profile-1">unknown_profile</a></h3>
+<p>No profile with that identifier.</p>
+<h3 id="unknown_result-1"><a class="header" href="#unknown_result-1">unknown_result</a></h3>
+<p>No saved result with that id.</p>
+<h3 id="unknown_team-1"><a class="header" href="#unknown_team-1">unknown_team</a></h3>
+<p>No team with that id.</p>
+<h3 id="update_running-1"><a class="header" href="#update_running-1">update_running</a></h3>
+<p>A firmware update of the controller runs: nothing starts or resumes until it is over.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../reference/api.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/theme-format.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../reference/api.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/theme-format.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

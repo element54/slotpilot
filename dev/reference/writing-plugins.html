@@ -1,0 +1,557 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Writing plugins - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="writing-plugins"><a class="header" href="#writing-plugins">Writing plugins</a></h1>
+<p>This page is for club members who want to write a plugin of their own: a race view or a block for layouts, in JavaScript. You need a little JavaScript (functions, modules, the elements of a web page), a text editor and a SlotPilot to try it on; the <a href="../getting-started/first-race.html">simulator</a> does fine, no track needed.</p>
+<p>The page follows an example from start to end, the plugin <a href="https://github.com/element54/slotpilot/tree/main/examples/plugins/board-view"><code>board-view</code></a> in SlotPilot’s repository. What every key of the manifest may hold is in <a href="plugin-format.html">Plugin format</a>; how an administrator installs a plugin and reads its log is in <a href="../operations/plugins.html">Plugins</a>.</p>
+<h2 id="what-a-plugin-can-do-and-what-not-yet"><a class="header" href="#what-a-plugin-can-do-and-what-not-yet">What a plugin can do, and what not yet</a></h2>
+<p>In this version a plugin <strong>shows</strong> things. It can bring:</p>
+<ul>
+<li><strong>race views</strong>, which stand on <strong>Set up a display</strong> under <strong>Plugins</strong> and go on displays, into presets and into the slide show like those that come with SlotPilot;</li>
+<li><strong>blocks</strong>, which a layout places on its grid beside the race clock or the standings (see <a href="../race-control/own-layouts.html">Own race views</a>);</li>
+<li><strong>settings</strong> of its own, for the plugin as a whole, for each view and for each block.</li>
+</ul>
+<p>Its views and blocks get the same live data of the race, the same colours and fonts of the theme and the same race events as those that come with SlotPilot.</p>
+<p>A plugin cannot do more yet. These come in a later version:</p>
+<ul>
+<li><strong>connections to other programs and devices</strong>: sending a message to a webhook or a chat service, switching lights in a home automation system, colouring an LED strip of WLED when the race starts;</li>
+<li><strong>commands</strong>: pausing the race, calling chaos, giving a penalty;</li>
+<li><strong>race formats of its own</strong>;</li>
+<li>code that runs in the SlotPilot service rather than in the browser, and secret settings such as a password.</li>
+</ul>
+<p>Until then, write a small program of your own for connections: it reads the race over SlotPilot’s <a href="api.html">API</a> (the live data over its WebSocket) and logs in with an <a href="../operations/users-and-tokens.html#api-tokens">API token</a>, with the role it needs to give commands.</p>
+<h2 id="the-example"><a class="header" href="#the-example">The example</a></h2>
+<p>The example is a lap board: a race view with the club’s name, the race clock, a row per lane with its laps, last and best lap, and the latest race event. Its block shows the latest race event in a strip, and the club’s name when nothing has happened for a while.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/plugin-board-view.png" alt="The example plugin’s race view, the lap board, during a race in the dark colour scheme: the club’s name as a heading, the race clock, a row per lane with its place, driver, laps, last and best lap, the leader’s row highlighted, and the latest race event below."><span class="img-wrapper"><img src="../images/operations/plugin-board-view.png" alt="The example plugin’s race view, the lap board, during a race in the dark colour scheme: the club’s name as a heading, the race clock, a row per lane with its place, driver, laps, last and best lap, the leader’s row highlighted, and the latest race event below."></span></label></p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/plugin-news-block.png" alt="A layout with the example plugin’s block, light colour scheme: SlotPilot’s blocks of the standings, the race clock and the laps, and along the bottom the plugin’s strip with the latest race event, a personal best, and the race clock."><span class="img-wrapper"><img src="../images/operations/plugin-news-block.png" alt="A layout with the example plugin’s block, light colour scheme: SlotPilot’s blocks of the standings, the race clock and the laps, and along the bottom the plugin’s strip with the latest race event, a personal best, and the race clock."></span></label></p>
+<p>Its folder:</p>
+<pre><code class="language-text">board-view/
+├── extension.json     the manifest: what the plugin brings
+└── web/
+    ├── board.js       the view
+    ├── news.js        the block
+    ├── shared.js      what both use
+    └── board.css      their look
+</code></pre>
+<p><strong>To try it</strong>, download the folder, pack it into a ZIP file, upload it on the <strong>Installed</strong> tab of <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong> and approve its plugins (see <a href="../operations/plugins.html#installing-a-plugin">Installing a plugin</a>). The lap board is then on <strong>Set up a display</strong> under <strong>Plugins</strong>, and the block <strong>Latest event</strong> in the palette of the layout editor.</p>
+<h2 id="the-manifest"><a class="header" href="#the-manifest">The manifest</a></h2>
+<p><code>extension.json</code> says what the package is and what its plugin brings; a package lists its plugins under <code>plugins</code>, here one, <code>board</code>:</p>
+<pre><code class="language-json">{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "id": "board-view",
+  "name": "Board view",
+  "version": "1.0.0",
+  "author": "The SlotPilot contributors",
+  "license": "MIT",
+  "description": "An example plugin: a lap board as a race view, and a block with the latest race event.",
+  "plugins": [
+    {
+      "id": "board",
+      "name": "Board view",
+      "settings": [
+        {
+          "type": "text",
+          "key": "club",
+          "label": { "en": "Club name", "de": "Vereinsname" },
+          "default": "Slot club",
+          "max_length": 40
+        }
+      ],
+      "views": [
+        {
+          "title": { "en": "Lap board", "de": "Rundentafel" },
+          "note": { "en": "An example plugin's view", "de": "Ansicht eines Beispiel-Plugins" },
+          "module": "web/board.js",
+          "lanes": true,
+          "settings": [
+            {
+              "type": "number",
+              "key": "rows",
+              "label": { "en": "Rows", "de": "Zeilen" },
+              "default": 8,
+              "min": 1,
+              "max": 8
+            },
+            {
+              "type": "switch",
+              "key": "best",
+              "label": { "en": "Best laps", "de": "Beste Runden" },
+              "default": true
+            }
+          ]
+        }
+      ],
+      "blocks": [
+        {
+          "name": "news",
+          "title": { "en": "Latest event", "de": "Letztes Ereignis" },
+          "note": { "en": "An example plugin's block", "de": "Baustein eines Beispiel-Plugins" },
+          "module": "web/news.js",
+          "size": {
+            "min": [3, 1],
+            "preferred": [6, 1]
+          },
+          "lanes": true,
+          "settings": [
+            {
+              "type": "switch",
+              "key": "clock",
+              "label": { "en": "Race clock", "de": "Rennuhr" },
+              "default": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+</code></pre>
+<ul>
+<li>The package’s <code>id</code> is the folder’s name, in lower case; the plugin’s <code>id</code> within the package is <code>board</code>. Together they name everything of the plugin, <code>board-view/board</code>: the view without a <code>name</code> has it as its own id (<code>/view/board-view/board</code>), and the block is <code>board-view/board.news</code> in a layout.</li>
+<li><code>api</code> is the version of SlotPilot’s interface the plugin is written for: <code>1</code> (see <a href="#versions">Versions</a>). Your own <code>version</code> is up to you; raise it with every change you hand on.</li>
+<li>The plugin’s <code>settings</code> are its own settings, which an administrator fills in on the <strong>Plugins</strong> tab; the views’ and the blocks’ <code>settings</code> are given per display and per layout (see <a href="#settings">Settings</a>).</li>
+<li><code>module</code> names the JavaScript file that draws a view or a block. <code>lanes: true</code> says that it shows lanes: a display’s lane choice then applies to it, and it hears the race events.</li>
+<li><code>size</code> is the field a block needs on a layout’s grid, in cells, <code>[columns, rows]</code>: at least <code>min</code>, and <code>preferred</code> when it is placed.</li>
+<li>Texts can be one for every language or one per language (<code>{"en": …, "de": …}</code>).</li>
+</ul>
+<h2 id="the-type-file"><a class="header" href="#the-type-file">The type file</a></h2>
+<p>SlotPilot describes what a view and a block are given, and the race data they read, in a type file for TypeScript. You do not need to write TypeScript: an editor that knows TypeScript reads the file and then completes and checks your JavaScript as you type. Most editors for programming do.</p>
+<ol>
+<li>
+<p>Download the file from your SlotPilot: <code>/slotpilot-plugin.d.ts</code> at its address, for example <code>http://192.168.1.20:8080/slotpilot-plugin.d.ts</code>. It is the file of that SlotPilot’s version.</p>
+</li>
+<li>
+<p>Save it <strong>beside</strong> your plugin’s folder, not in it: a plugin may not hold <code>.ts</code> files.</p>
+</li>
+<li>
+<p>Beside it, make a file <code>jsconfig.json</code> that tells the editor where the types are:</p>
+<pre><code class="language-json">{ "compilerOptions": { "checkJs": true, "module": "esnext", "moduleResolution": "bundler",
+                       "paths": { "slotpilot-plugin": ["./slotpilot-plugin.d.ts"] } } }
+</code></pre>
+</li>
+<li>
+<p>Start each module with <code>// @ts-check</code>, and name the types you use in a comment:</p>
+<pre><code class="language-js">// @ts-check
+/** @import { ViewApi, ViewHandle } from 'slotpilot-plugin' */
+</code></pre>
+</li>
+</ol>
+<p>Your folders then look like this:</p>
+<pre><code class="language-text">my-plugins/
+├── jsconfig.json
+├── slotpilot-plugin.d.ts
+└── board-view/
+    ├── extension.json
+    └── web/ …
+</code></pre>
+<p>None of this reaches the browser: the comments are no import. With TypeScript installed, <code>tsc -p jsconfig.json --noEmit</code> in <code>my-plugins</code> checks every module at once. Download the type file again after an update of SlotPilot: a newer one may describe more.</p>
+<h2 id="a-view"><a class="header" href="#a-view">A view</a></h2>
+<p>A view is a JavaScript module that exports a function <code>mount</code>. SlotPilot calls it when a display shows the view, with an element to draw in (<code>target</code>) and everything the view is given (<code>view</code>). <code>mount</code> returns an object with a function <code>unmount</code>, which SlotPilot calls when the view goes away. The smallest view, a race clock:</p>
+<pre><code class="language-js">// @ts-check
+/** @import { ViewApi, ViewHandle } from 'slotpilot-plugin' */
+
+/**
+ * @param {HTMLElement} target
+ * @param {ViewApi} view
+ * @returns {ViewHandle}
+ */
+export function mount(target, view) {
+  const clock = target.ownerDocument.createElement('div');
+  target.append(clock);
+
+  const draw = () =&gt; {
+    clock.textContent = view.format.raceClock(view.snapshot.elapsed_ms);
+  };
+  draw();
+  const stop = view.subscribe(draw);
+
+  return {
+    unmount() {
+      stop();
+      clock.remove();
+    },
+  };
+}
+</code></pre>
+<ul>
+<li><strong><code>view.snapshot</code></strong> is the race as it stands: its state, the race clock (<code>elapsed_ms</code>), the track with its lanes and drivers, and <code>standings</code>, one per lane in the order of the race, with laps, last and best lap, gap, fuel and more. The type file lists every field (<code>Snapshot</code>, <code>Standing</code>).</li>
+<li><strong><code>view.subscribe(draw)</code></strong> calls <code>draw</code> after every change: a new lap, a new snapshot of the race, another theme, other lanes chosen. It gives back the function that stops it. Draw everything from <code>view</code> again in it; that is quick enough.</li>
+<li><strong><code>view.lanes.shown</code></strong> are the lanes this display shows (counted from 0), as its lane choice says. <code>view.lanes.canChoose</code> and <code>view.lanes.choose()</code> open that choice, for a view on a driver’s phone.</li>
+<li><strong><code>view.format</code></strong> writes as SlotPilot’s views write: <code>lapTime(ms)</code> (<code>4.000</code>, <code>1:04.321</code>, <code>–</code> for none), <code>raceClock(ms)</code> (<code>02:21.4</code>) and <code>laneName(lane)</code> (the driver, else the lane’s name, else <code>Lane 2</code>), in the display’s language.</li>
+<li><strong><code>view.area</code></strong> is the size of the view, today the whole window: a view fills <code>100vw</code> × <code>100vh</code>.</li>
+<li><strong><code>view.source</code></strong> says where the data comes from: <code>live</code> (the race), <code>replay</code> (a saved run played on the displays) or <code>sample</code> (the made-up race of a preview, for example on <strong>Set up a display</strong>). <code>view.preview</code> is <code>true</code> in a preview.</li>
+</ul>
+<p>The example’s view, <code>web/board.js</code>, works the same way with more on it: it makes its elements, draws the rows of the lanes shown in <code>draw</code>, and keeps them up to date with <code>subscribe</code>.</p>
+<p>Make elements with <code>target.ownerDocument.createElement</code>, not <code>document.createElement</code>: a preview draws the view in a frame of its own, with a document of its own.</p>
+<p>SlotPilot may unmount a view and mount it again at any time: when a winner screen covers it, when the slide show moves on, when a display chooses another view. <code>mount</code> must therefore work again after <code>unmount</code> (see <a href="#cleaning-up">Cleaning up</a>).</p>
+<h2 id="a-block"><a class="header" href="#a-block">A block</a></h2>
+<p>A block is a module too, with the same <code>mount</code>, but it draws into a field of a layout. The example’s block, <code>web/news.js</code>, exports an object with <code>mount</code> as its default export, which works as well as a named <code>mount</code>:</p>
+<pre><code class="language-js">// @ts-check
+/** @import { BlockApi, BlockModule } from 'slotpilot-plugin' */
+
+/** @type {BlockModule} */
+export default {
+  /**
+   * @param {HTMLElement} target
+   * @param {BlockApi} block
+   */
+  mount(target, block) {
+    // … as a view …
+  },
+};
+</code></pre>
+<p>A block gets all a view gets, and besides:</p>
+<ul>
+<li><strong><code>block.area</code></strong>: the size of its field, in CSS pixels, not the window’s;</li>
+<li><strong><code>block.unit</code></strong>: how many CSS pixels one pixel of the layout’s design is. A layout is laid out for a screen of a fixed size (1600 × 900 across) and scaled to the real one; the field has the unit as the CSS variable <code>--v</code> too, so <code>font-size: calc(32 * var(--v))</code> grows and shrinks with the screen;</li>
+<li><strong><code>block.options</code></strong>: its settings as the layout gives them.</li>
+</ul>
+<p>Let the block fill its field (<code>width: 100%; height: 100%</code>) and fit what it shows into it. The example hides its race clock in a narrow field:</p>
+<pre><code class="language-js">root.classList.toggle('narrow', block.area.width &lt; 320 * block.unit);
+</code></pre>
+<h2 id="settings"><a class="header" href="#settings">Settings</a></h2>
+<p>A plugin has settings in three places:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Where</th><th>Described in the manifest</th><th>Filled in</th><th>Read in the code</th></tr>
+</thead>
+<tbody>
+<tr><td>the plugin</td><td>the plugin’s <code>settings</code></td><td>by an administrator on the <strong>Plugins</strong> tab</td><td><code>view.plugin.settings.club</code></td></tr>
+<tr><td>a view</td><td>the view’s <code>settings</code></td><td>per display, on <strong>Set up a display</strong>, and kept in its link and preset</td><td><code>view.options.rows</code></td></tr>
+<tr><td>a block</td><td>the block’s <code>settings</code></td><td>per layout, in the layout editor</td><td><code>block.options.clock</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Each value is the one given, or else the field’s <code>default</code>; a field with neither is missing. Settings are texts, numbers, choices, switches and, for views and blocks, colours (see <a href="plugin-format.html#settings">Settings</a>). The example’s view:</p>
+<pre><code class="language-js">club.textContent = String(view.plugin?.settings.club ?? '');
+const best = view.options.best !== false;
+const rows = Number(view.options.rows ?? 8);
+</code></pre>
+<p>Every display gets the settings with the plugin, so a setting must not hold a password or anything else secret.</p>
+<h2 id="race-events"><a class="header" href="#race-events">Race events</a></h2>
+<p>Views and blocks with <code>lanes: true</code> hear the race events of their lanes and of the race: a lap, a fastest lap, a lead change, a penalty, the final lap, the end of the race. <code>view.onAnnouncement(listener)</code> calls the listener with each as it comes:</p>
+<ul>
+<li><code>event</code>: what happened, with <code>event.kind</code> (such as <code>fastest_lap</code>) and the values of its kind (such as <code>lane</code> and <code>time_ms</code>); the type file lists them all (<code>Announcement</code>);</li>
+<li><code>text</code>: the text a race view shows for it in its log, in the display’s language, such as “Personal best: Elena Ricci, 3.265”, or <code>null</code> for events without one, such as each lap;</li>
+<li><code>at_ms</code>: the race clock when it came.</li>
+</ul>
+<p>Like <code>subscribe</code>, it gives back the function that stops it. The example shows the latest text for 10 s:</p>
+<pre><code class="language-js">const hear = view.onAnnouncement((announcement) =&gt; {
+  if (announcement.text === null) return;
+  news.textContent = announcement.text;
+  if (fading !== null) clearTimeout(fading);
+  fading = setTimeout(() =&gt; {
+    fading = null;
+    news.textContent = '';
+  }, EVENT_SHOWN_MS);
+});
+</code></pre>
+<p><code>view.log</code> holds the latest events with a text, newest first, as the log of the TV big screen shows them.</p>
+<h2 id="colours-and-fonts-of-the-theme"><a class="header" href="#colours-and-fonts-of-the-theme">Colours and fonts of the theme</a></h2>
+<p>A plugin’s view looks right in every theme if it takes its colours and fonts from the theme’s design values (see <a href="theme-format.html#colours">Theme format</a>):</p>
+<ul>
+<li>
+<p><strong>In the stylesheet</strong>, as CSS variables: <code>var(--bg)</code> for the background, <code>var(--surface)</code> for panels, <code>var(--fg)</code> for text, <code>var(--muted)</code>, <code>var(--border)</code>, <code>var(--accent)</code>, <code>var(--fastest)</code>, <code>var(--personal-best)</code> and the others of the table, and the fonts <code>var(--font-text)</code>, <code>var(--font-numbers)</code> and <code>var(--font-headings)</code>.</p>
+</li>
+<li>
+<p><strong>In the code</strong>, with <code>view.look.value(name)</code>, the value as it is now, such as <code>view.look.value('accent')</code>, or <code>null</code> when the theme has none: <code>leader</code>, the colour of position 1, is set only by some themes. <code>view.look.revision</code> changes whenever the colours may have changed (another colour scheme, another theme), so read the values again only then:</p>
+<pre><code class="language-js">if (look !== view.look.revision) {
+  look = view.look.revision;
+  applyLook(root, view);
+}
+</code></pre>
+</li>
+<li>
+<p><code>view.look.scheme</code> is <code>light</code> or <code>dark</code>, and <code>view.look.language</code> the display’s language.</p>
+</li>
+<li>
+<p><code>view.look.logo</code> and <code>view.look.trackLogo</code> are the addresses of the theme’s and the track’s logo (<code>null</code> for SlotPilot’s, and for no track logo or one the display hides). <code>view.look.shownLogo</code> is the one logo the views built in show: the track’s, else the theme’s, else SlotPilot’s for the colour scheme; <code>null</code> when the display hides its logo. Should it not load, fall back to <code>view.look.logo</code>, then SlotPilot’s (<code>/logo-light.svg</code>, <code>/logo-dark.svg</code>).</p>
+</li>
+</ul>
+<p>Start the name of every class and CSS variable of your own with the plugin’s id (<code>board-view-row</code>, <code>--board-view-accent</code>): a view shares the page with SlotPilot’s own, so a class named <code>row</code> could change what SlotPilot draws.</p>
+<h2 id="stylesheets-and-other-files"><a class="header" href="#stylesheets-and-other-files">Stylesheets and other files</a></h2>
+<p>A module loads the other files of its plugin by their place beside it:</p>
+<ul>
+<li><strong>other modules</strong>: <code>import { element } from './shared.js';</code></li>
+<li><strong>a stylesheet</strong>: a <code>&lt;link&gt;</code> with the address <code>new URL('./board.css', import.meta.url).href</code>, put into the view’s own element, so that it goes with it;</li>
+<li><strong>images, sounds and data</strong>: the same way, <code>new URL('../images/car.png', import.meta.url).href</code>, or <code>fetch(new URL('../data/tracks.json', import.meta.url))</code> for data.</li>
+</ul>
+<p>Every address of a plugin’s files names the version of its code, so a display never mixes an old file with a new one.</p>
+<h2 id="cleaning-up"><a class="header" href="#cleaning-up">Cleaning up</a></h2>
+<p><code>unmount</code> takes away all the view or block added, and ends all it started:</p>
+<ul>
+<li>the function <code>subscribe</code> gave back, and the one <code>onAnnouncement</code> gave back;</li>
+<li>every timer (<code>clearTimeout</code>, <code>clearInterval</code>);</li>
+<li>every element, the stylesheet’s <code>&lt;link&gt;</code> included.</li>
+</ul>
+<p>The example’s view:</p>
+<pre><code class="language-js">return {
+  unmount() {
+    stop();
+    hear();
+    if (fading !== null) clearTimeout(fading);
+    root.remove();
+  },
+};
+</code></pre>
+<p>A display runs all evening and changes its views many times. What a view leaves behind piles up and makes the display slower with every change, or draws on top of the next view. SlotPilot ends the listeners of <code>subscribe</code> and <code>onAnnouncement</code> a view or block forgot when it unmounts it, but not its timers or elements.</p>
+<h2 id="versions"><a class="header" href="#versions">Versions</a></h2>
+<p><code>api: 1</code> in the manifest is the version of SlotPilot’s interface for plugins. It rises only with a change that would break plugins, and a plugin loads only on a SlotPilot of its version; <code>view.api</code> tells it too.</p>
+<p>What SlotPilot adds to the interface keeps the version. Each addition gets a name, a <strong>feature</strong>:</p>
+<ul>
+<li><code>view.has(name)</code> says whether this SlotPilot has it, so a plugin can use it where it is and do without elsewhere;</li>
+<li>a plugin that cannot do without names it in <code>features</code> in its manifest, and a SlotPilot without it does not load the plugin and says why.</li>
+</ul>
+<p>Version 1 is the first, so there are no features yet. The head of the type file lists those of its version.</p>
+<h2 id="what-a-plugin-may-not-do"><a class="header" href="#what-a-plugin-may-not-do">What a plugin may not do</a></h2>
+<ul>
+<li><strong>Talk to other sites.</strong> The pages of SlotPilot let in only what comes from SlotPilot itself. A module cannot load code, images or fonts from the internet, nor send anything to another address: bring every file in the plugin. For connections to other programs, see <a href="#what-a-plugin-can-do-and-what-not-yet">What a plugin can do, and what not yet</a>.</li>
+<li><strong>Run code from text.</strong> <code>eval</code>, <code>new Function</code> and scripts written into the page (a <code>&lt;script&gt;</code> element, an <code>onclick="…"</code> attribute) are refused by the browser. Set handlers with <code>addEventListener</code>. Styles in the page are fine (<code>element.style</code>, a <code>&lt;style&gt;</code> element).</li>
+<li><strong>Give commands.</strong> A view only shows. The interface has no commands, and a plugin must not call SlotPilot’s API on its own: its code runs with the login of whoever looks at it, and an administrator who installs a plugin trusts it not to.</li>
+<li><strong>Hold other files.</strong> A plugin holds JavaScript modules (<code>.js</code>, <code>.mjs</code>), stylesheets, images, fonts, sounds and data (<code>.json</code>), up to a size each (see <a href="plugin-format.html#the-folder">The folder</a>); no <code>.ts</code>, <code>.html</code> or <code>.wasm</code>.</li>
+</ul>
+<h2 id="when-something-goes-wrong"><a class="header" href="#when-something-goes-wrong">When something goes wrong</a></h2>
+<p>When a module cannot be loaded, has no <code>mount</code>, takes longer than 5 s to load, or throws in <code>mount</code> or <code>unmount</code>, the display goes on: a view says that it cannot be shown, a block leaves its field empty.</p>
+<p>The error goes into the <strong>plugin’s log</strong>, with the file and the line where it happened, when an administrator is logged in on that display. So, to find a mistake:</p>
+<ol>
+<li>Log in as an administrator in your browser and open the view, or a layout with the block.</li>
+<li>Open <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong>, the <strong>Plugins</strong> tab, and click the log button of the plugin (see <a href="../operations/plugins.html#the-log">The log</a>).</li>
+<li>The browser’s developer tools (usually opened with <strong>F12</strong>) show the error in their console too, with the whole way the code took to it.</li>
+</ol>
+<p>While you work on a plugin, you need not upload it after each change: copy its folder into <code>extensions</code> in the <a href="../operations/installation.html#where-the-data-is">data folder</a>, approve its plugins once (see <a href="../operations/plugins.html#approving-a-packages-plugins">Approving a package’s plugins</a>), then change its files there and reload the page in the browser. Open displays keep the old code until they are reloaded. Pack it into a ZIP file once it is done, to hand it on.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../reference/plugin-format.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/firmware-osc.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../reference/plugin-format.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/firmware-osc.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

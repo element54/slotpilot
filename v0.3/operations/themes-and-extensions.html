@@ -1,0 +1,439 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Themes and extensions - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="themes-and-extensions"><a class="header" href="#themes-and-extensions">Themes and extensions</a></h1>
+<p>This page shows what a theme changes, which themes come with SlotPilot, and how to choose, make, share and delete themes and the packages they come in.</p>
+<p>In short: open <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong>, and on the <strong>Themes</strong> tab choose a theme for the <strong>Display</strong> (the race views) and the <strong>Interface</strong> (the other pages) under <strong>Theme per area</strong>: it applies at once. Click a theme in the list to preview it. To make a theme of your own, click <strong>New theme</strong>, or <strong>Copy</strong> in a theme’s preview.</p>
+<h2 id="what-a-theme-changes"><a class="header" href="#what-a-theme-changes">What a theme changes</a></h2>
+<p>A theme gives SlotPilot another look: its colours in the light and the dark colour scheme, its fonts, a logo and, on the race views, a background image. It changes nothing else: not the race, not the lanes’ colours (those belong to the track profile), not the track logo of the track profile, and not what is printed: printouts are always light, in SlotPilot’s standard look, and certificates look as their design does.</p>
+<p>SlotPilot has two areas, each with a theme of its own:</p>
+<ul>
+<li><strong>Display</strong>: the race views and what covers them, such as the slide show and the winner screen;</li>
+<li><strong>Interface</strong>: every other page: race control, the admin pages, the results, the guests’ sign-up and <strong>Set up a display</strong>.</li>
+</ul>
+<p>So the screens in the room can have a dramatic look while race control stays plain, or the other way round.</p>
+<p>In detail:</p>
+<ul>
+<li><strong>Colours</strong>: backgrounds, text, the accent, the badges of running and paused races, lap times, fuel, the dials of <strong>Analog: sports gauges</strong> and <strong>Analog: chronograph</strong> and the flip digits of the sports gauges. Position 1 in the race views may get a colour of its own.</li>
+<li><strong>Fonts</strong>: the text, the numbers (times, laps, positions) and the headings.</li>
+<li><strong>Logo</strong>: in place of the SlotPilot logo in the head of race control, and on the race views when the track profile has no logo (see <a href="../race-control/race-views.html#the-designs">The designs</a>). Printouts and certificates show its version for light pages of the display’s theme when there is neither a logo for printouts nor a track logo. The <strong>About SlotPilot</strong> page and the setup of the first administrator always show SlotPilot’s.</li>
+<li><strong>Background image</strong>: only on the race views, under a veil that keeps them readable. <strong>Analog: vintage board</strong> keeps its paper and brass and shows no background image; it takes the theme’s fonts and logo. So do the <strong>Lane boards</strong> with their greys and their chequered flag.</li>
+</ul>
+<p>Each colour scheme can have its own colours, logo and background. Which colour scheme a screen shows stays its own choice (the switch in the side menu, see <a href="../introduction.html#finding-your-way">Finding your way</a>; a race view’s link; or the system’s setting).</p>
+<h2 id="themes-that-come-with-slotpilot"><a class="header" href="#themes-that-come-with-slotpilot">Themes that come with SlotPilot</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Theme</th><th>Look</th></tr>
+</thead>
+<tbody>
+<tr><td>Standard</td><td>SlotPilot’s own look, in light and dark; what every area shows until you choose a theme</td></tr>
+<tr><td>Neon</td><td>near-black blue with glowing cyan and magenta, a grid of light and light trails</td></tr>
+<tr><td>Scanner</td><td>deep black with a red scanner light, amber accents, chrome greys and narrow type</td></tr>
+<tr><td>Masters of the Circuit</td><td>a dusky violet night with gold and orange glow, a rock fortress, serif headings</td></tr>
+</tbody>
+</table>
+</div>
+<p>They come with the program and are updated with it. You can choose and copy them, but not change or delete them; they are not in a backup either, since every installation has them.</p>
+<p>The gallery shows each of them on the TV big screen and the sports gauges at one moment of a race on four lanes, in the light colour scheme (left) and the dark colour scheme (right). Click a picture to see it in full.</p>
+<div class="gallery pairs">
+<figure>
+<div class="pair"><a href="../images/operations/themes/neon-tv-light.png"><img src="../images/operations/themes/neon-tv-light.png" alt="TV big screen in the theme Neon, light colour scheme: white cards on pale blue over a faint grid with cyan and magenta trails; position 1 in dark cyan." width="160"></a><a href="../images/operations/themes/neon-tv-dark.png"><img src="../images/operations/themes/neon-tv-dark.png" alt="TV big screen in the theme Neon, dark colour scheme: near-black blue cards over a grid of light with cyan and magenta trails; position 1 in cyan, the best lap in magenta." width="160"></a></div>
+<figcaption><strong>Neon</strong>: TV big screen.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/operations/themes/neon-sport-light.png"><img src="../images/operations/themes/neon-sport-light.png" alt="Sports gauges in the theme Neon, light colour scheme: white dials with light blue rings, dark flip digits with cyan numbers." width="160"></a><a href="../images/operations/themes/neon-sport-dark.png"><img src="../images/operations/themes/neon-sport-dark.png" alt="Sports gauges in the theme Neon, dark colour scheme: dark dials with cyan rings over a grid of light, cyan flip digits and magenta marks for the best lap." width="160"></a></div>
+<figcaption><strong>Neon</strong>: sports gauges.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/operations/themes/scanner-tv-light.png"><img src="../images/operations/themes/scanner-tv-light.png" alt="TV big screen in the theme Scanner, light colour scheme: light grey cards on chrome grey with a red scanner light in the middle; position 1 in dark red, narrow type." width="160"></a><a href="../images/operations/themes/scanner-tv-dark.png"><img src="../images/operations/themes/scanner-tv-dark.png" alt="TV big screen in the theme Scanner, dark colour scheme: charcoal cards on deep black with a red scanner light in the middle; position 1 in red, narrow type." width="160"></a></div>
+<figcaption><strong>Scanner</strong>: TV big screen.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/operations/themes/scanner-sport-light.png"><img src="../images/operations/themes/scanner-sport-light.png" alt="Sports gauges in the theme Scanner, light colour scheme: light grey dials, amber flip digits on black and a red scanner light in the middle." width="160"></a><a href="../images/operations/themes/scanner-sport-dark.png"><img src="../images/operations/themes/scanner-sport-dark.png" alt="Sports gauges in the theme Scanner, dark colour scheme: black dials with grey rings, amber flip digits and a red scanner light in the middle." width="160"></a></div>
+<figcaption><strong>Scanner</strong>: sports gauges.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/operations/themes/masters-of-the-circuit-tv-light.png"><img src="../images/operations/themes/masters-of-the-circuit-tv-light.png" alt="TV big screen in the theme Masters of the Circuit, light colour scheme: cream cards over misty violet hills; position 1 in dark gold, serif headings." width="160"></a><a href="../images/operations/themes/masters-of-the-circuit-tv-dark.png"><img src="../images/operations/themes/masters-of-the-circuit-tv-dark.png" alt="TV big screen in the theme Masters of the Circuit, dark colour scheme: violet cards on a dusky night sky with a rock fortress and a beam of light; position 1 in gold, serif headings." width="160"></a></div>
+<figcaption><strong>Masters of the Circuit</strong>: TV big screen.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/operations/themes/masters-of-the-circuit-sport-light.png"><img src="../images/operations/themes/masters-of-the-circuit-sport-light.png" alt="Sports gauges in the theme Masters of the Circuit, light colour scheme: cream dials with gold rings, violet flip digits and misty hills behind them." width="160"></a><a href="../images/operations/themes/masters-of-the-circuit-sport-dark.png"><img src="../images/operations/themes/masters-of-the-circuit-sport-dark.png" alt="Sports gauges in the theme Masters of the Circuit, dark colour scheme: violet dials with gold rings and needles on the night sky, flip digits on violet." width="160"></a></div>
+<figcaption><strong>Masters of the Circuit</strong>: sports gauges.</figcaption></figure>
+</div>
+
+<h2 id="the-extensions-page"><a class="header" href="#the-extensions-page">The extensions page</a></h2>
+<p>Administrators manage themes and other extensions under <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong> (<code>/extensions</code>). Extensions come in packages: a package may hold one theme or several, and layouts, certificate designs and plugins beside them; each of these parts shows on the tab of its kind.</p>
+<ul>
+<li>On the <strong>Installed</strong> tab you upload, export and delete whole packages, and remove single parts of packages made here.</li>
+<li>On the other tabs you choose, edit, copy, make and switch the parts.</li>
+</ul>
+<p>The page has, from the top:</p>
+<ul>
+<li>the version of the extension interface this SlotPilot loads packages for;</li>
+<li>the tabs: <strong>Installed</strong> (<code>/extensions/installed</code>, the first, which <code>/extensions</code> opens; see <a href="#the-installed-tab">The Installed tab</a>), then one per kind of part this version loads: <strong>Themes</strong> (<code>/extensions/themes</code>, below), <strong>Certificates</strong> (<code>/extensions/certificates</code>, see <a href="certificate-designs.html">Certificate designs</a>), <strong>Layouts</strong> (<code>/extensions/layouts</code>, see <a href="#layouts">Layouts</a>) and <strong>Plugins</strong> (<code>/extensions/plugins</code>, see <a href="plugins.html">Plugins</a>).</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/extensions.png" alt="The Themes tab of the Extensions page, beside the Installed and Certificates tabs, with the theme per area at the top, the list of themes in groups (built in, own themes, from packages, one of them with a problem), and beside it the preview of the theme Club colours on a race view."><span class="img-wrapper"><img src="../images/operations/extensions.png" alt="The Themes tab of the Extensions page, beside the Installed and Certificates tabs, with the theme per area at the top, the list of themes in groups (built in, own themes, from packages, one of them with a problem), and beside it the preview of the theme Club colours on a race view."></span></label></p>
+<h2 id="the-installed-tab"><a class="header" href="#the-installed-tab">The Installed tab</a></h2>
+<p>The <strong>Installed</strong> tab lists every package, also those that do not load, and the themes that come with SlotPilot, which are packages too:</p>
+<ul>
+<li><strong>Name</strong>, with its id below it;</li>
+<li><strong>Version</strong> and <strong>Author</strong>, as the package gives them;</li>
+<li><strong>Contents</strong>: what it holds, such as “2 themes, 1 layout”; <strong>Unknown</strong> when SlotPilot cannot read its parts;</li>
+<li><strong>Size</strong> of all its files;</li>
+<li><strong>Source</strong>: <strong>Made here</strong> (with an editor of SlotPilot, so its parts can be edited), <strong>Uploaded</strong> (its parts can only be copied) or <strong>Built in</strong>;</li>
+<li><strong>State</strong>: for a package that does not load, why (a problem, with the file and value where it is, or parts of a kind this version does not know); for a package with plugins, <strong>Plugins not approved</strong> until you approve them (see <a href="plugins.html#approving-a-packages-plugins">Plugins</a>); for a package folder with the id of a theme that comes with SlotPilot, that it is left aside: SlotPilot uses its own theme, and you remove such a folder from the data folder by hand;</li>
+<li>the buttons: details, export and delete.</li>
+</ul>
+<p><strong>Upload package …</strong> above the list adds a package as a ZIP file (see <a href="#importing-and-exporting">Importing and exporting</a>). A package with plugins is offered to be approved right after.</p>
+<p>A click on a row, or its details button, opens the package below the list: its description, its parts (each a link to the tab where you use it; in a package made here each with <strong>Remove</strong>, see <a href="#packages-made-here">Packages made here</a>) and, for a package with plugins, what each plugin brings and the rights it asks for, whether they are approved, and the button to approve them or to withdraw the approval.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/extensions-installed.png" alt="The Installed tab of the Extensions page: the list of packages with their version, author, contents, size, source and state, among them three uploaded packages with plugins, one with a problem, a package made here with a theme and a layout, and the themes that come with SlotPilot; below the list the details of the uploaded package Board view with its plugin, its rights and the button to withdraw the approval."><span class="img-wrapper"><img src="../images/operations/extensions-installed.png" alt="The Installed tab of the Extensions page: the list of packages with their version, author, contents, size, source and state, among them three uploaded packages with plugins, one with a problem, a package made here with a theme and a layout, and the themes that come with SlotPilot; below the list the details of the uploaded package Board view with its plugin, its rights and the button to withdraw the approval."></span></label></p>
+<p><strong>Export</strong> (the download button) saves the package as a ZIP file. <strong>Delete</strong> (the bin) removes the whole package with all its parts, after asking. The question names what goes, such as “It removes 2 themes (Day, Night), 1 layout (TV).”, and warns when:</p>
+<ul>
+<li>a theme of it is chosen for the display or the interface: that area shows the standard look afterwards;</li>
+<li>its certificate design is the one chosen for certificates: they are offered in <strong>Classic</strong> afterwards;</li>
+<li>presets show one of its layouts or plugin views, or one of its themes as their own: the question names them, and they show the standard view, <strong>TV big screen</strong>, instead of the view, and the theme set for all displays instead of the theme. A preset that loses both is named once. You can still delete the package; choose another view or theme for those presets under <strong>Set up a display</strong> later.</li>
+</ul>
+<p>Links that name one of its layouts or plugin views are not counted; after a delete they show <strong>Set up a display</strong>. The themes that come with SlotPilot can be exported but not deleted.</p>
+<p>Packages that do not load (with a problem, or with parts of a kind this version does not know, or folders SlotPilot cannot read as a package, for example without an <code>extension.json</code>) do nothing while they are there. Their parts, as far as they can be read, are named in the details; export or delete them here.</p>
+<h2 id="choosing-a-theme"><a class="header" href="#choosing-a-theme">Choosing a theme</a></h2>
+<p>On the <strong>Themes</strong> tab, <strong>Theme per area</strong> at the top has a choice for the <strong>Display</strong> and one for the <strong>Interface</strong>: <strong>Standard</strong>, the themes that come with SlotPilot, and the themes of packages that have no problem. A theme picked there applies at once; there is nothing to save.</p>
+<p>Every open page takes the new look at once, without reloading: race control, and the race views on the screens and phones, except displays that chose a theme of their own.</p>
+<p>One display can have a theme of its own:</p>
+<ul>
+<li>On <strong>Public</strong> → <strong>Set up a display</strong>, under <strong>Display</strong>, choose it under <strong>Theme</strong> (see <a href="../race-control/race-views.html#display-settings">Display settings</a>). The link or preset keeps it.</li>
+<li><strong>As set: …</strong> follows the choice made here. A display with a theme of its own keeps it when you change the choice here.</li>
+<li>If its theme is gone or has a problem, it shows the theme set here.</li>
+</ul>
+<p>If the chosen theme is deleted by hand, or has a problem, the area shows the standard look until the theme is back and works. The tab then warns below the choice, naming the theme, and the choice shows <strong>Standard</strong>, which is what applies.</p>
+<p>Below the choice, the list shows every theme in three groups:</p>
+<ul>
+<li><strong>Built in</strong>: <strong>Standard</strong> first, marked as the default, then the themes that come with SlotPilot;</li>
+<li><strong>Own themes</strong>: the themes you made here, with <strong>New theme</strong>, which starts an empty theme of your own (see <a href="#making-and-editing-a-theme">Making and editing a theme</a>);</li>
+<li><strong>From packages</strong>: the themes of packages you uploaded or copied into the data folder, shown only when there are some.</li>
+</ul>
+<p>Each theme shows <strong>Used for</strong>, the areas that have it chosen, and its <strong>State</strong>: for a theme with a problem, what is wrong and in which file or value; such a theme cannot be chosen until you fix it.</p>
+<p>Click a theme (anywhere in its row, or its eye) to open its <strong>Preview</strong> beside the list (below it on a narrow screen). It shows the theme on the real page, made smaller, in the <strong>Area</strong> and <strong>Colour scheme</strong> you pick:</p>
+<ul>
+<li><strong>Display</strong>: a <strong>Race view</strong> (the designs with lanes) at a <strong>Scene</strong> of a sample race that comes with SlotPilot (<strong>Start lights</strong>, <strong>Racing</strong>, <strong>Paused</strong>, <strong>Finish</strong>), the same on every installation, or <strong>Live</strong>, with the race as it is now;</li>
+<li><strong>Interface</strong>: a sample page with the typical parts of the interface: buttons, a form, tabs, a table of lap times with the colours of the best times, messages and the logo.</li>
+</ul>
+<p>The preview opens on the area that uses the theme, else on the display. Keys, clicks and swipes in the preview do nothing: <strong>Enter</strong> there does not start a race, and the chaos button calls no chaos, although you are logged in.</p>
+<p>Below the preview are the buttons:</p>
+<ul>
+<li><strong>Use for the display</strong> and <strong>Use for the interface</strong>, for an area that does not show the theme yet: it applies at once, as the choice at the top does;</li>
+<li><strong>Edit</strong>, only for themes you made here;</li>
+<li><strong>Copy</strong>, which starts a theme of your own from it;</li>
+<li><strong>Open on a display</strong>: the TV big screen with the theme, in a new tab.</li>
+</ul>
+<p>A theme with a problem shows only what is wrong.</p>
+<p>Exporting and deleting a theme’s package are on the <a href="#the-installed-tab">Installed</a> tab. Deleting a package whose theme an area uses gives that area the standard look; presets and links that chose the theme then show the theme set for all displays (see <a href="../race-control/race-views.html#display-settings">Display settings</a>); the question before the delete names those presets.</p>
+<h2 id="packages-made-here"><a class="header" href="#packages-made-here">Packages made here</a></h2>
+<p>Whatever you make or copy here (a theme, a layout or a certificate design) goes into a package made here. Before it is made, a small dialog <strong>Package</strong> asks where it goes:</p>
+<ul>
+<li><strong>Into a new package</strong>, under the <strong>Name of the package</strong>: at first the name of the part, change it to bundle more parts under another name;</li>
+<li><strong>Into a package made here</strong>, picked from the list: the part is added beside the others. Packages you uploaded cannot be picked, as they cannot be changed.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/package-dialog.png" alt="The dialog Package for a new layout: Into a new package chosen, with the name of the package, and Into a package made here with the list of packages, and the buttons Cancel and Continue."><span class="img-wrapper"><img src="../images/operations/package-dialog.png" alt="The dialog Package for a new layout: Into a new package chosen, with the name of the package, and Into a package made here with the list of packages, and the buttons Cancel and Continue."></span></label></p>
+<p><strong>Cancel</strong> makes nothing. In a package, each part has an id of its own made from its name (<code>club/club-tv</code>, a second one <code>club/club-tv-2</code>). A copy brings its images and fonts along; where the package has a file of that name already, the copy’s gets another (<code>images/logo-2.svg</code>), so the parts never change each other’s files. Renaming a part keeps the package’s name.</p>
+<p>To take a part out of a package made here, open the package on the <strong>Installed</strong> tab and click <strong>Remove</strong> beside the part. The page asks first and names what is in use with it:</p>
+<ul>
+<li>its files go with it;</li>
+<li>an area that shows the theme gets the standard look;</li>
+<li>certificates chosen with the design are offered in <strong>Classic</strong>;</li>
+<li>presets that show the layout or a view of the plugin are named and show the standard view, <strong>TV big screen</strong>, afterwards; presets with the theme as their own are named and show the theme set for all displays afterwards.</li>
+</ul>
+<p>The last part goes only with the whole package: then the question is whether to delete the package. Links that name a removed layout show <strong>Set up a display</strong>.</p>
+<h2 id="making-and-editing-a-theme"><a class="header" href="#making-and-editing-a-theme">Making and editing a theme</a></h2>
+<p>You make a theme of your own on the <strong>Themes</strong> tab:</p>
+<ul>
+<li><strong>New theme</strong> starts an empty one: every value is the standard’s until you set it.</li>
+<li><strong>Copy</strong> in a theme’s preview starts a copy of it, named “… (copy)”: of a theme that comes with SlotPilot with all its colours, fonts, logos and background images, of <strong>Standard</strong> empty.</li>
+<li><strong>Edit</strong> opens a theme you made here. The themes that come with SlotPilot and those of packages you uploaded cannot be edited; copy one instead, which makes a theme of your own.</li>
+</ul>
+<p>Nothing is made or changed until you press <strong>Save</strong>; for a new theme or a copy, <strong>Save</strong> first asks which package it goes into (see <a href="#packages-made-here">Packages made here</a>). <strong>Back to the list</strong> and <strong>Cancel</strong> ask first if you have changed something, and so does leaving the page.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/theme-editor.png" alt="The theme editor: the name, the tabs Light, Dark, Fonts and Images with the colours of the light colour scheme, and beside them the preview of a race view with the theme’s own logo."><span class="img-wrapper"><img src="../images/operations/theme-editor.png" alt="The theme editor: the name, the tabs Light, Dark, Fonts and Images with the colours of the light colour scheme, and beside them the preview of a race view with the theme’s own logo."></span></label></p>
+<p>The editor has the theme’s <strong>Name</strong> and four tabs:</p>
+<ul>
+<li><strong>Light</strong> and <strong>Dark</strong>: the colours of each colour scheme, in groups (base, accent and links, race state, times and places, signals and buttons, fuel, the veil over the background image, the dials and the split-flap digits of the sports gauges).
+<ul>
+<li>Each colour has a colour picker, its hex value and its opacity; the reset button beside it empties it again.</li>
+<li>A field left empty keeps the standard’s value, which it shows in grey.</li>
+<li><strong>First place</strong> shows “The view decides”: each race view keeps its own colour for position 1 until you set one.</li>
+</ul>
+</li>
+<li><strong>Fonts</strong>: the font of the text, of the numbers (times, laps, positions) and of the headings. Choose a font that comes with SlotPilot, a generic one (<code>system-ui</code>, <code>sans-serif</code>, <code>serif</code>, <code>monospace</code>), or <strong>Own font file …</strong> to upload a font (WOFF2, WOFF, TTF or OTF, at most 5 MiB) with the name it goes by. A font applies in both colour schemes and both areas.</li>
+<li><strong>Images</strong>: a logo and a background image for each colour scheme (PNG, JPEG, WebP or SVG, at most 10 MiB), and how the background fills the page (covering it, whole, or tiled). A logo or background given for one colour scheme only shows in both. The background shows only on the race views, under the veil you set on the Light and Dark tabs.</li>
+</ul>
+<p><strong>Back to the standard</strong> at the end of a tab empties all of it at once (on <strong>Images</strong> it removes the logos and background images).</p>
+<p><strong>Use the track logo</strong> under each logo field takes the logo of the active track profile as the theme’s logo. It shows only when the track profile has a logo. The logo is copied into the theme when you save, so the theme keeps it when the track profile’s logo changes.</p>
+<p>Beside the tabs, <strong>Preview</strong> shows the theme as it is in the editor, before you save it: the <strong>Display</strong> on a race view at a scene of the sample race or live, or the <strong>Interface</strong> on its sample page, in a colour scheme you choose (the <strong>Light</strong> and <strong>Dark</strong> tabs switch to theirs). Every change shows at once: a colour typed, a font or a logo chosen.</p>
+<p>The <strong>Light</strong> and <strong>Dark</strong> tabs warn when text, the text on the accent or links stand out too little from their background: below a contrast of 4.5 : 1 they are hard to read for many people, especially on a screen across the room. The warning names the colours and keeps nothing from being saved.</p>
+<p><strong>Save</strong> checks the theme first and opens the tab of a field with a problem, such as a colour that is not in hex or an empty name; the field says what is wrong. If SlotPilot refuses something (for example a file that is not the image it claims to be), the field says so as well. After saving, every page that shows the theme takes the change at once.</p>
+<h2 id="importing-and-exporting"><a class="header" href="#importing-and-exporting">Importing and exporting</a></h2>
+<p>A theme travels in a package, a ZIP file of its folder, with its colours, fonts, logos and background images (see <a href="../reference/theme-format.html">Theme format</a>). To share a theme of your own, export its package on the <strong>Installed</strong> tab and upload it on the other SlotPilot. A package you upload can be used, copied, exported and deleted, but its parts cannot be edited: copy a part to change it. Uploading a package again replaces it, also one you made here, which then can no longer be edited either.</p>
+<ul>
+<li><strong>Export</strong> on the <strong>Installed</strong> tab gives that ZIP file of any package, also of the themes that come with SlotPilot (named without <code>slotpilot-</code>, e.g. <code>neon.zip</code>). <strong>Standard</strong> exports as a full template with every value of the standard look, under the id <code>my-theme</code>: a start for a theme of your own.</li>
+<li><strong>Upload package …</strong> on the <strong>Installed</strong> tab takes such a ZIP file. If a package with the same id is there already, the page asks before it replaces it; areas that have it chosen keep it and show the new one at once.</li>
+</ul>
+<p>Before you share a theme, make sure you may pass on its fonts and images: fonts in particular come with licences, and the licence of an uploaded font is not checked.</p>
+<p>If SlotPilot refuses a package, the page says why: what rule it breaks (for example a file that no package may hold, such as a script, or a colour that is not in hex), and the file and value where it found the problem. The reasons are listed under <a href="../reference/errors.html#extension_invalid">extension_invalid</a>. A ZIP file must stay below 20 MiB, and 50 MiB unpacked.</p>
+<p>The themes that come with SlotPilot cannot be replaced by an upload: their ids belong to SlotPilot. To change one, copy it (see <a href="#making-and-editing-a-theme">Making and editing a theme</a>).</p>
+<h2 id="layouts"><a class="header" href="#layouts">Layouts</a></h2>
+<p>The <strong>Layouts</strong> tab lists the layouts, race views of your own made of blocks on a grid. How to make, edit and use one is described in <a href="../race-control/own-layouts.html">Own race views</a>. A layout that is on is offered on <strong>Set up a display</strong> under <strong>Own layouts</strong>; the menu shows it only through a preset with <strong>Show in menu</strong>.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/extensions-layouts.png" alt="The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the eight race views to copy."><span class="img-wrapper"><img src="../images/operations/extensions-layouts.png" alt="The Layouts tab of the Extensions page: four layouts with their sketches, one with a problem, one switched off and one whose block of a plugin is missing, drawn as a dashed outline; below the list the preview of the layout Club night with a sketch of each of its three variants and the race view at the scene Racing, and the eight race views to copy."></span></label></p>
+<p>Each layout in the list shows:</p>
+<ul>
+<li>a <strong>sketch</strong> of where its blocks lie on a wide screen, each block in the colour of its kind; a block this SlotPilot does not have is a dashed outline (see <a href="../race-control/own-layouts.html#when-a-block-is-missing">When a block is missing</a>);</li>
+<li>its name, id, <strong>Variants</strong> (<strong>Across</strong>, <strong>Upright</strong>, <strong>Phone</strong>) and version;</li>
+<li><strong>On</strong>: switch it off to take it off the displays without deleting it. A display showing it then shows <strong>Set up a display</strong>, or a preset its first view;</li>
+<li><strong>State</strong>: for a layout with a problem, what is wrong and in which file or value;</li>
+<li>the buttons: preview it, edit it (only a layout made here) and copy it. Export and delete its package on the <a href="#the-installed-tab">Installed</a> tab.</li>
+</ul>
+<p><strong>Preview</strong> (the eye, or a click on the sketch) opens one layout below the list: a sketch of each of its variants and, for a layout that is on, the race view itself at a scene of the sample race or live, as in the theme previews. The preview shows the variant across; the sketches show the others. A layout that is off is shown once you switch it on.</p>
+<p>To make and change layouts:</p>
+<ul>
+<li><strong>New layout</strong> above the list makes a layout on the starter layout and opens the editor on it;</li>
+<li><strong>Copy</strong> in a row copies a layout with its images, named “… (copy)”;</li>
+<li><strong>Copy as own layout</strong> under <strong>Views to copy</strong> copies a race view that comes with SlotPilot (see <a href="../race-control/own-layouts.html#copying-a-race-view-of-slotpilot">Copying a race view of SlotPilot</a>);</li>
+<li><strong>Edit</strong> (the pencil) opens the layout editor (see <a href="../race-control/own-layouts.html#the-editor">The editor</a>).</li>
+</ul>
+<p>New layouts and copies first ask which package they go into (see <a href="#packages-made-here">Packages made here</a>). You can also change a layout over the <a href="../reference/api.html">API</a> or by editing its <code>extension.json</code> (see <a href="../reference/layout-format.html">Layout format</a>). On a phone the tab only lets you look (see <a href="../race-control/own-layouts.html#on-a-phone">On a phone</a>).</p>
+<h2 id="adding-a-theme-by-hand"><a class="header" href="#adding-a-theme-by-hand">Adding a theme by hand</a></h2>
+<p>A theme is a folder (see <a href="../reference/theme-format.html">Theme format</a>). To add one:</p>
+<ol>
+<li>Open the <a href="installation.html#where-the-data-is">data folder</a>. If it has no folder <code>extensions</code> yet, make one.</li>
+<li>Copy the package’s folder into <code>extensions</code>. Its name must be the package’s id, as in its <code>extension.json</code>: <code>extensions/club-colours/extension.json</code>.</li>
+<li>Reload the <strong>Extensions</strong> page and choose the theme as above. If it has a problem, the list of themes says which, and the theme cannot be chosen until you fix it.</li>
+</ol>
+<p>To change a theme by hand, edit its package’s files in the folder. A page shows the change when it loads again (reload it in the browser): changes by hand do not reach the open pages by themselves, unlike a new choice.</p>
+<p>Do not put other files into the package’s folder: anything that is not a font, an image or a text (such as <code>.js</code> or <code>.css</code> in a package without a plugin) keeps the package from loading, with all its parts.</p>
+<p>The themes, layouts and other packages in <code>extensions</code> are part of every <a href="backup-and-restore.html">backup</a>. Restoring a backup made by SlotPilot 0.1.0 removes them (see <a href="updates.html#backups-made-by-010">Backups made by 0.1.0</a>).</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../operations/users-and-tokens.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../operations/certificate-designs.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../operations/users-and-tokens.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../operations/certificate-designs.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

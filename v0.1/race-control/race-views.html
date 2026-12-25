@@ -1,0 +1,489 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Race views and presets - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-8e8973f3.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-b0baf7c9.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="race-views-and-presets"><a class="header" href="#race-views-and-presets">Race views and presets</a></h1>
+<p>This page helps you put the race on screens and phones. Choose a design and its lanes, save the setup as a preset with a link and QR code, and decide what each display shows, says and plays: from the start lights to the winner screen and the slide show between races.</p>
+<ul>
+<li><a href="#the-designs">The designs</a> and the <a href="#gallery-of-the-designs">gallery</a> of all of them</li>
+<li><a href="#opening-a-view">Opening a view</a>, <a href="#setting-up-a-display">setting up a display</a> and <a href="#presets">presets</a></li>
+<li><a href="#the-phone-view">The phone view</a>, <a href="#the-chaos-button">the chaos button</a> and <a href="#running-the-race-from-a-display">running the race from a display</a></li>
+<li><a href="#start-lights-on-the-displays">Start lights</a>, <a href="#ghost-lap">ghost lap</a> and <a href="#the-winner-screen">the winner screen</a></li>
+</ul>
+<p>What the displays say and play is set up as described in <a href="announcements.html">Announcements and tones</a>, the slide show in <a href="slide-show.html">Slide show</a>.</p>
+<p>Race views need no login. Any browser on the same network opens them by link or QR code: a TV for the audience, a tablet beside the track, the drivers’ phones. They follow the race live and show nothing secret.</p>
+<blockquote>
+<p><strong>Note:</strong> To make links and QR codes work on phones, the service needs an address they can reach (see <a href="../operations/network.html">Network and display address</a>).</p>
+</blockquote>
+<h2 id="the-designs"><a class="header" href="#the-designs">The designs</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Design</th><th>Made for</th><th>What it shows</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>TV big screen</strong></td><td>TV, projector</td><td>The standings of all chosen lanes, with the driver’s photo and the car’s image.</td></tr>
+<tr><td><strong>Timing tower</strong></td><td>Narrow or upright screen</td><td>A timing tower whose columns fit the screen’s shape.</td></tr>
+<tr><td><strong>Driver cockpit</strong></td><td>One lane per screen</td><td>A large card per lane with the last laps, the difference to the driver’s own best, the fuel range and the gap to the car ahead.</td></tr>
+<tr><td><strong>Driver cockpit: columns</strong></td><td>Lanes side by side</td><td>The cockpit’s values in one column per lane, the last laps newest first, the track power in a bar below.</td></tr>
+<tr><td><strong>Phone</strong></td><td>Drivers pick their lane</td><td>A driver’s own lanes on a phone, with a <strong>Chaos</strong> button (see <a href="#the-phone-view">The phone view</a>).</td></tr>
+<tr><td><strong>Analog: sports gauges</strong></td><td>Lap time dials, fuel gauge</td><td>A lap time dial per lane, all on one scale around the fastest lap, with a fuel gauge and the lap count.</td></tr>
+<tr><td><strong>Analog: chronograph</strong></td><td>A stopwatch per lane</td><td>A stopwatch per lane that runs with the lap under way. It is for show; the times that count come from the track.</td></tr>
+<tr><td><strong>Analog: vintage board</strong></td><td>Needles and flip digits</td><td>An old-style board that compares the last lap with the driver’s average of the recent laps.</td></tr>
+<tr><td><strong>Tournament bracket</strong></td><td>Duels up to the final</td><td>The bracket of a race with one, with its results and the next pairings (see <a href="brackets.html">Tournament brackets</a>). No lanes, sound or start lights.</td></tr>
+<tr><td><strong>Chaos button</strong></td><td>One big button for a phone</td><td>The state of the race and one big <strong>Chaos</strong> button (see <a href="#the-chaos-button">The chaos button</a>).</td></tr>
+</tbody>
+</table>
+</div>
+<p>What every design has in common:</p>
+<ul>
+<li>A driver at the finish gets the same chequered-flag mark.</li>
+<li>The speeds of the last and best lap show where the track profile gives the lane’s length.</li>
+<li>In a consistency race the views show each driver’s spread and how far the last lap was off their mean instead of the gap.</li>
+</ul>
+<p>The <a href="#gallery-of-the-designs">gallery</a> below shows every design in the light and the dark theme.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/race-views-tv.png" alt="The TV big screen during a race on four lanes, with a card per lane showing the position, the laps, the last and best lap, the gap and the fuel, and a line of race events at the bottom."><span class="img-wrapper"><img src="../images/race-control/race-views-tv.png" alt="The TV big screen during a race on four lanes, with a card per lane showing the position, the laps, the last and best lap, the gap and the fuel, and a line of race events at the bottom."></span></label></p>
+<h3 id="gallery-of-the-designs"><a class="header" href="#gallery-of-the-designs">Gallery of the designs</a></h3>
+<p>Each design in the light theme (left) and the dark theme (right). Click a picture to see it in full.</p>
+<div class="gallery pairs">
+<figure>
+<div class="pair"><a href="../images/race-control/design-tv-light.png"><img src="../images/race-control/design-tv-light.png" alt="TV big screen, light theme: a card per lane with position, laps, last and best lap, gap and fuel, and the race events at the bottom." width="160"></a><a href="../images/race-control/design-tv-dark.png"><img src="../images/race-control/design-tv-dark.png" alt="TV big screen, dark theme: a card per lane with position, laps, last and best lap, gap and fuel, and the race events at the bottom." width="160"></a></div>
+<figcaption><strong>TV big screen</strong>: The standings of all lanes for a TV or projector.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-tower-light.png"><img src="../images/race-control/design-tower-light.png" alt="Timing tower, light theme: a row per driver with laps, last and best lap, gap, interval and fuel, and the race clock, the fastest lap and the race events beside it." width="160"></a><a href="../images/race-control/design-tower-dark.png"><img src="../images/race-control/design-tower-dark.png" alt="Timing tower, dark theme: a row per driver with laps, last and best lap, gap, interval and fuel, and the race clock, the fastest lap and the race events beside it." width="160"></a></div>
+<figcaption><strong>Timing tower</strong>: A tower of rows for a narrow or upright screen.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-cockpit-light.png"><img src="../images/race-control/design-cockpit-light.png" alt="Driver cockpit, light theme: one lane&#39;s last lap in large digits with the difference to the own best, the recent laps, the fuel range and the gap to the car ahead." width="160"></a><a href="../images/race-control/design-cockpit-dark.png"><img src="../images/race-control/design-cockpit-dark.png" alt="Driver cockpit, dark theme: one lane&#39;s last lap in large digits with the difference to the own best, the recent laps, the fuel range and the gap to the car ahead." width="160"></a></div>
+<figcaption><strong>Driver cockpit</strong>: One lane's last lap in large digits, for a screen per lane.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-columns-light.png"><img src="../images/race-control/design-columns-light.png" alt="Driver cockpit: columns, light theme: a column per lane with the last lap, the recent laps, the fuel and the gap, and the track power in a bar below." width="160"></a><a href="../images/race-control/design-columns-dark.png"><img src="../images/race-control/design-columns-dark.png" alt="Driver cockpit: columns, dark theme: a column per lane with the last lap, the recent laps, the fuel and the gap, and the track power in a bar below." width="160"></a></div>
+<figcaption><strong>Driver cockpit: columns</strong>: The cockpit's values in one column per lane.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-sport-light.png"><img src="../images/race-control/design-sport-light.png" alt="Analog: sports gauges, light theme: a lap time dial per lane, a fuel gauge and the lap count in flip digits." width="160"></a><a href="../images/race-control/design-sport-dark.png"><img src="../images/race-control/design-sport-dark.png" alt="Analog: sports gauges, dark theme: a lap time dial per lane, a fuel gauge and the lap count in flip digits." width="160"></a></div>
+<figcaption><strong>Analog: sports gauges</strong>: A lap time dial per lane on one scale, with a fuel gauge.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-chrono-light.png"><img src="../images/race-control/design-chrono-light.png" alt="Analog: chronograph, light theme: a stopwatch per lane running with the lap under way, with small dials for the lap and the fuel." width="160"></a><a href="../images/race-control/design-chrono-dark.png"><img src="../images/race-control/design-chrono-dark.png" alt="Analog: chronograph, dark theme: a stopwatch per lane running with the lap under way, with small dials for the lap and the fuel." width="160"></a></div>
+<figcaption><strong>Analog: chronograph</strong>: A stopwatch per lane that runs with the lap under way.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-vintage-light.png"><img src="../images/race-control/design-vintage-light.png" alt="Analog: vintage board, light theme: a row per lane with a needle against the own average, a fuel gauge and flip digits, and a race clock beside them." width="160"></a><a href="../images/race-control/design-vintage-dark.png"><img src="../images/race-control/design-vintage-dark.png" alt="Analog: vintage board, dark theme: a row per lane with a needle against the own average, a fuel gauge and flip digits, and a race clock beside them." width="160"></a></div>
+<figcaption><strong>Analog: vintage board</strong>: Needles that compare the last lap with the driver's average.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-phone-light.png"><img src="../images/race-control/design-phone-light.png" alt="Phone, light theme: the cards of two lanes with laps, last and best lap and fuel, and the Chaos button at the bottom." width="160"></a><a href="../images/race-control/design-phone-dark.png"><img src="../images/race-control/design-phone-dark.png" alt="Phone, dark theme: the cards of two lanes with laps, last and best lap and fuel, and the Chaos button at the bottom." width="160"></a></div>
+<figcaption><strong>Phone</strong>: A driver's own lanes on a phone, with a Chaos button.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-chaos-light.png"><img class="upright" src="../images/race-control/design-chaos-light.png" alt="Chaos button, light theme: the state of the race above one large Chaos button." width="160"></a><a href="../images/race-control/design-chaos-dark.png"><img class="upright" src="../images/race-control/design-chaos-dark.png" alt="Chaos button, dark theme: the state of the race above one large Chaos button." width="160"></a></div>
+<figcaption><strong>Chaos button</strong>: One big Chaos button for a phone, e.g. for a marshal.</figcaption></figure>
+<figure>
+<div class="pair"><a href="../images/race-control/design-bracket-light.png"><img src="../images/race-control/design-bracket-light.png" alt="Tournament bracket, light theme: the quarter-finals with byes and two duels running, the semi-finals, the final and the match for third place." width="160"></a><a href="../images/race-control/design-bracket-dark.png"><img src="../images/race-control/design-bracket-dark.png" alt="Tournament bracket, dark theme: the quarter-finals with byes and two duels running, the semi-finals, the final and the match for third place." width="160"></a></div>
+<figcaption><strong>Tournament bracket</strong>: The duels of a race with a bracket, up to the final.</figcaption></figure>
+</div>
+
+<h2 id="opening-a-view"><a class="header" href="#opening-a-view">Opening a view</a></h2>
+<p>The menu’s <strong>Displays</strong> section lists <strong>Set up a display</strong> and every design.</p>
+<ul>
+<li>Choosing a design there opens it at once with all lanes and the default settings.</li>
+<li>To choose lanes and settings, use <strong>Set up a display</strong> (see below).</li>
+</ul>
+<p>On a race view:</p>
+<ul>
+<li>The menu button shows for a few seconds after the mouse moves or the screen is touched.</li>
+<li>The arrow keys left and right, or a swipe, step through the designs in a circle (all but the chaos button and the bracket). Lanes, theme, language and sound stay as they are.</li>
+</ul>
+<h2 id="setting-up-a-display"><a class="header" href="#setting-up-a-display">Setting up a display</a></h2>
+<p>Open <strong>Displays</strong> → <strong>Set up a display</strong>. The page has two tabs, <strong>Presets</strong> (see <a href="#presets">Presets</a>) and <strong>Set up a view</strong>.</p>
+<p>A line at the top says which address the links and QR codes use, or warns when phones cannot reach them, with a link to the network settings.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/race-views-chooser.png" alt="The tab Set up a view on the page Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right."><span class="img-wrapper"><img src="../images/race-control/race-views-chooser.png" alt="The tab Set up a view on the page Set up a display, with the design tiles on the left and the column with the open button, the link and its QR code on the right."></span></label></p>
+<p>On the <strong>Set up a view</strong> tab, go through the numbered sections:</p>
+<ol>
+<li><strong>Design</strong>: click a tile. The tiles come in groups, <strong>Big screens</strong>, <strong>Drivers</strong>, <strong>Analog</strong> and <strong>Others</strong>, each with a small sketch.</li>
+<li><strong>Lanes</strong>: <strong>All lanes</strong>, or tick the lanes this display shows.</li>
+<li><strong>Display</strong>: theme, language and what the display shows (see the table below).</li>
+<li><strong>Sound</strong>: whether the display speaks and beeps, and for which events (see <a href="#sound-on-a-display">Sound on a display</a>).</li>
+</ol>
+<p>The chaos button and the bracket have only <strong>Design</strong> and <strong>Display</strong>.</p>
+<p>Beside the sections (below them on a narrow screen) are the actions:</p>
+<ul>
+<li>a summary of the design with its lanes, winner screen and sound;</li>
+<li><strong>Open display</strong>;</li>
+<li>the <strong>Link</strong> with <strong>Copy</strong>, and the QR code;</li>
+<li><strong>Presets</strong>.</li>
+</ul>
+<p>Open the link on the display, send it, or scan the QR code with a phone. The link carries all settings, so a bookmark works too.</p>
+<h3 id="display-settings"><a class="header" href="#display-settings">Display settings</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Setting</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Theme</strong></td><td><strong>Like the device</strong>, <strong>Light</strong> or <strong>Dark</strong>.</td><td><strong>Like the device</strong></td></tr>
+<tr><td><strong>Language</strong></td><td><strong>Like the browser</strong>, <strong>Deutsch</strong> or <strong>English</strong>, for the texts and the announcements.</td><td><strong>Like the browser</strong></td></tr>
+<tr><td><strong>Speed</strong></td><td>The speeds of the last and best lap: <strong>off</strong>, <strong>model</strong> (the model’s own) or <strong>scaled up</strong> (by the race profile’s scale, else the car’s).</td><td><strong>scaled up</strong></td></tr>
+<tr><td><strong>Winner screen after heats, races and qualifying</strong></td><td>Shows the <a href="#the-winner-screen">winner screen</a>, the finish screen of a heat and the plan of a race evening.</td><td>on</td></tr>
+<tr><td><strong>Start lights on the display</strong></td><td>Shows the <a href="#start-lights-on-the-displays">start lights</a> over the view.</td><td>on</td></tr>
+<tr><td><strong>Slide show while idle</strong></td><td>Shows the <a href="slide-show.html">slide show</a> between races. Not on the phone.</td><td>on</td></tr>
+<tr><td><strong>Rain animation</strong></td><td>Lets it rain over the view while it rains in the race (see <a href="fuel-and-pit-stops.html">Fuel and pit stops</a>). Not on the phone and the timing tower.</td><td>on</td></tr>
+<tr><td><strong>Ghost lap</strong></td><td>In the driver cockpits and the phone: a <a href="#ghost-lap">ghost lap</a> to drive against, with <strong>Drive against</strong>.</td><td>off</td></tr>
+<tr><td><strong>Track logo</strong></td><td>The track profile’s logo in the header (TV big screen, timing tower, the analog designs and the bracket) and on the winner screen.</td><td>on</td></tr>
+</tbody>
+</table>
+</div>
+<p>The page offers only the settings the chosen design has.</p>
+<h3 id="sound-on-a-display"><a class="header" href="#sound-on-a-display">Sound on a display</a></h3>
+<p>Each display plays its own announcements and tones on its own speakers. Under <strong>Sound</strong>:</p>
+<ul>
+<li><strong>Play announcements and tones on the display</strong>: off by default. A display without it stays silent.</li>
+<li><strong>Own sounds</strong>: plays a driver’s or team’s own winner melody instead of the fanfare (at most 15 s). On by default. Melodies are set for <a href="drivers-cars-teams.html">drivers and teams</a>.</li>
+<li><strong>Announcements</strong> and <strong>Tones</strong>: how many are on, with <strong>all on</strong>, <strong>all off</strong> and <strong>Defaults</strong> for all events at once.</li>
+<li>The events in groups that open and close: <strong>Start &amp; course</strong>, <strong>Heats &amp; knock-outs</strong>, <strong>Laps &amp; best times</strong>, <strong>Pit, fuel &amp; tires</strong>, <strong>Weather</strong>, <strong>Driver changes</strong>, <strong>Penalties</strong> and <strong>Technical</strong>. Each group has <strong>all on</strong> and <strong>all off</strong>, and each event a tick for <strong>Speech</strong> and one for <strong>Tone</strong>, where it has one.</li>
+</ul>
+<p>By default every event is announced except <strong>Every lap time</strong>, and every tone plays except the click of each lap. <strong>Start light tones</strong> are the beeps of the start lights.</p>
+<p>A line below says when this display will not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.</p>
+<p>A browser plays sound only after a click on the page. So a display with sound asks first:</p>
+<ol>
+<li>Click <strong>Turn sound on</strong>, or <strong>Without sound</strong>.</li>
+<li>A button at the corner then switches it (<strong>Sound off</strong>, <strong>Sound on</strong>).</li>
+</ol>
+<h2 id="presets"><a class="header" href="#presets">Presets</a></h2>
+<p>A preset saves a display’s settings in the service under a name, so a display opens it by a short link or QR code. Anyone can open presets; race control saves and changes them.</p>
+<h3 id="saving-a-preset"><a class="header" href="#saving-a-preset">Saving a preset</a></h3>
+<ol>
+<li>Log in as race control (without a login, <strong>Presets</strong> says “Log in to race control first to save presets.”).</li>
+<li>Set up the view on the <strong>Set up a view</strong> tab.</li>
+<li>Under <strong>Presets</strong>, click <strong>Save as preset …</strong>, enter the <strong>Preset name</strong> and save.</li>
+</ol>
+<p>The preset’s own link and QR code then show.</p>
+<p>To change a preset:</p>
+<ol>
+<li>Click <strong>Edit</strong> on the <strong>Presets</strong> tab.</li>
+<li>Change the settings.</li>
+<li>Click <strong>Update “…”</strong>, or <strong>Save as new preset …</strong> to keep both.</li>
+</ol>
+<h3 id="the-presets-tab"><a class="header" href="#the-presets-tab">The Presets tab</a></h3>
+<p>The <strong>Presets</strong> tab lists every preset, for everyone without a login. Each row has:</p>
+<ul>
+<li><strong>Open</strong>: opens the preset on this screen.</li>
+<li><strong>QR code</strong>: shows its QR code.</li>
+<li><strong>Edit</strong>, <strong>Rename …</strong> and <strong>Delete</strong> for race control. <strong>Rename …</strong> keeps the settings. <strong>Delete</strong> asks first; links and QR codes to it stop working.</li>
+</ul>
+<h3 id="qr-codes"><a class="header" href="#qr-codes">QR codes</a></h3>
+<p>Click any QR code to show it as large as the screen allows, with the view’s name and address below, for phones to scan from across the room. Click it again, press <strong>Esc</strong> or click <strong>Close</strong> to go back.</p>
+<h2 id="the-phone-view"><a class="header" href="#the-phone-view">The phone view</a></h2>
+<p>The <strong>Phone</strong> design is for drivers. Opened without lanes in the link, it asks “Which lane do you drive?”:</p>
+<ol>
+<li>Choose the lanes or <strong>All lanes</strong>.</li>
+<li>Click <strong>Show</strong>.</li>
+</ol>
+<p>The phone remembers the choice; <strong>Change lane</strong> changes it.</p>
+<p>While a run goes on, it shows a <strong>Chaos</strong> button: anyone may call chaos, which pauses the race on all lanes.</p>
+<p>Logged in as race control, the phone also has <strong>Pause</strong> and <strong>Resume</strong>. When a resume is held back, e.g. while a chaos switch is on, the button says why.</p>
+<p>When the phone loses the connection to SlotPilot, its screen turns red: “No connection”. While a run goes on (also in a pause or while the start lights count down), it also sounds an alarm and vibrates, whatever its sound settings, as the chaos button does (see <a href="#when-the-connection-is-lost">When the connection is lost</a>); between runs the red screen alone says so. Tone and vibration work only after the first touch anywhere on the page; until then the warning is only seen.</p>
+<h2 id="the-chaos-button"><a class="header" href="#the-chaos-button">The chaos button</a></h2>
+<p>The <strong>Chaos button</strong> design turns a phone into one large chaos button, e.g. for a marshal. The state of the race stands at the top.</p>
+<ol>
+<li>When the page opens it says <strong>Tap to arm</strong>. Tap once: the phone plays a short tone and vibrates briefly. This tap never calls chaos.</li>
+<li>From then on, a touch calls chaos while something runs or the start lights count down. The phone flashes and, where it can, vibrates.</li>
+<li>Otherwise it says “Chaos works while something runs.”</li>
+</ol>
+<ul>
+<li>The screen stays on.</li>
+<li>It has no lanes, announcements, signal tones, start lights or winner screen.</li>
+</ul>
+<p>Logged in as race control, the race control buttons take the chaos button’s place while nothing runs, one below the other. They too wait for the tap that arms the page.</p>
+<blockquote>
+<p><strong>Note:</strong> They are locked for the first 3 seconds each time they appear, so that a hasty tap meant for chaos does not hit <strong>Resume</strong>.</p>
+</blockquote>
+<h3 id="when-the-connection-is-lost"><a class="header" href="#when-the-connection-is-lost">When the connection is lost</a></h3>
+<p>Without a connection to SlotPilot a press would do nothing, so the chaos button warns, whether a run goes on or not:</p>
+<ul>
+<li><strong>Red screen:</strong> once the phone has been without a connection for 2 seconds, the whole screen turns red: “No connection – Chaos does not work”. The button cannot be pressed then.</li>
+<li><strong>Alarm:</strong> an alarm tone sounds and the phone vibrates three long pulses, at once and again every 5 seconds, until the connection is back. It ignores the sound settings: it is a warning.</li>
+<li><strong>Back again:</strong> a short rising tone and a short vibration, and the red screen goes.</li>
+</ul>
+<p>A short gap, e.g. the moment a phone takes to reconnect after a login, raises no alarm.</p>
+<blockquote>
+<p><strong>Note:</strong> Tone and vibration need the tap that armed the page, as browsers allow them only after a touch; after a reload, tap again. iPhones cannot vibrate from a web page: there the tone and the red screen warn. A locked phone, or the page in the background, cannot warn at all; that is why the chaos button keeps the screen on. Keep the phone’s sound up.</p>
+</blockquote>
+<h2 id="running-the-race-from-a-display"><a class="header" href="#running-the-race-from-a-display">Running the race from a display</a></h2>
+<p>You can set the race up on the <strong>Race</strong> page, switch to the big screen and run it from there.</p>
+<ul>
+<li><strong>Buttons</strong>: logged in as race control, every race view shows race control’s buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over. They show over the view or at the bottom of the winner screen.</li>
+<li><strong>Keys</strong>: <strong>Enter</strong>, <strong>Space</strong> and <strong>Esc</strong> start, pause and resume as on the <strong>Race</strong> page, also during a run (see <a href="practice-qualifying-race.html#keyboard-shortcuts">Keyboard shortcuts</a>).</li>
+<li><strong>Notices</strong>: beside the buttons the view says what the <strong>Race</strong> page says in its notices, e.g. why a start is held back.</li>
+</ul>
+<p>While a run waits to be recovered after a crash, the view links to the <strong>Race</strong> page instead of offering a start.</p>
+<blockquote>
+<p><strong>Note:</strong> Displays without a login show no buttons. The keys do not work on the chaos button; while a display still asks about its sound, only a pause works.</p>
+</blockquote>
+<h2 id="start-lights-on-the-displays"><a class="header" href="#start-lights-on-the-displays">Start lights on the displays</a></h2>
+<p>When the start lights count down, every race view shows them big over the whole screen, and the green after the start too. During a pause they show small and yellow at the top. Every display with sound plays their beeps (<strong>Start light tones</strong>).</p>
+<p><strong>Start lights on the display</strong> off hides only the lights: the tones still play, and the phone and the chaos button still follow the countdown.</p>
+<p>When the lights count down, and lamps at the track, are set in the <a href="race-profiles.html">race profile</a> and the <a href="track-profiles.html">track profile</a>.</p>
+<h2 id="ghost-lap"><a class="header" href="#ghost-lap">Ghost lap</a></h2>
+<p>In practice and qualifying, the <strong>Driver cockpit</strong>, <strong>Driver cockpit: columns</strong> and <strong>Phone</strong> can show a ghost lap: under each driver a slim bar fills in the time of a reference lap, as if a ghost car drove it.</p>
+<ul>
+<li>It shows the gap to it at every timing point and at start/finish: green ahead, red behind.</li>
+<li>Once the ghost has finished its lap, the bar shows how late the driver is.</li>
+</ul>
+<p>Switch it on per display with <strong>Ghost lap</strong> and choose under <strong>Drive against</strong>:</p>
+<ul>
+<li><strong>Own best of the run</strong>;</li>
+<li><strong>Own best on the track</strong>, from the saved runs and this run, whichever is faster;</li>
+<li><strong>Track record</strong>, saved or set in this run, with the holder’s name.</li>
+</ul>
+<p>If the reference does not exist yet, the next one counts (best on the track, best of the run, track record), and the bar says which.</p>
+<p>With timing points on the track (see <a href="track-profiles.html">Track profiles</a>) the bar compares at each of them too; without them only at start/finish.</p>
+<blockquote>
+<p><strong>Note:</strong> A pause empties the bar until the next pass at start/finish, and the first lap after the start is not timed by it. The ghost lap plays no sound and does not run in a replay.</p>
+</blockquote>
+<h2 id="the-winner-screen"><a class="header" href="#the-winner-screen">The winner screen</a></h2>
+<p>Once a race, a mini race, a qualifying or a race in heats is over, every race view shows the final classification until race control clicks <strong>Set up next</strong>:</p>
+<ul>
+<li>up to three drivers on a podium (second, first, third), or with more drivers, the winner’s card beside the list of all (<strong>Final standings</strong>);</li>
+<li>after a qualifying, <strong>Pole position</strong> and the <strong>Starting grid</strong>;</li>
+<li>the drivers’ photos and their cars’ images, the margin and the fastest lap;</li>
+<li>“New track record” when a lap of the run beat it;</li>
+<li>the new table of the race series, when the result went to a series (up to 5 rows, the display’s own drivers kept);</li>
+<li>in a race evening, what comes next.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/race-views-winner.png" alt="The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record."><span class="img-wrapper"><img src="../images/race-control/race-views-winner.png" alt="The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record."></span></label></p>
+<p>Confetti falls for 15 seconds (not on devices set to reduce motion) and a fanfare plays, or the winner’s own melody. The drivers of the display’s own lanes are tinted. Practice has no winner screen.</p>
+<p>Other screens in the same place:</p>
+<ul>
+<li><strong>Between the heats</strong> of a race in heats, a finish screen in the same look shows the heat’s result, the standings so far and who drives next (see <a href="heats.html#the-finish-screen-of-a-heat">The finish screen of a heat</a>).</li>
+<li><strong>During a race evening</strong>, while it is open, the views show its plan in setup (see <a href="race-evenings.html">Race evenings and tournaments</a>).</li>
+<li><strong>Tournament bracket</strong>: in a race with one, the views show the bracket between the duels.</li>
+</ul>
+<p><strong>Winner screen after heats, races and qualifying</strong> switches the winner screen, the finish screen of a heat and the plan of a race evening off for a display.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../race-control/records-statistics-certificates.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../race-control/announcements.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../race-control/records-statistics-certificates.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../race-control/announcements.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

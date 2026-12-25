@@ -1,0 +1,324 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Plugins - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="plugins"><a class="header" href="#plugins">Plugins</a></h1>
+<p>This page shows how to install a plugin, approve it, switch it on and off, fill in its settings, read its log and remove it again. For those who write one: <a href="../reference/writing-plugins.html">Writing plugins</a> shows how, along an example, and <a href="../reference/plugin-format.html">Plugin format</a> lists what a plugin may hold.</p>
+<p>In short: a plugin adds race views and blocks for layouts to SlotPilot. Upload its package as a ZIP file on the <strong>Installed</strong> tab under <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong>, read what its plugins bring and approve them. Switch each on and off on the <strong>Plugins</strong> tab.</p>
+<blockquote>
+<p><strong>Warning:</strong> Only install plugins you trust (see <a href="#trust">Trust</a>).</p>
+</blockquote>
+<h2 id="what-a-plugin-is"><a class="header" href="#what-a-plugin-is">What a plugin is</a></h2>
+<p>A plugin is a part of an extension package, made by someone outside SlotPilot, for example by a member of your club; one package may hold several. It can bring:</p>
+<ul>
+<li>race views: they stand on <strong>Set up a display</strong> under <strong>Plugins</strong>, beside those that come with SlotPilot, and go on displays, into presets and into the slide show like them (see <a href="../race-control/race-views.html">Race views and presets</a>);</li>
+<li>blocks: small parts you place in a layout beside the clock or the standings (see <a href="../race-control/own-layouts.html">Own race views</a>);</li>
+<li>settings: values the plugin asks for, such as the name of your club.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/plugin-board-view.png" alt="A plugin’s race view on a display: the lap board of the example plugin during a race, with the club’s name, the race clock, a row per lane and the latest race event."><span class="img-wrapper"><img src="../images/operations/plugin-board-view.png" alt="A plugin’s race view on a display: the lap board of the example plugin during a race, with the club’s name, the race clock, a row per lane and the latest race event."></span></label></p>
+<p>In this version, a plugin brings things to look at, nothing more. These come in a later version:</p>
+<ul>
+<li>connections to other programs and devices, such as a message to a webhook or a chat service when the race is over, lights of a home automation system, or an LED strip of WLED in the colours of the race;</li>
+<li>commands, such as pausing the race or calling chaos;</li>
+<li>race formats of their own.</li>
+</ul>
+<p>Until then, such a connection is a program of its own, which talks to SlotPilot over the <a href="../reference/api.html">API</a> and logs in with an <a href="users-and-tokens.html#api-tokens">API token</a> (see <a href="../reference/writing-plugins.html#what-a-plugin-can-do-and-what-not-yet">What a plugin can do, and what not yet</a>).</p>
+<h2 id="trust"><a class="header" href="#trust">Trust</a></h2>
+<p>A plugin’s views and blocks are code, written in JavaScript, that runs in the browser of every display and page that shows them. That code runs with the login of whoever is signed in on that browser: on a page where an administrator is signed in, it can do anything an administrator may do in SlotPilot, such as delete results, change users or create API tokens. This includes the previews on the <strong>Extensions</strong> page, where you are signed in as an administrator while you edit a layout or a theme.</p>
+<blockquote>
+<p><strong>Known limitation:</strong> SlotPilot does not shut a plugin’s code in the browser off from the page. The rights a plugin asks for (in this version only reading what anyone sees without a login) apply only to code in the service, not to its code in the browser, and that code can also send what it reads to another site.</p>
+</blockquote>
+<p>So install only plugins from a source you trust, and only as many as you need. SlotPilot asks before the plugins of a package may run for the first time and says this again (see <a href="#approving-a-packages-plugins">Approving a package’s plugins</a>).</p>
+<h2 id="installing-a-plugin"><a class="header" href="#installing-a-plugin">Installing a plugin</a></h2>
+<ol>
+<li>Open <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong>. On the <strong>Installed</strong> tab, click <strong>Upload package …</strong> and choose the plugin’s ZIP file.</li>
+<li>SlotPilot checks the package. A plugin with a problem, or one that asks for something this version cannot do, is refused with the reason.</li>
+<li>SlotPilot asks whether to approve the plugins of the package (see <a href="#approving-a-packages-plugins">Approving a package’s plugins</a>). Click <strong>Cancel</strong> to keep them from running for now; you can approve them later.</li>
+</ol>
+<p>If a package with the same id is there already, SlotPilot asks before it replaces it. Its plugins keep their settings and stay on or off as they were. Whether they stay approved depends on what the new version asks for (see <a href="#replacing-a-package">Replacing a package</a>).</p>
+<p>You can also copy the plugin’s folder into the folder <code>extensions</code> in the <a href="installation.html#where-the-data-is">data folder</a>, as for a theme (see <a href="themes-and-extensions.html#adding-a-theme-by-hand">Adding a theme by hand</a>), and reload the <strong>Extensions</strong> page. Its plugins are not approved either.</p>
+<h2 id="approving-a-packages-plugins"><a class="header" href="#approving-a-packages-plugins">Approving a package’s plugins</a></h2>
+<p>A package may hold several plugins. None of them runs until you approve them, once for the whole package. SlotPilot asks:</p>
+<ul>
+<li>right after you upload the package, or a new version of it that asks for more (see <a href="#replacing-a-package">Replacing a package</a>);</li>
+<li>when you click <strong>Approve plugins …</strong> in the package’s details on the <strong>Installed</strong> tab (click its row);</li>
+<li>when you switch on one of its plugins on the <strong>Plugins</strong> tab.</li>
+</ul>
+<p>The question shows the package’s name and version and, for each of its plugins, the race views and the blocks for layouts it brings and the rights it asks for in the service (in this version only reading what anyone sees without a login; they do not limit its code in the browser), with the warning that their code runs with the login of whoever looks at it (see <a href="#trust">Trust</a>).</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/plugin-switch-on.png" alt="The question before the plugins of a package are approved: the package’s name and version, its plugin Board view with the race view Lap board, the block Latest event and its rights, the warning about their code, and the buttons Cancel and Approve."><span class="img-wrapper"><img src="../images/operations/plugin-switch-on.png" alt="The question before the plugins of a package are approved: the package’s name and version, its plugin Board view with the race view Lap board, the block Latest event and its rights, the warning about their code, and the buttons Cancel and Approve."></span></label></p>
+<p>Click <strong>Approve</strong> to let them run. Plugins of the package that are on run at once; a new plugin is on. Its views then appear on <strong>Set up a display</strong>, and its blocks in the layout editor; displays that are open take them up within moments.</p>
+<p><strong>Withdraw approval</strong> in the package’s details stops all its plugins at once, without asking; approving them again asks again. The <strong>State</strong> of a package on the <strong>Installed</strong> tab says <strong>Plugins not approved</strong> while they wait.</p>
+<h3 id="replacing-a-package"><a class="header" href="#replacing-a-package">Replacing a package</a></h3>
+<p>When you upload a new version of a package whose plugins are approved, SlotPilot compares it with what you approved:</p>
+<ul>
+<li><strong>Nothing more asked:</strong> no new plugin, and no plugin asks for more rights than before. The approval stays, and a plugin that runs runs its new code at once. Each plugin’s log says that the approval stayed.</li>
+<li><strong>More asked:</strong> a new plugin, or a plugin that asks for more rights than before. The approval is withdrawn, and none of the package’s plugins runs until you approve them again. SlotPilot asks at once; the question marks each new plugin with <strong>New</strong> and each plugin that wants more with <strong>Asks for more rights</strong>. Click <strong>Cancel</strong> to approve them later.</li>
+</ul>
+<p>A package you upload after removing it from the data folder by hand keeps nothing of an approval before: its plugins wait for you to approve them. An upload that fails leaves the package and its approval as they were.</p>
+<h2 id="the-plugins-tab"><a class="header" href="#the-plugins-tab">The Plugins tab</a></h2>
+<p>Open <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong> and the <strong>Plugins</strong> tab (<code>/extensions/plugins</code>). Only administrators see the page.</p>
+<p>The list shows every plugin:</p>
+<ul>
+<li><strong>Name</strong>, with its id below it;</li>
+<li><strong>Version</strong>;</li>
+<li><strong>Brings</strong>: the names of its views and blocks;</li>
+<li><strong>On</strong>: whether displays show it: it is on and its package’s plugins are approved;</li>
+<li><strong>State</strong>: for a plugin with a problem, what is wrong and in which file or value. Such a plugin cannot be switched on until it is fixed;</li>
+<li>the buttons: its settings and its log.</li>
+</ul>
+<p>Upload, export and delete packages on the <strong>Installed</strong> tab.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/plugins.png" alt="The Plugins tab of the Extensions page: three plugins, the example plugin Board view switched on with a view and a block, Pit timer switched on with a view, and Lap board with a problem, which cannot be switched on; below the list the settings of Board view with the club’s name filled in."><span class="img-wrapper"><img src="../images/operations/plugins.png" alt="The Plugins tab of the Extensions page: three plugins, the example plugin Board view switched on with a view and a block, Pit timer switched on with a view, and Lap board with a problem, which cannot be switched on; below the list the settings of Board view with the club’s name filled in."></span></label></p>
+<h2 id="switching-a-plugin-on-and-off"><a class="header" href="#switching-a-plugin-on-and-off">Switching a plugin on and off</a></h2>
+<p>Click the switch under <strong>On</strong>. If the plugins of its package are not approved yet, SlotPilot first asks about all of them (see <a href="#approving-a-packages-plugins">Approving a package’s plugins</a>); on <strong>Approve</strong> the plugin is switched on, and the other plugins of the package that are on run as well. A plugin of an approved package is switched on without a question. Its views then appear on <strong>Set up a display</strong>, and its blocks in the layout editor; displays that are open take them up within moments.</p>
+<p>Switching a plugin off asks nothing. Its views go from the displays: a display showing one shows <strong>Set up a display</strong> instead, a preset its first view. Layouts with one of its blocks leave that field empty until the plugin is on again (see <a href="../race-control/own-layouts.html#when-a-block-is-missing">When a block is missing</a>).</p>
+<h2 id="settings"><a class="header" href="#settings">Settings</a></h2>
+<p>The sliders button of a row opens the plugin’s settings below the list, if it has any. The fields are the plugin’s own: text, numbers, choices and switches, each with what it is for. Fill them in and click <strong>Save</strong>. A field left empty takes the plugin’s default; a value that does not fit, such as a text that is too long, is marked at its field.</p>
+<p>Every display gets the settings with the plugin, so do not put a password or anything secret into them. The settings stay when you replace the plugin with a newer version, and they are part of every <a href="backup-and-restore.html">backup</a>, but not of an exported plugin.</p>
+<h2 id="the-log"><a class="header" href="#the-log">The log</a></h2>
+<p>The log button of a row opens the plugin’s log below the list. It shows, with the time:</p>
+<ul>
+<li>when the plugin’s package was uploaded (with a new version, whether the approval stayed or was withdrawn) and its plugins approved, when the plugin was switched on or off and its settings changed;</li>
+<li>errors of its code: when a view or block of the plugin fails on a page where an administrator is signed in, the error is written here, with the file and the line in the plugin where it happened.</li>
+</ul>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/plugin-log.png" alt="The log of the plugin Pit timer below the list of plugins: the lines of its upload and of its switching on, and an error of its view with the file and the line in the plugin where it happened."><span class="img-wrapper"><img src="../images/operations/plugin-log.png" alt="The log of the plugin Pit timer below the list of plugins: the lines of its upload and of its switching on, and an error of its view with the file and the line in the plugin where it happened."></span></label></p>
+<p>New lines come every 2 s while the log is open. The log starts empty whenever SlotPilot starts and keeps the last 1000 lines. If a view or block of a plugin stays empty on a display, open that display while signed in as an administrator, then look at the log: the error is a good thing to send to whoever wrote the plugin.</p>
+<h2 id="removing-a-plugin"><a class="header" href="#removing-a-plugin">Removing a plugin</a></h2>
+<ul>
+<li>Switch it off to take it off the displays and keep it, with its settings, for later. <strong>Withdraw approval</strong> in its package’s details on the <strong>Installed</strong> tab stops all plugins of the package at once.</li>
+<li><strong>Export</strong> (the download button) of its package on the <strong>Installed</strong> tab saves the package as a ZIP file, to keep it or to install it elsewhere. The settings are not part of it.</li>
+<li><strong>Delete</strong> (the bin) of its package on the <strong>Installed</strong> tab removes the whole package, with everything else it holds, the settings and the logs, after asking. The question names the presets that show one of its views; they show the standard view, <strong>TV big screen</strong>, instead.</li>
+</ul>
+<h2 id="on-a-phone"><a class="header" href="#on-a-phone">On a phone</a></h2>
+<p>On a screen narrower than 900 pixels, such as a phone, the tab only shows the plugins: you can switch them on and off and read their logs. The settings need a wider screen; the tab says so.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../operations/certificate-designs.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../operations/backup-and-restore.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../operations/certificate-designs.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../operations/backup-and-restore.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

@@ -1,0 +1,422 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Service and tray - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="service-and-tray"><a class="header" href="#service-and-tray">Service and tray</a></h1>
+<p>This page explains how SlotPilot runs and how you start, stop and restart it.</p>
+<ul>
+<li><a href="#in-the-desktops-tray">In the desktop’s tray</a> and <a href="#start-at-login">start at login</a></li>
+<li><a href="#opening-a-browser-after-the-start">Opening a browser after the start</a></li>
+<li><a href="#the-service-page">The Service page</a> in the browser</li>
+<li><a href="#stopping-and-restarting-the-service">Stopping and restarting the service</a></li>
+<li><a href="#keeping-the-computer-awake">Keeping the computer awake</a></li>
+<li><a href="#running-the-service-in-a-console">Running the service in a console</a></li>
+</ul>
+<p>SlotPilot consists of two programs:</p>
+<ul>
+<li><strong>The service</strong> (<code>slotpilot-server</code>) counts the laps, talks to the track’s devices and serves every page in the browser. It must run whenever you race.</li>
+<li><strong>The tray</strong> (<code>slotpilot-tray</code>) starts the service on a desktop, shows how it runs and ends it again. When you start <strong>SlotPilot</strong> from the menu, you start the tray.</li>
+</ul>
+<p>On a computer without a desktop, the service runs alone as a <a href="installation/linux.html#as-a-system-service-without-a-desktop">system service</a>, or you start it <a href="#running-the-service-in-a-console">in a console</a>.</p>
+<h2 id="in-the-desktops-tray"><a class="header" href="#in-the-desktops-tray">In the desktop’s tray</a></h2>
+<p>The tray is SlotPilot’s icon in the desktop’s notification area (the menu bar on macOS). It runs the service without a console. It starts the service, and ends it when it ends itself, also when you log out.</p>
+<p>Its menu has these entries:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Entry</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td>The first line</td><td>Says how the service is, e.g. “The service is running” or “The service is running – a run is under way”.</td></tr>
+<tr><td><strong>Open race control</strong></td><td>Opens the start page in the browser.</td></tr>
+<tr><td><strong>Address for phones: …</strong></td><td>The address phones and displays reach SlotPilot at. A click opens <strong>Set up a display</strong> at that address, with its links and QR codes. See <a href="network.html">Network and display address</a>.</td></tr>
+<tr><td><strong>Open log folder</strong></td><td>Opens the folder of the log files.</td></tr>
+<tr><td><strong>Open data folder</strong></td><td>Opens the <a href="installation.html#where-the-data-is">data folder</a>.</td></tr>
+<tr><td><strong>Server log</strong>, <strong>Connector log</strong></td><td>Switch the log files on and off. See <a href="logs.html#logs-in-the-tray">Logs</a>.</td></tr>
+<tr><td><strong>Start at login</strong></td><td>Starts SlotPilot whenever you log in. See <a href="#start-at-login">Start at login</a>.</td></tr>
+<tr><td><strong>Restart</strong></td><td>Restarts the service. When it is down, the entry is <strong>Start the service</strong>.</td></tr>
+<tr><td><strong>Quit</strong></td><td>Ends the service and the tray.</td></tr>
+</tbody>
+</table>
+</div>
+<p>While a run is under way or the start lights count down, <strong>Restart</strong> and <strong>Quit</strong> ask first: the run is interrupted and offered for recovery after the next start. On Linux without <code>kdialog</code> or <code>zenity</code>, the question comes as a notification with buttons; left unanswered for 2 minutes, it counts as no.</p>
+<p>What else the tray does:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Situation</th><th>What the tray does</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>After a crash</strong></td><td>It starts the service again once and says so. If the service crashed in the 10 min before, it leaves it stopped.</td></tr>
+<tr><td><strong>When an administrator stops the service</strong> on the <a href="#the-service-page">Service page</a></td><td>The tray stays and offers <strong>Start the service</strong>.</td></tr>
+<tr><td><strong>A service that already runs</strong> at the address and was not started by the tray (e.g. the system service)</td><td>It leaves it alone. The first line says “The service is running, started outside this menu”; the tray opens it in the browser but does not restart or end it.</td></tr>
+<tr><td><strong>Starting SlotPilot a second time</strong></td><td>It opens race control in the browser instead of a second tray.</td></tr>
+<tr><td><strong>Settings in the environment</strong>, such as <code>SLOTPILOT_ADDR</code> and <code>SLOTPILOT_DATA_DIR</code></td><td>It hands them on to the service, so they work as without the tray.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>slotpilot-tray --quit</code> ends the tray that runs, with its service, and waits until it has ended. It ends with exit code 1 if SlotPilot goes on, e.g. because you declined to end a run, or at once while the tray asks whether to restart during a run. <code>slotpilot-tray --version</code> prints its version.</p>
+<blockquote>
+<p><strong>Note:</strong> So far the tray has been tried on KDE Plasma and on Windows; on macOS it is not tested.</p>
+</blockquote>
+<h3 id="desktops-without-tray-icons"><a class="header" href="#desktops-without-tray-icons">Desktops without tray icons</a></h3>
+<p>On Linux the desktop must show tray icons (StatusNotifierItem), as KDE Plasma does. GNOME needs the extension “AppIndicator and KStatusNotifierItem Support”.</p>
+<p>Without it, the service runs all the same and a notification says so. Race control then works in the browser:</p>
+<ul>
+<li>starting SlotPilot again opens it;</li>
+<li>an administrator can stop the service on the <strong>Service</strong> page.</li>
+</ul>
+<h2 id="start-at-login"><a class="header" href="#start-at-login">Start at login</a></h2>
+<p><strong>Start at login</strong> in the tray’s menu starts SlotPilot whenever you log in. It is off at first; on Windows the installer offers to switch it on.</p>
+<p>At login the tray starts the service as usual, and the service opens the browser as the <a href="#opening-a-browser-after-the-start">browser setting</a> says. If SlotPilot already runs, nothing happens.</p>
+<ul>
+<li><strong>AppImage</strong>: put the file where it can stay before you switch this on.</li>
+<li><strong>macOS</strong>: leave the app in <strong>Applications</strong>; the entry starts it from there.</li>
+<li><strong>Archives</strong>: the entry starts the program in the folder you unpacked.</li>
+</ul>
+<h2 id="opening-a-browser-after-the-start"><a class="header" href="#opening-a-browser-after-the-start">Opening a browser after the start</a></h2>
+<p>Once the service has started, it can open race control and race views in a browser on the computer it runs on. Administrators choose what it opens:</p>
+<ol>
+<li>
+<p>Open <strong>Admin</strong> → <strong>System</strong> → <strong>Browser settings</strong>.</p>
+</li>
+<li>
+<p>Under <strong>Open on this machine after the service starts</strong>, tick what is to open:</p>
+<ul>
+<li><strong>Start page</strong> (ticked by default), and</li>
+<li>any number of presets, one box each (<strong>Preset “…”</strong>). Presets are saved under <strong>Set up a display</strong>.</li>
+</ul>
+<p>Tick nothing to open nothing.</p>
+</li>
+<li>
+<p>Click <strong>Save</strong>.</p>
+</li>
+</ol>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/browser-settings.png" alt="The Browser settings page with a box for the start page and one for each of two presets, to tick what opens after the service starts; the start page and the preset Club room TV are ticked."><span class="img-wrapper"><img src="../images/operations/browser-settings.png" alt="The Browser settings page with a box for the start page and one for each of two presets, to tick what opens after the service starts; the start page and the preset Club room TV are ticked."></span></label></p>
+<p>Each ticked page opens once in the default browser of the computer the service runs on, the start page first, a moment apart. Whether they come as tabs of one window or as windows of their own is up to the browser. SlotPilot does not place them on particular screens.</p>
+<blockquote>
+<p><strong>Note:</strong></p>
+<ul>
+<li>On a computer without a display, opening the browser fails and is only logged.</li>
+<li>A preset that was deleted since is skipped; the log says so.</li>
+<li>The tray itself opens nothing when it starts, also at login: the setting decides.</li>
+<li>Started with the option <code>--no-browser</code>, the service opens nothing whatever the setting says. The system service starts it that way.</li>
+</ul>
+</blockquote>
+<h2 id="the-service-page"><a class="header" href="#the-service-page">The Service page</a></h2>
+<p>Administrators see how the service runs, read its log and restart or stop it on <strong>Admin</strong> → <strong>System</strong> → <strong>Service</strong>.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/service-page.png" alt="The service page: the status with version, the button to check for a new one, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log."><span class="img-wrapper"><img src="../images/operations/service-page.png" alt="The service page: the status with version, the button to check for a new one, start, running time, address, data folder, system and memory, the Restart and Stop buttons, and the start of the log."></span></label></p>
+<p>The page has three parts:</p>
+<ul>
+<li><strong>Status</strong>: the <strong>Version</strong>, when it <strong>Started</strong>, how long it is <strong>Running for</strong>, the address it <strong>Listens on</strong>, the <strong>Data folder</strong>, the folder of the <strong>Log files</strong> if it writes any, the <strong>System</strong> and the <strong>Memory</strong> it uses. A line says when a run is under way. <strong>Check for a new version</strong> beside the version looks for a newer SlotPilot on the internet, see <a href="updates.html#checking-for-a-new-version">Checking for a new version</a>.</li>
+<li><strong>Restart and stop</strong>: the buttons <strong>Restart</strong> and <strong>Stop</strong>. Each asks first, and warns more strongly while a run is under way.</li>
+<li><strong>Log</strong>: the last lines of the console log, see <a href="logs.html#log-on-the-service-page">Log on the Service page</a>, and the <strong>Diagnostics package</strong>, one file to attach to a bug report, see <a href="logs.html#diagnostics-package">Diagnostics package</a>.</li>
+</ul>
+<p>After <strong>Restart</strong>, the page waits until the service is back and says “The service is running again.” After <strong>Stop</strong>, it says that the service has stopped.</p>
+<blockquote>
+<p><strong>Warning:</strong> A stopped service can only be started again on its computer, not from the browser: from the tray’s menu, with <code>sudo systemctl start slotpilot</code> for the system service, or in the console.</p>
+</blockquote>
+<h2 id="stopping-and-restarting-the-service"><a class="header" href="#stopping-and-restarting-the-service">Stopping and restarting the service</a></h2>
+<p>You stop the service in one of these ways:</p>
+<ul>
+<li><strong>Quit</strong> in the tray;</li>
+<li><strong>Stop</strong> on the <strong>Service</strong> page;</li>
+<li><strong>Ctrl</strong> + <strong>C</strong> in its console;</li>
+<li><code>sudo systemctl stop slotpilot</code> for the system service.</li>
+</ul>
+<p>Each way stops it gracefully: it takes no new connections, lets answers under way go out and closes the track’s devices. An OSRP device then switches its outputs off and is free at once.</p>
+<p>A run under way is interrupted by a stop or a restart and offered for recovery at the next start.</p>
+<p>How a restart works depends on how the service runs:</p>
+<ul>
+<li><strong>In the tray</strong> and <strong>as the system service</strong>, the tray or systemd starts it again.</li>
+<li><strong>In a console</strong>, it starts itself again with the same options.</li>
+</ul>
+<p>When the address is still taken while the service starts, e.g. right after a restart, it waits up to 5 s for it.</p>
+<h3 id="your-own-system-unit"><a class="header" href="#your-own-system-unit">Your own system unit</a></h3>
+<p>If you run the service under a systemd unit or another supervisor of your own, set the environment variable <code>SLOTPILOT_SUPERVISED=1</code>. Then:</p>
+<ul>
+<li>For a restart, the service ends with exit code <strong>75</strong> and leaves the start to the supervisor. Restart it on that code, e.g. with <code>Restart=on-failure</code> and <code>RestartForceExitStatus=75</code> in a systemd unit.</li>
+<li>A stop always ends with exit code 0.</li>
+</ul>
+<p>The unit the packages bring, <code>slotpilot.service</code>, does all of this already.</p>
+<h2 id="keeping-the-computer-awake"><a class="header" href="#keeping-the-computer-awake">Keeping the computer awake</a></h2>
+<p>While a run is under way, the service keeps the computer it runs on from going to sleep. A run counts as under way from the start lights until race control is back in setup, a pause included.</p>
+<p>The display is not kept on by it; race views in a browser keep their own screen on (see <a href="../race-control/race-views.html#opening-a-view">Race views</a>).</p>
+<blockquote>
+<p><strong>Note:</strong> Where the system does not allow it, the run goes on and the log says so once. On Linux, <code>systemd-inhibit --list</code> shows the lock while a run is under way.</p>
+</blockquote>
+<h2 id="running-the-service-in-a-console"><a class="header" href="#running-the-service-in-a-console">Running the service in a console</a></h2>
+<p>You can start the service without the tray, e.g. on a server or to try something:</p>
+<pre><code class="language-sh">slotpilot-server            # start the service
+slotpilot-server -v         # start it and log more
+slotpilot-server help       # list the options (also --help)
+</code></pre>
+<p>It prints the address it listens on; open it in a browser. <strong>Ctrl</strong> + <strong>C</strong> stops it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>-v</code>, <code>-vv</code>, <code>-vvv</code> (or <code>--verbose</code>, repeated)</td><td>Logs more on the console. See <a href="logs.html">Logs</a>.</td></tr>
+<tr><td><code>--log-dir &lt;folder&gt;</code></td><td>Also writes the log into a file per day in that folder. See <a href="logs.html#log-files">Log files</a>.</td></tr>
+<tr><td><code>--log-level &lt;level&gt;</code></td><td>What the log files get. Needs <code>--log-dir</code>. See <a href="logs.html#log-files">Log files</a>.</td></tr>
+<tr><td><code>--controller-log &lt;folder&gt;</code></td><td>Writes everything said with the track’s devices to a new file in that folder. See <a href="logs.html#connector-log">Connector log</a>.</td></tr>
+<tr><td><code>--no-browser</code></td><td>Opens no browser after the start, whatever the <a href="#opening-a-browser-after-the-start">browser settings</a> say.</td></tr>
+<tr><td><code>--skip-update-backup</code></td><td>Changes the database of an older version without the backup made before. Only for when that backup fails, see <a href="updates.html#if-the-backup-fails">If the backup fails</a>. Also for <code>reset-password</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Environment variable</th><th>What it does</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><code>SLOTPILOT_ADDR</code></td><td>The address and port to listen on. See <a href="network.html#where-the-service-listens">Network and display address</a>.</td><td><code>0.0.0.0:8080</code></td></tr>
+<tr><td><code>SLOTPILOT_DATA_DIR</code></td><td>The <a href="installation.html#where-the-data-is">data folder</a>.</td><td>per system</td></tr>
+<tr><td><code>SLOTPILOT_PIPER</code></td><td>The Piper program for spoken announcements.</td><td><code>piper</code> on the path</td></tr>
+<tr><td><code>SLOTPILOT_ESPEAK</code></td><td>The eSpeak NG program, used without Piper.</td><td><code>espeak-ng</code> on the path</td></tr>
+<tr><td><code>SLOTPILOT_VOICES_URL</code></td><td>Where the voice list and the Piper voices are downloaded from. See <a href="../race-control/announcements.html#installing-voices">Installing voices</a>.</td><td>the official Piper voice collection</td></tr>
+<tr><td><code>SLOTPILOT_SUPERVISED</code></td><td><code>1</code>: a supervisor restarts the service, see <a href="#your-own-system-unit">your own system unit</a>.</td><td>not set</td></tr>
+<tr><td><code>RUST_LOG</code></td><td>What the console logs, overriding <code>-v</code>. See <a href="logs.html#console-log">Console log</a>.</td><td>not set</td></tr>
+<tr><td><code>SLOTPILOT_UI_DIR</code></td><td>Serves the browser pages from this folder instead of those built into the service; for development.</td><td>not set</td></tr>
+<tr><td><code>SLOTPILOT_DOCS_DIR</code></td><td>Serves the handbook from this folder instead of the one built into the service; for development.</td><td>not set</td></tr>
+</tbody>
+</table>
+</div>
+<p>Options that take a value may also be written as <code>--log-dir=&lt;folder&gt;</code>.</p>
+<p><code>slotpilot-server reset-password &lt;user&gt;</code> gives a user a new password; see <a href="users-and-tokens.html#forgotten-password">Forgotten password</a>.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../operations/hardware/several-devices.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../operations/network.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../operations/hardware/several-devices.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../operations/network.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
