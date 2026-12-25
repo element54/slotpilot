@@ -753,22 +753,18 @@ fn preview_of(
     model: &Model,
     choice: Choice,
 ) -> ApiResult<DataImportPreview> {
-    let tried = |choice: &Choice| {
-        (state.app)
-            .preview_data_import(model, choice)
-            .map_err(import_problem)
-    };
-    let applied = tried(&choice)?;
     // What the races taken out would become is asked apart.
+    let all = (!choice.without.is_empty()).then(|| Choice {
+        without: BTreeSet::new(),
+        ..choice.clone()
+    });
+    let choices: Vec<_> = std::iter::once(&choice).chain(&all).collect();
+    let tried = state.app.preview_data_import(model, &choices);
+    let mut tried = tried.map_err(failure)?.into_iter();
+    let applied = tried.next().ok_or_else(|| internal("nothing tried out"))?;
     let mut statuses: BTreeMap<String, Status> = applied.races;
-    if !choice.without.is_empty() {
-        let all = Choice {
-            without: BTreeSet::new(),
-            ..choice
-        };
-        for (race, status) in tried(&all)?.races {
-            statuses.entry(race).or_insert(status);
-        }
+    for (race, status) in tried.flat_map(|all| all.races) {
+        statuses.entry(race).or_insert(status);
     }
     let mut races: Vec<_> = model
         .races
@@ -1068,7 +1064,7 @@ async fn preview_undo(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Report>> {
     in_setup(&state, &headers, move |state, _| {
-        let report = state.app.preview_import_undo(id).map_err(import_problem)?;
+        let report = state.app.preview_import_undo(id).map_err(failure)?;
         Ok(Json(report))
     })
     .await

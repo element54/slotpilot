@@ -79,7 +79,7 @@ pub const APPLYING_FILE: &str = ".restoring.json";
 /// How the hidden folders of restores and backups begin.
 const RESTORE_PREFIX: &str = ".restore-";
 const OLD_PREFIX: &str = ".restore-old-";
-const BACKUP_PREFIX: &str = ".backup-";
+pub(crate) const BACKUP_PREFIX: &str = ".backup-";
 
 /// How old a hidden folder of a restore or backup must be to go at the
 /// start: one that new may still be in use, by a service still ending.

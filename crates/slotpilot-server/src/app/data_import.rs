@@ -1,13 +1,14 @@
 //! Taking over the data of another race program: tried out, applied and
-//! taken back, only in setup. Nothing starts meanwhile.
+//! taken back, only in setup. Nothing starts while one is applied or taken
+//! back; trying one out holds up nothing.
 
 use std::sync::atomic::AtomicUsize;
 
 use slotpilot_import::Model;
-use slotpilot_store::IMPORT_BACKUP_PREFIX;
 use slotpilot_store::data_import::{
-    Applied, Choice, DataImportError, ImportFiles, ImportHead, Report,
+    Applied, Choice, DataImportError, ImportFiles, ImportHead, Report, TrialCopy,
 };
+use slotpilot_store::{Database, IMPORT_BACKUP_PREFIX};
 
 use super::backup::write_named_backup;
 use super::*;
@@ -95,15 +96,42 @@ impl App {
         })
     }
 
-    /// What importing `choice` of `model` would do.
+    /// Tries something out on a copy of the database, so that nobody waits
+    /// for it: a race starts and runs meanwhile. Not once a run is under
+    /// way, whose writes would begin the copy over and over.
+    pub(super) fn on_a_copy<T>(
+        &self,
+        work: impl FnOnce(&Database, ImportFiles<'_>) -> Result<T, DataImportError>,
+    ) -> Result<T, ImportFailure> {
+        // Laps still waiting would be missing in the copy.
+        self.write_laps();
+        let file = self.roster.db().file();
+        let Some(file) = file else {
+            // Only in memory, in tests.
+            let done = self.with_import_files(|files| work(&self.roster.db(), files))?;
+            return Ok(done);
+        };
+        let copy = {
+            // So that no restore puts another file in its place.
+            let _busy = self.backup_lock();
+            TrialCopy::take(&file, self.data_dir(), &|| self.waits_in_setup())?
+        };
+        let copy = copy.ok_or(ImportFailure::NotInSetup)?;
+        Ok(self.with_import_files(|files| work(copy.db(), files))?)
+    }
+
+    /// What importing each of `choices` of `model` would do.
     pub fn preview_data_import(
         &self,
         model: &Model,
-        choice: &Choice,
-    ) -> Result<Applied, DataImportError> {
-        // Laps still waiting would come to be written in the trial.
-        self.write_laps();
-        self.with_import_files(|files| self.roster.db().preview_import(model, choice, files))
+        choices: &[&Choice],
+    ) -> Result<Vec<Applied>, ImportFailure> {
+        self.on_a_copy(|db, files| {
+            let choices = choices.iter();
+            choices
+                .map(|choice| db.preview_import(model, choice, files))
+                .collect()
+        })
     }
 
     /// Imports `choice` of `model`, after a backup.
@@ -125,9 +153,8 @@ impl App {
     }
 
     /// What taking the import `id` back would do.
-    pub fn preview_import_undo(&self, id: i64) -> Result<Report, DataImportError> {
-        self.write_laps();
-        self.with_import_files(|files| self.roster.db().preview_undo(id, files))
+    pub fn preview_import_undo(&self, id: i64) -> Result<Report, ImportFailure> {
+        self.on_a_copy(|db, files| db.preview_undo(id, files))
     }
 
     /// Takes the import `id` back, after a backup.

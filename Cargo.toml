@@ -40,7 +40,7 @@ tower-http = { version = "0.6", features = ["fs", "compression-gzip", "compressi
 dirs = "6"
 tempfile = "3"
 # Unsigned numbers are stored as long as they fit (`fallible_uint`).
-rusqlite = { version = "0.43", features = ["bundled", "fallible_uint"] }
+rusqlite = { version = "0.43", features = ["backup", "bundled", "fallible_uint"] }
 argon2 = "0.6"
 sha2 = "0.11"
 getrandom = "0.4"

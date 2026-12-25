@@ -3,7 +3,7 @@
 //! SlotPilot 0.1.0; later changes go into further migrations after it.
 
 use std::fmt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
@@ -309,7 +309,7 @@ ALTER TABLE drivers ADD COLUMN guest INTEGER NOT NULL DEFAULT 0 CHECK (guest IN 
 
 /// How long to wait for another process (e.g. the command line next to the
 /// running service) that holds a lock.
-const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+pub(crate) const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl Database {
     /// Opens the database file, creating it if needed, and brings its
@@ -338,7 +338,7 @@ impl Database {
         Ok(Self { conn })
     }
 
-    fn init(conn: Connection) -> Result<Self, DbError> {
+    pub(crate) fn init(conn: Connection) -> Result<Self, DbError> {
         conn.busy_timeout(BUSY_TIMEOUT)?;
         conn.pragma_update(None, "foreign_keys", true)?;
         let mut db = Self { conn };
@@ -369,6 +369,12 @@ impl Database {
         tx.pragma_update(None, "user_version", LATEST_VERSION as i64)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// The file it is in; `None` for one only in memory.
+    pub fn file(&self) -> Option<PathBuf> {
+        let path = self.conn.path().filter(|path| !path.is_empty())?;
+        Some(PathBuf::from(path))
     }
 
     /// The schema version: [`OLDEST_VERSION`] and the number of migrations

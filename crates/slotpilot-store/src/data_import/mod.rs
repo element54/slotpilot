@@ -22,6 +22,7 @@ mod convert;
 mod rebuild;
 #[cfg(test)]
 mod tests;
+mod trial;
 mod undo;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,6 +40,7 @@ use crate::record::RecordError;
 use crate::series::SeriesError;
 
 pub use apply::{NameProposal, track_is_clear};
+pub use trial::TrialCopy;
 
 /// The tables of the data import.
 pub(crate) const DATA_IMPORT: &str = "

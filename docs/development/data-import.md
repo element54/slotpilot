@@ -109,12 +109,15 @@ A `Format` describes itself: a fixed `id`, the `name` shown (the same in every l
 
 `Database::apply_import` (`crates/slotpilot-store/src/data_import/`) takes a `Model` and a `Choice` and does all of it or nothing. `preview_import` does the same and rolls it back, so the numbers shown before are those of the import itself.
 
+The service tries out on a copy of the database (`TrialCopy`, `App::on_a_copy`), as does the preview of taking an import back, so that a race that starts or runs never waits for it. The copy is made with SQLite's online backup over a read connection of its own, 256 pages at a time, so a write waits for one such step at most; one made meanwhile begins the copy again. A run that starts before the copy is done ends the preview (`not_in_setup`); after that it runs to its end beside the race. The copy lies in a hidden `.backup-*` folder of the data folder and goes with the preview.
+
 | File | What it does |
 |---|---|
 | `mod.rs` | Tables, choice, report, preview, applying |
 | `apply.rs` | Picks races and laps, maps names and tracks, makes drivers, profiles and points tables, writes the **records** |
 | `convert.rs` | What a record holds, how two are merged, and the result or laps they make |
 | `rebuild.rs` | Brings results, laps and series in line with the records of all imports |
+| `trial.rs` | The copy of the database to try an import out on |
 | `undo.rs` | Takes an import back |
 
 **Records, not differences.** Each import keeps what it brings of every object by the object's [key](#keys) (`import_records`). A result is always made of the records of all imports together: `merged` fills in lanes and laps the first lacks, and where both say something the first stays. So the same comes out whichever import was first, a repeated import changes nothing, and taking one back needs no list of changes. `import_targets` holds what an object became here (its id), a hash of the records it was made of, and one of how it was written.
