@@ -69,7 +69,7 @@ The **Name of the race** names the next run once it begins, after the start ligh
 
 ### Practice
 
-Practice is free driving. The race profile's **Practice & qualifying** tab says:
+In practice everyone just drives, without a goal to reach. The race profile's **Practice & qualifying** tab says:
 
 - how the standings are ranked: **Best lap** or **Most laps**;
 - whether practice has a time limit (**With time limit**, **Time limit (min)**). Without one, practice goes on until you end it.
@@ -125,7 +125,7 @@ With **At time end** set to **Power off, enter the metre lap**, a time race stop
 
 On the same laps, more marks win; on the same marks too, whoever completed the last lap first. The standings, the finish screen, the saved result, its printout and CSV (column `metre_lap`) and the certificates show the metre lap next to the laps, e.g. "123 + 47"; on the podium every driver's metre lap follows their laps or gap, e.g. "+2 laps · metre lap 12".
 
-- **End** meanwhile ends the race without metre laps; **Discard** and **Restart** work as ever.
+- **End with result** meanwhile ends the race without metre laps; **Discard** and **Restart** work as ever.
 - In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.
 - If the service stops while the metre laps are entered, continuing the race after the restart brings you back to the entry. Metre laps confirmed before are kept.
 

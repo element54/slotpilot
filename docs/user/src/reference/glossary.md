@@ -56,6 +56,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Data folder** | Datenordner | The one folder that holds everything SlotPilot keeps: database, profiles, photos, voices and automatic backups. See [Where the data is](../operations/installation.md#where-the-data-is). |
+| **Data import** | Datenimport | Takes over the results, laps, drivers, cars, tracks and more of another race program, with a preview, a backup before it and a way to undo it. See [Data import](../operations/data-import.md). |
 | **Design** | Design | The look and layout of a race view, e.g. **TV big screen**, **Timing tower** or **Driver cockpit**. See [The designs](../race-control/race-views.md#the-designs). |
 | **Design value** | — | A named colour, font or image the pages are drawn with, such as the page background, the accent or the font of the numbers. A theme sets design values; those it leaves out keep the standard's. See [Colours](theme-format.md#colours). |
 | **Device** | Gerät | A piece of hardware the track is wired to, listed in the track profile: 1 to 16 per track profile. See [Supported devices](../operations/hardware.md#supported-devices). |
@@ -89,7 +90,9 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Final** | Finale | The last heat of the format **Heats and final**, or the last duel of a tournament bracket, which decides the places of those in it. See [Formats](../race-control/heats.md#formats). |
 | **Finish screen** | — | What every race view shows after each heat but the last: the heat's result, who drives next and the standings so far. See [The finish screen of a heat](../race-control/heats.md#the-finish-screen-of-a-heat). |
 | **Firmware update** | Firmware aktualisieren | A new firmware put on an OSRP device over USB from the **OSRP devices** page. The device runs it on trial and goes back to the old one if it does not start. See [Firmware update](../operations/hardware/osrp-devices-page.md#firmware-update). |
+| **Free driving** | Freies Fahren | Laps driven while no run is under way, kept in the lap log without a driver. Not a practice, which is a run of its own. See [Free driving](../race-control/lap-log.md#free-driving). |
 | **Fuel** | Tanken | Each lap uses a share of a full tank; cars refuel standing at their refuel point. In races and practice, not in qualifying. See [Fuel](../race-control/fuel-and-pit-stops.md#fuel). |
+| **Fun fact** | Funfact | Something curious worked out from your results and laps, another one in each round of the slide show. See [Fun facts](../race-control/slide-show.md#fun-facts). |
 
 ## G
 
@@ -130,6 +133,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Lane** | Spur | One lane of the track, with its own name, colour, minimum lap time and wiring; 1 to 16 per track. See [Lanes](../race-control/track-profiles.md#lanes). |
 | **Lap correction** | Rundenkorrektur | A fix by race control for laps the sensor counted wrong: split a lap, strike a lap, change a lap time, or add or take off laps. See [Lap corrections](../race-control/penalties-and-corrections.md#lap-corrections). |
 | **Lap length** | Bahnlänge | How long a lap on a lane is, in centimetres. The race views work out the speed of the last and best lap from it. See [Lanes](../race-control/track-profiles.md#lanes). |
+| **Lap log** | Rundenprotokoll | The page with every lap driven on the track, also of discarded runs and from free driving, and the passes that did not count. See [Lap log](../race-control/lap-log.md). |
 | **Lap race** | Rundenrennen | A race whose goal is a number of laps. See [Races](../race-control/practice-qualifying-race.md#races). |
 | **Laps deducted** | Rundenabzug | A penalty that takes laps off; in a qualifying it strikes the driver's best laps. See [Kinds of penalty](../race-control/penalties-and-corrections.md#kinds-of-penalty). |
 | **Layout** | Layout | A race view of your own, made of blocks on a grid, with a variant across and, if you like, upright and for phones. A part of a package, made in the editor on the **Layouts** tab of **Admin** → **Appearance & output** → **Extensions**; on the displays under **Own layouts**. See [Own race views](../race-control/own-layouts.md). |
@@ -180,7 +184,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Plugin** | Plugin | A part of a package, written by someone outside SlotPilot: race views and blocks for layouts of its own, in JavaScript that runs in the browser of the displays, with settings of its own. It shows things only; an administrator approves the plugins of a package once, then switches each on and off on the **Plugins** tab of **Admin** → **Appearance & output** → **Extensions**. See [Plugins](../operations/plugins.md) and [Writing plugins](writing-plugins.md). |
 | **Points scheme** | Punkteschema | How a race series gives points: by place, plus bonuses for the fastest lap, the pole and taking part. See [Making a series](../race-control/series.md#making-a-series). |
 | **Pole position** | Pole-Position | The first place of a qualifying. See [Qualifying](../race-control/practice-qualifying-race.md#qualifying). |
-| **Practice** | Training | Free driving, ranked by the best lap or the most laps, with or without a time limit. See [Practice](../race-control/practice-qualifying-race.md#practice). |
+| **Practice** | Training | A run without a goal to reach, ranked by the best lap or the most laps, with or without a time limit. See [Practice](../race-control/practice-qualifying-race.md#practice). |
 | **Preset** | Preset | A display's settings saved in the service under a name, opened by a short link or QR code; listed under **Presets**, and in the menu under **Displays** when marked **Show in menu**. See [Presets](../race-control/race-views.md#presets). |
 | **Pursuit start** | Verfolgungsstart | A lap race in which every lane gets its green at a time of its own, from the best laps of the qualifying before it, fastest first or, as a handicap start, slowest first; whoever completes the laps first wins. See [Pursuit start](../race-control/race-formats.md#pursuit-start). |
 

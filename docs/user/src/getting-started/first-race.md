@@ -63,7 +63,7 @@ While the simulator is the track, these keys work on the **Race** page for race 
 | **Shift** + **1**, **2** | Presses the chaos button of lane 1 or 2, which pauses the run. |
 | **Shift** + **0** | Presses a chaos button that belongs to no lane. |
 | **S** | Holds the simulator's start button long enough: it starts or resumes as a start button at the track does (see [Starting by a button at the track](../race-control/practice-qualifying-race.md#starting-by-a-button-at-the-track)). |
-| **Z**, **X** (**Y**, **X** on a German keyboard) | Presses the ready button of lane 1 or 2 (see [Ready to start](../race-control/practice-qualifying-race.md#ready-to-start)). One key per lane along the bottom letter row. |
+| **Z**, **X** (**Y**, **X** on a German keyboard) | Presses the ready button of lane 1 or 2 (see [Ready to start](../race-control/practice-qualifying-race.md#ready-to-start)). One key per lane along the bottom letter row. Only lanes with a ready button in the track profile have one; those of the track profile **2 lanes** have none. |
 
 The race control shortcuts work too: **Enter** starts, **Space** pauses and resumes, **Esc** pauses, and **?** shows all keyboard shortcuts (see [Keyboard shortcuts](../race-control/practice-qualifying-race.md#keyboard-shortcuts)).
 

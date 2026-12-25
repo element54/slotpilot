@@ -79,7 +79,7 @@ The other program only knows names, whether they are a driver or a team. So you 
 
 ![The step Mapping of a data import: each name with starts, laps and years, what it becomes and what that is based on.](../images/operations/data-import-names.png)
 
-SlotPilot proposes something for each name. **Known** means that it was mapped before or that there is a driver or team of that name. **Guess** means that it only looks that way, with the reason beside it: check these. The starts, laps and years help.
+SlotPilot proposes something for each name. **Known** means that it was mapped before or that there is a driver or team of that name. **Guess** means that it only looks that way, with the reason beside it if there is one: check these. The starts, laps and years help.
 
 Your mapping is kept for the next import, also when you undo one. Importing again does not change who drove in races already there: undo the import first, then map anew.
 

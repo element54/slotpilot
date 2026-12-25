@@ -33,7 +33,7 @@ Runs with the simulator are left out. After an update SlotPilot takes over the l
 
 Laps driven while no run is under way are kept too: in setup, between runs or heats and after the end. Their driver, team and car are always unknown, as SlotPilot cannot know who drives, and you cannot add them later. They count for the track alone, never for records or a driver.
 
-- A lap counts when a car passes the line twice, no sooner than the lane's minimum lap time and no later than three times its usual lap time. After longer the car stood, and the next lap begins.
+- A lap counts when a car passes the line twice, no sooner than the lane's minimum lap time and no later than three times its usual lap time. As long as SlotPilot knows no lap time of the lane, for example after a start of the service, the limit is 30 s. After longer the car stood, and the next lap begins.
 - Pauses, the entry of metre laps and the pages that test the track or a connection leave no laps.
 
 Administrators switch this off with **Count free driving** on [The Results & printing page](results-and-analysis.md#the-results--printing-page).

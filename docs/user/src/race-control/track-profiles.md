@@ -44,7 +44,11 @@ Below the tabs the editor lists two kinds of message:
 - what is wrong, which you fix before saving;
 - warnings, which you may save anyway.
 
-> **Note:** **Buttons** shows only when a device has pins to wire (any but the simulator and an LED start light). **Start lights** shows only with such a device or an LED start light.
+> **Note:** **Buttons** and **Start lights** show only with a device that can carry them: a Cockpit-XP controller, an OSRP device or the Raspberry Pi's own pins. Besides:
+>
+> - With a Carrera Digital Control Unit as the main device, **Buttons** shows for its start key, but not **Start lights**.
+> - With an LED start light, **Start lights** shows, but not **Buttons**.
+> - With a Bepfe-Impulselektronik, **Buttons** does not show, and **Start lights** only once a start light is chosen in the device's settings.
 
 ![The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo.](../images/race-control/track-profile-general.png)
 
@@ -161,7 +165,7 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Buttons
 
-The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs, nor on a Bepfe-Impulselektronik, whose inputs are light sensors only.
+The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. Add as many as you like, on any device with inputs for them: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs, nor on a Bepfe-Impulselektronik, whose inputs are light sensors only.
 
 1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
 2. Set its pin and **active when**. Each input is used once, like every other input.
@@ -172,7 +176,7 @@ The **Buttons** tab lists every button and switch at the track in one table: cha
 
 With a Carrera Digital Control Unit as the main device, the table begins with its **Control Unit start key**, whose action you choose and which cannot be removed: see [Carrera Digital Control Unit](../operations/hardware/carrera-control-unit.md#the-start-key).
 
-The **Occupancy** on the Devices tab names each input by its row, e.g. "Button 3: chaos, lane 2", "Button 4: start" or "Button 5: ready, lane 1".
+**Pin use** on the **Devices** tab names each input by its row, e.g. "Button 3: chaos, lane 2", "Button 4: start" or "Button 5: ready, lane 1".
 
 ### Chaos buttons and switches
 

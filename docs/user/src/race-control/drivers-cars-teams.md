@@ -155,7 +155,7 @@ Nobody has to be on the **Drivers** page before they drive. In the **Driver** bo
 
 SlotPilot makes a driver marked as a guest and puts them there. The last word is the last name, and the short name is made from the name; change both later on the **Drivers** page.
 
-Nothing is made while you only type: leaving the box or pressing **Esc** goes back to the driver chosen before, and **Enter** right after typing takes the first driver that matches.
+Nothing is made while you only type: leaving the box goes back to the driver chosen before. So does **Esc**: with the list open, the first press closes the list and the second brings the driver back. **Enter** right after typing takes the first driver that matches.
 
 If a driver has the name already (upper and lower case and extra spaces do not count), SlotPilot asks who it is:
 
