@@ -1,47 +1,37 @@
 //! The controller clock of a connection.
 //!
-//! The box stamps what it reports with a clock of its own, but cannot be
-//! asked for the time. The clock here begins at
-//! 0 with the connection and follows the host's time until the first stamp,
-//! which is put at the time it arrived; every later one lies at its distance
-//! from it on the box's clock, so lap times are the box's own. In between
-//! the clock runs on with the host's time from the latest stamp. It never
-//! goes back.
-//!
-//! A wrap of the box's clock goes on seamlessly. A stamp that cannot be on
-//! the clock as it ran so far (it went back, as after a restart of the box,
-//! or the stamp was garbled) is put at the time it arrived, and the clock
-//! goes on from there.
+//! It begins at 0 with the connection, takes in stamps ([`BoxClock::stamp`]),
+//! runs on with the host's time in between and never goes back. A stamp that
+//! does not fit the clock as it ran so far is put at the time it arrived,
+//! and the clock goes on from there.
 
 use std::time::{Duration, Instant};
 
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_core::Timestamp;
 
-/// One tick of the box's clock.
+/// The unit the clock counts in.
 const TICK: Duration = Duration::from_millis(1);
 
 /// How far a stamp may lie before the latest one and still be taken as it
-/// is: two cars passing almost together may be reported either way round.
+/// is.
 const OUT_OF_ORDER: Duration = Duration::from_secs(1);
 
 /// How far a stamp may lie ahead of the clock.
 const AHEAD: Duration = Duration::from_secs(2);
 
-/// How far a stamp may lie behind the clock: longer than a report can take
-/// to arrive before the connection counts as lost.
+/// How far a stamp may lie behind the clock.
 const BEHIND: Duration = Duration::from_secs(5);
 
-/// The two bounds above grow by this part of the time without a stamp, in
-/// which the box's clock and the host's run apart.
+/// The two bounds above grow by this part of the time without a stamp.
 const DRIFT: u32 = 100;
 
-/// What the box's clock did with a stamp.
+/// How a stamp fits the clock as it ran so far.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Jump {
-    /// It ran on, or wrapped around.
+    /// It fits.
     None,
-    /// It is behind where it should be: the box may have restarted.
+    /// It is behind where it should be.
     Back,
     /// It is ahead of where it should be.
     Ahead,
@@ -50,8 +40,7 @@ pub enum Jump {
 /// The clock of one connection: see the module documentation.
 #[derive(Debug)]
 pub struct BoxClock {
-    /// The box's clock past its wraparound, and its latest stamp; `None`
-    /// before the first.
+    /// Extends the stamps, with the latest of them; `None` before the first.
     ticks: Option<(ControllerClock, u32)>,
     /// A time on this clock is that of `ticks` plus this, in ms.
     offset: i64,
@@ -84,9 +73,8 @@ impl BoxClock {
         Timestamp::from_millis(self.told)
     }
 
-    /// The time of what the box stamped `raw`, which arrived at host time
-    /// `arrived`, and what the box's clock did. [`BoxClock::now`] is never
-    /// before it from then on.
+    /// The time of the stamp `raw`, which arrived at host time `arrived`,
+    /// and how it fits. [`BoxClock::now`] is never before it from then on.
     pub fn stamp(&mut self, raw: u32, arrived: Instant) -> (Timestamp, Jump) {
         let now = self.now(arrived).as_millis();
         let Some((ticks, latest)) = &mut self.ticks else {

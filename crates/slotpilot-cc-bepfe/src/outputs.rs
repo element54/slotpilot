@@ -4,23 +4,21 @@ use slotpilot_cc::{LightType, Lights};
 
 use crate::codec::{Command, MAX_LIGHT};
 
-/// How the box takes the switching of its relays. It does not say which;
-/// with the wrong one the relays do not switch as wanted.
+/// How the relays are switched, as the track profile says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RelayVariant {
-    /// Every relay is switched on and off by itself.
+    /// Each by itself.
     #[default]
     Standard,
-    /// A relay is switched on by itself, but off only together with all
-    /// others: those that stay on are switched on again at once, and are
-    /// off for a moment.
+    /// Off only all together: those that are to stay on lose power for a
+    /// moment.
     Classic,
 }
 
 /// The start light wired to the box's own connectors for one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StartLight {
-    /// None: the box is never told about one.
+    /// None: nothing is sent for one.
     #[default]
     None,
     /// Five reds.
@@ -52,8 +50,7 @@ impl StartLight {
     }
 
     /// How many of its reds are lit for `lights`: with fewer than wanted,
-    /// the last stays on until all go out. The box is only told the reds;
-    /// it has no yellow and switches a green itself.
+    /// the last stays on until all go out.
     fn lit(self, lights: Lights) -> Option<u8> {
         let red = lights.of(self.light_type()?).red;
         Some((red.count_ones() as u8).min(self.reds()))
@@ -75,22 +72,21 @@ pub struct Wanted {
     pub lights: Option<Lights>,
 }
 
-/// What the box was told, to send only what changes.
+/// What was sent, to send only what changes.
 #[derive(Debug, Clone)]
 pub struct Outputs {
     variant: RelayVariant,
     start_light: StartLight,
     /// How many relays the box has.
     relays: u8,
-    /// The relays on as told; `None` while not known.
+    /// The relays on as sent; `None` while not known.
     told: Option<u16>,
-    /// The reds lit as told; `None` while not known.
+    /// The reds lit as sent; `None` while not known.
     lit: Option<u8>,
-    /// What was sent since the last request and between the two before it,
-    /// since a refusal may come after the next request went out.
+    /// What was sent in this round, and in the one before.
     sent: Kinds,
     sent_before: Kinds,
-    /// What the box may have refused, to be sent again.
+    /// What is to be sent again.
     refused: Kinds,
     /// Whether the green of the start light was to be on.
     green: bool,
@@ -157,19 +153,19 @@ impl Outputs {
         }
     }
 
-    /// The relays on as the box was told; none while not known.
+    /// The relays on as sent; none while not known.
     pub fn relays_on(&self) -> u16 {
         self.told.unwrap_or(0)
     }
 
-    /// The box may have lost what it was told: everything is sent again.
+    /// Everything is to be sent again.
     pub fn forget(&mut self) {
         self.told = None;
         self.lit = None;
     }
 
-    /// The box refused a command. It does not say which, so all of the kinds
-    /// sent last are sent again, from the next [`Outputs::next_round`] on.
+    /// The kinds sent last are to be sent again, from the next
+    /// [`Outputs::next_round`] on.
     pub fn refused(&mut self) {
         let last = if self.sent.any() {
             self.sent
@@ -179,10 +175,9 @@ impl Outputs {
         self.refused = self.refused.and(last);
     }
 
-    /// The box is asked again: what it refused is sent with that. The relays
-    /// and the light take turns, so that it shows which of them it refuses:
-    /// a light refused for good must not cut the power each time, as sending
-    /// the relays may.
+    /// Begins a round, in which [`Outputs::update`] sends again what is to
+    /// be. The relays and the light take turns, so that a light refused for
+    /// good does not cut the power each time.
     pub fn next_round(&mut self) {
         self.sent_before = std::mem::take(&mut self.sent);
         if self.refused.light && (self.light_next || !self.refused.relays()) {
@@ -203,14 +198,13 @@ impl Outputs {
 
     /// The commands that make the outputs as `wanted`, for one write; none
     /// if they are. The start light goes first, as it is what drivers
-    /// start by and takes a single command.
+    /// start by.
     pub fn update(&mut self, wanted: Wanted) -> Vec<Command> {
         let mut commands = Vec::new();
         let lit = wanted
             .lights
             .and_then(|lights| self.start_light.lit(lights));
-        // The box switches a green itself when the reds go out. A start
-        // without reds before it says so again, as it may show it then.
+        // A green sends the reds once more, also when they do not change.
         let green = wanted
             .lights
             .is_some_and(|lights| self.start_light.green(lights));
@@ -333,7 +327,7 @@ mod tests {
         standard.update(relays(0b011));
         assert_eq!(sent(&mut standard, relays(0b001)), "B20;");
         assert_eq!(again(&mut standard, relays(0b001)), "B20;B30;B11;");
-        // It took it now.
+        // Not refused again.
         standard.next_round();
         assert_eq!(sent(&mut standard, relays(0b001)), "");
         // With what is wanted by then.
@@ -405,7 +399,7 @@ mod tests {
             );
         }
         assert_eq!(lit(&mut five, Lights::f1(0, true, false)), "A0;");
-        // Neither the green nor the yellow is the box's to be told.
+        // The yellow changes nothing.
         assert_eq!(lit(&mut five, Lights::f1(0, false, true)), "");
 
         let mut four = Outputs::new(RelayVariant::Standard, StartLight::FourRedsGreen, 0);
@@ -422,7 +416,7 @@ mod tests {
         assert_eq!(lit(&mut four, Lights::f1(0, true, false)), "");
         assert_eq!(lit(&mut four, Lights::default()), "");
         assert_eq!(lit(&mut four, Lights::f1(0, true, false)), "A0;");
-        // One without a green is told of none.
+        // A light without a green.
         let mut five = Outputs::new(RelayVariant::Standard, StartLight::FiveReds, 0);
         assert_eq!(lit(&mut five, Lights::default()), "A0;");
         assert_eq!(lit(&mut five, Lights::f1(0, true, false)), "");

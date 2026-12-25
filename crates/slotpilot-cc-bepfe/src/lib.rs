@@ -2,9 +2,8 @@
 //! sensor and a power relay per lane on a serial port.
 //!
 //! The layers, from the wire up:
-//! - [`codec`] builds the commands and cuts what the box sends into
-//!   messages, without I/O.
-//! - [`clock`] makes the controller clock from the box's stamps.
+//! - [`codec`] builds the commands and reads the messages, without I/O.
+//! - [`clock`] is the controller clock.
 //! - [`outputs`] works out what to send for the relays and the start light.
 //! - [`host`] is SlotPilot's side of the conversation as a state machine
 //!   that is given the bytes and the time.
@@ -15,9 +14,8 @@
 //!
 //! The wiring numbers the light sensors as inputs 1 to 8 and the track
 //! power relays as outputs 1 to 8; the levels it gives them have no meaning
-//! here. The box reports each pass once and never when a sensor is free
-//! again, so a car never stands on one: refuelling needs a zone between two
-//! sensors, and buttons cannot be wired to its inputs.
+//! here. Refuel sensors, buttons and start light lamps on relays are refused
+//! ([`Unsupported`]); refuelling needs a zone between two sensors.
 //!
 //! Nothing of this was tried on a real box.
 

@@ -9,7 +9,7 @@ Sections:
 - [What a controller can do](#what-a-controller-can-do): controller info, pin names, pins remembered, pin fields in the editor
 - [LED start light](#led-start-light)
 - [Carrera Digital Control Unit](#carrera-digital-control-unit): transports, polling, clock, start lights and key, fuel, what the service does with it (profile, status, start key, timer reset and mask, search, connector test), the fake, what is not tried
-- [Bepfe-Impulselektronik](#bepfe-impulselektronik): layers, opening, clock, passes, relays, start light, losing the box, what the service does with it, what is not tried
+- [Bepfe-Impulselektronik](#bepfe-impulselektronik): modules, wiring, relays, start light, losing the box, notices, what the service does with it, what is not tried
 - [Testing the wiring](#testing-the-wiring): track test, connector test and the fields they share
 - [OSRP devices page](#osrp-devices-page): list, device page, API, settings, restart, name, firmware, devices found
 
@@ -398,27 +398,24 @@ Only a real Control Unit can settle:
 
 ## Bepfe-Impulselektronik
 
-`slotpilot-cc-bepfe` connects the Bepfe-Impulselektronik, a box with a light sensor and a power relay for each of up to 8 lanes, on an RS-232 port (also through a USB adapter). A track profile names it as `bepfe` ([its form in the editor](profiles.md#a-bepfe-impulselektronik-in-the-editor)). **It was never tried on a real box**, so what is said here is what SlotPilot does and assumes.
+`slotpilot-cc-bepfe` connects the Bepfe-Impulselektronik, a box with a light sensor and a power relay for each of up to 8 lanes, on an RS-232 port (also through a USB adapter). A track profile names it as `bepfe` ([its form in the editor](profiles.md#a-bepfe-impulselektronik-in-the-editor)). **It was never tried on a real box.** Its protocol is not described here (`CLAUDE.md`, "Confidential protocol material").
 
 - `codec`: commands and messages, without I/O. Messages it does not know are kept unabridged.
-- `clock`, `outputs`: the controller clock, and what to send for relays and start light.
+- `clock`: the controller clock. A time that does not fit the clock as it ran counts from its arrival.
+- `outputs`: what to send for relays and start light, only what changes.
 - `host`: SlotPilot's side as a state machine that is given bytes and times, so its tests need no waiting.
 - `connection`: the thread (`bepfe`), the controller and `open`/`open_port`/`start_at`, as in the other serial connectors.
 - `fake` (feature `fake`): `FakeBox` with its state in `FakeState`.
 
-**Wiring.** Inputs 1 to 8 are the light sensors, outputs 1 to 8 the relays. The levels of the wiring have no meaning and are ignored. A sensor may be start/finish, a timing point, an end of a speed trap or an end of a refuel zone. The box reports each pass once and not when a sensor is free again, so a leave follows each pass at once, and a refuel sensor, any button and start light lamps on relays are refused (`OpenError::Unsupported`). For `Controller::io` an input is high for half a second after a pass.
+**Wiring.** Inputs 1 to 8 are the light sensors, outputs 1 to 8 the relays. The levels of the wiring have no meaning and are ignored. A sensor may be start/finish, a timing point, an end of a speed trap or an end of a refuel zone. A refuel sensor, any button and start light lamps on relays are refused (`OpenError::Unsupported`), pins the box does not have too (`OpenError::Config`). For `Controller::io` an input is high for half a second after a pass.
 
-**Opening.** The box is asked what it has, again after a second, and has 2 s to answer (`NoAnswer`). Pins it does not have are refused (`Config`); a box that answers but does not say what it has counts as one with 8 of each. Then every relay is switched off, as every connector does until the service asks for power.
+**Relays.** They are off once the connection is open, until the service asks for power, and stay as they are when it ends. `Options::relays` is the setting of the track profile: `Standard` for relays that switch each by itself, `Classic` for relays that go off only all together, where the lanes that stay on lose power for a moment. `BepfeController::set_outputs` switches relays directly, for testing.
 
-**Clock.** The box stamps passes itself but cannot be asked for the time. The clock begins at 0 with the connection, puts the first stamp at its arrival and the others at their distance from it; between stamps it runs on with the host's time. A wrap of the box's clock goes on seamlessly. A stamp that cannot be on the clock as it ran (more than 1 s back, 2 s ahead or 5 s behind, a little more after a long quiet spell) is put at its arrival, and the clock goes on from there. If the clock went back the box may have restarted, so it is told its relays and start light again. There are no clock samples: as a second device its times count as of their arrival.
+**Start light.** `Options::start_light` names the light at the box's own connectors: none, five reds, four reds and a green, or one red and one green. SlotPilot sets only its reds.
 
-**Relays.** `Options::relays` says how the box takes them, since it does not tell: `Standard` switches each by itself; `Classic` can only switch all off, so when one goes off the others are switched on again in the same write and are without power for a moment (some 25 ms with 8 lanes, by the line's speed). Only changes are sent. When the box refuses a command, which it does not name, the outputs sent last go out again with the next request, once a second at most and for as long as it refuses them, so that a relay meant to be off does not stay on; relays and start light take turns, so that a light refused for good does not cut the power with `Classic`. `BepfeController::set_outputs` switches relays directly, for testing. Nothing is sent when the connection ends, so the relays stay as they are.
+**Losing the box.** Opening gives up after 2 s without an answer (`OpenError::NoAnswer`); 3 s without a known message end the connection (`Ended::NoAnswer`), as does a failing port (`Timing`).
 
-**Start light.** `Options::start_light` names the light at the box's own connectors: none (the box is never told about one), five reds, four reds and a green, or one red and one green. The box is told how many reds are lit, of the five-light lamps or, with one red, of the traffic light's. It has no yellow, and is taken to switch a green itself when the reds go out; at a start without reds (race control's, Le Mans) a light with a green is told once more that none is lit.
-
-**Losing the box.** It is asked once a second how it stands; 3 s without a known message end the connection (`Ended::NoAnswer`), as does a failing port.
-
-**What else it says.** While its bridge feeds the track past the relays, `Controller::power_bypassed` is true, for race control to warn. A change of what it says of its chaos button is logged and not evaluated. These, refused commands (with what was sent last) and unknown messages come as `Notice`s on `Bepfe::notices`; each different unknown message is logged once, 64 at most.
+**Notices.** While the box's bridge switch is on, `Controller::power_bypassed` is true, for race control to warn. Changes of the bridge and of the chaos button (which is not evaluated), refused commands and unknown messages come as `Notice`s on `Bepfe::notices`; each different unknown message is logged once, 64 at most.
 
 **What the service does with it.**
 
@@ -428,7 +425,7 @@ Only a real Control Unit can settle:
 - **Logs**: raw bytes go through `Tap`, `Notice`s through `ControllerLog::watch_notices`.
 - **Tests**: `app/tests/bepfe.rs` runs races on the fake end to end: passes and power, chaos, the start light, a lost box, two devices on a port, the bridge.
 
-Only a real box can settle: which boxes take which relay variant, how long the relays are off with `Classic`, what the relays do when the cable is pulled, when a green light comes on, how the chaos button shows, whether DTR and RTS matter, whether a box refuses commands sent close together, and how its clock behaves over days.
+Only a real box can settle which relay setting fits which box, how long the relays are off with `Classic`, what the relays do when the cable is pulled, when a green light comes on, and how lap times hold over a long evening. The handbook asks for reports ([If you have a box](../user/src/operations/hardware/bepfe.md#if-you-have-a-box)).
 
 ## Testing the wiring
 

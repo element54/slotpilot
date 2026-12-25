@@ -41,7 +41,7 @@ const CLOSE_WAIT: Duration = Duration::from_secs(3);
 /// How a connection is made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Options {
-    /// How the box's relays are switched, which it does not say.
+    /// How the box's relays are switched.
     pub relays: RelayVariant,
     /// The start light at the box's own connectors for one.
     pub start_light: StartLight,
@@ -55,7 +55,7 @@ pub enum OpenError {
     Port(serialport::Error),
     /// Reading or writing failed.
     Io(io::Error),
-    /// Nothing answered as the box does in time.
+    /// No box answered in time.
     NoAnswer,
     /// The wiring uses inputs or relays the box does not have.
     Config(ConfigError),
@@ -93,9 +93,8 @@ pub struct Bepfe {
     /// the other wired connectors give them. Nobody has to read this; it
     /// may be dropped.
     pub inputs: Receiver<InputEvent>,
-    /// What the box said besides: messages SlotPilot does not know,
-    /// commands refused, changes of its chaos button and its bridge.
-    /// Nobody has to read this; it may be dropped.
+    /// What else there is to tell, e.g. for a log. Nobody has to read this;
+    /// it may be dropped.
     pub notices: Receiver<Notice>,
 }
 
@@ -110,8 +109,7 @@ pub fn device_id(path: &str) -> String {
 /// before handing it to [`start_at`].
 pub fn open_port(path: &str) -> Result<Box<dyn SerialPort>, OpenError> {
     let mut port = serial::open(path, BAUD_RATE, true).map_err(OpenError::Port)?;
-    // Whether the box needs the line is not known; a port without it
-    // keeps going.
+    // A port without the line keeps going.
     let _ = port.write_request_to_send(true);
     port.set_timeout(READ_WAIT).map_err(OpenError::Port)?;
     Ok(port)
@@ -139,13 +137,12 @@ where
     start_with_id(Some(device_id(path)), port, config, options)
 }
 
-/// Talks to the box over any byte stream: asks what it has, checks
-/// `config` against it, switches every relay off and starts reading on a
-/// thread of its own. Knowing no port, the controller has no device id;
-/// see [`start_at`].
+/// Talks to the box over any byte stream: checks `config` against what it
+/// has, switches every relay off and starts a thread of its own for it.
+/// Knowing no port, the controller has no device id; see [`start_at`].
 ///
-/// When the connection ends, nothing more is sent: the relays and the
-/// start light stay as they are.
+/// The relays and the start light stay as they are when the connection
+/// ends.
 pub fn start<P>(port: P, config: WiringConfig, options: Options) -> Result<Bepfe, OpenError>
 where
     P: Read + Write + Send + 'static,
@@ -230,7 +227,7 @@ where
     })
 }
 
-/// What the service is told of a box that said `info`.
+/// What the service is told of the box `info`.
 fn controller_info(
     config: &WiringConfig,
     info: &BoxInfo,
@@ -315,7 +312,7 @@ struct Shared {
     direct: Mutex<Option<u16>>,
     /// The start lights to show, once the service said so.
     lights: Mutex<Option<Lights>>,
-    /// The relays on as the box was told.
+    /// The relays on as sent.
     relays_on: AtomicU16,
     bridged: AtomicBool,
     /// By input: when a car last passed it.
@@ -346,12 +343,12 @@ impl Shared {
 pub struct BepfeController {
     shared: Arc<Shared>,
     info: ControllerInfo,
-    /// What the box said it has when it was opened.
+    /// What was known of the box when it was opened.
     pins: BoxInfo,
 }
 
 impl BepfeController {
-    /// The relays on as the box was told: relay `n` is bit `n - 1`.
+    /// The relays on as sent: relay `n` is bit `n - 1`.
     pub fn outputs(&self) -> u16 {
         self.shared.relays_on.load(Ordering::Relaxed)
     }
@@ -381,7 +378,7 @@ impl BepfeController {
 }
 
 impl Controller for BepfeController {
-    /// The box's latest stamp plus the time since it arrived.
+    /// See [`BoxClock::now`].
     fn now(&self) -> Timestamp {
         self.shared.clock.lock_or_recover().now(Instant::now())
     }
@@ -397,8 +394,8 @@ impl Controller for BepfeController {
         *self.shared.lights.lock_or_recover() = Some(lights);
     }
 
-    /// An input is high for a moment after each pass, since the box
-    /// reports no levels; a relay is high while it is on.
+    /// An input is high for a moment after each pass, a relay while it is
+    /// on.
     fn io(&self) -> Option<Io> {
         let passed = self.shared.passed.lock_or_recover();
         let inputs = self.pins.inputs.unwrap_or(MAX_PINS);

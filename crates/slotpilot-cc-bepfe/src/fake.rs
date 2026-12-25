@@ -18,13 +18,13 @@ pub struct FakeState {
     pub relays: u8,
     pub chaos: u8,
     pub bridge: u8,
-    /// How it takes the switching of its relays; it refuses the other way.
+    /// How its relays are switched.
     pub variant: RelayVariant,
-    /// It says that it is alive once a second.
+    /// It speaks up by itself.
     pub alive: bool,
-    /// It answers nothing and says nothing.
+    /// It says nothing at all.
     pub silent: bool,
-    /// It refuses this many of the next commands that switch something.
+    /// How many of the next commands it refuses.
     pub refusing: usize,
     /// Its cable is pulled: reading and writing fail.
     pub unplugged: bool,
@@ -34,11 +34,11 @@ pub struct FakeState {
     pub relays_on: u16,
     /// Every state the relays had, in order.
     pub switched: Vec<u16>,
-    /// The steps of the start light it was told, in order.
+    /// What the start light was set to, in order.
     pub lights: Vec<u8>,
     /// Every write that switched something, whole.
     pub writes: Vec<String>,
-    /// How often it was asked how it stands.
+    /// How many requests it got.
     pub asked: usize,
     /// Its clock showed `clock.0` at host time `clock.1`.
     clock: (u32, Instant),

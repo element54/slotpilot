@@ -4,33 +4,32 @@
 /// The most inputs and relays a box is taken to have.
 pub const MAX_PINS: u8 = 8;
 
-/// The highest step of the start light.
+/// The most reds of a start light.
 pub const MAX_LIGHT: u8 = 5;
 
-/// The longest message kept in one piece; no known one comes near.
+/// The longest message kept in one piece.
 pub const MAX_MESSAGE: usize = 256;
 
-/// What ends every command and message.
 const END: u8 = b';';
 
 /// A command to the box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
-    /// Asks what the box is and how it stands.
     Info,
-    /// Switches one relay (from 1), on a box that can switch each off.
-    Relay { number: u8, on: bool },
-    /// Switches one relay (from 1) on, on a box that only knows
-    /// [`Command::AllOff`] to switch off.
+    /// One relay (from 1) for `RelayVariant::Standard`.
+    Relay {
+        number: u8,
+        on: bool,
+    },
+    /// One relay (from 1) for `RelayVariant::Classic`.
     RelayOn(u8),
-    /// Switches every relay off.
     AllOff,
-    /// Shows this many reds on the start light; 0 is the start.
+    /// This many reds on the start light.
     Light(u8),
 }
 
 impl Command {
-    /// Appends the command to `bytes`; several may go out in one write.
+    /// Appends the command to `bytes`.
     pub fn encode(self, bytes: &mut Vec<u8>) {
         let text = match self {
             Command::Info => "GI".to_owned(),
@@ -44,7 +43,7 @@ impl Command {
     }
 }
 
-/// `commands` as they go out, in one piece.
+/// `commands` in one piece.
 pub fn encode(commands: &[Command]) -> Vec<u8> {
     let mut bytes = Vec::new();
     for command in commands {
@@ -56,39 +55,34 @@ pub fn encode(commands: &[Command]) -> Vec<u8> {
 /// A message from the box.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Message {
-    /// How many inputs it has.
     Inputs(u8),
-    /// How many relays it has, and how it stands.
     Status(Status),
-    /// It took a command.
     Ok,
-    /// It refused a command.
     Refused,
-    /// A car passed the sensor on `input` (1 to [`MAX_PINS`]) at `at` on
-    /// the box's clock, in milliseconds.
-    Pass { input: u8, at: u32 },
-    /// It is there, and its clock shows `at`, in milliseconds.
-    Alive { at: u32 },
-    /// Anything else, unabridged and without what ended it. One longer
-    /// than [`MAX_MESSAGE`] comes in several pieces.
+    /// A pass on `input` (1 to [`MAX_PINS`]), with its stamp.
+    Pass {
+        input: u8,
+        at: u32,
+    },
+    Alive {
+        at: u32,
+    },
+    /// Anything else, unabridged. One longer than [`MAX_MESSAGE`] comes in
+    /// several pieces.
     Unknown(Vec<u8>),
 }
 
-/// How the box stands.
+/// What [`BoxInfo`](crate::host::BoxInfo) is made from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Status {
     pub relays: u8,
-    /// What it says of its chaos button.
     pub chaos: u8,
-    /// Not 0 while its bridge feeds the track past the relays.
     pub bridge: u8,
 }
 
-/// Cuts the byte stream into messages, however the reads split it.
-///
-/// A line break between messages is left out. One within a message ends
-/// it as an unknown one, so that a line of plain text does not spoil the
-/// message after it.
+/// Cuts the byte stream into messages, however the reads split it. What it
+/// cannot read becomes [`Message::Unknown`] and does not spoil the message
+/// after it.
 #[derive(Debug, Default)]
 pub struct Parser {
     /// The message begun, at most [`MAX_MESSAGE`] bytes.
@@ -136,7 +130,7 @@ impl Parser {
     }
 }
 
-/// The message `text`, without what ended it.
+/// The message `text`, known or not.
 fn parse(text: Vec<u8>) -> Message {
     std::str::from_utf8(&text)
         .ok()
@@ -144,7 +138,7 @@ fn parse(text: Vec<u8>) -> Message {
         .unwrap_or(Message::Unknown(text))
 }
 
-/// The message `text` if it is one the box is known to send.
+/// The message `text` if it is a known one.
 fn known(text: &str) -> Option<Message> {
     match text {
         "OK" => return Some(Message::Ok),
@@ -178,14 +172,14 @@ fn known(text: &str) -> Option<Message> {
     })
 }
 
-/// A decimal number of digits only, up to 255.
+/// `text` as a number, if it is one.
 fn number(text: &str) -> Option<u8> {
     // `parse` alone would take a sign too.
     let digits = text.bytes().all(|byte| byte.is_ascii_digit());
     digits.then(|| text.parse().ok()).flatten()
 }
 
-/// A time on the box's clock: exactly eight hex digits.
+/// `text` as a stamp, if it is one.
 fn time(text: &str) -> Option<u32> {
     let digits = text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
     digits.then(|| u32::from_str_radix(text, 16).ok()).flatten()

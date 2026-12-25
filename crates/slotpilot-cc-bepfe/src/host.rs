@@ -1,10 +1,6 @@
 //! SlotPilot's side of the conversation with the box, without I/O: a
 //! [`Host`] is given what was read and the time, and says what to send and
 //! what happened.
-//!
-//! It asks the box how it stands when the connection begins and once a
-//! second from then on, which also shows that a box is there that says
-//! nothing by itself.
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -31,7 +27,7 @@ const MAX_LOGGED: usize = 64;
 pub struct Timing {
     /// How long the box may take to answer on opening.
     pub answer: Duration,
-    /// How often it is asked how it stands.
+    /// The time between two requests.
     pub ask: Duration,
     /// How long it may say nothing before the connection counts as lost.
     pub silence: Duration,
@@ -47,27 +43,27 @@ impl Default for Timing {
     }
 }
 
-/// What the box said about itself, as far as it did.
+/// What is known of the box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BoxInfo {
     /// At most [`MAX_PINS`], as the relays.
     pub inputs: Option<u8>,
     pub relays: Option<u8>,
-    /// What it says of its chaos button; not evaluated.
+    /// Its chaos button; not evaluated.
     pub chaos: u8,
     /// Its bridge feeds the track, so the relays cannot stop the cars.
     pub bridged: bool,
 }
 
-/// Something the box said that is no input change.
+/// Something to tell that is no input change.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Notice {
     /// A message SlotPilot does not know, unabridged. A very long one
     /// comes in several pieces.
     Unknown(Vec<u8>),
-    /// It refused a command: one of these, the last ones sent.
+    /// A command was refused; these are the last ones sent.
     Refused(Vec<u8>),
-    /// What it says of its chaos button changed; not evaluated.
+    /// Its chaos button changed; not evaluated.
     Chaos { from: u8, to: u8 },
     /// Its bridge was switched on or off.
     Bridged(bool),
@@ -83,8 +79,7 @@ pub enum Report {
 /// What the wiring asks for that the box cannot do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unsupported {
-    /// A refuel sensor on this lane (from 0): the box does not say how
-    /// long a car stands on one.
+    /// A refuel sensor on this lane (from 0).
     RefuelSensor(usize),
     /// A chaos, start or ready button.
     Button,
@@ -107,9 +102,9 @@ impl std::fmt::Display for Unsupported {
     }
 }
 
-/// `config` for the box: every input is active and every relay on when
-/// high, as the box knows no levels. Fails if it asks for what no box can
-/// do; its pins are checked by [`check`].
+/// `config` for the box: the levels have no meaning here and are all made
+/// high. Fails if it asks for what no box can do; its pins are checked by
+/// [`check`].
 pub fn wiring(mut config: WiringConfig) -> Result<WiringConfig, Unsupported> {
     for (index, lane) in config.lanes.iter_mut().enumerate() {
         let refuel = match &mut lane.refuel {
@@ -147,8 +142,8 @@ pub fn wiring(mut config: WiringConfig) -> Result<WiringConfig, Unsupported> {
     Ok(config)
 }
 
-/// Checks the pins of `config` against what the box said it has; what it
-/// did not say counts as the most a box can have.
+/// Checks the pins of `config` against what the box has; what is not known
+/// counts as the most a box can have.
 pub fn check(config: &WiringConfig, info: &BoxInfo) -> Result<(), ConfigError> {
     config.validate(
         info.inputs.unwrap_or(MAX_PINS),
@@ -159,11 +154,11 @@ pub fn check(config: &WiringConfig, info: &BoxInfo) -> Result<(), ConfigError> {
 /// Where opening stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Opening {
-    /// The box has not said everything yet.
+    /// Not everything is known yet.
     Waiting,
-    /// It is a box; it has said what it has, or its time is up.
+    /// The box is there, with what is known of it.
     Answered(BoxInfo),
-    /// Nothing it says is known, or it says nothing.
+    /// Nothing that a box would say came in time.
     NoAnswer,
 }
 
@@ -178,14 +173,13 @@ pub struct Host {
     /// Set once the box is open: nothing is switched and no pass counts
     /// before.
     outputs: Option<Outputs>,
-    /// What the box said about itself, once it did.
     info: BoxInfo,
     status_known: bool,
     /// When the last known message came, if one did.
     heard: Option<Instant>,
-    /// When the box is asked again.
+    /// When the next request is due.
     ask_at: Instant,
-    /// How often it was asked since the last known message.
+    /// How many requests went out since the last known message.
     unanswered: u32,
     /// The messages logged as unknown.
     logged: BTreeSet<Vec<u8>>,
@@ -222,18 +216,17 @@ impl Host {
         self.clock.clone()
     }
 
-    /// What the box said about itself so far.
+    /// What is known of the box so far.
     pub fn info(&self) -> BoxInfo {
         self.info
     }
 
-    /// The relays on as the box was told: relay `n` is bit `n - 1`.
+    /// The relays on as sent: relay `n` is bit `n - 1`.
     pub fn relays_on(&self) -> u16 {
         self.outputs.as_ref().map_or(0, Outputs::relays_on)
     }
 
-    /// Where opening stands at `at`. A box that answers without saying
-    /// what it has is one as well.
+    /// Where opening stands at `at`.
     pub fn opening(&self, at: Instant) -> Opening {
         let told = self.info.inputs.is_some() && self.info.relays.is_some();
         if told {
@@ -256,9 +249,8 @@ impl Host {
     }
 
     /// What to send at `at`, in one write, for the outputs to be as
-    /// `wanted` and to ask the box if it is time; empty for nothing. What
-    /// the box refused goes out again with the request, for as long as it
-    /// refuses it: a relay meant to be off must not stay on.
+    /// `wanted`, with the request that is due; empty for nothing. Each
+    /// request begins a round of the outputs ([`Outputs::next_round`]).
     pub fn to_send(&mut self, wanted: Wanted, at: Instant) -> Vec<u8> {
         let ask = at >= self.ask_at;
         let mut commands = Vec::new();
@@ -283,9 +275,9 @@ impl Host {
         bytes
     }
 
-    /// How many requests in a row the box left unanswered, once it has
-    /// said nothing for too long at `at`. A single request may just have
-    /// gone out, after this computer stood still for a while.
+    /// How many requests were left unanswered, once nothing known came for
+    /// too long at `at`. A single one may just have gone out, after this
+    /// computer stood still for a while.
     pub fn lost(&self, at: Instant) -> Option<u32> {
         let since = self.heard.unwrap_or(self.began);
         let silent = at.saturating_duration_since(since) >= self.timing.silence;
@@ -347,8 +339,8 @@ impl Host {
         }
     }
 
-    /// Whether `text` is to be logged: once each, as the box may say it
-    /// every second, and only so many, as noise is always new.
+    /// Whether `text` is to be logged: once each, and only so many, as
+    /// noise is always new.
     fn first(&mut self, text: &[u8]) -> bool {
         if self.logged.len() >= MAX_LOGGED || self.logged.contains(text) {
             return false;
@@ -384,7 +376,7 @@ impl Host {
         reports.push(Report::Notice(Notice::Bridged(bridged)));
     }
 
-    /// The time of what the box stamped `raw` and sent at `at`.
+    /// The time of the stamp `raw`, which came at `at`.
     fn stamp(&mut self, raw: u32, at: Instant) -> Timestamp {
         let (time, jump) = self.clock.lock_or_recover().stamp(raw, at);
         match jump {
@@ -400,8 +392,8 @@ impl Host {
         time
     }
 
-    /// A car passed `input` at `time`: the sensor is active and free again
-    /// at once, as the box does not say when the car moves on.
+    /// A car passed `input` at `time`: for the tracker the sensor is active
+    /// and free again at once.
     fn pass(&mut self, input: u8, time: Timestamp, at: Instant, reports: &mut Vec<Report>) {
         let now = self.clock.lock_or_recover().now(at);
         for inputs in [1 << (input - 1), 0] {
@@ -530,14 +522,13 @@ mod tests {
         let origin = Instant::now();
         let mut host = Host::new(&WiringConfig::new(vec![]), Timing::default(), origin);
         assert_eq!(host.to_send(Wanted::default(), origin), b"GI;");
-        // Asked again once, in case the first request got lost.
         assert_eq!(host.to_send(Wanted::default(), origin + ms(999)), b"");
         assert_eq!(host.to_send(Wanted::default(), origin + ms(1_000)), b"GI;");
         // Noise is no answer.
         host.receive(b"\xff\x13;", origin + ms(1_500));
         assert_eq!(host.opening(origin + ms(1_999)), Opening::Waiting);
         assert_eq!(host.opening(origin + ms(2_000)), Opening::NoAnswer);
-        // A box that does not say what it has is one all the same.
+        // What a box has may stay unknown.
         host.receive(b"H:00000001;", origin + ms(1_500));
         assert_eq!(host.opening(origin + ms(1_999)), Opening::Waiting);
         assert_eq!(
@@ -605,7 +596,7 @@ mod tests {
     #[test]
     fn each_input_reports_what_it_is_wired_for() {
         let (mut host, origin, config) = open();
-        // One second into the connection the box's clock shows 0x10000.
+        // The stamp 0x10000 comes one second into the connection.
         let mut pass = |input: u8, after: u32| {
             let message = format!("S{input}{:08X};", 0x1_0000 + after);
             let arrived = origin + ms(1_000 + u64::from(after));
@@ -707,7 +698,7 @@ mod tests {
     #[test]
     fn times_go_on_past_the_trackers_own_wrap() {
         let (mut host, origin, config) = open();
-        // Sixty days, the box asked every day as a stand-in for a second.
+        // Sixty days, with a call a day as a stand-in for the many between.
         let day = 86_400_000;
         for days in 1..=60 {
             host.to_send(Wanted::default(), origin + ms(days * day));
@@ -748,7 +739,7 @@ mod tests {
         host.receive(b"OK;", origin + ms(110));
         assert_eq!(host.to_send(relays(0), origin + ms(200)), b"B10;");
         host.receive(b"ERR;", origin + ms(210));
-        // Not at once, but with every request while it refuses.
+        // Again and again, but not at once.
         assert_eq!(host.to_send(relays(0), origin + ms(220)), b"");
         let again = b"B10;B20;B30;B40;B50;B60;B70;B80;GI;";
         for second in 1..=3 {
