@@ -111,8 +111,10 @@ impl SqliteFile {
 }
 
 fn connect(path: &Path, steps: &Arc<AtomicU64>) -> rusqlite::Result<Connection> {
+    let path =
+        std::path::absolute(path).map_err(|_| rusqlite::Error::InvalidPath(path.to_owned()))?;
     let mut connection = Connection::open_with_flags(
-        uri(path),
+        uri(path.as_os_str().as_encoded_bytes(), cfg!(windows)),
         OpenFlags::SQLITE_OPEN_READ_ONLY
             | OpenFlags::SQLITE_OPEN_URI
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -150,19 +152,20 @@ fn connect(path: &Path, steps: &Arc<AtomicU64>) -> rusqlite::Result<Connection> 
 }
 
 /// The path as a URI that tells SQLite the file never changes: it takes no
-/// locks and looks for no journal.
-fn uri(path: &Path) -> String {
+/// locks and looks for no journal. A URI has no relative paths, so `path`
+/// is an absolute one, of Windows or not.
+fn uri(path: &[u8], windows: bool) -> String {
     let mut uri = String::from("file://");
-    let path = path.to_string_lossy().replace('\\', "/");
-    if !path.starts_with('/') {
-        // `C:/…` on Windows.
+    if windows && !path.starts_with(b"\\") {
+        // `C:\…`, which SQLite takes as `/C:/…`.
         uri.push('/');
     }
-    for byte in path.bytes() {
+    for &byte in path {
         match byte {
             b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'/' | b':' | b'-' | b'_' | b'.' => {
                 uri.push(char::from(byte));
             }
+            b'\\' if windows => uri.push('/'),
             _ => uri.push_str(&format!("%{byte:02X}")),
         }
     }
@@ -229,7 +232,13 @@ mod tests {
     use super::*;
 
     fn file(sql: &str) -> (tempfile::TempDir, std::path::PathBuf) {
-        let dir = tempfile::Builder::new().prefix("a b%#?").tempdir().unwrap();
+        // Windows allows neither `?` nor a backslash in a name.
+        let prefix = if cfg!(windows) {
+            "a b%#ü"
+        } else {
+            "a b%#ü?\\"
+        };
+        let dir = tempfile::Builder::new().prefix(prefix).tempdir().unwrap();
         let path = dir.path().join("0000");
         Connection::open(&path).unwrap().execute_batch(sql).unwrap();
         (dir, path)
@@ -270,6 +279,33 @@ mod tests {
         );
         let (_dir, other) = file("CREATE TABLE other (id)");
         assert_eq!(read(&other, &["id"]).unwrap(), None);
+    }
+
+    #[test]
+    fn paths_of_every_system_become_uris() {
+        for (path, windows, expected) in [
+            (
+                r"C:\Users\RUNNER~1\a b%#\0000",
+                true,
+                "/C:/Users/RUNNER%7E1/a%20b%25%23/0000",
+            ),
+            (r"D:\Jürg\0000", true, "/D:/J%C3%BCrg/0000"),
+            (r"\\server\share\0000", true, "//server/share/0000"),
+            (r"/home/a\b?/0000", false, "/home/a%5Cb%3F/0000"),
+        ] {
+            let expected = format!("file://{expected}?immutable=1");
+            assert_eq!(uri(path.as_bytes(), windows), expected);
+        }
+    }
+
+    #[test]
+    fn a_path_below_the_working_folder_is_found() {
+        let dir = tempfile::tempdir_in(".").unwrap();
+        let path = Path::new(dir.path().file_name().unwrap()).join("0000");
+        let made = Connection::open(&path).unwrap();
+        made.execute_batch("CREATE TABLE t (id)").unwrap();
+        drop(made);
+        assert_eq!(read(&path, &["id"]).unwrap(), Some(Vec::new()));
     }
 
     #[test]
