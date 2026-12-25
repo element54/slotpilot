@@ -117,6 +117,9 @@ fn notes(result: &RaceResult, lengths: &[Option<u32>]) -> LapNotes {
 
 pub(crate) struct Track {
     pub db: Database,
+    /// Its clocks. The database goes by those of the computer for the days
+    /// of laps deleted, so tests of these take the same.
+    pub time: LocalTime,
     pub lengths: LaneLengths,
 }
 
@@ -127,7 +130,16 @@ impl Track {
     pub fn new() -> Self {
         Self {
             db: Database::open_in_memory().unwrap(),
+            time: berlin(),
             lengths: [("home".to_owned(), LANES.to_vec())].into_iter().collect(),
+        }
+    }
+
+    /// The same by the clocks of this computer.
+    fn on_this_computer() -> Self {
+        Self {
+            time: LocalTime::of_this_computer(),
+            ..Self::new()
         }
     }
 
@@ -170,18 +182,18 @@ impl Track {
     }
 
     pub fn source(&self) -> ActivitySource {
-        let laps = self.db.lap_sums(&berlin()).unwrap();
+        let laps = self.db.lap_sums(&self.time).unwrap();
         let facts = run_facts(&self.db.results().unwrap(), 50, &laps.usual);
-        ActivitySource::new(Arc::new(facts), laps, &berlin())
+        ActivitySource::new(Arc::new(facts), laps, &self.time)
     }
 
     fn ask(&self, query: &ActivityQuery) -> Activity {
-        self.source().activity(query, &self.lengths, &berlin())
+        self.source().activity(query, &self.lengths, &self.time)
     }
 
     /// Of `period` at `now`.
     fn of(&self, period: Period, now: &str) -> Activity {
-        let (from, to) = period.instants(at(now), &berlin());
+        let (from, to) = period.instants(at(now), &self.time);
         self.ask(&ActivityQuery {
             filter: StatisticsFilter {
                 from: Some(from),
@@ -472,7 +484,7 @@ fn the_way_takes_the_length_then_else_todays_else_the_mean() {
 
 #[test]
 fn laps_deleted_stay_in_the_totals() {
-    let track = Track::new();
+    let track = Track::on_this_computer();
     track.save("race", &race(EVENING, &[1, 2]));
     track.save("other", &race("2026-12-07T18:00:00Z", &[1, 2, 3]));
     track.save_on("unmeasured", &race("2026-12-08T18:00:00Z", &[3]), &[]);
@@ -866,7 +878,7 @@ fn it_agrees_with_the_lap_log_and_the_statistics() {
         seed ^= seed << 17;
         seed % most
     };
-    let track = Track::new();
+    let track = Track::on_this_computer();
     let begun = at("2026-03-20T12:00:00Z");
     let mut text = |hours: u64| utc_text(begun + below(hours) as i64 * 3_600);
     let starts: Vec<String> = (0..60).map(|_| text(24 * 20)).collect();
@@ -930,7 +942,7 @@ fn it_agrees_with_the_lap_log_and_the_statistics() {
                 period: None,
                 now: begun,
             };
-            let activity = source.activity(&query, &track.lengths, &berlin());
+            let activity = source.activity(&query, &track.lengths, &track.time);
             let totals = &activity.totals;
             assert_eq!(totals.laps as i64, expected.laps, "{when} {filter:?}");
             // Lane 4 counts with the mean of the others.

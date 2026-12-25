@@ -153,7 +153,7 @@ The page is `ui/src/LapLogPage.svelte` (`/lap-log`, `view_lap_log`), with `LapLo
 
 - **Laps deleted never come back.** The drive of a run stays, marked with `laps_deleted`; correcting its result, saving it again or taking it over writes no laps for it, and the day totals stay as they are. So for such a run the log no longer follows its result.
 - Before deleting, the laps waiting are written and all results due are taken over, also during a run, or they would come later.
-- Passes that did not count leave no totals. The day is that of the service's time zone.
+- Passes that did not count leave no totals. The day is that of the service's time zone, which SQLite takes from the system; so tests that compare days after deleting laps go by `LocalTime::of_this_computer()`, not by a zone of their own.
 - Only restoring a backup made before brings the laps back, with the day totals of then.
 
 `measure_reading_and_deleting_two_hundred_thousand_laps` measures both. `measure_a_hundred_thousand_laps` ([testing.md](testing.md#tests-that-only-run-by-hand)) measures the takeover, the size and the time a save takes.
