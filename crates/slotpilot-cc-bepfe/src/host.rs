@@ -65,8 +65,8 @@ pub enum Notice {
     /// A message SlotPilot does not know, unabridged. A very long one
     /// comes in several pieces.
     Unknown(Vec<u8>),
-    /// It refused a command.
-    Refused,
+    /// It refused a command: one of these, the last ones sent.
+    Refused(Vec<u8>),
     /// What it says of its chaos button changed; not evaluated.
     Chaos { from: u8, to: u8 },
     /// Its bridge was switched on or off.
@@ -189,6 +189,8 @@ pub struct Host {
     unanswered: u32,
     /// The messages logged as unknown.
     logged: BTreeSet<Vec<u8>>,
+    /// The last commands sent, for the notice of a refusal.
+    sent: Vec<u8>,
 }
 
 impl Host {
@@ -211,6 +213,7 @@ impl Host {
             ask_at: at,
             unanswered: 0,
             logged: BTreeSet::new(),
+            sent: Vec::new(),
         }
     }
 
@@ -253,13 +256,19 @@ impl Host {
     }
 
     /// What to send at `at`, in one write, for the outputs to be as
-    /// `wanted` and to ask the box if it is time; empty for nothing.
+    /// `wanted` and to ask the box if it is time; empty for nothing. What
+    /// the box refused goes out again with the request, for as long as it
+    /// refuses it: a relay meant to be off must not stay on.
     pub fn to_send(&mut self, wanted: Wanted, at: Instant) -> Vec<u8> {
-        let mut commands = match &mut self.outputs {
-            Some(outputs) => outputs.update(wanted),
-            None => Vec::new(),
-        };
-        if at >= self.ask_at {
+        let ask = at >= self.ask_at;
+        let mut commands = Vec::new();
+        if let Some(outputs) = &mut self.outputs {
+            if ask {
+                outputs.next_round();
+            }
+            commands = outputs.update(wanted);
+        }
+        if ask {
             commands.push(Command::Info);
             self.ask_at = at + self.timing.ask;
             self.unanswered = self.unanswered.saturating_add(1);
@@ -267,7 +276,11 @@ impl Host {
             let now = self.clock.lock_or_recover().now(at);
             self.tracker.sample(&idle(now));
         }
-        encode(&commands)
+        let bytes = encode(&commands);
+        if !bytes.is_empty() {
+            self.sent.clone_from(&bytes);
+        }
+        bytes
     }
 
     /// How many requests in a row the box left unanswered, once it has
@@ -314,10 +327,16 @@ impl Host {
                 }
             }
             Message::Refused => {
-                if self.first(b"ERR") {
-                    tracing::warn!("{NAME}: it refused a command");
+                if let Some(outputs) = &mut self.outputs {
+                    outputs.refused();
                 }
-                reports.push(Report::Notice(Notice::Refused));
+                if self.first(b"ERR") {
+                    tracing::warn!(
+                        "{NAME}: it refused a command, the last ones sent were \"{}\"",
+                        self.sent.escape_ascii()
+                    );
+                }
+                reports.push(Report::Notice(Notice::Refused(self.sent.clone())));
             }
             Message::Unknown(text) => {
                 if self.first(&text) {
@@ -719,6 +738,47 @@ mod tests {
     }
 
     #[test]
+    fn a_relay_the_box_would_not_switch_off_is_told_again() {
+        let (mut host, origin, _) = open();
+        let relays = |relays| Wanted {
+            relays,
+            lights: None,
+        };
+        host.to_send(relays(1), origin + ms(100));
+        host.receive(b"OK;", origin + ms(110));
+        assert_eq!(host.to_send(relays(0), origin + ms(200)), b"B10;");
+        host.receive(b"ERR;", origin + ms(210));
+        // Not at once, but with every request while it refuses.
+        assert_eq!(host.to_send(relays(0), origin + ms(220)), b"");
+        let again = b"B10;B20;B30;B40;B50;B60;B70;B80;GI;";
+        for second in 1..=3 {
+            let at = origin + ms(second * 1_000);
+            assert_eq!(host.to_send(relays(0), at), again);
+            host.receive(b"ERR;", at + ms(10));
+            assert_eq!(host.to_send(relays(0), at + ms(20)), b"");
+        }
+        assert_eq!(host.to_send(relays(0), origin + ms(4_000)), again);
+        host.receive(ANSWER, origin + ms(4_010));
+        assert_eq!(host.to_send(relays(0), origin + ms(5_000)), b"GI;");
+    }
+
+    #[test]
+    fn a_refusal_that_comes_after_the_next_request_counts_too() {
+        let (mut host, origin, _) = open();
+        let on = Wanted {
+            relays: 1,
+            lights: None,
+        };
+        assert_eq!(host.to_send(on, origin + ms(999)), b"B11;");
+        assert_eq!(host.to_send(on, origin + ms(1_000)), b"GI;");
+        host.receive(b"ERR;", origin + ms(1_005));
+        assert_eq!(
+            host.to_send(on, origin + ms(2_000)),
+            b"B20;B30;B40;B50;B60;B70;B80;B11;GI;"
+        );
+    }
+
+    #[test]
     fn what_the_box_says_of_itself_is_reported_when_it_changes() {
         let (mut host, origin, _) = open();
         let mut said = |text: &[u8]| host.receive(text, origin);
@@ -731,7 +791,9 @@ mod tests {
         assert_eq!(said(b"BR=8C1X3;"), [Report::Notice(Notice::Bridged(true))]);
         assert_eq!(said(b"BR=8C1X1;"), []);
         assert_eq!(said(b"BR=8C1X0;"), [Report::Notice(Notice::Bridged(false))]);
-        assert_eq!(said(b"ERR;"), [Report::Notice(Notice::Refused)]);
+        // The relays were switched off last.
+        let sent = b"B10;B20;B30;B40;B50;B60;B70;B80;".to_vec();
+        assert_eq!(said(b"ERR;"), [Report::Notice(Notice::Refused(sent))]);
         // Unknown ones each time, though logged once.
         for _ in 0..2 {
             assert_eq!(

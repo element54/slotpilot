@@ -24,6 +24,8 @@ pub struct FakeState {
     pub alive: bool,
     /// It answers nothing and says nothing.
     pub silent: bool,
+    /// It refuses this many of the next commands that switch something.
+    pub refusing: usize,
     /// Its cable is pulled: reading and writing fail.
     pub unplugged: bool,
     /// Most bytes returned by one read.
@@ -84,6 +86,10 @@ impl FakeState {
             );
             return self.say(&status);
         }
+        if self.refusing > 0 {
+            self.refusing -= 1;
+            return self.say("ERR;");
+        }
         if let Some(step) = command.strip_prefix('A').and_then(number) {
             self.lights.push(step);
             return self.say("OK;");
@@ -132,6 +138,7 @@ impl FakeBox {
             variant: RelayVariant::Standard,
             alive: true,
             silent: false,
+            refusing: 0,
             unplugged: false,
             chunk: 64,
             relays_on: 0b111,

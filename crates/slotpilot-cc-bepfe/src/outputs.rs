@@ -80,6 +80,55 @@ pub struct Outputs {
     told: Option<u16>,
     /// The reds lit as told; `None` while not known.
     lit: Option<u8>,
+    /// What was sent since the last request and between the two before it,
+    /// since a refusal may come after the next request went out.
+    sent: Kinds,
+    sent_before: Kinds,
+    /// What the box may have refused, to be sent again.
+    refused: Kinds,
+    /// Whether the light is the next to be sent again, not the relays.
+    light_next: bool,
+    /// The relays that are on are switched on again.
+    on_again: bool,
+}
+
+/// Kinds of commands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Kinds {
+    light: bool,
+    relays_off: bool,
+    relays_on: bool,
+}
+
+impl Kinds {
+    fn relays(self) -> bool {
+        self.relays_off || self.relays_on
+    }
+
+    fn any(self) -> bool {
+        self.light || self.relays()
+    }
+
+    fn of(commands: &[Command]) -> Kinds {
+        let mut kinds = Kinds::default();
+        for command in commands {
+            match command {
+                Command::Info => {}
+                Command::Light(_) => kinds.light = true,
+                Command::AllOff | Command::Relay { on: false, .. } => kinds.relays_off = true,
+                Command::RelayOn(_) | Command::Relay { on: true, .. } => kinds.relays_on = true,
+            }
+        }
+        kinds
+    }
+
+    fn and(self, other: Kinds) -> Kinds {
+        Kinds {
+            light: self.light || other.light,
+            relays_off: self.relays_off || other.relays_off,
+            relays_on: self.relays_on || other.relays_on,
+        }
+    }
 }
 
 impl Outputs {
@@ -91,6 +140,11 @@ impl Outputs {
             relays,
             told: None,
             lit: None,
+            sent: Kinds::default(),
+            sent_before: Kinds::default(),
+            refused: Kinds::default(),
+            light_next: false,
+            on_again: false,
         }
     }
 
@@ -103,6 +157,39 @@ impl Outputs {
     pub fn forget(&mut self) {
         self.told = None;
         self.lit = None;
+    }
+
+    /// The box refused a command. It does not say which, so all of the kinds
+    /// sent last are sent again, from the next [`Outputs::next_round`] on.
+    pub fn refused(&mut self) {
+        let last = if self.sent.any() {
+            self.sent
+        } else {
+            self.sent_before
+        };
+        self.refused = self.refused.and(last);
+    }
+
+    /// The box is asked again: what it refused is sent with that. The relays
+    /// and the light take turns, so that it shows which of them it refuses:
+    /// a light refused for good must not cut the power each time, as sending
+    /// the relays may.
+    pub fn next_round(&mut self) {
+        self.sent_before = std::mem::take(&mut self.sent);
+        if self.refused.light && (self.light_next || !self.refused.relays()) {
+            self.refused.light = false;
+            self.light_next = false;
+            self.lit = None;
+        } else if self.refused.relays() {
+            self.light_next = true;
+            if self.refused.relays_off || self.variant == RelayVariant::Standard {
+                self.told = None;
+            } else {
+                self.on_again = true;
+            }
+            self.refused.relays_off = false;
+            self.refused.relays_on = false;
+        }
     }
 
     /// The commands that make the outputs as `wanted`, for one write; none
@@ -121,17 +208,22 @@ impl Outputs {
         }
         let there = ((1u32 << self.relays) - 1) as u16;
         let on = wanted.relays & there;
-        if self.told != Some(on) {
+        if self.told != Some(on) || self.on_again {
             self.switch(on, there, &mut commands);
             self.told = Some(on);
+            self.on_again = false;
         }
+        self.sent = self.sent.and(Kinds::of(&commands));
         commands
     }
 
     /// Switches the relays of `there` to `on`: first off, then on.
     fn switch(&self, on: u16, there: u16, commands: &mut Vec<Command>) {
         let off = self.told.unwrap_or(there) & !on;
-        let up = on & !self.told.unwrap_or(0);
+        let up = match self.told {
+            Some(told) if !self.on_again => on & !told,
+            _ => on,
+        };
         match self.variant {
             RelayVariant::Standard => {
                 for (relays, on) in [(off, false), (up, true)] {
@@ -211,6 +303,59 @@ mod tests {
             outputs.forget();
             assert_eq!(sent(&mut outputs, lights), again);
         }
+    }
+
+    /// What goes out once the box refused something and is told again.
+    fn again(outputs: &mut Outputs, wanted: Wanted) -> String {
+        outputs.refused();
+        outputs.next_round();
+        sent(outputs, wanted)
+    }
+
+    #[test]
+    fn what_a_box_refused_is_sent_again() {
+        let mut standard = Outputs::new(RelayVariant::Standard, StartLight::None, 3);
+        standard.update(relays(0b011));
+        assert_eq!(sent(&mut standard, relays(0b001)), "B20;");
+        assert_eq!(again(&mut standard, relays(0b001)), "B20;B30;B11;");
+        // It took it now.
+        standard.next_round();
+        assert_eq!(sent(&mut standard, relays(0b001)), "");
+        // With what is wanted by then.
+        assert_eq!(sent(&mut standard, relays(0)), "B10;");
+        assert_eq!(again(&mut standard, relays(0b100)), "B10;B20;B31;");
+    }
+
+    #[test]
+    fn classic_does_not_cut_the_power_for_what_was_only_switched_on() {
+        let mut outputs = Outputs::new(RelayVariant::Classic, StartLight::None, 3);
+        outputs.update(relays(0));
+        outputs.next_round();
+        outputs.next_round();
+        assert_eq!(sent(&mut outputs, relays(0b011)), "B1;B2;");
+        assert_eq!(again(&mut outputs, relays(0b011)), "B1;B2;");
+        assert_eq!(again(&mut outputs, relays(0b001)), "B0;B1;");
+        assert_eq!(again(&mut outputs, relays(0b001)), "B0;B1;");
+    }
+
+    #[test]
+    fn a_light_the_box_refuses_for_good_leaves_the_relays_alone() {
+        let mut outputs = Outputs::new(RelayVariant::Classic, StartLight::FiveReds, 2);
+        let mut wanted = relays(0b01);
+        wanted.lights = Some(Lights::f1(2, false, false));
+        assert_eq!(sent(&mut outputs, wanted), "A2;B0;B1;");
+        // Either may have been refused: one after the other.
+        assert_eq!(again(&mut outputs, wanted), "B0;B1;");
+        outputs.next_round();
+        assert_eq!(sent(&mut outputs, wanted), "A2;");
+        for _ in 0..3 {
+            assert_eq!(again(&mut outputs, wanted), "A2;");
+        }
+        // Refused both for good, both have their turn.
+        outputs.forget();
+        outputs.update(wanted);
+        assert_eq!(again(&mut outputs, wanted), "B0;B1;");
+        assert_eq!(again(&mut outputs, wanted), "A2;");
     }
 
     #[test]

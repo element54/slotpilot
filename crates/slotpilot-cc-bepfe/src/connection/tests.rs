@@ -237,6 +237,25 @@ fn lane_power_is_switched_as_the_variant_says() {
 }
 
 #[test]
+fn a_relay_that_was_not_switched_off_is_switched_off_later() {
+    let quick = Options {
+        timing: Timing {
+            ask: Duration::from_millis(20),
+            ..patient()
+        },
+        ..Options::default()
+    };
+    let (bepfe, state) = opened(quick, |_| {});
+    bepfe.controller.set_power(&[true, true]);
+    wait_for("power on", || lock(&state).relays_on == 0b11);
+    lock(&state).refusing = 20;
+    bepfe.controller.set_power(&[false, false]);
+    wait_for("power off", || lock(&state).relays_on == 0);
+    let refused = bepfe.notices.recv_timeout(WAIT).unwrap();
+    assert!(matches!(refused, Notice::Refused(_)), "{refused:?}");
+}
+
+#[test]
 fn relays_can_be_switched_directly() {
     let (bepfe, state) = opened(options(), |_| {});
     bepfe.controller.set_outputs(Some(0b1000_0000));
