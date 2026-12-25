@@ -215,3 +215,42 @@ Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream o
 - **Presets** name their design in `design` by the new name, such as `slotpilot-tv`; presets saved before the update still have the old one (`tv`) until they are saved again. Read both.
 - **Extensions**: themes, layouts, certificate designs and plugins are named `<package>/<part>`.
 - **Names of runs**: results, the run under way and replays have `name` (`null` without one). A CSV export of a named run begins with a title row of the name, and its file name carries the name too. The command `name_next_run` names the next run, which the snapshot shows as `next_run_name`; a start without a name of its own names its run with it.
+
+## Updating from 0.2.0 to 0.3.0
+
+Updating to 0.3.0 needs nothing from you either; this section says what changes and what carries over. From 0.1.0 you can update to 0.3.0 directly: the section before this one then holds for you too.
+
+### The menu
+
+- **Lap log** is new under **Race control**: every lap driven on the track (see [Lap log](../race-control/lap-log.md)). It takes over the laps of the results you have.
+- **Data import** is new under **Admin** → **System**: results, laps, drivers and more from another race program (see [Data import](data-import.md)).
+- **Statistics** has the new tab **Activity**: how much went on at the track (see [Activity](../race-control/records-statistics-certificates.md#activity)).
+
+### Names of the Cockpit-XP devices
+
+The devices called "Legacy Arduino Due" and "Legacy USB-Box" are now **Cockpit-XP Arduino Due** and **Cockpit-XP USB-Box**, in SlotPilot, its logs and this handbook (see [Cockpit-XP controllers](hardware/cockpit-xp.md)). They work as before.
+
+- **Track profiles** with such a device keep working as they are. A profile gets the new name in its file when you save it.
+- **Log settings**: if you start the service with `--log-level` or `RUST_LOG` and name `slotpilot_cc_legacy` there, write `slotpilot_cc_cockpitxp` instead.
+
+### Drivers files
+
+Exported drivers files hold birth dates and who is a guest, and have version 4. Files of version 3, exported by 0.1.0 and 0.2.0, are still read (see [Export and import](../race-control/drivers-cars-teams.md#export-and-import)).
+
+### Old log files
+
+[Log files](logs.md#log-files) written by 0.1.0 and 0.2.0 may hold a Wi-Fi password: one that you sent to an OSRP device which did not answer. New ones never do. Look through old log files before you pass them on, or delete them.
+
+### Data of development builds
+
+What versions before 0.1.0 left is no longer read. See [Updating from a version before 0.1.0](#updating-from-a-version-before-010).
+
+### Programs that use the API
+
+Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
+
+- **Records and ghost laps**: `lap`, the number of the lap, may be `null`, as of a best lap that an imported result only names.
+- **Cockpit-XP devices** are named `cockpitxp_arduino_due` and `cockpitxp_usb_box` instead of `legacy_arduino_due` and `legacy_usb_box`. Requests may still use the old names; the answers have the new ones.
+- **Drivers files** have version 4; version 3 is still taken.
+- **Importing a result into a series** is refused with [`ambiguous_driver`](../reference/errors.md#ambiguous_driver) when a name may be several drivers and the request does not say which.
+- **Race evenings**: the `key` of a team put together for a race is made of its drivers' ids instead of its name.
