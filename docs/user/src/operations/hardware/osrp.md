@@ -14,7 +14,7 @@ Choose one of three kinds for the device on the track profile's **Devices** tab 
 | Kind | Fields | Notes |
 |---|---|---|
 | **OSRP (serial)** | **Port** | Over the USB cable. The only way to update the firmware. |
-| **OSRP (network)** | **Find the device**: **On the network by its uid (recommended)** with its **uid**, or **At a fixed address** with **Address** and **TCP port** (default 7350) | Over Wi-Fi or a network cable. |
+| **OSRP (network)** | **Find the device**: **By its uid (recommended)** with its **uid**, or **At a fixed address** with **Address** and **TCP port** (default 7350) | Over Wi-Fi or a network cable. |
 | **OSRP (Bluetooth LE)** | **uid** | Paired once in the operating system. |
 
 The uid is the device's fixed id. A track profile always knows the device by it, so renaming the device or giving it another address changes nothing in the track profile.
@@ -39,7 +39,7 @@ The device has to be on your network first:
 Then:
 
 1. Choose **OSRP (network)**.
-2. Under **Find the device**, keep **On the network by its uid (recommended)**.
+2. Under **Find the device**, keep **By its uid (recommended)**.
 3. Open the list of the **uid** field. It shows the devices found on the network as name · uid · board, with their address and firmware below. Pick yours.
 4. Click **Save**.
 

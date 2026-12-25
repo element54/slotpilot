@@ -49,7 +49,7 @@ Race control renames the run under the facts: change **Name of the race** and cl
 
 The top of a result shows when it was **Driven**, the **Track**, the **Race profile** with the race's length, and the **Series** it is assigned to. Below is the classification:
 
-- **Pos.**, **Lane**, **Driver** and **Car**: a disqualified driver is marked "(DSQ)", a driver who did not reach the finish of a race "(not finished)". For a team, the laps of each driver show below its name.
+- **Pos.**, **Lane**, **Driver** and **Car**: a disqualified driver is marked "(DSQ)", a driver who did not reach the finish of a race "(not finished)" (not in a race that ends with the [metre lap](practice-qualifying-race.md#the-metre-lap)). For a team, the laps of each driver show below its name.
 - **Laps**, **Time** and **Best**: laps taken off by a penalty show in brackets beside the laps.
 - **Penalty**: the time penalties added.
 - **Start gap**: only in a [pursuit race](race-formats.md#racing-it), how long after the first green each driver got their own, pauses not counted. The **Time** counts from the first green, so it includes the gap.
