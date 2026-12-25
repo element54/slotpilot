@@ -4423,6 +4423,8 @@ const en: Record<keyof typeof de, Message> = {
   'race.devices.loose': '{device}: times only to ±{ms} ms',
   'race.devices.syncing': '{device}: matching its clock …',
   'race.devices.unsynced': '{device}: clock not matched, times as they arrive',
+  'race.devices.power_bypassed':
+    '{device}: its bridge switch is on, so SlotPilot cannot switch the track power off.',
   'race.devices.foreign_config':
     '{device}: it held the configuration of another program, which SlotPilot replaced. Is another program meant to use it?',
   'race.devices.other_wiring':

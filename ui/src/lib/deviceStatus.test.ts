@@ -12,6 +12,7 @@ import {
   configNotice,
   missingDevices,
   missingDevicesNotices,
+  powerBypassNotices,
   updatingNotice,
 } from './deviceStatus';
 import { translate } from './i18n';
@@ -353,5 +354,23 @@ describe('configNotice', () => {
     expect(configNotice({ ...base, name: ' ', found_config: 'other_wiring' }, t)).toBe(
       'race.devices.other_wiring {"device":"relays"}',
     );
+  });
+});
+
+describe('powerBypassNotices', () => {
+  it('names each device whose track power SlotPilot cannot switch off', () => {
+    const box: DeviceStatus = { ...due, id: 'box', name: 'Box', kind: 'bepfe' };
+    expect(powerBypassNotices([due, box, { ...box, power_bypassed: false }], t)).toEqual([]);
+    const bridged = { ...box, power_bypassed: true };
+    expect(powerBypassNotices([due, bridged], t)).toEqual([
+      'Box: its bridge switch is on, so SlotPilot cannot switch the track power off.',
+    ]);
+    expect(
+      powerBypassNotices([{ ...bridged, name: ' ' }], (key, params) =>
+        translate('de', key, params),
+      ),
+    ).toEqual([
+      'box: Die Überbrückung ist eingeschaltet, SlotPilot kann den Fahrstrom nicht abschalten.',
+    ]);
   });
 });

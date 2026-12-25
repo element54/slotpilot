@@ -94,6 +94,7 @@
     blocksStart,
     clockNotices,
     configNotice,
+    powerBypassNotices,
     deviceLabel,
     deviceLevel,
     missingDevices,
@@ -686,6 +687,9 @@
       {#if deviceNotices.blocking}
         <p class="notice failed" role="alert">{deviceNotices.blocking}</p>
       {/if}
+      {#each powerBypassNotices(devices, t) as bypassNotice (bypassNotice)}
+        <p class="notice failed" role="alert">{bypassNotice}</p>
+      {/each}
       {#if deviceNotices.missing}
         <p class="notice" role="status">{deviceNotices.missing}</p>
       {/if}

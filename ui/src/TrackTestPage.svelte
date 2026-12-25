@@ -19,7 +19,13 @@
   } from './lib/api';
   import { controllerKindKey, controllerNotice } from './lib/controller';
   import StatusDot from './StatusDot.svelte';
-  import { clockText, configNotice, deviceLevel, deviceStateText } from './lib/deviceStatus';
+  import {
+    clockText,
+    configNotice,
+    deviceLevel,
+    deviceStateText,
+    powerBypassNotices,
+  } from './lib/deviceStatus';
   import { formatRaceClock } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
@@ -326,6 +332,9 @@
         {:else}
           {deviceStateText(device, t)}
         {/if}
+        {#each powerBypassNotices([device], t) as bypassed (bypassed)}
+          <br /><span class="warning">{bypassed}</span>
+        {/each}
         {#if configNotice(device, t)}<br /><span class="warning">
             {configNotice(device, t)}
           </span>{/if}

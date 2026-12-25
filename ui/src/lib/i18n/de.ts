@@ -4490,6 +4490,8 @@ const de = {
   'race.devices.loose': '{device}: Zeiten nur auf ±{ms} ms genau',
   'race.devices.syncing': '{device}: Uhr wird abgeglichen …',
   'race.devices.unsynced': '{device}: Uhr nicht abgeglichen, es zählt die Ankunftszeit',
+  'race.devices.power_bypassed':
+    '{device}: Die Überbrückung ist eingeschaltet, SlotPilot kann den Fahrstrom nicht abschalten.',
   'race.devices.foreign_config':
     '{device}: Es hatte die Konfiguration eines anderen Programms, die SlotPilot ersetzt hat. Soll ein anderes Programm es nutzen?',
   'race.devices.other_wiring':

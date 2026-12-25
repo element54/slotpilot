@@ -221,6 +221,19 @@ export function clockNotices(
   });
 }
 
+/** What race control is warned of the devices whose track power SlotPilot
+ * cannot switch off, as it goes past their relays (a Bepfe-Impulselektronik
+ * whose bridge switch is on), one notice each: neither a pause nor chaos
+ * stops the cars then. */
+export function powerBypassNotices(
+  devices: readonly Pick<DeviceStatus, 'power_bypassed' | 'name' | 'id'>[],
+  t: (key: MessageKey, params?: Params) => string,
+): string[] {
+  return devices
+    .filter((device) => device.power_bypassed === true)
+    .map((device) => t('race.devices.power_bypassed', { device: shownName(device) }));
+}
+
 const CONFIG_NOTICE_KEYS: Record<NonNullable<DeviceStatus['found_config']>, MessageKey> = {
   foreign: 'race.devices.foreign_config',
   other_wiring: 'race.devices.other_wiring',
