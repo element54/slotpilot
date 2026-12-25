@@ -9,7 +9,7 @@
 //! - the shared [`tracker`](slotpilot_cc_wiring::tracker) turns the box's input changes
 //!   into passes and button presses on the box clock.
 //! - [`start`] and [`open`] run the connection on a thread of its own and
-//!   hand out a [`LegacyUsbBox`]: the common [`Connection`] plus the events and
+//!   hand out a [`CockpitXpUsbBox`]: the common [`Connection`] plus the events and
 //!   controls specific to this controller.
 //!
 //! Each poll sends the outputs and fetches the buffered input events, each
@@ -33,8 +33,8 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{ClockSample, Connection, TrackEvent};
 use slotpilot_core::Timestamp;
 
-use crate::shared::{CHAOS_SETTLE, Shared, forward, legacy_inputs};
-use crate::{LegacyDevice, LegacyHandle};
+use crate::shared::{CHAOS_SETTLE, Shared, cockpitxp_inputs, forward};
+use crate::{CockpitXpDevice, CockpitXpHandle};
 use protocol::{AnswerError, Command, Kind, Record, Sequence, TICKS_PER_SECOND, Version};
 use slotpilot_cc_wiring::Ended;
 use slotpilot_cc_wiring::Tap;
@@ -46,7 +46,7 @@ use slotpilot_cc_wiring::{ConfigError, InputEvent, WiringConfig};
 const MAX_STALE_POLLS: usize = 64;
 
 /// The controller's name in the log.
-const NAME: &str = "Legacy USB-Box";
+const NAME: &str = "Cockpit-XP USB-Box";
 
 /// How long to wait for one answer over USB.
 pub const RESPONSE_TIMEOUT: Duration = Duration::from_millis(200);
@@ -105,12 +105,12 @@ impl Default for Timing {
 }
 
 /// An open connection to a USB box.
-pub struct LegacyUsbBox {
+pub struct CockpitXpUsbBox {
     /// Passes and freed sensors on the box clock, as every connector
     /// delivers them.
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
-    pub controller: Arc<LegacyUsbBoxController>,
+    pub controller: Arc<CockpitXpUsbBoxController>,
     /// Everything else the box reports, as for the Arduino Due controller:
     /// sensors freed, refuel points, chaos buttons, raw input changes and
     /// lost events. Nobody has to read this; it may be dropped.
@@ -139,16 +139,16 @@ pub enum OpenError {
 impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            OpenError::NotFound => write!(f, "no Legacy USB-Box is plugged in"),
-            OpenError::NoSuchBox(n) => write!(f, "no Legacy USB-Box has box number {n}"),
+            OpenError::NotFound => write!(f, "no Cockpit-XP USB-Box is plugged in"),
+            OpenError::NoSuchBox(n) => write!(f, "no Cockpit-XP USB-Box has box number {n}"),
             OpenError::SeveralBoxes(n) => {
                 write!(
                     f,
-                    "{n} Legacy USB-Boxes are plugged in; which one needs a box number"
+                    "{n} Cockpit-XP USB-Boxes are plugged in; which one needs a box number"
                 )
             }
             OpenError::Io(e) if e.kind() == ErrorKind::TimedOut => {
-                write!(f, "the Legacy USB-Box does not answer")
+                write!(f, "the Cockpit-XP USB-Box does not answer")
             }
             OpenError::Io(e) => write!(f, "USB I/O failed: {e}"),
             OpenError::Answer(e) => write!(f, "{e}"),
@@ -176,7 +176,7 @@ impl From<AnswerError> for OpenError {
 /// A box whose firmware does not know its number counts as number 1.
 /// Without a number, the only box plugged in is taken, whatever its
 /// number; with several plugged in, which one is meant needs a number.
-pub fn open(box_number: Option<u8>, config: WiringConfig) -> Result<LegacyUsbBox, OpenError> {
+pub fn open(box_number: Option<u8>, config: WiringConfig) -> Result<CockpitXpUsbBox, OpenError> {
     open_with(box_number, config, |transport| transport)
 }
 
@@ -187,7 +187,7 @@ pub fn open_with<T>(
     box_number: Option<u8>,
     config: WiringConfig,
     wrap: impl FnOnce(usb::UsbTransport) -> T,
-) -> Result<LegacyUsbBox, OpenError>
+) -> Result<CockpitXpUsbBox, OpenError>
 where
     T: Transport + Send + 'static,
 {
@@ -257,7 +257,7 @@ impl Identity {
     }
 }
 
-impl LegacyDevice for Identity {
+impl CockpitXpDevice for Identity {
     fn inputs(&self) -> u8 {
         self.kind.inputs()
     }
@@ -299,7 +299,7 @@ pub fn start<T>(
     mut transport: T,
     config: WiringConfig,
     timing: Timing,
-) -> Result<LegacyUsbBox, OpenError>
+) -> Result<CockpitXpUsbBox, OpenError>
 where
     T: Transport + Send + 'static,
 {
@@ -344,7 +344,7 @@ where
         cut_off: false,
     };
     let switched_on = worker.drop_stale_events()?;
-    let controller = Arc::new(LegacyUsbBoxController::new(
+    let controller = Arc::new(CockpitXpUsbBoxController::new(
         shared,
         identity,
         &worker.config,
@@ -354,10 +354,10 @@ where
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
     thread::Builder::new()
-        .name("legacy-usb-box".into())
+        .name("cockpitxp-box".into())
         .spawn(move || worker.run(switched_on, &passes, &inputs))
         .map_err(OpenError::Io)?;
-    Ok(LegacyUsbBox {
+    Ok(CockpitXpUsbBox {
         connection: Connection {
             controller: controller.clone(),
             events: passes_rx,
@@ -369,11 +369,11 @@ where
 
 /// The USB box: its clock and its lane power relays.
 ///
-/// A relay switched with [`set_power`](LegacyHandle::set_power) switches
+/// A relay switched with [`set_power`](CockpitXpHandle::set_power) switches
 /// with the next poll.
-pub type LegacyUsbBoxController = LegacyHandle<Identity>;
+pub type CockpitXpUsbBoxController = CockpitXpHandle<Identity>;
 
-impl LegacyUsbBoxController {
+impl CockpitXpUsbBoxController {
     /// What the box said about itself.
     pub fn identity(&self) -> Identity {
         self.device()
@@ -446,7 +446,7 @@ impl<T: Transport> Worker<T> {
             self.shared.set_now(now);
         }
         if let Some(inputs) = self.tracker.inputs() {
-            self.shared.set_inputs(legacy_inputs(inputs));
+            self.shared.set_inputs(cockpitxp_inputs(inputs));
         }
         events
     }

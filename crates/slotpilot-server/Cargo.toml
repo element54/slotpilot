@@ -16,7 +16,7 @@ slotpilot-core.workspace = true
 slotpilot-cc.workspace = true
 slotpilot-cc-wiring.workspace = true
 slotpilot-cc-sim.workspace = true
-slotpilot-cc-legacy.workspace = true
+slotpilot-cc-cockpitxp.workspace = true
 slotpilot-cc-adalight.workspace = true
 slotpilot-cc-carrera-cu.workspace = true
 slotpilot-cc-osrp = { workspace = true, features = ["openapi"] }
@@ -60,7 +60,7 @@ rustix.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
-slotpilot-cc-legacy = { workspace = true, features = ["fake"] }
+slotpilot-cc-cockpitxp = { workspace = true, features = ["fake"] }
 slotpilot-import = { workspace = true, features = ["fake"] }
 slotpilot-cc-adalight = { workspace = true, features = ["fake"] }
 slotpilot-cc-carrera-cu = { workspace = true, features = ["fake"] }

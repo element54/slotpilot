@@ -24,9 +24,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
 use slotpilot_cc_carrera_cu::CuController;
-use slotpilot_cc_legacy::{
-    due::{LegacyDue, LegacyDueController},
-    usbbox::{LegacyUsbBox, LegacyUsbBoxController},
+use slotpilot_cc_cockpitxp::{
+    due::{CockpitXpDue, CockpitXpDueController},
+    usbbox::{CockpitXpUsbBox, CockpitXpUsbBoxController},
 };
 use slotpilot_cc_osrp::{Osrp, OsrpController};
 use slotpilot_cc_rpigpio::{RpiGpio, RpiGpioController};
@@ -66,7 +66,7 @@ pub const MAX_SIM_LANES: usize = SIMULATOR_LANES;
 pub enum TestSpec {
     /// A simulator of its own with `lanes`, playing what `options` say.
     Simulator { lanes: usize, options: SimOptions },
-    /// A real device instead of the simulator: a legacy controller or an
+    /// A real device instead of the simulator: a Cockpit-XP controller or an
     /// OSRP device.
     Hardware { device: Device },
 }
@@ -93,7 +93,7 @@ impl TestSpec {
             } => (Some(format!("uid {uid}")), None),
             TestSpec::Hardware {
                 device:
-                    Device::LegacyDue(port)
+                    Device::CockpitXpDue(port)
                     | Device::Osrp(port)
                     | Device::Adalight(port)
                     | Device::CarreraCu(port),
@@ -104,7 +104,7 @@ impl TestSpec {
                 ..
             } => (address.clone(), None),
             TestSpec::Hardware {
-                device: Device::LegacyUsbBox(number),
+                device: Device::CockpitXpUsbBox(number),
                 ..
             } => (None, *number),
             TestSpec::Hardware {
@@ -408,7 +408,7 @@ pub struct TestStatus {
     /// none.
     pub pins: Vec<PinNameDto>,
     /// Every pin of a device whose pins the test sets up (an OSRP device
-    /// or the Raspberry Pi's own pins), once connected; empty for the legacy controllers, whose pins are what
+    /// or the Raspberry Pi's own pins), once connected; empty for the Cockpit-XP controllers, whose pins are what
     /// they are, and the simulator.
     pub pin_setup: Vec<TestPin>,
     /// Whether the outputs are set directly.
@@ -425,8 +425,8 @@ pub struct TestStatus {
 /// A hardware controller with the controls a test needs.
 #[derive(Clone)]
 pub enum Hardware {
-    LegacyDue(Arc<LegacyDueController>),
-    LegacyUsbBox(Arc<LegacyUsbBoxController>),
+    CockpitXpDue(Arc<CockpitXpDueController>),
+    CockpitXpUsbBox(Arc<CockpitXpUsbBoxController>),
     Osrp(Arc<OsrpController>),
     RpiGpio(Arc<RpiGpioController>),
     /// A Carrera Control Unit: no pins, its events and bytes logged.
@@ -436,8 +436,8 @@ pub enum Hardware {
 impl Hardware {
     fn input_count(&self) -> u8 {
         match self {
-            Hardware::LegacyDue(due) => due.board().inputs(),
-            Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.inputs(),
+            Hardware::CockpitXpDue(due) => due.board().inputs(),
+            Hardware::CockpitXpUsbBox(usb_box) => usb_box.identity().kind.inputs(),
             Hardware::Osrp(device) => pin_count(device.info().inputs),
             Hardware::RpiGpio(gpio) => pin_count(gpio.info().inputs),
             Hardware::ControlUnit(_) => 0,
@@ -446,8 +446,8 @@ impl Hardware {
 
     fn output_count(&self) -> u8 {
         match self {
-            Hardware::LegacyDue(due) => due.board().outputs(),
-            Hardware::LegacyUsbBox(usb_box) => usb_box.identity().kind.outputs(),
+            Hardware::CockpitXpDue(due) => due.board().outputs(),
+            Hardware::CockpitXpUsbBox(usb_box) => usb_box.identity().kind.outputs(),
             // As its `io` gives them: up to the highest output pin.
             Hardware::Osrp(device) => pin_count(device.info().outputs),
             Hardware::RpiGpio(gpio) => pin_count(gpio.info().outputs),
@@ -457,8 +457,8 @@ impl Hardware {
 
     fn inputs(&self) -> Inputs {
         match self {
-            Hardware::LegacyDue(due) => Inputs::from(due.inputs()),
-            Hardware::LegacyUsbBox(usb_box) => Inputs::from(usb_box.inputs()),
+            Hardware::CockpitXpDue(due) => Inputs::from(due.inputs()),
+            Hardware::CockpitXpUsbBox(usb_box) => Inputs::from(usb_box.inputs()),
             Hardware::Osrp(device) => device.inputs(),
             Hardware::RpiGpio(gpio) => gpio.inputs(),
             Hardware::ControlUnit(_) => 0,
@@ -468,8 +468,8 @@ impl Hardware {
     /// Why the connection ended, once it has.
     fn ended(&self) -> Option<String> {
         match self {
-            Hardware::LegacyDue(due) => due.ended(),
-            Hardware::LegacyUsbBox(usb_box) => usb_box.ended(),
+            Hardware::CockpitXpDue(due) => due.ended(),
+            Hardware::CockpitXpUsbBox(usb_box) => usb_box.ended(),
             Hardware::Osrp(device) => device.ended(),
             Hardware::RpiGpio(gpio) => gpio.ended(),
             Hardware::ControlUnit(cu) => cu.ended(),
@@ -492,8 +492,8 @@ impl Hardware {
             })
         };
         match self {
-            Hardware::LegacyDue(due) => due.set_outputs(mask()),
-            Hardware::LegacyUsbBox(usb_box) => usb_box.set_outputs(mask()),
+            Hardware::CockpitXpDue(due) => due.set_outputs(mask()),
+            Hardware::CockpitXpUsbBox(usb_box) => usb_box.set_outputs(mask()),
             Hardware::Osrp(device) => {
                 let levels = outputs.map(|outputs| pin_levels(device.setup(), outputs));
                 device.set_outputs(levels.transpose()?);
@@ -509,17 +509,19 @@ impl Hardware {
         Ok(())
     }
 
-    /// What each pin is set up as; `None` for the legacy controllers, whose
+    /// What each pin is set up as; `None` for the Cockpit-XP controllers, whose
     /// pins are what they are.
     fn setup(&self) -> Option<&BTreeMap<u8, PinMode>> {
         match self {
-            Hardware::LegacyDue(_) | Hardware::LegacyUsbBox(_) | Hardware::ControlUnit(_) => None,
+            Hardware::CockpitXpDue(_) | Hardware::CockpitXpUsbBox(_) | Hardware::ControlUnit(_) => {
+                None
+            }
             Hardware::Osrp(device) => Some(device.setup()),
             Hardware::RpiGpio(gpio) => Some(gpio.setup()),
         }
     }
 
-    /// Each pin with what it can be and is set up as; empty for the legacy
+    /// Each pin with what it can be and is set up as; empty for the Cockpit-XP
     /// controllers.
     fn pin_setup(&self) -> Vec<TestPin> {
         let Some(setup) = self.setup() else {
@@ -552,18 +554,18 @@ impl Hardware {
     /// The box number of a USB box; 1 if its firmware does not know it.
     fn box_number(&self) -> Option<u8> {
         match self {
-            Hardware::LegacyDue(_)
+            Hardware::CockpitXpDue(_)
             | Hardware::Osrp(_)
             | Hardware::RpiGpio(_)
             | Hardware::ControlUnit(_) => None,
-            Hardware::LegacyUsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
+            Hardware::CockpitXpUsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
 
     fn controller(&self) -> Arc<dyn Controller> {
         match self {
-            Hardware::LegacyDue(due) => due.clone(),
-            Hardware::LegacyUsbBox(usb_box) => usb_box.clone(),
+            Hardware::CockpitXpDue(due) => due.clone(),
+            Hardware::CockpitXpUsbBox(usb_box) => usb_box.clone(),
             Hardware::Osrp(device) => device.clone(),
             Hardware::RpiGpio(gpio) => gpio.clone(),
             Hardware::ControlUnit(cu) => cu.clone(),
@@ -624,12 +626,12 @@ impl From<RpiGpio> for Opened {
     }
 }
 
-impl From<LegacyDue> for Opened {
-    fn from(legacy: LegacyDue) -> Opened {
+impl From<CockpitXpDue> for Opened {
+    fn from(cockpitxp: CockpitXpDue) -> Opened {
         Opened {
-            connection: legacy.connection,
-            hardware: Hardware::LegacyDue(legacy.controller),
-            inputs: legacy.inputs,
+            connection: cockpitxp.connection,
+            hardware: Hardware::CockpitXpDue(cockpitxp.controller),
+            inputs: cockpitxp.inputs,
         }
     }
 }
@@ -646,11 +648,11 @@ impl From<slotpilot_cc_carrera_cu::Cu> for Opened {
     }
 }
 
-impl From<LegacyUsbBox> for Opened {
-    fn from(usb_box: LegacyUsbBox) -> Opened {
+impl From<CockpitXpUsbBox> for Opened {
+    fn from(usb_box: CockpitXpUsbBox) -> Opened {
         Opened {
             connection: usb_box.connection,
-            hardware: Hardware::LegacyUsbBox(usb_box.controller),
+            hardware: Hardware::CockpitXpUsbBox(usb_box.controller),
             inputs: usb_box.inputs,
         }
     }
@@ -669,7 +671,7 @@ pub fn hardware_test_opener(
     bluetooth: OsrpBluetooth,
     cu_bluetooth: crate::carrera_cu::CuBluetooth,
 ) -> TestOpener {
-    use slotpilot_cc_legacy::{due, usbbox};
+    use slotpilot_cc_cockpitxp::{due, usbbox};
     use slotpilot_cc_wiring::Tap;
     Arc::new(move |device, config, sink| match device {
         Device::OsrpBle(uid) => {
@@ -684,13 +686,13 @@ pub fn hardware_test_opener(
             })
             .map(|(device, _)| Opened::from(device))
         }
-        Device::LegacyDue(path) => due::open_port(path)
+        Device::CockpitXpDue(path) => due::open_port(path)
             .and_then(|port| {
                 due::start_at(path, Tap::new(port, sink), config, due::Timing::default())
             })
             .map(Opened::from)
             .map_err(Failure::from),
-        Device::LegacyUsbBox(number) => {
+        Device::CockpitXpUsbBox(number) => {
             usbbox::open_with(*number, config, |transport| Tap::new(transport, sink))
                 .map(Opened::from)
                 .map_err(Failure::from)
@@ -875,13 +877,13 @@ impl ConnectorTest {
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
             TestSpec::Hardware { device, .. } => match device {
-                Device::LegacyDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
+                Device::CockpitXpDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
                 Device::OsrpTcp(_)
                 | Device::Adalight(_)
                 | Device::CarreraCu(_)
                 | Device::CarreraCuBle(_) => true,
                 Device::OsrpBle(uid) => !uid.trim().is_empty(),
-                Device::LegacyUsbBox(number) => *number != Some(0),
+                Device::CockpitXpUsbBox(number) => *number != Some(0),
                 Device::RpiGpio => true,
             },
         };
@@ -1194,7 +1196,7 @@ impl ConnectorTest {
 
     /// Tests a hardware controller, with the service's own connections
     /// that may be to it suspended meanwhile. An OSRP device allows one
-    /// session at a time, so its links are suspended as a legacy
+    /// session at a time, so its links are suspended as a Cockpit-XP
     /// controller's port is.
     fn run_hardware(&self, spec: &TestSpec) {
         let TestSpec::Hardware { device } = spec else {
@@ -1484,9 +1486,9 @@ fn hardware_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<Lo
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_legacy::due::{OpenError, Timing, start};
-    use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
+    use slotpilot_cc_cockpitxp::due::fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_cockpitxp::due::{OpenError, Timing, start};
+    use slotpilot_cc_cockpitxp::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_wiring::Tap;
 
     use super::*;
@@ -1536,9 +1538,9 @@ pub(crate) mod tests {
     }
 
     /// Opens a fake Arduino Due on any port.
-    pub(crate) fn fake_legacy_due_test_opener() -> TestOpener {
+    pub(crate) fn fake_cockpitxp_due_test_opener() -> TestOpener {
         Arc::new(|device, config, sink| match device {
-            Device::LegacyDue(_) => {
+            Device::CockpitXpDue(_) => {
                 let (board, _state) = FakeBoard::new();
                 start(Tap::new(board, sink), config, timing())
                     .map(Opened::from)
@@ -1557,7 +1559,7 @@ pub(crate) mod tests {
         Links,
         std::sync::mpsc::Receiver<Arc<Mutex<FakeState>>>,
     ) {
-        let (test, links, boards, _boxes, _devices) = fixture_with_legacy_usb_boxes(idle_stop);
+        let (test, links, boards, _boxes, _devices) = fixture_with_cockpitxp_usb_boxes(idle_stop);
         (test, links, boards)
     }
 
@@ -1565,7 +1567,7 @@ pub(crate) mod tests {
     /// OSRP device on any port; each opened box's and device's state comes
     /// out of the last two channels.
     #[allow(clippy::type_complexity)]
-    fn fixture_with_legacy_usb_boxes(
+    fn fixture_with_cockpitxp_usb_boxes(
         idle_stop: Duration,
     ) -> (
         ConnectorTest,
@@ -1583,15 +1585,15 @@ pub(crate) mod tests {
         let busy = Arc::new(Mutex::new(2));
         let opener: TestOpener = Arc::new(move |device, config, sink| {
             let port = match device {
-                Device::LegacyDue(port) => port,
-                Device::LegacyUsbBox(None | Some(1)) => {
+                Device::CockpitXpDue(port) => port,
+                Device::CockpitXpUsbBox(None | Some(1)) => {
                     let (fake, state) = FakeBox::new();
                     let _ = box_sender.lock().unwrap().send(state);
-                    let timing = slotpilot_cc_legacy::usbbox::Timing {
+                    let timing = slotpilot_cc_cockpitxp::usbbox::Timing {
                         idle_poll: Duration::from_millis(1),
                         max_missed: 3,
                     };
-                    return slotpilot_cc_legacy::usbbox::start(
+                    return slotpilot_cc_cockpitxp::usbbox::start(
                         Tap::new(fake, sink),
                         config,
                         timing,
@@ -1599,9 +1601,9 @@ pub(crate) mod tests {
                     .map(Opened::from)
                     .map_err(Failure::from);
                 }
-                Device::LegacyUsbBox(number) => {
+                Device::CockpitXpUsbBox(number) => {
                     let number = number.unwrap_or_default();
-                    return Err(slotpilot_cc_legacy::usbbox::OpenError::NoSuchBox(number).into());
+                    return Err(slotpilot_cc_cockpitxp::usbbox::OpenError::NoSuchBox(number).into());
                 }
                 Device::RpiGpio => {
                     let pi = slotpilot_cc_rpigpio::fake::FakePi::running();
@@ -1666,7 +1668,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_osrp_device_is_tested_by_its_port() {
-        let (test, links, _boards, _boxes, devices) = fixture_with_legacy_usb_boxes(WAIT);
+        let (test, links, _boards, _boxes, devices) = fixture_with_cockpitxp_usb_boxes(WAIT);
         let (seen_sender, seen) = std::sync::mpsc::channel();
         let seen_sender = Mutex::new(seen_sender);
         let test = test.on_connected(Arc::new(move |device: &Device, info: &ControllerInfo| {
@@ -1781,9 +1783,9 @@ pub(crate) mod tests {
         }
     }
 
-    fn legacy_due(port: &str) -> TestSpec {
+    fn cockpitxp_due(port: &str) -> TestSpec {
         TestSpec::Hardware {
-            device: Device::LegacyDue(port.into()),
+            device: Device::CockpitXpDue(port.into()),
         }
     }
 
@@ -1810,7 +1812,8 @@ pub(crate) mod tests {
     #[test]
     fn a_lost_connection_is_logged_with_its_reason() {
         let (test, _link, boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), false, None)
+            .unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         board.lock().unwrap().unplugged = true;
@@ -1822,17 +1825,18 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_legacy_due_test_logs_events_and_input_changes() {
+    fn a_cockpitxp_due_test_logs_events_and_input_changes() {
         let (test, links, boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), false, None)
+            .unwrap();
         assert_eq!(
-            test.start(legacy_due("x"), false, None),
+            test.start(cockpitxp_due("x"), false, None),
             Err(TestError::Running)
         );
         let board = boards.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(testing(&links), ["due"]);
-        assert_eq!(status.kind, Some(ControllerKind::LegacyDue));
+        assert_eq!(status.kind, Some(ControllerKind::CockpitXpDue));
         assert_eq!(status.lanes, 0);
         let io = status.io.unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (32, 15));
@@ -1844,7 +1848,7 @@ pub(crate) mod tests {
                 .collect::<Vec<_>>(),
             [
                 &LogItem::Connecting {
-                    controller: ControllerKind::LegacyDue,
+                    controller: ControllerKind::CockpitXpDue,
                     port: Some("/dev/ttyACM0".into()),
                     box_number: None,
                 },
@@ -1972,10 +1976,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_legacy_usb_box_is_tested_as_the_legacy_due_is() {
-        let (test, links, _boards, boxes, _devices) = fixture_with_legacy_usb_boxes(WAIT);
+    fn a_cockpitxp_usb_box_is_tested_as_the_cockpitxp_due_is() {
+        let (test, links, _boards, boxes, _devices) = fixture_with_cockpitxp_usb_boxes(WAIT);
         let spec = |number| TestSpec::Hardware {
-            device: Device::LegacyUsbBox(number),
+            device: Device::CockpitXpUsbBox(number),
         };
         assert_eq!(
             test.start(spec(Some(0)), false, None),
@@ -1985,13 +1989,13 @@ pub(crate) mod tests {
         let fake = boxes.recv_timeout(WAIT).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(testing(&links), ["box"]);
-        assert_eq!(status.kind, Some(ControllerKind::LegacyUsbBox));
+        assert_eq!(status.kind, Some(ControllerKind::CockpitXpUsbBox));
         assert_eq!((status.port.as_deref(), status.box_number), (None, Some(1)));
         let io = status.io.as_ref().unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (8, 8));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
-                controller: ControllerKind::LegacyUsbBox,
+                controller: ControllerKind::CockpitXpUsbBox,
                 port: None,
                 box_number: Some(1)
             }));
@@ -2006,7 +2010,7 @@ pub(crate) mod tests {
 
         fake.lock()
             .unwrap()
-            .event(slotpilot_cc_legacy::usbbox::fake::IDLE & !0b10);
+            .event(slotpilot_cc_cockpitxp::usbbox::fake::IDLE & !0b10);
         wait_for(&test, |s| {
             has(s, |item| {
                 matches!(item, LogItem::Inputs { changed, .. }
@@ -2035,7 +2039,7 @@ pub(crate) mod tests {
         assert_eq!(status.box_number, Some(1));
         assert!(has(&status, |item| *item
             == LogItem::Connecting {
-                controller: ControllerKind::LegacyUsbBox,
+                controller: ControllerKind::CockpitXpUsbBox,
                 port: None,
                 box_number: None
             }));
@@ -2112,7 +2116,8 @@ pub(crate) mod tests {
     #[test]
     fn raw_bytes_are_logged_on_request() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), true, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), true, None)
+            .unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Connected);
         assert!(status.raw);
         assert!(has(&status, |item| *item == LogItem::Sent { hex: "49".into() }));
@@ -2129,7 +2134,8 @@ pub(crate) mod tests {
     fn outputs_are_set_directly_and_handed_back() {
         let (test, _link, boards) = fixture(WAIT);
         assert_eq!(test.set_outputs(None), Err(TestError::NotRunning));
-        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), false, None)
+            .unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         let mut outputs = vec![false; 15];
@@ -2158,7 +2164,7 @@ pub(crate) mod tests {
     #[test]
     fn a_port_that_does_not_answer_fails_and_frees_the_link() {
         let (test, links, _boards) = fixture(WAIT);
-        test.start(legacy_due("missing"), false, None).unwrap();
+        test.start(cockpitxp_due("missing"), false, None).unwrap();
         let status = wait_for(&test, |s| s.state == TestState::Failed);
         assert!(has(&status, |item| matches!(
             item,
@@ -2180,7 +2186,8 @@ pub(crate) mod tests {
     #[test]
     fn a_device_of_no_link_leaves_every_link_connected() {
         let (test, links, _boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM9"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM9"), false, None)
+            .unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         assert!(testing(&links).is_empty());
         test.stop().unwrap();
@@ -2189,7 +2196,8 @@ pub(crate) mod tests {
     #[test]
     fn a_test_is_over_once_stopping_it_returns() {
         let (test, links, boards) = fixture(WAIT);
-        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), false, None)
+            .unwrap();
         let board = boards.recv_timeout(WAIT).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         test.stop().unwrap();
@@ -2198,7 +2206,8 @@ pub(crate) mod tests {
         assert_eq!(test.status(0).state, TestState::Stopped);
         assert!(testing(&links).is_empty());
         assert_eq!(Arc::strong_count(&board), 1, "the port is still open");
-        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), false, None)
+            .unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         assert_eq!(testing(&links), ["due"]);
         test.stop().unwrap();
@@ -2208,7 +2217,7 @@ pub(crate) mod tests {
     #[test]
     fn a_busy_port_is_tried_again() {
         let (test, _link, _boards) = fixture(WAIT);
-        test.start(legacy_due("busy"), false, None).unwrap();
+        test.start(cockpitxp_due("busy"), false, None).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
         test.stop().unwrap();
     }
@@ -2242,7 +2251,8 @@ pub(crate) mod tests {
     #[test]
     fn a_test_nobody_looks_at_ends_by_itself() {
         let (test, links, _boards) = fixture(Duration::from_millis(100));
-        test.start(legacy_due("/dev/ttyACM0"), false, None).unwrap();
+        test.start(cockpitxp_due("/dev/ttyACM0"), false, None)
+            .unwrap();
         thread::sleep(Duration::from_millis(400));
         let status = test.status(0);
         assert_eq!(status.state, TestState::Stopped);

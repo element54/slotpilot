@@ -12,14 +12,15 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 /// Words the service itself writes into its logs (and what it calls the
-/// devices): a name like one of these says nothing where it stands among
-/// them, and replacing it there would spoil the log.
+/// devices, `legacy` in the logs of versions up to 0.2.0): a name like one
+/// of these says nothing where it stands among them, and replacing it there
+/// would spoil the log.
 const LOG_WORDS: &str = "\
     a about accepted address admin after again all already an and announcement api app arduino are \
     arm as asked assign at auto back backup be before best big bit ble block bluetooth board boot \
     box browser but button by bye byte cable cannot car carrera caps cfg change changed chaos \
-    check class clock close closed code color com command computer config connect connected connecting \
-    connection connector console control controller core correct count cpu create created cu data \
+    check class clock close closed cockpit cockpitxp code color com command computer config connect \
+    connected connecting connection connector console control controller core correct count cpu create created cu data \
     database db debug default delete deleted detail device diagnostics directory discard display \
     dns done down driver drivers due end ended ends entrants entry err error esp esp32 ethernet evening \
     event events exit failed false fan file files final finish finished firmware flag folder for \
@@ -37,7 +38,7 @@ const LOG_WORDS: &str = "\
     status stop stopped store sync system table target task tcp team teams test text the theme \
     thread time timer to token tower trace track tray trial true type uid unknown up update usb \
     user users value version view voice wait warn warning was weather websocket wifi windows \
-    wired wiring with wled worker wrong ws yellow zip";
+    wired wiring with wled worker wrong ws xp yellow zip";
 
 /// How a name must be written to be replaced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -393,6 +394,18 @@ mod tests {
             replaced(&clas, "a class, Class 3 and Clas"),
             "a class, Driver 1s 3 and Driver 1"
         );
+    }
+
+    #[test]
+    fn a_name_like_a_connectors_leaves_the_connector_alone() {
+        let names = names(&[("Driver 1", &["Cockpit"]), ("Driver 2", &["XP"])]);
+        for text in [
+            "slotpilot_cc_cockpitxp::due: the Cockpit-XP Arduino Due does not answer",
+            "connected to the Cockpit-XP USB-Box",
+        ] {
+            assert_eq!(replaced(&names, text), text);
+        }
+        assert_eq!(replaced(&names, "name: \"Cockpit\""), "name: \"Driver 1\"");
     }
 
     #[test]

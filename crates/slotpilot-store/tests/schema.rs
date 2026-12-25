@@ -729,7 +729,7 @@ fn schema_and_parser_agree_on_track_profiles() {
     }
 }
 
-/// `track_sample` wired to the legacy controller, with the chaos
+/// `track_sample` wired to the Cockpit-XP controller, with the chaos
 /// buttons of both lanes (buttons 1 and 2), one of no lane (3) and a start
 /// button (4).
 fn wired_sample() -> Value {

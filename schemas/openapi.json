@@ -23218,7 +23218,7 @@
             "type": "integer"
           },
           "pin_setup": {
-            "description": "Every pin of a device whose pins the test sets up (an OSRP device\nor the Raspberry Pi's own pins), once connected; empty for the legacy controllers, whose pins are what\nthey are, and the simulator.",
+            "description": "Every pin of a device whose pins the test sets up (an OSRP device\nor the Raspberry Pi's own pins), once connected; empty for the Cockpit-XP controllers, whose pins are what\nthey are, and the simulator.",
             "items": {
               "$ref": "#/components/schemas/TestPin"
             },
@@ -33169,7 +33169,7 @@
     },
     "/api/diagnostics/connector/pins": {
       "put": {
-        "description": "Each pin as an input (with its pull resistor), an output or off; a pin\nnot listed is off. The connection to the device opens again with them,\nwhich `GET` shows as connecting. Only for OSRP devices: the legacy\ncontrollers' pins are what they are.\n\nRole: administrator.",
+        "description": "Each pin as an input (with its pull resistor), an output or off; a pin\nnot listed is off. The connection to the device opens again with them,\nwhich `GET` shows as connecting. Only for OSRP devices: the Cockpit-XP\ncontrollers' pins are what they are.\n\nRole: administrator.",
         "operationId": "setConnectorTestPins",
         "requestBody": {
           "content": {

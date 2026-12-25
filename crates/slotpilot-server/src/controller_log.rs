@@ -598,8 +598,8 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, UNIX_EPOCH};
 
-    use slotpilot_cc_legacy::due::fake::{FakeBoard, IDLE};
-    use slotpilot_cc_legacy::due::{Timing, start};
+    use slotpilot_cc_cockpitxp::due::fake::{FakeBoard, IDLE};
+    use slotpilot_cc_cockpitxp::due::{Timing, start};
     use slotpilot_cc_wiring::{Input, LaneConfig, Level, Tap, WiringConfig};
 
     use super::*;
@@ -948,17 +948,17 @@ mod tests {
             output_refresh: Duration::from_millis(20),
             max_missed: 3,
         };
-        let legacy = start(
+        let cockpitxp = start(
             Tap::new(board, log.sink()),
             WiringConfig::new(lanes),
             timing,
         )
         .unwrap();
-        let controller = legacy.controller.clone();
-        log.watch(legacy.inputs, move || {
+        let controller = cockpitxp.controller.clone();
+        log.watch(cockpitxp.inputs, move || {
             controller.ended().map(|ended| ended.to_string())
         });
-        let events = log.relay(legacy.connection.events);
+        let events = log.relay(cockpitxp.connection.events);
         state.lock().unwrap().event(IDLE & !0b1);
         assert!(matches!(
             events.recv_timeout(WAIT),

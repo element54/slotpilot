@@ -46,7 +46,7 @@ For the tests of other crates, each hardware connector has a fake device behind 
 
 | Crate | Module | Fakes |
 |---|---|---|
-| `slotpilot-cc-legacy` | `due::fake`, `usbbox::fake` | `FakeBoard` (Legacy Arduino Due) and `FakeBox` (Legacy USB-Box), each over an in-memory stream, with their state in `FakeState` and `FakeBoxState` |
+| `slotpilot-cc-cockpitxp` | `due::fake`, `usbbox::fake` | `FakeBoard` (Legacy Arduino Due) and `FakeBox` (Legacy USB-Box), each over an in-memory stream, with their state in `FakeState` and `FakeBoxState` |
 | `slotpilot-cc-osrp` | `fake` | `FakeDevice` over an in-memory stream; `listening()` puts one behind a TCP port on `127.0.0.1`; `FakeAir` and `FakeBle` for Bluetooth LE |
 | `slotpilot-cc-adalight` | `fake` | `FakePort` with a `Board`: a plain Adalight board or one running WLED |
 | `slotpilot-cc-rpigpio` | `fake` | `FakePi`: pins for tests without a Raspberry Pi |
@@ -54,7 +54,7 @@ For the tests of other crates, each hardware connector has a fake device behind 
 
 The server switches these features on in its `[dev-dependencies]` only, so no fake ends up in a release build.
 
-Its `connector.rs` tests have openers that hand out fakes instead of real ports (`fake_legacy_due_opener`, `fake_legacy_usb_box_opener`, `fake_osrp_opener`, `fake_led_opener`).
+Its `connector.rs` tests have openers that hand out fakes instead of real ports (`fake_cockpitxp_due_opener`, `fake_cockpitxp_usb_box_opener`, `fake_osrp_opener`, `fake_led_opener`).
 
 The fakes are for tests only; to try SlotPilot without hardware, use the simulator (below).
 

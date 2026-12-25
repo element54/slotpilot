@@ -191,7 +191,7 @@ fn a_new_driver_on_a_lane_waits_again() {
 #[test]
 fn a_ready_button_is_simulated_only_with_the_simulator() {
     let (app, _events, folder) = app();
-    choose_legacy_due_track(&app, &folder);
+    choose_cockpitxp_due_track(&app, &folder);
     assert_eq!(
         app.handle(r#"{"type":"sim_ready","lane":0}"#, STAFF),
         Err(ErrorCode::NotSimulated)

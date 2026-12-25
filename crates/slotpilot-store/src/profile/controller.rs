@@ -22,13 +22,13 @@ pub const MAX_INPUT: u8 = 128;
 /// The highest output number a track profile may name; whether the
 /// controller has it is checked when connecting. The same as `MAX_INPUT`.
 pub const MAX_OUTPUT: u8 = 128;
-/// The Legacy Arduino Due has no input above 64.
-const LEGACY_DUE_MAX_INPUT: u8 = 64;
-/// The legacy controllers have no output above 16.
-const LEGACY_DUE_MAX_OUTPUT: u8 = 16;
+/// The Cockpit-XP Arduino Due has no input above 64.
+const COCKPITXP_DUE_MAX_INPUT: u8 = 64;
+/// The Cockpit-XP controllers have no output above 16.
+const COCKPITXP_DUE_MAX_OUTPUT: u8 = 16;
 /// No USB box has more than 16 inputs or 16 outputs; which of them a box
 /// has is checked when connecting.
-const LEGACY_USB_BOX_MAX_PINS: u8 = 16;
+const COCKPITXP_USB_BOX_MAX_PINS: u8 = 16;
 /// The pins of a Raspberry Pi's header a track profile may name, by GPIO
 /// (BCM) number. The same as `slotpilot_cc_rpigpio::PINS`, which this crate
 /// cannot depend on (the server tests that they agree).
@@ -67,12 +67,12 @@ pub enum ControllerChoice {
     /// No hardware: passes come from the keyboard; `options` say what kind
     /// of controller it plays.
     Simulator(SimulatorOptions),
-    /// The legacy controller (Arduino Due) on the serial port `port`, e.g.
+    /// The Cockpit-XP controller (Arduino Due) on the serial port `port`, e.g.
     /// `/dev/ttyACM0` or `COM3`.
-    LegacyDue { port: String },
-    /// The legacy USB box with box number `box_number`; without one, the only
+    CockpitXpDue { port: String },
+    /// The Cockpit-XP USB box with box number `box_number`; without one, the only
     /// box plugged in.
-    LegacyUsbBox { box_number: Option<u8> },
+    CockpitXpUsbBox { box_number: Option<u8> },
     /// A device that speaks OSRP on the serial port `port`.
     OsrpSerial { port: String },
     /// A device that speaks OSRP over TCP.
@@ -110,11 +110,12 @@ pub enum ControllerChoice {
 #[serde(rename_all = "snake_case")]
 pub enum ControllerKind {
     Simulator,
-    /// The legacy controller (Arduino Due) on a serial port.
+    /// The Cockpit-XP controller (Arduino Due) on a serial port.
     #[serde(rename = "legacy_arduino_due")]
-    LegacyDue,
-    /// The legacy USB box.
-    LegacyUsbBox,
+    CockpitXpDue,
+    /// The Cockpit-XP USB box.
+    #[serde(rename = "legacy_usb_box")]
+    CockpitXpUsbBox,
     /// A device that speaks OSRP on a serial port.
     OsrpSerial,
     /// A device that speaks OSRP over TCP.
@@ -244,20 +245,20 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                 halts,
                 own_start_lights,
             }),
-            ControllerFile::LegacyDue { port } => {
+            ControllerFile::CockpitXpDue { port } => {
                 let port = port.trim();
                 if port.is_empty() {
-                    return Err("the Legacy Arduino Due needs a port".into());
+                    return Err("the Cockpit-XP Arduino Due needs a port".into());
                 }
-                ControllerChoice::LegacyDue {
+                ControllerChoice::CockpitXpDue {
                     port: port.to_owned(),
                 }
             }
-            ControllerFile::LegacyUsbBox { box_number } => {
+            ControllerFile::CockpitXpUsbBox { box_number } => {
                 if box_number == Some(0) {
                     return Err("box numbers start at 1".into());
                 }
-                ControllerChoice::LegacyUsbBox { box_number }
+                ControllerChoice::CockpitXpUsbBox { box_number }
             }
             ControllerFile::OsrpSerial { port } => {
                 let port = port.trim();
@@ -327,8 +328,8 @@ impl ControllerChoice {
     pub fn kind(&self) -> ControllerKind {
         match self {
             ControllerChoice::Simulator(_) => ControllerKind::Simulator,
-            ControllerChoice::LegacyDue { .. } => ControllerKind::LegacyDue,
-            ControllerChoice::LegacyUsbBox { .. } => ControllerKind::LegacyUsbBox,
+            ControllerChoice::CockpitXpDue { .. } => ControllerKind::CockpitXpDue,
+            ControllerChoice::CockpitXpUsbBox { .. } => ControllerKind::CockpitXpUsbBox,
             ControllerChoice::OsrpSerial { .. } => ControllerKind::OsrpSerial,
             ControllerChoice::OsrpTcp { .. } => ControllerKind::OsrpTcp,
             ControllerChoice::OsrpBle { .. } => ControllerKind::OsrpBle,
@@ -366,8 +367,8 @@ impl ControllerChoice {
         matches!(
             self,
             ControllerChoice::Simulator(_)
-                | ControllerChoice::LegacyDue { .. }
-                | ControllerChoice::LegacyUsbBox { .. }
+                | ControllerChoice::CockpitXpDue { .. }
+                | ControllerChoice::CockpitXpUsbBox { .. }
                 | ControllerChoice::OsrpSerial { .. }
                 | ControllerChoice::OsrpTcp { .. }
                 | ControllerChoice::OsrpBle { .. }
@@ -390,8 +391,8 @@ impl ControllerChoice {
             ControllerChoice::Adalight { .. }
             | ControllerChoice::CarreraCuSerial { .. }
             | ControllerChoice::CarreraCuBle { .. } => std::ops::RangeInclusive::new(1, 0),
-            ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
-            ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_INPUT,
+            ControllerChoice::CockpitXpUsbBox { .. } => 1..=COCKPITXP_USB_BOX_MAX_PINS,
+            ControllerChoice::CockpitXpDue { .. } => 1..=COCKPITXP_DUE_MAX_INPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
             _ => 1..=MAX_INPUT,
         }
@@ -404,8 +405,8 @@ impl ControllerChoice {
             ControllerChoice::Adalight { .. }
             | ControllerChoice::CarreraCuSerial { .. }
             | ControllerChoice::CarreraCuBle { .. } => std::ops::RangeInclusive::new(1, 0),
-            ControllerChoice::LegacyUsbBox { .. } => 1..=LEGACY_USB_BOX_MAX_PINS,
-            ControllerChoice::LegacyDue { .. } => 1..=LEGACY_DUE_MAX_OUTPUT,
+            ControllerChoice::CockpitXpUsbBox { .. } => 1..=COCKPITXP_USB_BOX_MAX_PINS,
+            ControllerChoice::CockpitXpDue { .. } => 1..=COCKPITXP_DUE_MAX_OUTPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
             _ => 1..=MAX_OUTPUT,
         }
@@ -424,10 +425,11 @@ pub(super) enum ControllerFile {
         own_start_lights: bool,
     },
     #[serde(rename = "legacy_arduino_due")]
-    LegacyDue {
+    CockpitXpDue {
         port: String,
     },
-    LegacyUsbBox {
+    #[serde(rename = "legacy_usb_box")]
+    CockpitXpUsbBox {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         box_number: Option<u8>,
     },
@@ -473,10 +475,10 @@ impl ControllerFile {
                 halts: options.halts,
                 own_start_lights: options.own_start_lights,
             },
-            ControllerChoice::LegacyDue { port } => {
-                ControllerFile::LegacyDue { port: port.clone() }
+            ControllerChoice::CockpitXpDue { port } => {
+                ControllerFile::CockpitXpDue { port: port.clone() }
             }
-            ControllerChoice::LegacyUsbBox { box_number } => ControllerFile::LegacyUsbBox {
+            ControllerChoice::CockpitXpUsbBox { box_number } => ControllerFile::CockpitXpUsbBox {
                 box_number: *box_number,
             },
             ControllerChoice::OsrpSerial { port } => {
@@ -856,13 +858,13 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_track_on_the_legacy_usb_box() {
+    fn reads_a_track_on_the_cockpitxp_usb_box() {
         let mut value = wired_track_json();
         value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 2});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.main_device().connection,
-            ControllerChoice::LegacyUsbBox {
+            ControllerChoice::CockpitXpUsbBox {
                 box_number: Some(2)
             }
         );
@@ -875,7 +877,7 @@ mod tests {
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.main_device().connection,
-            ControllerChoice::LegacyUsbBox { box_number: None }
+            ControllerChoice::CockpitXpUsbBox { box_number: None }
         );
         let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
         assert_eq!(

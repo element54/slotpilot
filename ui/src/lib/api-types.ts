@@ -1137,7 +1137,7 @@ export interface paths {
      * Set up the pins of the device under test
      * @description Each pin as an input (with its pull resistor), an output or off; a pin
      *     not listed is off. The connection to the device opens again with them,
-     *     which `GET` shows as connecting. Only for OSRP devices: the legacy
+     *     which `GET` shows as connecting. Only for OSRP devices: the Cockpit-XP
      *     controllers' pins are what they are.
      *
      *     Role: administrator.
@@ -14976,7 +14976,7 @@ export interface components {
       next: number;
       /**
        * @description Every pin of a device whose pins the test sets up (an OSRP device
-       *     or the Raspberry Pi's own pins), once connected; empty for the legacy controllers, whose pins are what
+       *     or the Raspberry Pi's own pins), once connected; empty for the Cockpit-XP controllers, whose pins are what
        *     they are, and the simulator.
        */
       pin_setup: components['schemas']['TestPin'][];

@@ -1,5 +1,5 @@
 //! The connections to the devices the chosen track profile names: the
-//! simulator, the legacy controller on a serial port, the legacy USB box, an
+//! simulator, the Cockpit-XP controller on a serial port, the Cockpit-XP USB box, an
 //! OSRP device on a serial port, on the network or over Bluetooth LE, the
 //! GPIO pins of the Raspberry Pi the service runs on, or an LED start light
 //! on a serial port.
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use slotpilot_cc::{Connection, Controller, Interruption, TrackEvent};
 use slotpilot_cc_adalight as adalight;
 use slotpilot_cc_carrera_cu as carrera_cu;
-use slotpilot_cc_legacy::{due, usbbox};
+use slotpilot_cc_cockpitxp::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
 use slotpilot_cc_rpigpio as rpigpio;
 use slotpilot_core::LockExt;
@@ -58,10 +58,10 @@ const CHECK_EVERY: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Device {
     /// The Arduino Due controller on this serial port.
-    LegacyDue(String),
+    CockpitXpDue(String),
     /// The USB box with this box number, or without one the only box
     /// plugged in.
-    LegacyUsbBox(Option<u8>),
+    CockpitXpUsbBox(Option<u8>),
     /// An OSRP device on this serial port.
     Osrp(String),
     /// An OSRP device on the network.
@@ -83,8 +83,8 @@ impl Device {
     /// What kind of controller it is.
     pub fn kind(&self) -> ControllerKind {
         match self {
-            Device::LegacyDue(_) => ControllerKind::LegacyDue,
-            Device::LegacyUsbBox(_) => ControllerKind::LegacyUsbBox,
+            Device::CockpitXpDue(_) => ControllerKind::CockpitXpDue,
+            Device::CockpitXpUsbBox(_) => ControllerKind::CockpitXpUsbBox,
             Device::Osrp(_) => ControllerKind::OsrpSerial,
             Device::OsrpTcp(_) => ControllerKind::OsrpTcp,
             Device::OsrpBle(_) => ControllerKind::OsrpBle,
@@ -98,11 +98,11 @@ impl Device {
     /// The serial port, for a device on one.
     pub fn port(&self) -> Option<&str> {
         match self {
-            Device::LegacyDue(port)
+            Device::CockpitXpDue(port)
             | Device::Osrp(port)
             | Device::Adalight(port)
             | Device::CarreraCu(port) => Some(port),
-            Device::LegacyUsbBox(_)
+            Device::CockpitXpUsbBox(_)
             | Device::OsrpTcp(_)
             | Device::OsrpBle(_)
             | Device::RpiGpio
@@ -113,7 +113,7 @@ impl Device {
     /// The box number asked for, for a USB box.
     pub fn box_number(&self) -> Option<u8> {
         match self {
-            Device::LegacyUsbBox(number) => *number,
+            Device::CockpitXpUsbBox(number) => *number,
             _ => None,
         }
     }
@@ -178,7 +178,7 @@ pub fn same_port(a: &str, b: &str) -> bool {
 pub enum Wanted {
     /// The simulator, playing the controller `SimOptions` say.
     Simulator(SimOptions),
-    /// A real device instead of the simulator: a legacy controller or an
+    /// A real device instead of the simulator: a Cockpit-XP controller or an
     /// OSRP device, wired as `config` says (boxed, as it is far larger
     /// than the others).
     Hardware {
@@ -240,8 +240,10 @@ impl Attach {
                     own_start_lights: options.own_start_lights,
                 });
             }
-            ControllerChoice::LegacyDue { port } => Device::LegacyDue(port.clone()),
-            ControllerChoice::LegacyUsbBox { box_number } => Device::LegacyUsbBox(*box_number),
+            ControllerChoice::CockpitXpDue { port } => Device::CockpitXpDue(port.clone()),
+            ControllerChoice::CockpitXpUsbBox { box_number } => {
+                Device::CockpitXpUsbBox(*box_number)
+            }
             ControllerChoice::OsrpSerial { port } => Device::Osrp(port.clone()),
             ControllerChoice::OsrpTcp { target } => Device::OsrpTcp(target.clone()),
             ControllerChoice::OsrpBle { uid } => Device::OsrpBle(uid.clone()),
@@ -841,7 +843,7 @@ impl Link {
             .is_some_and(|(a, b)| same_port(a, b));
         let same_box = matches!(
             (own, device),
-            (Device::LegacyUsbBox(a), Device::LegacyUsbBox(b))
+            (Device::CockpitXpUsbBox(a), Device::CockpitXpUsbBox(b))
                 if a.is_none() || b.is_none() || a == b
         );
         let uid = device.uid();
@@ -1343,12 +1345,12 @@ impl From<adalight::Adalight> for Opened {
     }
 }
 
-impl From<due::LegacyDue> for Opened {
-    fn from(legacy: due::LegacyDue) -> Opened {
-        let controller = legacy.controller;
+impl From<due::CockpitXpDue> for Opened {
+    fn from(cockpitxp: due::CockpitXpDue) -> Opened {
+        let controller = cockpitxp.controller;
         let closed = controller.clone();
         Opened {
-            connection: legacy.connection,
+            connection: cockpitxp.connection,
             box_number: None,
             address: None,
             ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
@@ -1360,8 +1362,8 @@ impl From<due::LegacyDue> for Opened {
     }
 }
 
-impl From<usbbox::LegacyUsbBox> for Opened {
-    fn from(usb_box: usbbox::LegacyUsbBox) -> Opened {
+impl From<usbbox::CockpitXpUsbBox> for Opened {
+    fn from(usb_box: usbbox::CockpitXpUsbBox) -> Opened {
         let controller = usb_box.controller;
         let closed = controller.clone();
         Opened {
@@ -1518,7 +1520,7 @@ pub fn hardware_opener(
     Box::new(move |device, config| {
         log.note(&format!("opening {device:?}"));
         let opened = match device {
-            Device::LegacyDue(path) => due::open_port(path)
+            Device::CockpitXpDue(path) => due::open_port(path)
                 .and_then(|port| {
                     due::start_at(
                         path,
@@ -1527,11 +1529,11 @@ pub fn hardware_opener(
                         due::Timing::default(),
                     )
                 })
-                .map(|legacy| logged_legacy_due(legacy, &log))
+                .map(|cockpitxp| logged_cockpitxp_due(cockpitxp, &log))
                 .map_err(Failure::from),
-            Device::LegacyUsbBox(number) => {
+            Device::CockpitXpUsbBox(number) => {
                 usbbox::open_with(*number, config, |transport| Tap::new(transport, log.sink()))
-                    .map(|usb_box| logged_legacy_usb_box(usb_box, &log))
+                    .map(|usb_box| logged_cockpitxp_usb_box(usb_box, &log))
                     .map_err(Failure::from)
             }
             Device::Osrp(port) => {
@@ -1613,28 +1615,28 @@ fn logged_carrera_cu(cu: carrera_cu::Cu, log: &ControllerLog) -> Opened {
 }
 
 /// An Arduino Due controller whose events go to `log`.
-fn logged_legacy_due(legacy: due::LegacyDue, log: &ControllerLog) -> Opened {
-    let board = legacy.controller.board();
+fn logged_cockpitxp_due(cockpitxp: due::CockpitXpDue, log: &ControllerLog) -> Opened {
+    let board = cockpitxp.controller.board();
     log.connected(&format!(
         "{} inputs, {} outputs, firmware {}",
         board.inputs(),
         board.outputs(),
-        legacy
+        cockpitxp
             .controller
             .firmware()
             .map_or("unknown".to_owned(), |f| f.to_string())
     ));
-    let controller = legacy.controller.clone();
-    log.watch(legacy.inputs, move || {
+    let controller = cockpitxp.controller.clone();
+    log.watch(cockpitxp.inputs, move || {
         controller.ended().map(|ended| ended.to_string())
     });
     let connection = Connection {
-        events: log.relay(legacy.connection.events),
-        controller: log.controller(legacy.connection.controller),
+        events: log.relay(cockpitxp.connection.events),
+        controller: log.controller(cockpitxp.connection.controller),
     };
-    Opened::from(due::LegacyDue {
+    Opened::from(due::CockpitXpDue {
         connection,
-        controller: legacy.controller,
+        controller: cockpitxp.controller,
         inputs: std::sync::mpsc::channel().1,
     })
 }
@@ -1686,7 +1688,7 @@ fn logged_osrp(device: osrp::Osrp, log: &ControllerLog) -> Opened {
 }
 
 /// A USB box whose events go to `log`.
-fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> Opened {
+fn logged_cockpitxp_usb_box(usb_box: usbbox::CockpitXpUsbBox, log: &ControllerLog) -> Opened {
     let identity = usb_box.controller.identity();
     log.connected(&format!(
         "box {}, {:?}, firmware {}",
@@ -1704,7 +1706,7 @@ fn logged_legacy_usb_box(usb_box: usbbox::LegacyUsbBox, log: &ControllerLog) -> 
         events: log.relay(usb_box.connection.events),
         controller: log.controller(usb_box.connection.controller),
     };
-    Opened::from(usbbox::LegacyUsbBox {
+    Opened::from(usbbox::CockpitXpUsbBox {
         connection,
         controller: usb_box.controller,
         inputs: std::sync::mpsc::channel().1,
@@ -2017,10 +2019,10 @@ pub(crate) mod tests {
     use std::thread;
     use std::time::Instant;
 
-    use slotpilot_cc_legacy::due::fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc_legacy::due::{OpenError, Timing, start};
-    use slotpilot_cc_legacy::usbbox;
-    use slotpilot_cc_legacy::usbbox::fake::{FakeBox, FakeBoxState};
+    use slotpilot_cc_cockpitxp::due::fake::{FakeBoard, FakeState, IDLE};
+    use slotpilot_cc_cockpitxp::due::{OpenError, Timing, start};
+    use slotpilot_cc_cockpitxp::usbbox;
+    use slotpilot_cc_cockpitxp::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_wiring::{Input, Level, Output};
     use slotpilot_store::{
         DeviceProfile, Grid, InputPin, LampOutput, LaneProfile, MAX_INPUT, MAX_OUTPUT, OutputPin,
@@ -2334,7 +2336,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The id of the main device of `legacy_due_track`.
+    /// The id of the main device of `cockpitxp_due_track`.
     fn due() -> slotpilot_store::DeviceId {
         slotpilot_store::DeviceId::new("due").unwrap()
     }
@@ -2349,7 +2351,7 @@ pub(crate) mod tests {
 
     /// Two lanes on inputs 1 and 2, relays on outputs 3 and 4, chaos
     /// buttons on input 5 (lane 2) and 6 (no lane).
-    fn legacy_due_track(port: &str) -> TrackProfile {
+    fn cockpitxp_due_track(port: &str) -> TrackProfile {
         let lane = |sensor: u8, relay: u8| LaneProfile {
             color: "#ff0000".into(),
             min_lap: Duration::from_secs(1),
@@ -2371,7 +2373,7 @@ pub(crate) mod tests {
                 ..DeviceProfile::new(
                     due(),
                     "Due",
-                    ControllerChoice::LegacyDue { port: port.into() },
+                    ControllerChoice::CockpitXpDue { port: port.into() },
                 )
             }],
             buttons: vec![
@@ -2389,7 +2391,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_track_hands_its_start_lights_to_the_controller() {
-        let mut track = legacy_due_track("/dev/ttyACM0");
+        let mut track = cockpitxp_due_track("/dev/ttyACM0");
         let Wanted::Hardware { config, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
@@ -2425,7 +2427,7 @@ pub(crate) mod tests {
 
     #[test]
     fn start_lights_keep_their_type_and_ambers() {
-        let mut track = legacy_due_track("/dev/ttyACM0");
+        let mut track = cockpitxp_due_track("/dev/ttyACM0");
         track.main_device_mut().start_lights = vec![
             StartLight::Outputs {
                 light_type: LightType::TrafficLight,
@@ -2472,14 +2474,14 @@ pub(crate) mod tests {
         );
     }
 
-    /// `legacy_due_track` with a USB box `relays` that pauses the race
+    /// `cockpitxp_due_track` with a USB box `relays` that pauses the race
     /// when it fails and has nothing on it yet.
     fn with_relays() -> TrackProfile {
-        let mut track = legacy_due_track("/dev/ttyACM0");
+        let mut track = cockpitxp_due_track("/dev/ttyACM0");
         track.devices.push(DeviceProfile::new(
             relays(),
             "Relays",
-            ControllerChoice::LegacyUsbBox {
+            ControllerChoice::CockpitXpUsbBox {
                 box_number: Some(2),
             },
         ));
@@ -2526,7 +2528,7 @@ pub(crate) mod tests {
         assert_eq!(ids, [due(), relays()]);
 
         let (device, due_config) = hardware(&wanted[0].1);
-        assert_eq!(*device, Device::LegacyDue("/dev/ttyACM0".into()));
+        assert_eq!(*device, Device::CockpitXpDue("/dev/ttyACM0".into()));
         assert_eq!(due_config.lanes.len(), 2);
         assert_eq!(due_config.lanes[0].sensor.unwrap().number, 1);
         assert_eq!(due_config.lanes[0].power, None);
@@ -2540,7 +2542,7 @@ pub(crate) mod tests {
         assert!(due_config.start_lights.is_empty());
 
         let (device, relay_config) = hardware(&wanted[1].1);
-        assert_eq!(*device, Device::LegacyUsbBox(Some(2)));
+        assert_eq!(*device, Device::CockpitXpUsbBox(Some(2)));
         assert_eq!(relay_config.lanes.len(), 2);
         assert!(relay_config.lanes.iter().all(|lane| lane.sensor.is_none()));
         assert_eq!(relay_config.lanes[0].power.unwrap().number, 3);
@@ -2617,7 +2619,7 @@ pub(crate) mod tests {
     fn a_device_without_pins_is_connected_all_the_same() {
         let wanted = wanted_devices(&with_relays());
         let (device, config) = hardware(&wanted[1].1);
-        assert_eq!(*device, Device::LegacyUsbBox(Some(2)));
+        assert_eq!(*device, Device::CockpitXpUsbBox(Some(2)));
         assert_eq!(config.lanes.len(), 2);
         assert!(
             config
@@ -2690,7 +2692,7 @@ pub(crate) mod tests {
         assert_eq!(
             wanted_devices(&track)[1].1,
             Wanted::Unusable(
-                ControllerKind::LegacyUsbBox,
+                ControllerKind::CockpitXpUsbBox,
                 ControllerError::Wiring,
                 "device \"relays\": output 3 is wired to a lamp and another load".into()
             )
@@ -2699,11 +2701,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_track_asks_for_its_controller_and_wiring() {
-        let mut track = legacy_due_track("/dev/ttyACM0");
+        let mut track = cockpitxp_due_track("/dev/ttyACM0");
         let Wanted::Hardware { device, config, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
-        assert_eq!(device, Device::LegacyDue("/dev/ttyACM0".into()));
+        assert_eq!(device, Device::CockpitXpDue("/dev/ttyACM0".into()));
         assert_eq!(config.lanes.len(), 2);
         assert_eq!(config.lanes[1].sensor.unwrap().number, 2);
         assert_eq!(config.lanes[1].sensor.unwrap().active, Level::Low);
@@ -2755,7 +2757,7 @@ pub(crate) mod tests {
         };
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::CockpitXpDue, ControllerError::Wiring, _)
         ));
         track.lanes[1].refuel = LaneRefuel::StartFinish;
 
@@ -2787,7 +2789,7 @@ pub(crate) mod tests {
         track.lanes[0].timing_points[0].sensor = None;
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::CockpitXpDue, ControllerError::Wiring, _)
         ));
         track.lanes[0].timing_points.clear();
         track.lanes[0].speed_trap = Some(SpeedTrap::Sensors {
@@ -2797,7 +2799,7 @@ pub(crate) mod tests {
         });
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::CockpitXpDue, ControllerError::Wiring, _)
         ));
         track.lanes[0].speed_trap = None;
         track.lanes[1].speed_trap = None;
@@ -2805,14 +2807,14 @@ pub(crate) mod tests {
         track.lanes[0].sensor = None;
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyDue, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::CockpitXpDue, ControllerError::Wiring, _)
         ));
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox {
             box_number: Some(2),
         };
         assert!(matches!(
             wanted(&track),
-            Wanted::Unusable(ControllerKind::LegacyUsbBox, ControllerError::Wiring, _)
+            Wanted::Unusable(ControllerKind::CockpitXpUsbBox, ControllerError::Wiring, _)
         ));
         track.main_device_mut().connection = ControllerChoice::default();
         assert_eq!(wanted(&track), Wanted::Simulator(SimOptions::default()));
@@ -2830,22 +2832,22 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_track_on_the_legacy_usb_box_asks_for_the_box_by_its_number() {
-        let mut track = legacy_due_track("");
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
+    fn a_track_on_the_cockpitxp_usb_box_asks_for_the_box_by_its_number() {
+        let mut track = cockpitxp_due_track("");
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox {
             box_number: Some(2),
         };
         let Wanted::Hardware { device, config, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
-        assert_eq!(device, Device::LegacyUsbBox(Some(2)));
+        assert_eq!(device, Device::CockpitXpUsbBox(Some(2)));
         assert_eq!(config.lanes[1].sensor.unwrap().number, 2);
         // Without a number: whichever single box is plugged in.
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox { box_number: None };
         let Wanted::Hardware { device, .. } = wanted(&track) else {
             panic!("hardware expected");
         };
-        assert_eq!(device, Device::LegacyUsbBox(None));
+        assert_eq!(device, Device::CockpitXpUsbBox(None));
     }
 
     #[test]
@@ -2879,8 +2881,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn says_why_a_legacy_usb_box_cannot_be_opened() {
-        use slotpilot_cc_legacy::usbbox::OpenError as BoxError;
+    fn says_why_a_cockpitxp_usb_box_cannot_be_opened() {
+        use slotpilot_cc_cockpitxp::usbbox::OpenError as BoxError;
         use std::io::{Error, ErrorKind};
         for (error, code) in [
             (BoxError::NotFound, ControllerError::NotFound),
@@ -2906,13 +2908,13 @@ pub(crate) mod tests {
         }
     }
 
-    /// Opens a fake legacy controller for every port but `missing`, where
+    /// Opens a fake Cockpit-XP controller for every port but `missing`, where
     /// nothing answers; each fake's state comes out of the channel. Fake
-    /// USB boxes are only there with [`fake_legacy_usb_box_opener`].
-    pub(crate) fn fake_legacy_due_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
+    /// USB boxes are only there with [`fake_cockpitxp_usb_box_opener`].
+    pub(crate) fn fake_cockpitxp_due_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeState>>>) {
         let (sender, boards) = mpsc::channel();
         let opener: Opener = Box::new(move |device, config| {
-            let Device::LegacyDue(port) = device else {
+            let Device::CockpitXpDue(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
             if port == "missing" {
@@ -2927,16 +2929,16 @@ pub(crate) mod tests {
         (opener, boards)
     }
 
-    /// Opens a fake legacy controller on every port but `missing`, where
+    /// Opens a fake Cockpit-XP controller on every port but `missing`, where
     /// nothing answers, each fake's port and state sent to `boards`; a port
     /// named `…-once` answers only the first time, as a board that stays
     /// lost. Their clocks follow the host's, so the service can match them.
-    pub(crate) fn fake_legacy_due_opener_to(
+    pub(crate) fn fake_cockpitxp_due_opener_to(
         boards: mpsc::Sender<(String, Arc<Mutex<FakeState>>)>,
     ) -> Opener {
         let mut opened = false;
         Box::new(move |device, config| {
-            let Device::LegacyDue(port) = device else {
+            let Device::CockpitXpDue(port) = device else {
                 return Err(usbbox::OpenError::NotFound.into());
             };
             if port == "missing" || (port.ends_with("-once") && opened) {
@@ -2962,11 +2964,11 @@ pub(crate) mod tests {
 
     /// Opens a fake USB box with box number 1, asked for by its number or
     /// without one; there is no other box.
-    pub(crate) fn fake_legacy_usb_box_opener() -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>)
-    {
+    pub(crate) fn fake_cockpitxp_usb_box_opener()
+    -> (Opener, mpsc::Receiver<Arc<Mutex<FakeBoxState>>>) {
         let (sender, boxes) = mpsc::channel();
         let opener: Opener = Box::new(move |device, config| {
-            let Device::LegacyUsbBox(None | Some(1)) = device else {
+            let Device::CockpitXpUsbBox(None | Some(1)) = device else {
                 return Err(usbbox::OpenError::NoSuchBox(2).into());
             };
             let (fake, state) = FakeBox::new();
@@ -3038,7 +3040,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpBle { uid: "F00D".into() };
         harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(Link::connected);
@@ -3081,7 +3083,7 @@ pub(crate) mod tests {
             ),
             mpsc::channel().1,
         );
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpBle { uid: "F00D".into() };
         harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(|link| link.status().state == DeviceState::Failed);
@@ -3121,7 +3123,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
@@ -3165,7 +3167,7 @@ pub(crate) mod tests {
         let folder = tempfile::tempdir().unwrap();
         let log = log_in(folder.path());
         let log = log.for_device(link.name());
-        let track = legacy_due_track("/nowhere");
+        let track = cockpitxp_due_track("/nowhere");
         link.want(due(), wanted(&track));
         log.note("opening");
         // The same device under another id stays connected.
@@ -3189,7 +3191,7 @@ pub(crate) mod tests {
             mpsc::channel().1,
         );
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Address {
                 host: "127.0.0.1".into(),
@@ -3224,7 +3226,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_device_asked_for_by_its_uid_shows_it() {
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpTcp {
             target: OsrpTarget::Uid("7C1F".into()),
         };
@@ -3241,7 +3243,7 @@ pub(crate) mod tests {
         let (opener, devices) = fake_osrp_opener();
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
         };
@@ -3300,13 +3302,13 @@ pub(crate) mod tests {
             },
             None,
         );
-        let legacy = start(
+        let cockpitxp = start(
             Tap::new(board, log.sink()),
             WiringConfig::new(vec![lane]),
             timing(),
         )
         .unwrap();
-        let opened = logged_legacy_due(legacy, &log);
+        let opened = logged_cockpitxp_due(cockpitxp, &log);
         log_with(&log, "connected: 32 inputs, 15 outputs, firmware 1.5");
         state.lock().unwrap().event(IDLE & !0b1);
         assert!(matches!(
@@ -3329,7 +3331,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_logged_legacy_usb_box_names_itself() {
+    fn a_logged_cockpitxp_usb_box_names_itself() {
         let folder = tempfile::tempdir().unwrap();
         let log = log_in(folder.path());
         let (fake, _state) = FakeBox::new();
@@ -3343,7 +3345,7 @@ pub(crate) mod tests {
             timing,
         )
         .unwrap();
-        let _opened = logged_legacy_usb_box(usb_box, &log);
+        let _opened = logged_cockpitxp_usb_box(usb_box, &log);
         let text = log_with(&log, "connected: box 1, ");
         assert!(text.contains("\t\t→ "), "{text}");
     }
@@ -3358,7 +3360,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// A connection thread whose legacy controllers are fakes; each opened
+    /// A connection thread whose Cockpit-XP controllers are fakes; each opened
     /// one's state comes out of the returned channel, and opening fails
     /// for a port named `missing`.
     struct Harness {
@@ -3371,7 +3373,7 @@ pub(crate) mod tests {
 
     impl Harness {
         fn new() -> Harness {
-            let (opener, boards) = fake_legacy_due_opener();
+            let (opener, boards) = fake_cockpitxp_due_opener();
             Harness::with(opener, boards)
         }
 
@@ -3448,7 +3450,7 @@ pub(crate) mod tests {
         let stand_in = links.main();
         assert!(stand_in.simulated());
 
-        let track = legacy_due_track("/dev/ttyACM0");
+        let track = cockpitxp_due_track("/dev/ttyACM0");
         links.want(&track);
         let main = links.main();
         assert!(same_link(&main, &stand_in));
@@ -3472,7 +3474,7 @@ pub(crate) mod tests {
         assert_eq!((id.as_str(), unchanged), ("main", generation));
 
         // Another device is connected anew on the same link.
-        links.want(&legacy_due_track("/dev/ttyACM1"));
+        links.want(&cockpitxp_due_track("/dev/ttyACM1"));
         assert!(same_link(&links.main(), &stand_in));
         let (id, _, next) = main.current().unwrap();
         assert_eq!(id, due());
@@ -3500,7 +3502,10 @@ pub(crate) mod tests {
         assert!(links.main().is_main());
         let (id, wanted, generation) = relay_link.current().unwrap();
         assert_eq!(id, relays());
-        assert_eq!(hardware(&wanted.unwrap()).0, &Device::LegacyUsbBox(Some(2)));
+        assert_eq!(
+            hardware(&wanted.unwrap()).0,
+            &Device::CockpitXpUsbBox(Some(2))
+        );
 
         // Renamed, the box keeps its link and stays connected.
         let power = slotpilot_store::DeviceId::new("power").unwrap();
@@ -3512,7 +3517,7 @@ pub(crate) mod tests {
         assert_eq!(spawned.lock().unwrap().len(), 2);
 
         // A track without it stops its link.
-        links.want(&legacy_due_track("/dev/ttyACM0"));
+        links.want(&cockpitxp_due_track("/dev/ttyACM0"));
         assert_eq!(relay_link.current(), None);
         let ids: Vec<_> = links.all().into_iter().map(|(id, _)| id).collect();
         assert_eq!(ids, [due()]);
@@ -3569,17 +3574,17 @@ pub(crate) mod tests {
             })
         };
         let cases = [
-            (Device::LegacyDue("/dev/ttyACM0".into()), vec!["due"]),
-            (Device::LegacyDue("com3".into()), vec!["com"]),
-            (Device::LegacyDue(r"\\.\COM3".into()), vec!["com"]),
+            (Device::CockpitXpDue("/dev/ttyACM0".into()), vec!["due"]),
+            (Device::CockpitXpDue("com3".into()), vec!["com"]),
+            (Device::CockpitXpDue(r"\\.\COM3".into()), vec!["com"]),
             // A port is a port, whatever is tested on it.
-            (Device::LegacyDue("/dev/ttyACM1".into()), vec!["serial"]),
+            (Device::CockpitXpDue("/dev/ttyACM1".into()), vec!["serial"]),
             (Device::Osrp("/dev/ttyACM0".into()), vec!["due"]),
-            (Device::LegacyDue("/dev/ttyACM9".into()), vec![]),
-            (Device::LegacyUsbBox(Some(2)), vec!["box"]),
-            (Device::LegacyUsbBox(Some(3)), vec![]),
+            (Device::CockpitXpDue("/dev/ttyACM9".into()), vec![]),
+            (Device::CockpitXpUsbBox(Some(2)), vec!["box"]),
+            (Device::CockpitXpUsbBox(Some(3)), vec![]),
             // Without a number, any box may answer.
-            (Device::LegacyUsbBox(None), vec!["box"]),
+            (Device::CockpitXpUsbBox(None), vec!["box"]),
             (address("10.0.0.5"), vec!["host"]),
             (address("10.0.0.6"), vec![]),
             (Device::OsrpTcp(OsrpTarget::Uid("7C1F".into())), vec!["uid"]),
@@ -3615,8 +3620,8 @@ pub(crate) mod tests {
     fn a_simulator_link_is_never_suspended_for_a_connector_test() {
         let links = Links::default();
         for device in [
-            Device::LegacyDue("/dev/ttyACM0".into()),
-            Device::LegacyUsbBox(None),
+            Device::CockpitXpDue("/dev/ttyACM0".into()),
+            Device::CockpitXpUsbBox(None),
         ] {
             assert!(links.suspend_matching(&device).is_empty());
         }
@@ -3641,7 +3646,7 @@ pub(crate) mod tests {
         );
         assert!(link.connected());
         // Another one is connected anew, under its id.
-        let track = legacy_due_track("/dev/ttyACM0");
+        let track = cockpitxp_due_track("/dev/ttyACM0");
         link.want(due(), wanted(&track));
         let (id, _, next) = link.current().unwrap();
         assert_eq!((id, next), (due(), generation + 1));
@@ -3663,18 +3668,18 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn connects_the_legacy_due_and_passes_its_events_on() {
+    fn connects_the_cockpitxp_due_and_passes_its_events_on() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
         harness
             .link
-            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
+            .want(due(), wanted(&cockpitxp_due_track("/dev/ttyACM0")));
         assert_eq!(harness.link.status().state, DeviceState::Connecting);
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(Link::connected);
         let status = harness.link.status();
-        assert_eq!(status.kind, ControllerKind::LegacyDue);
+        assert_eq!(status.kind, ControllerKind::CockpitXpDue);
         assert_eq!(status.port.as_deref(), Some("/dev/ttyACM0"));
         assert!(!harness.link.simulated());
 
@@ -3703,19 +3708,19 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn connects_the_legacy_usb_box_and_passes_its_events_on() {
-        let (opener, boxes) = fake_legacy_usb_box_opener();
+    fn connects_the_cockpitxp_usb_box_and_passes_its_events_on() {
+        let (opener, boxes) = fake_cockpitxp_usb_box_opener();
         let harness = Harness::with(opener, mpsc::channel().1);
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("");
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
+        let mut track = cockpitxp_due_track("");
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox { box_number: None };
         harness.link.want(track.main_device().id, wanted(&track));
         // Without a number, the box's own shows once it is connected.
         assert_eq!(harness.link.status().box_number, None);
         let fake = boxes.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         let status = harness.link.status();
-        assert_eq!(status.kind, ControllerKind::LegacyUsbBox);
+        assert_eq!(status.kind, ControllerKind::CockpitXpUsbBox);
         assert_eq!(status.port, None);
         assert_eq!(status.box_number, Some(1));
         assert!(!harness.link.simulated());
@@ -3727,7 +3732,7 @@ pub(crate) mod tests {
         ));
 
         // Another box number: none is plugged in.
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox {
             box_number: Some(2),
         };
         harness.link.want(track.main_device().id, wanted(&track));
@@ -3737,9 +3742,9 @@ pub(crate) mod tests {
         assert_eq!(status.box_number, Some(2));
     }
 
-    /// `legacy_due_track` on the Raspberry Pi's own pins, each ten higher.
+    /// `cockpitxp_due_track` on the Raspberry Pi's own pins, each ten higher.
     fn gpio_track() -> TrackProfile {
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::RpiGpio;
         for lane in &mut track.lanes {
             for pin in lane.sensor.iter_mut() {
@@ -3818,7 +3823,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_usb_box_is_let_go_before_it_is_opened_again() {
-        let (mut open, boxes) = fake_legacy_usb_box_opener();
+        let (mut open, boxes) = fake_cockpitxp_usb_box_opener();
         let (sender, let_go) = mpsc::channel();
         // Everyone who had a controller keeps it, as the race and the
         // controller log do.
@@ -3837,11 +3842,11 @@ pub(crate) mod tests {
             Ok(opened)
         });
         let harness = Harness::with(opener, mpsc::channel().1);
-        let mut track = legacy_due_track("");
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox { box_number: None };
+        let mut track = cockpitxp_due_track("");
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox { box_number: None };
         harness.link.want(track.main_device().id, wanted(&track));
         harness.wait_for(Link::connected);
-        track.main_device_mut().connection = ControllerChoice::LegacyUsbBox {
+        track.main_device_mut().connection = ControllerChoice::CockpitXpUsbBox {
             box_number: Some(1),
         };
         harness.link.want(track.main_device().id, wanted(&track));
@@ -3854,7 +3859,7 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Changed));
         harness
             .link
-            .want(due(), wanted(&legacy_due_track("missing")));
+            .want(due(), wanted(&cockpitxp_due_track("missing")));
         harness.until(|report| matches!(report, Report::Changed));
         let status = harness.link.status();
         assert_eq!(status.state, DeviceState::Failed);
@@ -3871,7 +3876,7 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Changed));
         harness
             .link
-            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
+            .want(due(), wanted(&cockpitxp_due_track("/dev/ttyACM0")));
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
         board.lock().unwrap().unplugged = true;
@@ -3893,12 +3898,12 @@ pub(crate) mod tests {
         harness.until(|report| matches!(report, Report::Changed));
         harness
             .link
-            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
+            .want(due(), wanted(&cockpitxp_due_track("/dev/ttyACM0")));
         let board = harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
 
         harness.link.suspend(true);
-        // The legacy controller is handed back, so its port closes.
+        // The Cockpit-XP controller is handed back, so its port closes.
         harness.until(|report| matches!(report, Report::Attached));
         harness.wait_for(|link| link.status().state == DeviceState::Testing);
         assert!(!harness.link.connected());
@@ -3918,7 +3923,7 @@ pub(crate) mod tests {
 
         harness
             .link
-            .want(due(), wanted(&legacy_due_track("/dev/ttyACM0")));
+            .want(due(), wanted(&cockpitxp_due_track("/dev/ttyACM0")));
         harness.link.suspend(false);
         harness.boards.recv_timeout(WAIT).unwrap();
         harness.wait_for(Link::connected);
@@ -3928,7 +3933,7 @@ pub(crate) mod tests {
     fn a_profile_that_cannot_be_used_shows_why() {
         let harness = Harness::new();
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("/dev/ttyACM0");
+        let mut track = cockpitxp_due_track("/dev/ttyACM0");
         track.lanes[1].sensor = None;
         harness.link.want(track.main_device().id, wanted(&track));
         harness.until(|report| matches!(report, Report::Changed));
@@ -3943,7 +3948,7 @@ pub(crate) mod tests {
         devices: &mpsc::Receiver<Arc<Mutex<osrp::fake::FakeState>>>,
     ) -> Arc<Mutex<osrp::fake::FakeState>> {
         harness.until(|report| matches!(report, Report::Changed));
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpSerial {
             port: "/dev/ttyACM1".into(),
         };
@@ -4195,7 +4200,7 @@ pub(crate) mod tests {
     }
 
     fn osrp_track(port: &str) -> TrackProfile {
-        let mut track = legacy_due_track("");
+        let mut track = cockpitxp_due_track("");
         track.main_device_mut().connection = ControllerChoice::OsrpSerial { port: port.into() };
         track
     }

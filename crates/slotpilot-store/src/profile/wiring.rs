@@ -646,7 +646,7 @@ mod tests {
     };
 
     /// A track of two lanes on a Control Unit on its cable (`cu`), with a
-    /// Legacy Arduino Due beside it (`due`).
+    /// Cockpit-XP Arduino Due beside it (`due`).
     fn control_unit_track() -> serde_json::Value {
         let mut value = crate::profile::test_support::track_json();
         value["devices"] = json!([
@@ -788,7 +788,7 @@ mod tests {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(
             profile.main_device().connection,
-            ControllerChoice::LegacyDue {
+            ControllerChoice::CockpitXpDue {
                 port: "/dev/ttyACM0".into()
             }
         );
@@ -1157,7 +1157,7 @@ mod tests {
             json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
         assert!(invalid(track(lamp_on_a_relay)));
 
-        // The legacy controller has no input above 64 and no output above 16.
+        // The Cockpit-XP controller has no input above 64 and no output above 16.
         let mut value = wired_track_json();
         value["lanes"][0]["sensor"]["input"] = json!(65);
         assert!(invalid(track(value)));

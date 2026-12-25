@@ -3474,7 +3474,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "slotpilot-cc-legacy"
+name = "slotpilot-cc-cockpitxp"
 version = "0.2.0"
 dependencies = [
  "nusb",
@@ -3592,7 +3592,7 @@ dependencies = [
  "slotpilot-cc",
  "slotpilot-cc-adalight",
  "slotpilot-cc-carrera-cu",
- "slotpilot-cc-legacy",
+ "slotpilot-cc-cockpitxp",
  "slotpilot-cc-osrp",
  "slotpilot-cc-rpigpio",
  "slotpilot-cc-sim",

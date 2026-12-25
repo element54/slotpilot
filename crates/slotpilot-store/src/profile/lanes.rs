@@ -347,7 +347,7 @@ mod tests {
         )));
         assert!(invalid(with_refuel(json!({"kind": "zone",
             "entry": {"device": "main", "input": 10, "active": "low"}, "exit": {"device": "main", "input": 10, "active": "high"}}))));
-        // The legacy controller has no input above 64.
+        // The Cockpit-XP controller has no input above 64.
         assert!(invalid(with_refuel(
             json!({"kind": "sensor", "sensor": {"device": "main", "input": 65, "active": "low"}})
         )));

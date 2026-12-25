@@ -45,7 +45,7 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 | `slotpilot-core` | Race logic: modes, laps, times, fuel, qualifying, scoring. No hardware or network code | – |
 | `slotpilot-cc` | Circuit Connector: common trait for all track controllers (read events, switch outputs) | core |
 | `slotpilot-cc-sim` | Simulator connector: passes triggered by race control's keys (or `POST /api/commands`) | cc |
-| `slotpilot-cc-legacy` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
+| `slotpilot-cc-cockpitxp` | Connectors for legacy controllers with their original firmware: `due` (Arduino Due over USB serial) and `usbbox` (the USB box over USB, through `nusb`) | cc, cc-wiring |
 | `slotpilot-cc-wiring` | What the wired connectors share (listed below the table) | cc |
 | `slotpilot-cc-osrp` | Connector for devices that speak OSRP (Open Slot Racing Protocol, spec in the `osrp/` submodule, as of its commit `94d7838`) on a serial port, over TCP or over Bluetooth LE; described in [The OSRP connector](#the-osrp-connector) below | cc, cc-wiring |
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on (details below the table) | cc, cc-wiring |
@@ -53,7 +53,7 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 | `slotpilot-cc-carrera-cu` | Connectors for the Carrera Digital 124/132 Control Unit on its serial cable or over Bluetooth LE (details below the table) | cc, cc-wiring |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export; extension packages and the built-in themes | core |
 | `slotpilot-import` | Reads the data of other race programs into one neutral model; knows neither the server nor the store ([data-import.md](data-import.md)) | – |
-| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-legacy, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, store, control |
+| `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-cockpitxp, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, store, control |
 | `slotpilot-control` | What the service and the program that starts it agree on: the control channel's lines, environment variables and exit code, the default address and data folder, opening the browser and folders | – |
 | `slotpilot-tray` | Desktop tray program that starts, shows and ends the service; the service itself stays free of GUI dependencies | control |
 

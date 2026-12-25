@@ -142,7 +142,7 @@ impl<P: Read + Write> Link<P> {
                 Ok(n) => {
                     heard = Instant::now();
                     if let Some(response) = self.decoder.push(&buffer[..n]) {
-                        tracing::debug!("Legacy Arduino Due: an answer came late");
+                        tracing::debug!("Cockpit-XP Arduino Due: an answer came late");
                         return Some(response);
                     }
                 }
@@ -170,7 +170,7 @@ impl<P: Read + Write> Link<P> {
             }
         }
         if dropped > 0 {
-            tracing::debug!("Legacy Arduino Due: dropped {dropped} bytes that came too late");
+            tracing::debug!("Cockpit-XP Arduino Due: dropped {dropped} bytes that came too late");
         }
         dropped
     }
@@ -180,7 +180,7 @@ impl<P: Read + Write> Link<P> {
         let skipped = self.decoder.skipped();
         if skipped > self.skipped {
             tracing::debug!(
-                "Legacy Arduino Due: skipped {} bytes that fit no answer",
+                "Cockpit-XP Arduino Due: skipped {} bytes that fit no answer",
                 skipped - self.skipped
             );
             self.skipped = skipped;

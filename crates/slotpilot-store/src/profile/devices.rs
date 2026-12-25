@@ -318,7 +318,7 @@ fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
     use ControllerChoice::*;
     fn port(choice: &ControllerChoice) -> Option<&str> {
         match choice {
-            LegacyDue { port }
+            CockpitXpDue { port }
             | OsrpSerial { port, .. }
             | Adalight { port, .. }
             | CarreraCuSerial { port } => Some(port),
@@ -342,7 +342,7 @@ fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
         return a.eq_ignore_ascii_case(b);
     }
     match (a, b) {
-        (LegacyUsbBox { box_number: a }, LegacyUsbBox { box_number: b }) => a == b,
+        (CockpitXpUsbBox { box_number: a }, CockpitXpUsbBox { box_number: b }) => a == b,
         (RpiGpio, RpiGpio) => true,
         (
             OsrpTcp {

@@ -28,7 +28,7 @@ fn the_pins_of_a_device_are_known_after_it_connected() {
 /// A track with its main device on the simulator and an OSRP device
 /// `relays` on the serial port `port`.
 fn choose_track_with_serial_relays(app: &App, folder: &TempDir, port: &str) -> DeviceId {
-    let mut track: Value = serde_json::from_str(LEGACY_DUE_TRACK).unwrap();
+    let mut track: Value = serde_json::from_str(COCKPITXP_DUE_TRACK).unwrap();
     track["devices"].as_array_mut().unwrap().push(json!({
         "id": "relays", "name": "Relays",
         "connection": {"kind": "osrp_serial", "port": port},
@@ -79,8 +79,8 @@ fn a_device_connected_before_its_port_was_kept_is_known_by_its_saved_track() {
 }
 
 #[test]
-fn the_pins_of_a_legacy_controller_are_known_after_it_connected() {
-    use slotpilot_cc_legacy::{due, usbbox};
+fn the_pins_of_a_cockpitxp_controller_are_known_after_it_connected() {
+    use slotpilot_cc_cockpitxp::{due, usbbox};
     use slotpilot_cc_wiring::WiringConfig;
     let (app, _events, _folder) = app();
     // A USB box with 12 inputs and 4 outputs, box number 3.
@@ -116,14 +116,14 @@ fn the_pins_of_a_legacy_controller_are_known_after_it_connected() {
     // The Arduino Due with 47 inputs, by its port; the track now uses it.
     let (board, state) = due::fake::FakeBoard::new();
     state.lock().unwrap().board = [0x0E, 0x0E];
-    let legacy = due::start_at(
+    let cockpitxp = due::start_at(
         "/dev/ttyACM0",
         board,
         WiringConfig::new(vec![]),
         due::Timing::default(),
     )
     .unwrap();
-    app.attach(&main_id(&app), legacy.controller.clone());
+    app.attach(&main_id(&app), cockpitxp.controller.clone());
     let known = app.known_pins(Some("standard"), None).unwrap();
     assert_eq!(known.device_id, "legacy-due:/dev/ttyACM0");
     assert_eq!(known.pins.len(), 47);
@@ -131,10 +131,10 @@ fn the_pins_of_a_legacy_controller_are_known_after_it_connected() {
 }
 
 #[test]
-fn a_track_on_the_legacy_due_needs_it_connected() {
+fn a_track_on_the_cockpitxp_due_needs_it_connected() {
     let (app, _events, folder) = app();
     assert_eq!(status(&app)["devices"][0]["kind"], "simulator");
-    choose_legacy_due_track(&app, &folder);
+    choose_cockpitxp_due_track(&app, &folder);
     assert_eq!(
         status(&app)["devices"],
         json!([{
@@ -174,8 +174,8 @@ fn a_track_on_the_legacy_due_needs_it_connected() {
 
 /// A car passes on `lane`'s sensor (inputs 1 and 2) a while after the
 /// last event, and leaves it.
-fn fake_pass(board: &Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>, lane: u32) {
-    use slotpilot_cc_legacy::due::fake::IDLE;
+fn fake_pass(board: &Arc<Mutex<slotpilot_cc_cockpitxp::due::fake::FakeState>>, lane: u32) {
+    use slotpilot_cc_cockpitxp::due::fake::IDLE;
     let mut board = board.lock().unwrap();
     board.now += 200;
     board.event(IDLE & !(1 << lane));
@@ -184,9 +184,9 @@ fn fake_pass(board: &Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>, lane
 }
 
 #[test]
-fn a_race_runs_on_the_legacy_due_and_survives_a_lost_connection() {
+fn a_race_runs_on_the_cockpitxp_due_and_survives_a_lost_connection() {
     let (app, _events, folder) = app();
-    let (opener, boards) = crate::connector::tests::fake_legacy_due_opener();
+    let (opener, boards) = crate::connector::tests::fake_cockpitxp_due_opener();
     let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
     let thread_app = app.clone();
     let thread = std::thread::spawn(move || {
@@ -200,12 +200,12 @@ fn a_race_runs_on_the_legacy_due_and_survives_a_lost_connection() {
         );
     });
 
-    choose_legacy_due_track(&app, &folder);
+    choose_cockpitxp_due_track(&app, &folder);
     let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
     wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
     // Power on while the race runs.
-    wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b1100));
+    wait_for_cockpitxp_due(&board, |b| b.outputs.last() == Some(&0b1100));
     fake_pass(&board, 0);
     wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 1);
 
@@ -236,9 +236,9 @@ fn a_race_runs_on_the_legacy_due_and_survives_a_lost_connection() {
     // stays off until race control resumes.
     let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
     wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
-    wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0));
+    wait_for_cockpitxp_due(&board, |b| b.outputs.last() == Some(&0));
     app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
-    wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b1100));
+    wait_for_cockpitxp_due(&board, |b| b.outputs.last() == Some(&0b1100));
     fake_pass(&board, 0);
     let snapshot = wait_for_snapshot(&app, |s| s["standings"][0]["laps"] == 2);
     // The lap goes on from the race clock, not from the new board's.
@@ -249,7 +249,7 @@ fn a_race_runs_on_the_legacy_due_and_survives_a_lost_connection() {
     thread.join().unwrap();
 }
 
-/// A track on three legacy controllers: the main one with the
+/// A track on three Cockpit-XP controllers: the main one with the
 /// sensors and lane 1's relay (output 3), "relays" (pausing the race
 /// when it fails) with lane 2's relay (output 4), and "lights" (only
 /// warning) with a start light's red lamps on outputs 1 to 5.
@@ -278,17 +278,17 @@ const THREE_DUES_TRACK: &str = r##"{
         ]
     }"##;
 
-type Board = Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>;
+type Board = Arc<Mutex<slotpilot_cc_cockpitxp::due::fake::FakeState>>;
 
 /// `app` with a thread per device as the service has, each opening
-/// fake legacy controllers, whose ports and states come out of the
+/// fake Cockpit-XP controllers, whose ports and states come out of the
 /// channel.
 fn spawn_fake_dues(app: &App) -> std::sync::mpsc::Receiver<(String, Board)> {
     let (sender, boards) = std::sync::mpsc::channel();
     let thread_app = app.clone();
     app.links().spawn_with(move |_id, link| {
         let (app, link) = (thread_app.clone(), link.clone());
-        let open = crate::connector::tests::fake_legacy_due_opener_to(sender.clone());
+        let open = crate::connector::tests::fake_cockpitxp_due_opener_to(sender.clone());
         std::thread::spawn(move || {
             let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
             crate::connector::run(
@@ -357,17 +357,17 @@ fn every_device_of_the_track_is_connected_and_switched() {
     app.handle(r#"{"type":"select_race","id":"lights"}"#, STAFF)
         .unwrap();
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
-    wait_for_legacy_due(&board["/dev/ttyACM2"], |b| {
+    wait_for_cockpitxp_due(&board["/dev/ttyACM2"], |b| {
         b.outputs.last().is_some_and(|mask| mask & 1 != 0)
     });
     app.handle(r#"{"type":"chaos"}"#, STAFF).unwrap();
-    wait_for_legacy_due(&board["/dev/ttyACM2"], |b| b.outputs.last() == Some(&0));
+    wait_for_cockpitxp_due(&board["/dev/ttyACM2"], |b| b.outputs.last() == Some(&0));
     app.handle(r#"{"type":"select_race","id":"laps-10"}"#, STAFF)
         .unwrap();
     app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
     // Each lane gets power from the device that has its relay.
-    wait_for_legacy_due(&board["/dev/ttyACM0"], |b| b.outputs.last() == Some(&0b100));
-    wait_for_legacy_due(&board["/dev/ttyACM1"], |b| {
+    wait_for_cockpitxp_due(&board["/dev/ttyACM0"], |b| b.outputs.last() == Some(&0b100));
+    wait_for_cockpitxp_due(&board["/dev/ttyACM1"], |b| {
         b.outputs.last() == Some(&0b1000)
     });
     fake_pass(&board["/dev/ttyACM0"], 0);
@@ -405,7 +405,7 @@ fn a_connector_test_takes_only_the_device_it_tests() {
     wait_for_status(&app, all_connected);
     let test = ConnectorTest::new(
         app.links().clone(),
-        crate::connector_test::tests::fake_legacy_due_test_opener(),
+        crate::connector_test::tests::fake_cockpitxp_due_test_opener(),
         TestTiming::default(),
     );
     let states = |status: &Value| -> Vec<String> {
@@ -417,7 +417,7 @@ fn a_connector_test_takes_only_the_device_it_tests() {
             .collect()
     };
     let spec = |port: &str| TestSpec::Hardware {
-        device: crate::connector::Device::LegacyDue(port.into()),
+        device: crate::connector::Device::CockpitXpDue(port.into()),
     };
 
     // The relays' device pauses the race when it fails, so nothing
@@ -564,7 +564,7 @@ fn passes_of_a_renamed_device_stay_on_the_main_devices_clock() {
 
 #[test]
 fn switching_the_last_chaos_switch_off_resumes_only_when_race_control_could() {
-    use slotpilot_cc_legacy::due::fake::IDLE;
+    use slotpilot_cc_cockpitxp::due::fake::IDLE;
     let (app, _events, folder) = app();
     let boards = spawn_fake_dues(&app);
     // A switch on the relays' device; the main device stays lost.
@@ -636,7 +636,7 @@ fn switching_the_last_chaos_switch_off_resumes_no_race_during_a_firmware_update(
 
 #[test]
 fn a_chaos_switch_on_while_its_device_is_renamed_can_be_switched_off() {
-    use slotpilot_cc_legacy::due::fake::IDLE;
+    use slotpilot_cc_cockpitxp::due::fake::IDLE;
     let track = THREE_DUES_TRACK.replacen(
         r#""lanes": ["#,
         r#""buttons": [{"device": "relays", "input": 7, "active": "low",

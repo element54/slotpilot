@@ -823,7 +823,7 @@ mod tests {
         DeviceProfile::new(
             DeviceId::new(id).unwrap(),
             id,
-            slotpilot_store::ControllerChoice::LegacyUsbBox {
+            slotpilot_store::ControllerChoice::CockpitXpUsbBox {
                 box_number: Some(number),
             },
         )
@@ -886,7 +886,7 @@ mod tests {
 
     #[test]
     fn a_main_device_left_over_goes_on_as_the_new_main_device() {
-        // The simulator standing in becomes the track's legacy Due.
+        // The simulator standing in becomes the track's Cockpit-XP Due.
         let track = track_with(vec![usb_box("relays", 2)]);
         assert_eq!(
             match_devices(&[(stand_in(), None)], stand_in(), &track.devices),
@@ -899,7 +899,7 @@ mod tests {
         // A main device on another port under another id, too.
         let mut other = track_with(Vec::new());
         other.devices[0].id = id("other");
-        other.devices[0].connection = slotpilot_store::ControllerChoice::LegacyDue {
+        other.devices[0].connection = slotpilot_store::ControllerChoice::CockpitXpDue {
             port: "/dev/ttyACM1".into(),
         };
         let old = connected(&track);
@@ -948,7 +948,7 @@ mod tests {
         assert!(relays.told().is_empty());
     }
 
-    /// A track whose main device is a legacy Due on `/dev/ttyACM0`, with
+    /// A track whose main device is a Cockpit-XP Due on `/dev/ttyACM0`, with
     /// `others` besides.
     fn track_with(others: Vec<DeviceProfile>) -> TrackProfile {
         let mut track = TrackProfile::from_json(
@@ -968,7 +968,7 @@ mod tests {
 
     fn failed_due() -> LinkStatus {
         LinkStatus {
-            kind: slotpilot_store::ControllerKind::LegacyDue,
+            kind: slotpilot_store::ControllerKind::CockpitXpDue,
             port: Some("/dev/ttyACM0".into()),
             box_number: None,
             address: None,
@@ -1010,13 +1010,13 @@ mod tests {
         let lights = DeviceProfile::new(
             id("lights"),
             "Lights",
-            ControllerChoice::LegacyUsbBox {
+            ControllerChoice::CockpitXpUsbBox {
                 box_number: Some(3),
             },
         );
         let track = track_with(vec![relays, lights]);
         let connected = LinkStatus {
-            kind: slotpilot_store::ControllerKind::LegacyUsbBox,
+            kind: slotpilot_store::ControllerKind::CockpitXpUsbBox,
             port: None,
             box_number: Some(2),
             address: None,
@@ -1041,7 +1041,10 @@ mod tests {
         let relays = &devices[1];
         assert_eq!(relays.id, id("relays"));
         assert_eq!(relays.name, "relays");
-        assert_eq!(relays.kind, slotpilot_store::ControllerKind::LegacyUsbBox);
+        assert_eq!(
+            relays.kind,
+            slotpilot_store::ControllerKind::CockpitXpUsbBox
+        );
         assert!(!relays.main);
         assert_eq!(relays.on_failure, OnFailure::Warn);
         assert_eq!(relays.state, DeviceState::Connected);

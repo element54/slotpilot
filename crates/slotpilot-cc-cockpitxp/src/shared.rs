@@ -1,4 +1,4 @@
-//! What every legacy connector keeps between its controller handle and its
+//! What every Cockpit-XP connector keeps between its controller handle and its
 //! reader thread, and how it hands on what the tracker reports.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -22,10 +22,10 @@ use crate::PowerError;
 pub(crate) const CHAOS_SETTLE: Duration = Duration::from_millis(30);
 
 /// How long closing waits for the reader thread to let go of the
-/// controller: longer than a poll takes at most. One of the Legacy Arduino
+/// controller: longer than a poll takes at most. One of the Cockpit-XP Arduino
 /// Due sends two requests, each waiting up to six answer times of 200 ms
 /// (emptying the port while in doubt, the answer's own time, and up to
-/// four more for a late answer); one of the Legacy USB-Box takes two
+/// four more for a late answer); one of the Cockpit-XP USB-Box takes two
 /// transfers of 200 ms, after a timeout also emptying its endpoint.
 const CLOSE_WAIT: Duration = Duration::from_secs(3);
 
@@ -190,7 +190,7 @@ impl Shared {
     }
 }
 
-/// The pins of a legacy controller with `inputs` inputs and `outputs`
+/// The pins of a Cockpit-XP controller with `inputs` inputs and `outputs`
 /// outputs, numbered from 1 without names: number `n` is an input up to
 /// `inputs` and an output up to `outputs` (input `n` and output `n` are
 /// different lines of the controller, but a track profile names them by
@@ -208,9 +208,9 @@ pub(crate) fn numbered_pins(inputs: u8, outputs: u8) -> Vec<PinName> {
         .collect()
 }
 
-/// What a legacy controller says about itself, as far as its handle needs
+/// What a Cockpit-XP controller says about itself, as far as its handle needs
 /// it.
-pub trait LegacyDevice: Copy + Send + Sync + 'static {
+pub trait CockpitXpDevice: Copy + Send + Sync + 'static {
     /// Number of inputs; input `n` is bit `n - 1` of the input state.
     fn inputs(&self) -> u8;
     /// Number of outputs; output `n` is bit `n - 1` of the output mask.
@@ -219,20 +219,20 @@ pub trait LegacyDevice: Copy + Send + Sync + 'static {
     fn firmware(&self) -> Option<String>;
 }
 
-/// The handle of a legacy controller: its clock, its lane power relays,
+/// The handle of a Cockpit-XP controller: its clock, its lane power relays,
 /// its outputs and the latest state of its inputs, kept up to date by the
 /// connection's reader thread. `D` is what the controller said about
-/// itself; [`LegacyDueController`](crate::due::LegacyDueController) and
-/// [`LegacyUsbBoxController`](crate::usbbox::LegacyUsbBoxController) name the two
+/// itself; [`CockpitXpDueController`](crate::due::CockpitXpDueController) and
+/// [`CockpitXpUsbBoxController`](crate::usbbox::CockpitXpUsbBoxController) name the two
 /// kinds and add their own getters and how soon their outputs switch.
-pub struct LegacyHandle<D> {
+pub struct CockpitXpHandle<D> {
     shared: Arc<Shared>,
     device: D,
     lanes: Vec<LaneConfig>,
     info: ControllerInfo,
 }
 
-impl<D: LegacyDevice> LegacyHandle<D> {
+impl<D: CockpitXpDevice> CockpitXpHandle<D> {
     /// The handle for `device` wired as `config`, sharing `shared` with the
     /// reader thread; `device_id` is how the service tells it apart (see
     /// [`ControllerInfo::device_id`]), if it can.
@@ -241,8 +241,8 @@ impl<D: LegacyDevice> LegacyHandle<D> {
         device: D,
         config: &WiringConfig,
         device_id: Option<String>,
-    ) -> LegacyHandle<D> {
-        LegacyHandle {
+    ) -> CockpitXpHandle<D> {
+        CockpitXpHandle {
             shared,
             device,
             lanes: config.lanes.clone(),
@@ -313,7 +313,7 @@ impl<D: LegacyDevice> LegacyHandle<D> {
     }
 }
 
-impl<D: LegacyDevice> Controller for LegacyHandle<D> {
+impl<D: CockpitXpDevice> Controller for CockpitXpHandle<D> {
     /// The controller time of the latest answer. It advances with every
     /// poll, a few milliseconds apart, and never reads the host clock.
     fn now(&self) -> Timestamp {
@@ -349,9 +349,9 @@ impl<D: LegacyDevice> Controller for LegacyHandle<D> {
     }
 }
 
-/// The first 64 inputs of `inputs`: no legacy controller has more (the
+/// The first 64 inputs of `inputs`: no Cockpit-XP controller has more (the
 /// Arduino Due at most 47, a USB box 16).
-pub(crate) fn legacy_inputs(inputs: Inputs) -> u64 {
+pub(crate) fn cockpitxp_inputs(inputs: Inputs) -> u64 {
     inputs as u64
 }
 

@@ -255,7 +255,7 @@ pub struct WiringConfig {
     /// set by it; the USB box's clock runs at a rate of its own.
     pub tick: Duration,
     /// The pins set up beside the lanes, for a controller whose pins are
-    /// configured (OSRP), as a connector test asks; the legacy
+    /// configured (OSRP), as a connector test asks; the Cockpit-XP
     /// controllers' pins are what they are.
     pub pin_setup: PinSetup,
     /// The device is an LED start light; it then has no pins, lanes or

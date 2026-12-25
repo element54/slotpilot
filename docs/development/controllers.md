@@ -208,7 +208,7 @@ Simulated passes, chaos buttons, start buttons and ready buttons are refused (`n
 
 ### Tests
 
-Tests use the fake legacy controller from `slotpilot-cc-legacy` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_legacy_due_opener` and `fake_legacy_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`, and `app/tests/control_unit.rs` runs races on it end to end through the service: its countdown, false starts, pauses, the start key, fuel, pit stops, masks, the timer reset and sectors).
+Tests use the fake legacy controller from `slotpilot-cc-cockpitxp` (`due::fake`, feature `fake`; the USB box has `usbbox::fake`; `connector::tests::fake_cockpitxp_due_opener` and `fake_cockpitxp_usb_box_opener`; `fake_osrp_opener` and `fake_led_opener` hand out the fakes of `slotpilot-cc-osrp` and `slotpilot-cc-adalight`; `connects_a_control_unit_on_its_cable` opens the fake Control Unit of `slotpilot-cc-carrera-cu`, and `app/tests/control_unit.rs` runs races on it end to end through the service: its countdown, false starts, pauses, the start key, fuel, pit stops, masks, the timer reset and sectors).
 
 ## What a controller can do
 

@@ -108,9 +108,9 @@ fn add_driver(app: &App, name: &str) -> i64 {
     app.roster().db().create_driver(&input).unwrap().id.0
 }
 
-/// A track on the legacy controller: sensors on inputs 1 and 2, relays
+/// A track on the Cockpit-XP controller: sensors on inputs 1 and 2, relays
 /// on outputs 3 and 4, a chaos button on input 5 for lane 2.
-const LEGACY_DUE_TRACK: &str = r##"{
+const COCKPITXP_DUE_TRACK: &str = r##"{
         "format": "slotpilot.track", "version": 2, "name": "Club track",
         "grid": "past_line",
         "devices": [{"id": "due", "name": "Due", "main": true,
@@ -128,8 +128,8 @@ const LEGACY_DUE_TRACK: &str = r##"{
         ]
     }"##;
 
-fn choose_legacy_due_track(app: &App, folder: &TempDir) {
-    fs::write(folder.path().join("tracks/club.json"), LEGACY_DUE_TRACK).unwrap();
+fn choose_cockpitxp_due_track(app: &App, folder: &TempDir) {
+    fs::write(folder.path().join("tracks/club.json"), COCKPITXP_DUE_TRACK).unwrap();
     app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
     app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
         .unwrap();
@@ -161,9 +161,9 @@ fn wait_for_snapshot(app: &App, condition: impl Fn(&Value) -> bool) -> Value {
     }
 }
 
-fn wait_for_legacy_due(
-    board: &Arc<Mutex<slotpilot_cc_legacy::due::fake::FakeState>>,
-    condition: impl Fn(&slotpilot_cc_legacy::due::fake::FakeState) -> bool,
+fn wait_for_cockpitxp_due(
+    board: &Arc<Mutex<slotpilot_cc_cockpitxp::due::fake::FakeState>>,
+    condition: impl Fn(&slotpilot_cc_cockpitxp::due::fake::FakeState) -> bool,
 ) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !condition(&board.lock().unwrap()) {

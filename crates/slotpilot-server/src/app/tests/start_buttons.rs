@@ -185,12 +185,12 @@ fn a_start_button_waits_for_the_firmware_update_and_the_chaos_switches() {
 #[test]
 fn a_start_button_starts_nothing_while_a_device_is_missing() {
     let (app, _events, folder) = app();
-    let track = LEGACY_DUE_TRACK.replacen(
+    let track = COCKPITXP_DUE_TRACK.replacen(
         r#""buttons": ["#,
         r#""buttons": [{"device": "due", "input": 9, "active": "low", "action": "start"},"#,
         1,
     );
-    assert_ne!(track, LEGACY_DUE_TRACK);
+    assert_ne!(track, COCKPITXP_DUE_TRACK);
     fs::write(folder.path().join("tracks/club.json"), track).unwrap();
     app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
     app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
@@ -219,12 +219,12 @@ fn a_start_button_starts_nothing_while_a_device_is_missing() {
 #[test]
 fn a_button_the_track_profile_does_not_have_does_nothing() {
     let (app, _events, folder) = app();
-    let track = LEGACY_DUE_TRACK.replacen(
+    let track = COCKPITXP_DUE_TRACK.replacen(
         r#""buttons": ["#,
         r#""buttons": [{"device": "due", "input": 9, "active": "low", "action": "start"},"#,
         1,
     );
-    assert_ne!(track, LEGACY_DUE_TRACK);
+    assert_ne!(track, COCKPITXP_DUE_TRACK);
     fs::write(folder.path().join("tracks/club.json"), track).unwrap();
     app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
     app.handle(r#"{"type":"select_track","id":"club"}"#, STAFF)
@@ -265,7 +265,7 @@ fn the_simulator_presses_its_start_buttons_for_race_control() {
 #[test]
 fn only_the_simulator_presses_start_buttons_by_command() {
     let (app, _events, folder) = app();
-    choose_legacy_due_track(&app, &folder);
+    choose_cockpitxp_due_track(&app, &folder);
     assert_eq!(
         app.handle(r#"{"type":"sim_start_button"}"#, STAFF),
         Err(ErrorCode::NotSimulated)

@@ -4,11 +4,11 @@
 use super::*;
 use slotpilot_store::lap_log::DriveState;
 
-/// An app on the legacy controller's track, whose laps are logged, with
+/// An app on the Cockpit-XP controller's track, whose laps are logged, with
 /// its database in a file, and a second connection to look into it.
 fn logging_app(folder: &TempDir) -> (App, Arc<Mutex<Database>>, rusqlite::Connection) {
     let (app, db) = app_with_db_file(folder);
-    choose_legacy_due_track(&app, folder);
+    choose_cockpitxp_due_track(&app, folder);
     let tables = rusqlite::Connection::open(folder.path().join(db::FILE_NAME)).unwrap();
     (app, db, tables)
 }

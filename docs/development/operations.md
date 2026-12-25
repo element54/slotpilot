@@ -277,7 +277,7 @@ The console log uses `tracing`, set up in the server's `logging.rs`:
 
 `slotpilot-core` does not log, since a recovery replays it; the server logs what it gets back.
 
-`slotpilot-cc-legacy` logs:
+`slotpilot-cc-cockpitxp` logs:
 
 - what it found on connecting;
 - events the controller lost (on the Due also events whose answer came too late to be used, after the port had been quiet for as long as an answer may take);

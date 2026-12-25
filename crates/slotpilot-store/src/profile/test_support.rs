@@ -51,7 +51,7 @@ pub(super) fn invalid(result: Result<impl fmt::Debug, ProfileError>) -> bool {
     matches!(result, Err(ProfileError::Invalid(_)))
 }
 
-/// `track_json` wired to the legacy controller: sensors on inputs 1
+/// `track_json` wired to the Cockpit-XP controller: sensors on inputs 1
 /// and 2, power relays on outputs 1 and 2, the chaos buttons of lanes 1
 /// and 2 on inputs 3 and 4 (buttons 1 and 2).
 pub(super) fn wired_track_json() -> Value {

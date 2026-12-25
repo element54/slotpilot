@@ -781,9 +781,9 @@ pub(crate) mod tests {
         assert!(network.may_be(&at("serial:COM7"), None));
         assert!(!network.may_be(&at("ble:7C1F"), None));
         // Another kind of controller only shares a port.
-        let legacy = tested(Device::LegacyDue("COM7".into()), None);
-        assert!(legacy.may_be(&at("serial:COM7"), Some("5BA2")));
-        assert!(!legacy.may_be(&at("tcp:5BA2"), None));
+        let cockpitxp = tested(Device::CockpitXpDue("COM7".into()), None);
+        assert!(cockpitxp.may_be(&at("serial:COM7"), Some("5BA2")));
+        assert!(!cockpitxp.may_be(&at("tcp:5BA2"), None));
         assert!(!tested(Device::RpiGpio, None).may_be(&at("serial:COM7"), None));
     }
 

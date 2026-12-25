@@ -9,7 +9,7 @@
 //!   I/O: what to send, and what the device's lines mean for it.
 //! - [`device`] runs it on a byte stream on a thread of its own, turning
 //!   input changes into track events with the tracker from
-//!   `slotpilot-cc-wiring`, which the legacy connectors use too.
+//!   `slotpilot-cc-wiring`, which the Cockpit-XP connectors use too.
 //!
 //! A device is reached on a serial port ([`open`]), over TCP ([`net`]),
 //! found on the local network by mDNS if wanted ([`discovery`]), or over

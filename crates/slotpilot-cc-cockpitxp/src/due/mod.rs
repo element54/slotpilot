@@ -7,7 +7,7 @@
 //! - the shared [`tracker`](slotpilot_cc_wiring::tracker) turns the controller's input
 //!   changes into passes and button presses on the controller clock.
 //! - [`start`] and [`open`] run the connection on a thread of its own and
-//!   hand out a [`LegacyDue`]: the common [`Connection`] plus the events and
+//!   hand out a [`CockpitXpDue`]: the common [`Connection`] plus the events and
 //!   controls specific to this controller.
 
 #[cfg(any(test, feature = "fake"))]
@@ -27,8 +27,8 @@ use slotpilot_core::Timestamp;
 pub use link::Timing;
 pub use protocol::{Board, Firmware};
 
-use crate::shared::{CHAOS_SETTLE, Shared, forward, legacy_inputs};
-use crate::{LegacyDevice, LegacyHandle};
+use crate::shared::{CHAOS_SETTLE, Shared, cockpitxp_inputs, forward};
+use crate::{CockpitXpDevice, CockpitXpHandle};
 use link::{Link, is_timeout};
 use protocol::Command;
 use slotpilot_cc_wiring::Ended;
@@ -38,7 +38,7 @@ use slotpilot_cc_wiring::tracker::Tracker;
 use slotpilot_cc_wiring::{ConfigError, InputEvent, WiringConfig};
 
 /// The controller's name in the log.
-const NAME: &str = "Legacy Arduino Due";
+const NAME: &str = "Cockpit-XP Arduino Due";
 
 /// Half a tick of the controller's clock, which counts whole
 /// milliseconds: a poll answered at tick `n` was read, on average, half way
@@ -49,13 +49,13 @@ const HALF_TICK: Duration = Duration::from_micros(500);
 /// it holds 30.
 const MAX_STALE_RECORDS: usize = 64;
 
-/// An open connection to the legacy controller.
-pub struct LegacyDue {
+/// An open connection to the Cockpit-XP controller.
+pub struct CockpitXpDue {
     /// Passes and freed sensors on the controller clock, as every connector
     /// delivers them.
     pub connection: Connection,
     /// The same controller as in `connection`, with its extra controls.
-    pub controller: Arc<LegacyDueController>,
+    pub controller: Arc<CockpitXpDueController>,
     /// Everything else the controller reports: sensors freed, refuel
     /// points reached and left, chaos buttons pressed and released, raw
     /// input changes and lost events. Passes are only in `connection`;
@@ -104,7 +104,7 @@ impl From<io::Error> for OpenError {
 
 /// Opens the controller on the serial port `path` (e.g. `/dev/ttyACM0` or
 /// `COM3`). Blocks for a few seconds while the board starts up.
-pub fn open(path: &str, config: WiringConfig) -> Result<LegacyDue, OpenError> {
+pub fn open(path: &str, config: WiringConfig) -> Result<CockpitXpDue, OpenError> {
     start_at(path, open_port(path)?, config, Timing::default())
 }
 
@@ -133,7 +133,7 @@ pub fn open_port(path: &str) -> Result<Box<dyn serialport::SerialPort>, OpenErro
 /// own chaos handling (chaos is handled by the race logic), drops events
 /// buffered from before and switches all lane power on. Knowing no port,
 /// the controller has no device id; see [`start_at`].
-pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<LegacyDue, OpenError>
+pub fn start<P>(port: P, config: WiringConfig, timing: Timing) -> Result<CockpitXpDue, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -148,7 +148,7 @@ pub fn start_at<P>(
     port: P,
     config: WiringConfig,
     timing: Timing,
-) -> Result<LegacyDue, OpenError>
+) -> Result<CockpitXpDue, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -160,7 +160,7 @@ fn start_with_id<P>(
     port: P,
     config: WiringConfig,
     timing: Timing,
-) -> Result<LegacyDue, OpenError>
+) -> Result<CockpitXpDue, OpenError>
 where
     P: Read + Write + Send + 'static,
 {
@@ -168,10 +168,10 @@ where
     let (passes, passes_rx) = mpsc::channel();
     let (inputs, inputs_rx) = mpsc::channel();
     thread::Builder::new()
-        .name("legacy-controller".into())
+        .name("cockpitxp-due".into())
         .spawn(move || worker.run(switched_on, &passes, &inputs))
         .map_err(OpenError::Io)?;
-    Ok(LegacyDue {
+    Ok(CockpitXpDue {
         connection: Connection {
             controller: controller.clone(),
             events: passes_rx,
@@ -183,7 +183,7 @@ where
 
 /// The reader thread's state, the controller and the events of the first
 /// input state.
-type SetUp<P> = (Worker<P>, Arc<LegacyDueController>, Vec<InputEvent>);
+type SetUp<P> = (Worker<P>, Arc<CockpitXpDueController>, Vec<InputEvent>);
 
 /// Sets up the controller as [`start`] says.
 fn set_up<P: Read + Write>(
@@ -226,9 +226,9 @@ fn set_up<P: Read + Write>(
     let shared = Arc::new(Shared::new(
         config.lanes.len(),
         tracker.now().unwrap_or(Timestamp::from_millis(0)),
-        legacy_inputs(tracker.inputs().unwrap_or(0)),
+        cockpitxp_inputs(tracker.inputs().unwrap_or(0)),
     ));
-    let controller = Arc::new(LegacyDueController::new(
+    let controller = Arc::new(CockpitXpDueController::new(
         shared.clone(),
         Identity { board, firmware },
         &config,
@@ -289,7 +289,7 @@ pub struct Identity {
     pub firmware: Option<Firmware>,
 }
 
-impl LegacyDevice for Identity {
+impl CockpitXpDevice for Identity {
     fn inputs(&self) -> u8 {
         self.board.inputs()
     }
@@ -303,16 +303,16 @@ impl LegacyDevice for Identity {
     }
 }
 
-/// The legacy controller: its clock and its lane power relays.
+/// The Cockpit-XP controller: its clock and its lane power relays.
 ///
 /// It is polled every few milliseconds, so a relay switched with
-/// [`set_power`](LegacyHandle::set_power) switches within a few
+/// [`set_power`](CockpitXpHandle::set_power) switches within a few
 /// milliseconds. An open input reads 1 in
-/// [`inputs`](LegacyHandle::inputs); an output set in
-/// [`outputs`](LegacyHandle::outputs) is high.
-pub type LegacyDueController = LegacyHandle<Identity>;
+/// [`inputs`](CockpitXpHandle::inputs); an output set in
+/// [`outputs`](CockpitXpHandle::outputs) is high.
+pub type CockpitXpDueController = CockpitXpHandle<Identity>;
 
-impl LegacyDueController {
+impl CockpitXpDueController {
     /// The board configuration the controller reported.
     pub fn board(&self) -> Board {
         self.device().board
@@ -551,13 +551,13 @@ mod tests {
     #[test]
     fn start_sets_up_the_controller() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
-        assert_eq!(legacy.controller.board(), Board::Inputs32Outputs15);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        assert_eq!(cockpitxp.controller.board(), Board::Inputs32Outputs15);
         assert_eq!(
-            legacy.controller.firmware().map(|f| f.to_string()),
+            cockpitxp.controller.firmware().map(|f| f.to_string()),
             Some("1.5".to_owned())
         );
-        let info = legacy.controller.info();
+        let info = cockpitxp.controller.info();
         assert_eq!(info.firmware.as_deref(), Some("1.5"));
         assert_eq!((info.inputs, info.outputs), (Some(32), Some(15)));
         assert_eq!(info.features, config().features());
@@ -571,8 +571,8 @@ mod tests {
     #[test]
     fn names_its_numbered_pins_and_its_port() {
         let (board, _) = fake();
-        let legacy = start_at("/dev/ttyACM0", board, config(), timing()).unwrap();
-        let info = legacy.controller.info();
+        let cockpitxp = start_at("/dev/ttyACM0", board, config(), timing()).unwrap();
+        let info = cockpitxp.controller.info();
         assert_eq!(info.device_id.as_deref(), Some("legacy-due:/dev/ttyACM0"));
         assert_eq!(info.pins.len(), 32);
         assert!(
@@ -598,8 +598,8 @@ mod tests {
         let (board, state) = fake();
         lock(&state).board = [0x0E, 0x0E];
         let config = WiringConfig::new(vec![LaneConfig::new(low(1), None)]);
-        let legacy = start_at("COM3", board, config, timing()).unwrap();
-        let pins = legacy.controller.info().pins;
+        let cockpitxp = start_at("COM3", board, config, timing()).unwrap();
+        let pins = cockpitxp.controller.info().pins;
         assert_eq!(pins.len(), 47);
         assert!(pins.iter().all(|pin| pin.input && !pin.output));
         assert_eq!(pins.last().map(|pin| pin.number), Some(47));
@@ -617,8 +617,8 @@ mod tests {
     fn connects_to_a_board_that_does_not_tell_its_version() {
         let (board, state) = fake();
         lock(&state).without_version = true;
-        let legacy = start(board, config(), timing()).unwrap();
-        assert_eq!(legacy.controller.firmware(), None);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        assert_eq!(cockpitxp.controller.firmware(), None);
     }
 
     #[test]
@@ -654,14 +654,14 @@ mod tests {
     #[test]
     fn reports_a_pass_with_the_controller_time() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         let at = {
             let mut state = lock(&state);
             state.event(IDLE & !0b10);
             state.now
         };
         assert_eq!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Pass {
                 lane: 1,
                 at: Timestamp::from_millis(u64::from(at))
@@ -672,10 +672,10 @@ mod tests {
     #[test]
     fn reports_a_car_leaving_the_sensor() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         lock(&state).event(IDLE & !0b10);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Pass { lane: 1, .. })
         ));
         let at = {
@@ -684,7 +684,7 @@ mod tests {
             state.now
         };
         assert_eq!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Leave {
                 lane: 1,
                 at: Timestamp::from_millis(u64::from(at))
@@ -700,10 +700,10 @@ mod tests {
             state.noise = vec![0x00, b't', 0x7F];
             state.chunk = 3;
         }
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         lock(&state).event(IDLE & !0b01);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Pass { lane: 0, .. })
         ));
     }
@@ -717,10 +717,10 @@ mod tests {
             state.event(IDLE);
             state.event(IDLE & !0b10);
         }
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         lock(&state).event(IDLE);
         assert_eq!(
-            legacy
+            cockpitxp
                 .inputs
                 .recv_timeout(WAIT)
                 .map(|e| matches!(e, InputEvent::SensorFree { lane: 1, .. })),
@@ -728,16 +728,16 @@ mod tests {
         );
         // No stale pass, only the sensor coming free.
         assert!(matches!(
-            legacy.connection.events.try_recv(),
+            cockpitxp.connection.events.try_recv(),
             Ok(TrackEvent::Leave { lane: 1, .. })
         ));
-        assert!(legacy.connection.events.try_recv().is_err());
+        assert!(cockpitxp.connection.events.try_recv().is_err());
     }
 
     #[test]
     fn reports_chaos_buttons_and_free_sensors_on_the_extra_stream() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         {
             let mut state = lock(&state);
             for inputs in [IDLE & !0b1_0000, IDLE & !0b1_0001, IDLE] {
@@ -745,10 +745,11 @@ mod tests {
                 state.now += HELD;
             }
         }
-        let events: Vec<InputEvent> = std::iter::from_fn(|| legacy.inputs.recv_timeout(WAIT).ok())
-            .filter(|e| !matches!(e, InputEvent::InputsChanged { .. }))
-            .take(3)
-            .collect();
+        let events: Vec<InputEvent> =
+            std::iter::from_fn(|| cockpitxp.inputs.recv_timeout(WAIT).ok())
+                .filter(|e| !matches!(e, InputEvent::InputsChanged { .. }))
+                .take(3)
+                .collect();
         assert_eq!(events.len(), 3);
         assert!(matches!(
             events[0],
@@ -761,11 +762,11 @@ mod tests {
         ));
         // The common stream has the press too, before the pass.
         assert!(matches!(
-            legacy.connection.events.try_recv(),
+            cockpitxp.connection.events.try_recv(),
             Ok(TrackEvent::Chaos { lane: Some(1), .. })
         ));
         assert!(matches!(
-            legacy.connection.events.try_recv(),
+            cockpitxp.connection.events.try_recv(),
             Ok(TrackEvent::Pass { lane: 0, .. })
         ));
     }
@@ -775,15 +776,15 @@ mod tests {
         let (board, state) = fake();
         let mut config = config();
         config.lanes[1].refuel = Some(RefuelInputs::Sensor(low(8)));
-        let legacy = start(board, config, timing()).unwrap();
+        let cockpitxp = start(board, config, timing()).unwrap();
         lock(&state).event(IDLE & !0b1000_0000);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::RefuelEnter { lane: 1, .. })
         ));
         lock(&state).event(IDLE);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::RefuelExit { lane: 1, .. })
         ));
     }
@@ -794,14 +795,14 @@ mod tests {
         config.start_buttons = vec![low(8)];
         config.start_hold = Duration::from_millis(100);
         let (fake, state) = fake();
-        let legacy = start(fake, config, timing()).unwrap();
+        let cockpitxp = start(fake, config, timing()).unwrap();
         {
             let mut state = lock(&state);
             state.event(IDLE & !0b1000_0000);
             state.now += 400;
         }
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::StartButton { button: 0, .. })
         ));
     }
@@ -814,10 +815,10 @@ mod tests {
             lane: 1,
         }];
         let (fake, state) = fake();
-        let legacy = start(fake, config, timing()).unwrap();
+        let cockpitxp = start(fake, config, timing()).unwrap();
         lock(&state).event(IDLE & !0b1000_0000);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Ready { lane: 1, .. })
         ));
     }
@@ -825,7 +826,7 @@ mod tests {
     #[test]
     fn chaos_buttons_are_track_events_with_their_lane() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         {
             let mut state = lock(&state);
             for inputs in [IDLE & !0b1_0000, IDLE, IDLE & !0b10_0000, IDLE] {
@@ -833,7 +834,7 @@ mod tests {
                 state.now += HELD;
             }
         }
-        let events = &legacy.connection.events;
+        let events = &cockpitxp.connection.events;
         assert!(matches!(
             events.recv_timeout(WAIT),
             Ok(TrackEvent::Chaos { lane: Some(1), .. })
@@ -848,22 +849,25 @@ mod tests {
     #[test]
     fn no_relay_is_on_before_the_service_asks_for_power() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         wait_for(&state, |s| s.outputs.len() >= 3);
         assert!(lock(&state).outputs.iter().all(|mask| mask & 0b1100 == 0));
-        legacy.connection.controller.set_power(&[true, true]);
+        cockpitxp.connection.controller.set_power(&[true, true]);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
     }
 
     #[test]
     fn switches_lane_power_as_every_controller_does() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
-        legacy.connection.controller.set_power(&[false, true]);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        cockpitxp.connection.controller.set_power(&[false, true]);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
-        assert_eq!(legacy.controller.power(0), Some(false));
+        assert_eq!(cockpitxp.controller.power(0), Some(false));
         // Lanes past the end are ignored.
-        legacy.connection.controller.set_power(&[true, true, false]);
+        cockpitxp
+            .connection
+            .controller
+            .set_power(&[true, true, false]);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
     }
 
@@ -890,8 +894,8 @@ mod tests {
                 ..StartLightOutputs::default()
             },
         ];
-        let legacy = start(board, config, timing()).unwrap();
-        let controller = &legacy.connection.controller;
+        let cockpitxp = start(board, config, timing()).unwrap();
+        let controller = &cockpitxp.connection.controller;
         controller.set_power(&[false, false]);
         controller.set_lights(Lights::f1(2, false, false));
         wait_for(&state, |s| s.outputs.last() == Some(&0b0110_0011));
@@ -905,18 +909,18 @@ mod tests {
         let (board, state) = fake();
         let mut config = config();
         config.lanes[1].sensor = None;
-        let legacy = start(board, config, timing()).unwrap();
+        let cockpitxp = start(board, config, timing()).unwrap();
         lock(&state).event(IDLE & !0b10);
         lock(&state).event(IDLE & !0b11);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Pass { lane: 0, .. })
         ));
-        legacy.connection.controller.set_power(&[false, true]);
+        cockpitxp.connection.controller.set_power(&[false, true]);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
-        assert_eq!(legacy.controller.power(1), Some(true));
+        assert_eq!(cockpitxp.controller.power(1), Some(true));
         assert!(!matches!(
-            legacy.connection.events.try_recv(),
+            cockpitxp.connection.events.try_recv(),
             Ok(TrackEvent::Pass { .. })
         ));
     }
@@ -925,9 +929,9 @@ mod tests {
     fn every_poll_is_a_clock_sample_of_the_polled_time() {
         let (board, state) = fake();
         lock(&state).now = 5_000_000;
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         wait_for(&state, |s| s.polls.len() > 10);
-        let sample = legacy.connection.controller.clock_sample().unwrap();
+        let sample = cockpitxp.connection.controller.clock_sample().unwrap();
         assert!(sample.sent <= sample.received);
         // The clock counts whole milliseconds: the poll was read in the
         // middle of one.
@@ -944,18 +948,18 @@ mod tests {
         // Taken: the next one comes with the next poll.
         let taken = lock(&state).polls.len();
         wait_for(&state, |s| s.polls.len() > taken + 2);
-        let next = legacy.connection.controller.clock_sample().unwrap();
+        let next = cockpitxp.connection.controller.clock_sample().unwrap();
         assert!(next.device > sample.device);
     }
 
     #[test]
     fn a_late_answer_is_passed_on_with_its_event() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         // A first event, whose number the next ones follow.
         lock(&state).event(IDLE & !0b01);
         assert!(matches!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Ok(TrackEvent::Pass { lane: 0, .. })
         ));
         let at = {
@@ -968,13 +972,17 @@ mod tests {
             state.now
         };
         let passes: Vec<TrackEvent> =
-            std::iter::from_fn(|| legacy.connection.events.recv_timeout(WAIT).ok())
+            std::iter::from_fn(|| cockpitxp.connection.events.recv_timeout(WAIT).ok())
                 .take_while(|event| !matches!(event, TrackEvent::Pass { lane: 1, .. }))
                 .collect();
         assert!(passes.len() <= 1, "{passes:?}");
-        let reported: Vec<InputEvent> =
-            std::iter::from_fn(|| legacy.inputs.recv_timeout(Duration::from_millis(100)).ok())
-                .collect();
+        let reported: Vec<InputEvent> = std::iter::from_fn(|| {
+            cockpitxp
+                .inputs
+                .recv_timeout(Duration::from_millis(100))
+                .ok()
+        })
+        .collect();
         assert!(
             !reported
                 .iter()
@@ -1013,11 +1021,11 @@ mod tests {
     fn now_follows_the_controller_clock() {
         let (board, state) = fake();
         lock(&state).now = 5_000_000;
-        let legacy = start(board, config(), timing()).unwrap();
-        let first = legacy.connection.controller.now();
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        let first = cockpitxp.connection.controller.now();
         assert!(first >= Timestamp::from_millis(5_000_000));
         wait_for(&state, |s| s.now > 5_000_050);
-        let later = legacy.connection.controller.now();
+        let later = cockpitxp.connection.controller.now();
         assert!(later > first);
         assert!(later <= Timestamp::from_millis(u64::from(lock(&state).now)));
     }
@@ -1026,24 +1034,24 @@ mod tests {
     fn shows_the_current_inputs() {
         let (board, state) = fake();
         lock(&state).inputs = IDLE & !0b100;
-        let legacy = start(board, config(), timing()).unwrap();
-        assert_eq!(legacy.controller.inputs(), IDLE & !0b100);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        assert_eq!(cockpitxp.controller.inputs(), IDLE & !0b100);
         lock(&state).event(IDLE & !0b1000);
-        assert!(legacy.inputs.recv_timeout(WAIT).is_ok());
-        assert_eq!(legacy.controller.inputs(), IDLE & !0b1000);
+        assert!(cockpitxp.inputs.recv_timeout(WAIT).is_ok());
+        assert_eq!(cockpitxp.controller.inputs(), IDLE & !0b1000);
     }
 
     #[test]
     fn switches_lane_power() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
-        assert_eq!(legacy.controller.power(0), Some(false));
-        legacy.controller.set_all_power(true);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        assert_eq!(cockpitxp.controller.power(0), Some(false));
+        cockpitxp.controller.set_all_power(true);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
-        assert_eq!(legacy.controller.set_power(0, false), Ok(()));
-        assert_eq!(legacy.controller.power(0), Some(false));
+        assert_eq!(cockpitxp.controller.set_power(0, false), Ok(()));
+        assert_eq!(cockpitxp.controller.power(0), Some(false));
         wait_for(&state, |s| s.outputs.last() == Some(&0b1000));
-        legacy.controller.set_all_power(false);
+        cockpitxp.controller.set_all_power(false);
         wait_for(&state, |s| s.outputs.last() == Some(&0));
     }
 
@@ -1051,10 +1059,10 @@ mod tests {
     fn shows_inputs_and_outputs_as_every_controller_does() {
         let (board, state) = fake();
         lock(&state).inputs = IDLE & !0b1;
-        let legacy = start(board, config(), timing()).unwrap();
-        legacy.connection.controller.set_power(&[true, true]);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        cockpitxp.connection.controller.set_power(&[true, true]);
         wait_for(&state, |s| s.outputs.last() == Some(&0b1100));
-        let io = legacy.connection.controller.io().unwrap();
+        let io = cockpitxp.connection.controller.io().unwrap();
         assert_eq!(io.inputs.len(), 32);
         assert_eq!(io.inputs[..3], [false, true, true]);
         assert_eq!(io.outputs.len(), 15);
@@ -1068,23 +1076,23 @@ mod tests {
         let mut config = config();
         config.lanes[0].power = None;
         config.lanes[1].power = None;
-        let legacy = start(board, config, timing()).unwrap();
-        let io = legacy.connection.controller.io().unwrap();
+        let cockpitxp = start(board, config, timing()).unwrap();
+        let io = cockpitxp.connection.controller.io().unwrap();
         assert_eq!((io.inputs.len(), io.outputs.len()), (47, 0));
     }
 
     #[test]
     fn outputs_can_be_set_directly() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
-        legacy.controller.set_outputs(Some(0x100));
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        cockpitxp.controller.set_outputs(Some(0x100));
         wait_for(&state, |s| s.outputs.last() == Some(&0x100));
-        assert_eq!(legacy.controller.outputs(), 0x100);
+        assert_eq!(cockpitxp.controller.outputs(), 0x100);
         // Lane power waits until the outputs are no longer set directly.
-        legacy.controller.set_all_power(false);
+        cockpitxp.controller.set_all_power(false);
         thread::sleep(Duration::from_millis(50));
         assert_eq!(lock(&state).outputs.last(), Some(&0x100));
-        legacy.controller.set_outputs(None);
+        cockpitxp.controller.set_outputs(None);
         wait_for(&state, |s| s.outputs.last() == Some(&0));
     }
 
@@ -1094,7 +1102,7 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
         let tap = Tap::new(board, move |traffic| sink.lock().unwrap().push(traffic));
-        let _legacy = start(tap, config(), timing()).unwrap();
+        let _cockpitxp = start(tap, config(), timing()).unwrap();
         let seen = seen.lock().unwrap();
         assert_eq!(seen[0], Traffic::Sent(b"I".to_vec()));
         assert_eq!(seen[1], Traffic::Received(vec![b'I', 0x0F, 0x0F]));
@@ -1103,8 +1111,8 @@ mod tests {
     #[test]
     fn refreshes_the_outputs_regularly() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
-        legacy.connection.controller.set_power(&[true, true]);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        cockpitxp.connection.controller.set_power(&[true, true]);
         wait_for(&state, |s| {
             s.outputs.iter().filter(|&&mask| mask == 0b1100).count() >= 3
         });
@@ -1115,16 +1123,16 @@ mod tests {
         let (board, _state) = fake();
         let mut config = config();
         config.lanes[1].power = None;
-        let legacy = start(board, config, timing()).unwrap();
+        let cockpitxp = start(board, config, timing()).unwrap();
         assert_eq!(
-            legacy.controller.set_power(2, true),
+            cockpitxp.controller.set_power(2, true),
             Err(PowerError::UnknownLane)
         );
         assert_eq!(
-            legacy.controller.set_power(1, true),
+            cockpitxp.controller.set_power(1, true),
             Err(PowerError::NoRelay)
         );
-        assert_eq!(legacy.controller.power(1), None);
+        assert_eq!(cockpitxp.controller.power(1), None);
     }
 
     #[test]
@@ -1134,9 +1142,9 @@ mod tests {
         let mut config = config();
         config.lanes[0].power = None;
         config.lanes[1].power = None;
-        let legacy = start(board, config, timing()).unwrap();
+        let cockpitxp = start(board, config, timing()).unwrap();
         lock(&state).event(IDLE & !0b01);
-        assert!(legacy.connection.events.recv_timeout(WAIT).is_ok());
+        assert!(cockpitxp.connection.events.recv_timeout(WAIT).is_ok());
         let state = lock(&state);
         assert!(state.outputs.is_empty());
         assert!(!state.commands.contains(&b'M'));
@@ -1145,14 +1153,14 @@ mod tests {
     #[test]
     fn ends_the_connection_when_the_board_stops_answering() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         lock(&state).unplugged = true;
         assert_eq!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Err(mpsc::RecvTimeoutError::Disconnected)
         );
         assert_eq!(
-            legacy.controller.ended(),
+            cockpitxp.controller.ended(),
             Some(Ended::NoAnswer { missed: 3 })
         );
     }
@@ -1161,7 +1169,7 @@ mod tests {
     fn ends_the_connection_when_the_board_restarts_unseen() {
         let (board, state) = fake();
         lock(&state).now = 5_000_000;
-        let legacy = start(board, config(), timing()).unwrap();
+        let cockpitxp = start(board, config(), timing()).unwrap();
         wait_for(&state, |s| s.polls.len() > 3);
         {
             // A restart without a new USB connection: its clock starts
@@ -1171,14 +1179,14 @@ mod tests {
             state.event(IDLE & !0b01);
         }
         assert_eq!(
-            legacy.connection.events.recv_timeout(WAIT),
+            cockpitxp.connection.events.recv_timeout(WAIT),
             Err(mpsc::RecvTimeoutError::Disconnected)
         );
         assert_eq!(
-            legacy.controller.ended(),
+            cockpitxp.controller.ended(),
             Some(Ended::Failed("the controller restarted".into()))
         );
-        let lost = std::iter::from_fn(|| legacy.inputs.try_recv().ok())
+        let lost = std::iter::from_fn(|| cockpitxp.inputs.try_recv().ok())
             .any(|event| matches!(event, InputEvent::EventsLost { .. }));
         assert!(!lost);
     }
@@ -1186,8 +1194,8 @@ mod tests {
     #[test]
     fn stops_polling_when_the_connection_is_dropped() {
         let (board, state) = fake();
-        let legacy = start(board, config(), timing()).unwrap();
-        drop(legacy);
+        let cockpitxp = start(board, config(), timing()).unwrap();
+        drop(cockpitxp);
         let deadline = Instant::now() + WAIT;
         // The reader thread owns the board; it is dropped when it ends.
         while Arc::strong_count(&state) > 1 {

@@ -94,7 +94,7 @@ With `--log-dir <folder>`, the service also writes its log to a file per day in 
 What the files get:
 
 - Without `--log-level`: everything SlotPilot logs, and what the libraries it uses log at info level.
-- With `--log-level`: a level (`error`, `warn`, `info`, `debug`, `trace`), or a list of targets such as `info,slotpilot_cc_legacy=trace`. `--log-level` needs `--log-dir`.
+- With `--log-level`: a level (`error`, `warn`, `info`, `debug`, `trace`), or a list of targets such as `info,slotpilot_cc_cockpitxp=trace`. `--log-level` needs `--log-dir`.
 
 The console keeps its own level from `-v` and `RUST_LOG`.
 

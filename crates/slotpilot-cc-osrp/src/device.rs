@@ -176,7 +176,7 @@ pub struct Osrp {
     /// The same controller as in `connection`, with its extra controls.
     pub controller: Arc<OsrpController>,
     /// Everything else the device reports (input changes, chaos buttons,
-    /// lost events), as the legacy connectors do. May be dropped.
+    /// lost events), as the Cockpit-XP connectors do. May be dropped.
     pub inputs: Receiver<InputEvent>,
 }
 
@@ -1628,7 +1628,7 @@ fn wanted_outputs(config: &WiringConfig, state: &State) -> BTreeMap<u8, Level> {
     levels
 }
 
-/// Hands on what the tracker reported, as the legacy connectors do:
+/// Hands on what the tracker reported, as the Cockpit-XP connectors do:
 /// track events on `passes`, everything but passes on `inputs`. Returns
 /// `false` once nobody listens for passes any more.
 fn forward(

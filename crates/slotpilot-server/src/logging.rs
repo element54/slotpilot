@@ -441,7 +441,7 @@ mod tests {
     #[test]
     fn the_file_gets_everything_of_slotpilot_unless_told_otherwise() {
         let all = file_filter(None).unwrap();
-        assert!(shows(&all, "slotpilot_cc_legacy::shared", Level::TRACE));
+        assert!(shows(&all, "slotpilot_cc_cockpitxp::shared", Level::TRACE));
         assert!(shows(&all, "hyper", Level::INFO));
         assert!(!shows(&all, "hyper", Level::DEBUG));
 

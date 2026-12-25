@@ -10,7 +10,7 @@ fn writes_the_status() {
             DeviceDto {
                 id: DeviceId::new("due").unwrap(),
                 name: "Due".into(),
-                kind: ControllerKind::LegacyDue,
+                kind: ControllerKind::CockpitXpDue,
                 main: true,
                 on_failure: OnFailure::Pause,
                 state: DeviceState::Failed,

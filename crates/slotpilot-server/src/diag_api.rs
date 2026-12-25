@@ -848,7 +848,7 @@ struct PinsBody {
 ///
 /// Each pin as an input (with its pull resistor), an output or off; a pin
 /// not listed is off. The connection to the device opens again with them,
-/// which `GET` shows as connecting. Only for OSRP devices: the legacy
+/// which `GET` shows as connecting. Only for OSRP devices: the Cockpit-XP
 /// controllers' pins are what they are.
 ///
 /// Role: administrator.
@@ -1007,7 +1007,7 @@ mod tests {
         let test = ConnectorTest::new(
             app.links().clone(),
             std::sync::Arc::new(|_: &crate::connector::Device, _, _| {
-                Err(slotpilot_cc_legacy::due::OpenError::NoAnswer.into())
+                Err(slotpilot_cc_cockpitxp::due::OpenError::NoAnswer.into())
             }),
             crate::connector_test::TestTiming::default(),
         );
@@ -1442,7 +1442,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_legacy_usb_box_is_tested_by_its_box_number() {
+    async fn a_cockpitxp_usb_box_is_tested_by_its_box_number() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";

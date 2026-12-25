@@ -1,4 +1,4 @@
-//! Circuit Connectors for legacy track controllers that run their original
+//! Circuit Connectors for Cockpit-XP track controllers that run their original
 //! firmware:
 //! - [`due`]: the Arduino Due controller (32 inputs / 15 outputs, or 47
 //!   inputs without outputs), connected over USB serial.
@@ -14,7 +14,7 @@ pub mod due;
 mod shared;
 pub mod usbbox;
 
-pub use shared::{LegacyDevice, LegacyHandle};
+pub use shared::{CockpitXpDevice, CockpitXpHandle};
 
 /// Why lane power could not be switched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

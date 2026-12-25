@@ -137,9 +137,9 @@ fn further_devices_of_the_track_are_listed_with_their_connections() {
 }
 
 #[test]
-fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_due() {
+fn diagnostics_show_the_inputs_and_outputs_of_the_cockpitxp_due() {
     let (app, _events, folder) = app();
-    let (opener, boards) = crate::connector::tests::fake_legacy_due_opener();
+    let (opener, boards) = crate::connector::tests::fake_cockpitxp_due_opener();
     let (sim, simulator) = Simulator::new(SIMULATOR_LANES);
     let thread_app = app.clone();
     let thread = std::thread::spawn(move || {
@@ -152,12 +152,12 @@ fn diagnostics_show_the_inputs_and_outputs_of_the_legacy_due() {
             Duration::from_millis(50),
         );
     });
-    choose_legacy_due_track(&app, &folder);
+    choose_cockpitxp_due_track(&app, &folder);
     let board = boards.recv_timeout(Duration::from_secs(5)).unwrap();
     wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
-    board.lock().unwrap().inputs = slotpilot_cc_legacy::due::fake::IDLE & !0b10;
+    board.lock().unwrap().inputs = slotpilot_cc_cockpitxp::due::fake::IDLE & !0b10;
     assert_eq!(app.set_lane_power(1, false), Ok(()));
-    wait_for_legacy_due(&board, |b| b.outputs.last() == Some(&0b0100));
+    wait_for_cockpitxp_due(&board, |b| b.outputs.last() == Some(&0b0100));
     let deadline = Instant::now() + Duration::from_secs(5);
     let io = loop {
         let io = app.diagnostics().devices[0].io.clone().unwrap();

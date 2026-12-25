@@ -727,7 +727,7 @@ mod tests {
             {"kind": "outputs", "green": {"output": 5, "on": "high"}},
             {"kind": "outputs", "red": [{"output": 5, "on": "high"}]},
         ]))));
-        // The legacy controller has no output above 16.
+        // The Cockpit-XP controller has no output above 16.
         assert!(invalid(one(
             json!({"kind": "outputs", "green": {"output": 17, "on": "high"}})
         )));
