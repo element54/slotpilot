@@ -9,3 +9,15 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+slotpilot-core.workspace = true
+slotpilot-cc.workspace = true
+slotpilot-cc-wiring.workspace = true
+serialport.workspace = true
+tracing.workspace = true
+
+[features]
+# A fake box over an in-memory byte stream, for tests of crates that use
+# this connector.
+fake = []

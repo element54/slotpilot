@@ -51,6 +51,7 @@ The workspace crates (`members = ["crates/*"]` in the root `Cargo.toml`):
 | `slotpilot-cc-rpigpio` | Connector for the GPIO pins of the Raspberry Pi the service runs on (details below the table) | cc, cc-wiring |
 | `slotpilot-cc-adalight` | Connector for LED start lights over Adalight on a serial port (details below the table) | cc, cc-wiring |
 | `slotpilot-cc-carrera-cu` | Connectors for the Carrera Digital 124/132 Control Unit on its serial cable or over Bluetooth LE (details below the table) | cc, cc-wiring |
+| `slotpilot-cc-bepfe` | Connector for the Bepfe-Impulselektronik, a serial box with a light sensor and a power relay per lane (details below the table) | cc, cc-wiring |
 | `slotpilot-store` | Track and race profiles as JSON files; SQLite for drivers, cars, users, races, laps, presets; JSON (versioned, with JSON Schema) and CSV export; extension packages and the built-in themes | core |
 | `slotpilot-import` | Reads the data of other race programs into one neutral model; knows neither the server nor the store ([data-import.md](data-import.md)) | – |
 | `slotpilot-server` | axum/tokio web server, auth and roles, WebSocket live data, offline generation of announcements, presets, race orchestration | core, cc, cc-sim, cc-cockpitxp, cc-osrp, cc-rpigpio, cc-adalight, cc-carrera-cu, store, control |
@@ -84,6 +85,8 @@ The browser UI is not a crate: it is the pnpm app in `ui/`, which talks to the s
 - `fake` feature for tests (`FakePort`).
 
 `slotpilot-cc-carrera-cu` speaks one protocol over two transports: serial (USB-TTL cable, track profile `carrera_cu_serial`) or Bluetooth LE (AppConnect, `carrera_cu_ble`), polled in lock-step on a thread of its own. Each car id 1 to 6 is a lane; the Control Unit is always the main device, reports passes with its own timestamps, runs its own start lights (pressed by the service through its start key) and keeps the fuel; see [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit).
+
+`slotpilot-cc-bepfe` runs a Bepfe-Impulselektronik on an RS-232 port with a thread of its own: passes stamped by the box, a relay per lane, a start light at the box's own connectors. It is written and tested against a fake only, and the service does not offer it yet; see [Bepfe-Impulselektronik](controllers.md#bepfe-impulselektronik).
 
 ### The OSRP connector
 
