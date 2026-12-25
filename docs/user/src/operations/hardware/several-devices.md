@@ -62,6 +62,7 @@ How closely a clock is matched depends on the device:
 | Cockpit-XP Arduino Due | continuously |
 | OSRP device | at least once a second |
 | Cockpit-XP USB-Box that is not the main device | only to about ±30 ms, which the track profile editor warns of |
+| Bepfe-Impulselektronik that is not the main device | not matched: its times count as they arrive |
 
 > **Note:** A timing point reported only after the car's next pass at start/finish is not counted.
 
@@ -92,6 +93,7 @@ Devices that only warn and are not connected are named too ("Not connected, the 
 > **Warning:** No device switches its outputs off on its own when its connection is lost. Keep a way to cut the track power by hand.
 >
 > - A Cockpit-XP relay board keeps its relays as they were.
+> - A Bepfe-Impulselektronik keeps its relays as they were.
 > - An OSRP device keeps its outputs until a chaos input wired to it fires.
 > - The Raspberry Pi's pins keep their levels if SlotPilot is killed.
 

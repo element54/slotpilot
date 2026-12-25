@@ -24,6 +24,7 @@ A track profile lists the devices your track is wired to. Each device has a kind
 | **LED start light (Adalight, WLED)** | An LED strip or matrix that shows the start lights. | [Adalight start lights](hardware/adalight.md) |
 | **Carrera Digital Control Unit (cable)** | The Control Unit of a Carrera Digital 124/132 track, on a USB to serial adapter with TTL levels at its PC unit socket. | [Carrera Digital Control Unit](hardware/carrera-control-unit.md) |
 | **Carrera Digital Control Unit (Bluetooth LE)** | The same through Carrera AppConnect. | [Carrera Digital Control Unit](hardware/carrera-control-unit.md) |
+| **Bepfe-Impulselektronik** | A box with a light sensor and a track power relay for each of 2 to 8 lanes, on an RS-232 port or a USB adapter. | [Bepfe-Impulselektronik](hardware/bepfe.md) |
 
 A track profile can have several devices, for example a controller with the lap sensors and a relay board for the track power. See [Several devices per track profile](hardware/several-devices.md).
 
@@ -39,6 +40,7 @@ Lap times come from the device's own timestamps, to the millisecond, never from 
 | **Raspberry Pi GPIO** | With fake pins, not yet on a real Raspberry Pi. |
 | **LED start light** | Not yet on real hardware. |
 | **Carrera Digital Control Unit** | Against the published protocol and a simulated Control Unit, not yet on a real one. |
+| **Bepfe-Impulselektronik** | Against a simulated box, not yet on a real one. |
 
 ## Choosing a device in a track profile
 
@@ -47,7 +49,7 @@ Only administrators edit track profiles.
 1. Open **Admin** → **Track & devices** → **Track profiles** and open the track profile.
 2. Go to the **Devices** tab.
 3. Under **Add device**, choose the **Kind of the new device**, type a **Name of the new device** (e.g. `Due` or `Relays`) and click **Add device**.
-4. Click the settings button of the device's row (**Show the settings of …**). Fill in its connection: the port, the box number, the network address or the uid, as its kind asks.
+4. Click the settings button of the device's row (**Show the settings of …**). Fill in its connection: the port, the box number, the network address or the uid, as its kind asks. A Bepfe-Impulselektronik also asks for its relays and its start light.
 5. Mark one device as the **Main device** and choose what happens **On failure**.
 6. Wire the lanes in the **Lanes** tab: every sensor, relay and button names the device it is on and its pin. The pin fields offer the pins the device has.
 7. Click **Save**.
@@ -63,11 +65,13 @@ The **Port** field lets you type a port or pick one from the ports the service f
 - **Linux**: it offers each USB port twice, under its kernel name (e.g. `/dev/ttyACM0`) and, right below it, under its link in `/dev/serial/by-id` (e.g. `/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00`). Choose the by-id name for a track profile: it stays the same, while the kernel name can change when boards are plugged in again or in another order.
 - **Windows**: a port is called e.g. `COM3`.
 
+A USB to RS-232 adapter, e.g. for a Bepfe-Impulselektronik, shows up like any other USB port, on Linux e.g. as `/dev/ttyUSB0`.
+
 ## Access to the controller on Linux
 
 The service needs the rights to open the controller.
 
-**Cockpit-XP Arduino Due, an OSRP device on a serial port or an LED start light**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again. Without it, race control says that the service may not open the device.
+**Cockpit-XP Arduino Due, an OSRP device on a serial port, an LED start light, a Carrera Digital Control Unit on its cable or a Bepfe-Impulselektronik**: add the user that runs the service to the `dialout` group (`uucp` on Arch Linux), e.g. `sudo usermod -aG dialout $USER`, and log in again. Without it, race control says that the service may not open the device.
 
 **Cockpit-XP USB-Box**: it needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the [system service](installation/linux.md#as-a-system-service-without-a-desktop). Otherwise install it yourself:
 
@@ -135,7 +139,7 @@ It works in setup only. Passes and chaos buttons are tested on **Test track prof
 Once connected, the page shows the board, its inputs and outputs and its clock, and the **Pins** table with each pin's **Level**:
 
 - **Switching outputs**: click **Toggle** to switch an output. While you set outputs directly, the test sets all of them; **Hand outputs back** ends that.
-- **Setting up pins**: the pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. A Cockpit-XP controller's pins are fixed.
+- **Setting up pins**: the pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. The pins of a Cockpit-XP controller and of a Bepfe-Impulselektronik are fixed.
 
 The **Log** lists every input change, the outputs set and, if ticked, the raw bytes. **Follow** keeps the newest line in view, **Clear** empties it, and **Download log** saves it as a text file.
 

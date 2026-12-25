@@ -141,6 +141,8 @@ A shared relay switches all its lanes at once:
 | **In a refuel zone (entry and exit sensor)** | Between its **Refuel zone entry** and **Refuel zone exit**. Both must be on the same device. |
 | **Not at all** | The lane has no refuel point. |
 
+The light sensors of a Bepfe-Impulselektronik only report passes, so with them only a refuel zone works: see [Refuelling](../operations/hardware/bepfe.md#refuelling).
+
 Tires and rain are off on a track without a refuel point. How fuel, pit stops and tires work in a race: [Fuel and pit stops](fuel-and-pit-stops.md).
 
 ### Timing points and speed trap
@@ -159,7 +161,7 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Buttons
 
-The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs.
+The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. It shows once a device with pins is in the profile. Add as many as you like, on any device with inputs: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs, nor on a Bepfe-Impulselektronik, whose inputs are light sensors only.
 
 1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
 2. Set its pin and **active when**. Each input is used once, like every other input.
@@ -225,6 +227,8 @@ When the start lights are used is set in the race profile. Each light shows the 
 To check the wiring, **Test track profile** lists every lamp with its output and whether it is on, a drag tree's ambers too; an LED start light has a button for each lamp of its type (see [Test track profile](../operations/hardware.md#test-track-profile)).
 
 > **Note:** In the [profile file](#what-a-track-profile-is), the type is `"type"`: `"traffic_light"` or `"drag_tree"`, with a drag tree's ambers in `"ambers"`. Without a type a start light is a five-light start light, as all of them were before there were types.
+
+> **Note:** The start light at a Bepfe-Impulselektronik's own connectors is chosen in the device's settings on the **Devices** tab, not here. See [Bepfe-Impulselektronik](../operations/hardware/bepfe.md#start-light).
 
 > **Note:** An LED start light is added on the **Devices** tab as a device of its own; its LEDs are given to the lamps on this tab. See [Adalight start lights](../operations/hardware/adalight.md#lamps).
 

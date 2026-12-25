@@ -47,6 +47,7 @@ body:
         - OSRP (Bluetooth LE)
         - Raspberry Pi GPIO
         - LED start light (Adalight, WLED)
+        - Bepfe-Impulselektronik
         - No track hardware involved
   - type: input
     id: browser
