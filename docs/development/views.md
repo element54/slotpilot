@@ -125,7 +125,7 @@ The functions that asked by name before keep their names and read the directory:
   - `openedLink` in `lib/views/preview.ts` leaves a preview's address as it is, and a preset's address (`/preset/<slug>`) stays too.
   - There is no redirect in the service, which does not know the views' names. The view writes its address anew on every change anyway (`viewLink`).
 - **The display's name.** A display names itself to the service by the id of its view and its lanes (`slotpilot-tv 1,3`, `displayName` in `lib/probe.ts`), in the service's log and the latency table of the track test page. The service keeps names up to 128 characters (`MAX_DISPLAY_NAME`); `probe.test.ts` checks that the longest name of a view built in, with 15 of 16 lanes, fits.
-- **Older versions.** SlotPilot 0.1.0 knows no ids with the prefix: a new link opens its chooser, and a preset saved since opens there as the TV big screen, as its fallback for an unknown view (the handbook's updates page says so).
+- **Older versions.** SlotPilot 0.1.0 knows no ids with the prefix: a new link opens its chooser, and a preset saved since opens there as the TV big screen, as its fallback for an unknown view.
 
 ### Ids and packages
 

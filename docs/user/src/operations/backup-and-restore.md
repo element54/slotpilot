@@ -113,7 +113,7 @@ What happens:
 
 A backup without voices keeps the voices that are installed.
 
-Backups of SlotPilot 0.1.0 hold less than those of newer versions, and 0.1.0 refuses a newer backup with extension packages: see [Backups and older versions](updates.md#backups-and-older-versions).
+Backups of SlotPilot 0.1.0 hold less than those of newer versions: restoring one removes the extension packages and the logo for printouts (see [Backups made by 0.1.0](updates.md#backups-made-by-010)).
 
 The design chosen for certificates comes from the backup too. If the backup does not hold that design of your own, certificates are offered in **Classic** until it is back or another design is chosen.
 

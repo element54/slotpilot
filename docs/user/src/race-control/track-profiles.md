@@ -201,9 +201,9 @@ What it does before a race and before each heat is in [Ready to start](practice-
 
 The page **Test track profile** shows each lane's ready buttons, pressed or released.
 
-A track profile without ready buttons stays as it was. One with ready buttons can no longer be read by a version of SlotPilot before them.
+A track profile without ready buttons stays as it was.
 
-> **Note:** Track profiles of SlotPilot 0.1.0 kept a lane's chaos button in the lane and the others apart. They load as they are, with their buttons in the one list, and are saved in the new form the next time; a profile saved so can no longer be read by 0.1.0. Exported files of 0.1.0 import the same way.
+> **Note:** Track profiles of SlotPilot 0.1.0 kept a lane's chaos button in the lane and the others apart. They load as they are, with their buttons in the one list, and are saved in the new form the next time. Exported files of 0.1.0 import the same way.
 
 ## Start lights
 

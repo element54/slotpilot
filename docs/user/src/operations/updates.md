@@ -108,6 +108,8 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
 
+> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows".
+
 ## The backup before an update
 
 When the new version starts for the first time and its database needs changes, it first backs up everything, as an automatic backup would: the database as the old version left it, the track and race profiles, photos, melodies and extensions, and the speech voices if the automatic backups hold them (see [Automatic backups](backup-and-restore.md#automatic-backups)). Only then does it change the database.
@@ -125,17 +127,6 @@ Fix the cause, for example plug in the stick, and start SlotPilot again. If that
 
 - **With a desktop**: quit the tray and run `slotpilot-server --skip-update-backup` in a terminal. Once the service runs, stop it with **Ctrl** + **C** and start **SlotPilot** as always.
 - **The system service**: put `SLOTPILOT_OPTIONS=--skip-update-backup` into `/etc/default/slotpilot` and restart it with `sudo systemctl restart slotpilot`. Take the line out again afterwards.
-
-### Going back with it
-
-An older version cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows". To go back to the version you had before the update:
-
-1. Copy the newest `slotpilot-before-update-<time>.zip` somewhere safe.
-2. Install the older version, and move `slotpilot.db` out of the [data folder](installation.md#where-the-data-is) (keep it, it holds what was entered since the update).
-3. Start the older version and create a [first administrator](users-and-tokens.md#the-first-administrator).
-4. Restore the copied file on the **Restore** tab with **Choose backup file (ZIP) …** (see [Restoring a backup](backup-and-restore.md#restoring-a-backup)).
-
-Everything entered since the update is then gone from SlotPilot.
 
 ## Updating from a version before 0.1.0
 
@@ -157,7 +148,7 @@ A backup from before 0.1.0 is restored the same way: restore it into 0.2.0 and m
 
 ## Updating from 0.1.0 to 0.2.0
 
-SlotPilot 0.1.0 was the first release, 0.2.0 the next. Updating to it needs nothing from you; this section says what changes and what carries over. What a newer version leaves behind for 0.1.0 is in [Going back to SlotPilot 0.1.0](#going-back-to-slotpilot-010).
+SlotPilot 0.1.0 was the first release, 0.2.0 the next. Updating to it needs nothing from you; this section says what changes and what carries over.
 
 ### Extension packages
 
@@ -170,12 +161,16 @@ SlotPilot 0.1.0 was the first release, 0.2.0 the next. Updating to it needs noth
 - **Backups** hold the packages, which parts are switched off, and the plugins' settings and approval (see [What a backup holds](backup-and-restore.md#what-a-backup-holds)).
 - **Packages of development builds**: a package made for a development build before 0.2.0 in the older format, with one part and its kind, is refused. Make it again with the current [manifest](../reference/theme-format.md#the-manifest).
 
+### Backups made by 0.1.0
+
+A backup made by 0.1.0 holds no extension packages and no logo for printouts. Restoring it into a newer version removes those there are.
+
 ### Buttons at the track
 
 The track profile's **Buttons** tab lists every button and switch at the track in one table: the lanes' chaos buttons, the chaos buttons of no lane (once on the **Chaos** tab) and the new start buttons (see [Buttons](../race-control/track-profiles.md#buttons)).
 
 - **Track profiles** of 0.1.0 are read as they are: their chaos buttons appear in the table, the lanes' first.
-- **Saving** a track profile writes it in the new form, which 0.1.0 cannot read (see [Going back to SlotPilot 0.1.0](#going-back-to-slotpilot-010)). Profiles you have not saved since the update stay in the old form.
+- **Saving** a track profile writes it in the new form. Profiles you have not saved since the update stay in the old form.
 
 ### Links and presets from older versions
 
@@ -220,21 +215,3 @@ Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream o
 - **Presets** name their design in `design` by the new name, such as `slotpilot-tv`; presets saved before the update still have the old one (`tv`) until they are saved again. Read both.
 - **Extensions**: themes, layouts, certificate designs and plugins are named `<package>/<part>`.
 - **Names of runs**: results, the run under way and replays have `name` (`null` without one). A CSV export of a named run begins with a title row of the name, and its file name carries the name too. The command `name_next_run` names the next run, which the snapshot shows as `next_run_name`; a start without a name of its own names its run with it.
-
-## Going back to SlotPilot 0.1.0
-
-0.1.0 cannot open the database of a newer version: go back with the backup made before the update, as [Going back with it](#going-back-with-it) describes. After that:
-
-- **Track profiles** saved by the new version have their buttons in a form 0.1.0 cannot read, so it cannot use them. Those not saved since the update work as before, and the backup made before the update holds every profile as it was.
-- **Extensions**: 0.1.0 knows no themes, layouts, certificate designs or plugins and ignores them. The folder `extensions` stays in the data folder unused, and every page shows 0.1.0's look. The packages are there again when you update once more.
-- **Links, QR codes and presets** made by the new version open without their colour scheme (in the device's) and without their theme. A link or QR code with a new name, to a layout or to a plugin's race view opens **Set up a display** instead, and a preset saved by the new version opens as the TV big screen. Links and presets made before the update work as before.
-- **Printouts** print as 0.1.0 did: without the logo for printouts, whose file stays in the data folder unused, and race evenings and series from dark mode in dark.
-- **Certificates**: if a design of your own was chosen, 0.1.0 offers **Classic** instead. It keeps the choice, so after you update once more your own design is offered first again.
-
-### Backups and older versions
-
-- **A backup made by 0.1.0** holds no extension packages and no logo for printouts. Restoring it into a newer version removes those there are.
-- **A newer backup restored into 0.1.0**: 0.1.0 refuses a backup that holds extension packages, with "This file is not a usable SlotPilot backup." ([`invalid_backup`](../reference/errors.md#invalid_backup)). Restore the backup made before the update instead. A backup with the logo for printouts but no packages can be restored; 0.1.0 leaves the logo alone.
-- **Presets in a newer backup** restored into 0.1.0 open as the TV big screen if they were saved since the update.
-
-> **Note:** To keep the data entered since the update, export your extension packages on the **Installed** tab, delete them and make a new backup. 0.1.0 can restore that one.

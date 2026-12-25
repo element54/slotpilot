@@ -153,7 +153,7 @@ To set it:
 
 **Remove logo** and **Save** take it off again; printouts then show the next logo of the list above. Without a logo for printouts, the page says what is printed now, with a small preview: the logo of the chosen track profile, the theme's logo or the SlotPilot logo.
 
-The logo for printouts is part of backups. Restoring a backup made before it existed removes it, and an older SlotPilot ignores it.
+The logo for printouts is part of backups. Restoring a backup made before it existed removes it.
 
 ## Exports
 

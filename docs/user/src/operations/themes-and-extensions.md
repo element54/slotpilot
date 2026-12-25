@@ -229,4 +229,4 @@ To change a theme by hand, edit its package's files in the folder. A page shows 
 
 Do not put other files into the package's folder: anything that is not a font, an image or a text (such as `.js` or `.css` in a package without a plugin) keeps the package from loading, with all its parts.
 
-The themes, layouts and other packages in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup made by SlotPilot 0.1.0 removes them, and SlotPilot 0.1.0 cannot restore a backup with packages; see [Backups and older versions](updates.md#backups-and-older-versions).
+The themes, layouts and other packages in `extensions` are part of every [backup](backup-and-restore.md). Restoring a backup made by SlotPilot 0.1.0 removes them (see [Backups made by 0.1.0](updates.md#backups-made-by-010)).
