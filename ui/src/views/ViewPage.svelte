@@ -1044,6 +1044,23 @@
     pointer-events: none;
   }
 
+  /* On a phone the lights of a pause are smaller, and those of a pod side by
+     side (but the five-light start lights' two rows), so that they stay
+     beside or above the race clock and do not cover it. */
+  @media (max-width: 560px) {
+    .start-lights:not(.big) {
+      top: 6px;
+    }
+
+    .start-lights:not(.big) :global(.lights) {
+      --lamp: min(16px, 3vw);
+    }
+
+    .start-lights:not(.big) :global(.lights:not(.f1) .pod) {
+      flex-direction: row;
+    }
+  }
+
   .start-lights.big {
     inset: 0;
     transform: none;
