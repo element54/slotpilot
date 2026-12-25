@@ -128,7 +128,7 @@ The first release, 0.1.0, is the exception: its section is a summary of what Slo
 - The summary is written in the template of `cliff.toml` (the branch for a version without a previous version), so `CHANGELOG.md` still comes from git-cliff alone.
 - It describes 0.1.0 as released: leave it as it is. What came after it is listed by its commits under the next version.
 
-The handbook links in the issue forms (`.github/ISSUE_TEMPLATE/`) and the README's links to handbook pages point to `latest/`, the handbook of the newest release:
+The links to handbook pages in the issue forms (`.github/ISSUE_TEMPLATE/`), the README and `docs/API.md` point to `latest/`, the handbook of the newest release, and so does the one to the API reference in `docs/API.md`:
 
 - Links to the site's root, as in the README, lead to `latest/` by themselves.
 - A link to a page that is new since the last release points to `dev/` until the release that brings the page, and is switched to `latest/` with it (0.2.0 did so for Theme format, Layout format, Plugin format and Writing plugins).

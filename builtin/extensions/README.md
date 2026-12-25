@@ -4,5 +4,5 @@ The themes built into SlotPilot besides the standard: Neon (`slotpilot-neon`), S
 
 Every file in a theme's folder is built into the program: a release build embeds this folder, a debug build reads it from disk. A file at the top of this folder, like this README, belongs to no theme and is ignored.
 
-- The format of a package: the handbook's page [Theme format](https://element54.github.io/slotpilot/dev/reference/theme-format.html), with the schema [`schemas/slotpilot.extension.v1.schema.json`](../../schemas/slotpilot.extension.v1.schema.json).
+- The format of a package: the handbook's page [Theme format](https://element54.github.io/slotpilot/latest/reference/theme-format.html), with the schema [`schemas/slotpilot.extension.v1.schema.json`](../../schemas/slotpilot.extension.v1.schema.json).
 - How they are loaded and how to add one: [Built-in themes](../../docs/development/extensions.md#built-in-themes) in the developer docs.

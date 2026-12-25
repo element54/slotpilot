@@ -25,7 +25,7 @@ A guest's sign-up (`GET`/`POST /api/signup?key=`, `GET /api/signup/status?token=
 
 Everything else needs a login with a sufficient role:
 
-- **Race control open to everyone:** an administrator may open race control to everyone (see [Login settings](https://element54.github.io/slotpilot/dev/operations/users-and-tokens.html#login-settings) in the handbook). Then a request without a login has race control's rights (`GET /api/me` answers `open_race_control: true`), and so has a WebSocket without one, unless it was opened from a page of another site.
+- **Race control open to everyone:** an administrator may open race control to everyone (see [Login settings](https://element54.github.io/slotpilot/latest/operations/users-and-tokens.html#login-settings) in the handbook). Then a request without a login has race control's rights (`GET /api/me` answers `open_race_control: true`), and so has a WebSocket without one, unless it was opened from a page of another site.
 - **Birth dates:** only race control reads a driver's full birth date (`GET /api/drivers`, the drivers export). Public answers and messages have at most the year, as `birth_year` of a driver, and only where drivers of the same run share a name; show it behind the name, "Jonas Keller (1987)".
 - **Guests:** `guest` of a driver marks one entered by name in setup or signed up. Only race control reads it (`GET /api/drivers`, the drivers export); public answers and messages do not have it. A write without it leaves a driver as they are (a new one: regular). `GET /api/drivers/last-driven` says when the drivers last drove.
 - **API tokens:** programs use an API token. An administrator makes one on the page **Admin** → **Access** → **API tokens** (`/api-tokens`) with a name, a role (administrator or race control) and an expiry, and copies its secret, which is shown only once. Send it as `Authorization: Bearer sp_…`; the program then has the token's role. A token cannot change a password or manage tokens (`login_only`), and a revoked or expired one counts no more from the next request on. An administrator's token is still as powerful as an administrator: it may create a user and log in as them. Give programs race control where that is enough.
@@ -33,7 +33,7 @@ Everything else needs a login with a sufficient role:
 
 **Stability.** Each operation says in `x-stability` how far you may rely on it. `stable`: what other programs may build on; from version 1.0 on it changes in ways that break them only with a new major version, announced before. `experimental`: still taking shape; it may change or go in any release. Versions follow SemVer; before 1.0.0 a breaking change of a stable operation comes with a new minor version.
 
-**Errors.** Every error answer is a problem (Problem Details for HTTP APIs, RFC 9457) sent as `application/problem+json`, e.g. `{"type": "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized", "title": "Not logged in", "status": 401, "detail": "No valid login."}`. The [Errors](https://element54.github.io/slotpilot/dev/reference/errors.html) page lists every code.
+**Errors.** Every error answer is a problem (Problem Details for HTTP APIs, RFC 9457) sent as `application/problem+json`, e.g. `{"type": "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized", "title": "Not logged in", "status": 401, "detail": "No valid login."}`. The [Errors](https://element54.github.io/slotpilot/latest/reference/errors.html) page lists every code.
 
 - `type` names what went wrong: the address of the code's explanation on the handbook's page Errors, the code (`unauthorized`) the part after `#`. It stays the same from version to version, so compare it, or its code, and nothing else.
 - `title` and `detail` are English texts for logs and people; some problems carry more fields (`retry_after_s`, `file`, `reason`, `field`).
@@ -51,7 +51,7 @@ Everything else needs a login with a sufficient role:
 | `replay` | while race control plays a saved run on every display: on connecting, ten times a second while it plays, `null` once it ends | its `snapshot`, what the race views show in place of the race, with where it stands, its length, speed and whether it is paused, and its `events`, the replay's race events since its last message (`announcements` stays about the race) |
 | `probe` | only while an administrator measures display latency | nothing to answer |
 | `heartbeat` | every two seconds, whatever else is sent | if you hear nothing for several seconds, the connection is dead even if nobody told you: connect anew |
-| `error` | to the sender of a refused command only | `{"type": "error", "code": …}`; the codes are explained under [WebSocket](https://element54.github.io/slotpilot/dev/reference/errors.html#websocket) on the Errors page |
+| `error` | to the sender of a refused command only | `{"type": "error", "code": …}`; the codes are explained under [WebSocket](https://element54.github.io/slotpilot/latest/reference/errors.html#websocket) on the Errors page |
 
 The service drops a client that reads nothing, or does not answer its WebSocket pings (libraries do so by themselves), for 30 seconds. Parameters of the address:
 
@@ -79,7 +79,7 @@ A client may send commands as JSON messages (`{"type": "pause"}`), each at most 
 
 A Le Mans start begins with the announcement `to_start_positions`; a start by race control has no countdown and shows only green. Lamps at the track show only the start modes of their type: each device in the status lists its start lights in `start_lights` (component `DeviceStartLight`), each with its `type` (`f1`, `traffic_light`, `drag_tree`, component `LightType`) and the `lamps` wired (`red_1` to `red_5`, `green`, `yellow`, `amber_1` to `amber_3`, component `Lamp`). A light stays dark in the other modes but shows the green of `race_control` and `le_mans` and every pause, each with the lamps it has wired.
 
-**The kinds of the Cockpit-XP devices.** The status, track profiles and the connector test name them `cockpitxp_arduino_due` and `cockpitxp_usb_box`. Up to 0.2.0 they were `legacy_arduino_due` and `legacy_usb_box`: requests may still use these, but the service never answers with them.
+**The kinds of the Cockpit-XP devices.** The status, track profiles and the connector test name them `cockpitxp_arduino_due` and `cockpitxp_usb_box`. Up to 0.2.0 they were `legacy_arduino_due` and `legacy_usb_box`: requests may still use these, but the service never answers with them. Their own ids (`device_id`, e.g. in `GET /api/diagnostics/pins`) are now `cockpitxp-due:<port>` and `cockpitxp-usb-box:<box number>`; there the former ones, which began with `legacy-`, find nothing.
 
 **A Carrera Digital Control Unit.** On a track whose main device is a Control Unit, its own start lights count down at every start and resume, whatever the race profile's start modes (`mode` `f1`). A false start it cannot tie to a car comes as the announcement `false_start_restart` (no lane): the countdown begins again, without a penalty. Its device in the status has `control_unit` (component `ControlUnit`: `firmware`, `lights` 0 to 9, `fuel_mode` `off`, `on` or `real`, `pit_lane`; `null` for other devices and before its first status), and the status's `control_unit` (component `ControlUnitRun`, `null` on other tracks) says how the run under way, else the next, keeps its fuel: `fuel` `control_unit` or `race_profile`, `pit_lane` (stops count in its pit lane, whose track lanes then have `refuel` `sensor`) and `changed` (the switch changed during the run, which keeps how it began). With the Control Unit's fuel, the standings' `fuel` is its level as a tank. In a track profile its start key is an entry of `buttons` with `key` instead of `input` and `active` (`{"device": "cu", "key": "start", "action": "chaos"}`). `GET`/`POST /api/diagnostics/carrera-cu-ble` (experimental, administrators) search for Control Units nearby over Bluetooth LE.
 
@@ -91,7 +91,7 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - the announcement `best_start` (`lane`, `reaction_ms`) names the fastest once per start, as soon as everyone taking part reacted or 10 s after the green; of a tie, the driver on the first lane;
 - saved results have `reaction_s` per entry and a `reaction` event per driver (`time_s`); the results CSV has a `reaction_s` column once an entry has one.
 
-**Best laps and the track record.** Each standing with a best lap has `best_lap_number`, the number of that lap among the timed ones (counting from 1, as `timed_laps` counts them). The snapshot has `track_record_ms`, the fastest lap saved on the track profile, or a faster one of the run shown; it is missing without a lap saved and in a replay.
+**Best laps and the track record.** Each standing with a best lap has `best_lap_number`, the number of that lap among the timed ones (counting from 1, as `timed_laps` counts them). The snapshot has `track_record_ms`, the fastest lap saved on the track profile, or a faster one of the run shown; it is missing without a lap saved and in a replay. In the records (`GET /api/records`, `GET /api/slideshow`) and the ghost laps (`GET /api/records/ghosts`), `lap`, the number of the lap in its run, is `null` if it is not known, as of a best lap that an imported result only names.
 
 **Start buttons at the track.** A track profile may wire start buttons (entries of `buttons` with `"action": "start"`, held for `start_button_hold_s` before they fire). One held starts what race control's `start` would (in setup, and between heats or qualifying runs) or resumes a pause, with the same checks and without a login; during a run and a countdown it does nothing.
 
@@ -136,7 +136,7 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - `GET /api/print-logo` serves the image (`unknown_profile` without one).
 - Administrators replace it with `PUT /api/print-logo`, the image as the body (JPEG, PNG, WebP or SVG, up to 25 MiB, stored as a track logo is), and delete it with `DELETE /api/print-logo`; both answer as `GET /api/settings/print`.
 
-**Certificate designs.** Certificates are printed in one of the five designs built into SlotPilot (`classic`, `motorsport`, `minimal`, `retro`, `kids`) or in a design of the club's own, a part of an extension package (format on the handbook's page [Certificate format](https://element54.github.io/slotpilot/dev/reference/certificate-format.html)). All of this is experimental.
+**Certificate designs.** Certificates are printed in one of the five designs built into SlotPilot (`classic`, `motorsport`, `minimal`, `retro`, `kids`) or in a design of the club's own, a part of an extension package (format on the handbook's page [Certificate format](https://element54.github.io/slotpilot/latest/reference/certificate-format.html)). All of this is experimental.
 
 - **Read**, without a login and for pages of other sites too:
   - `GET /api/certificate-designs` lists the designs of the packages (`[{id, name, version, own, page, problem?}]`, sorted by id, `id` as `club-frame/club-frame`; `page` is `portrait` or `landscape`, missing for one with a `problem`); the built-in ones are not listed.
@@ -157,7 +157,7 @@ curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" --data-binary @frame.svg
   http://localhost:8080/api/certificate-designs/club-frame/club-frame/files/images/frame.svg
 ```
 
-**Layouts.** A layout is a race view of the club's own, made of blocks (the clock, the standings, the lane cards, …) placed on a grid, in up to three variants by the shape of the screen: a part of an extension package (format on the handbook's page [Layout format](https://element54.github.io/slotpilot/dev/reference/layout-format.html)). All of this is experimental.
+**Layouts.** A layout is a race view of the club's own, made of blocks (the clock, the standings, the lane cards, …) placed on a grid, in up to three variants by the shape of the screen: a part of an extension package (format on the handbook's page [Layout format](https://element54.github.io/slotpilot/latest/reference/layout-format.html)). All of this is experimental.
 
 - **Read**, without a login and for pages of other sites too:
   - `GET /api/layouts` lists them (`[{id, name, version, enabled, own, variants, problem?}]`, sorted by id, `id` as `club-tv/club-tv`; `variants` names those it has, `wide`, `tall`, `phone`, none for one with a `problem`).
@@ -180,7 +180,7 @@ curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: applic
   -d '{"enabled": false}' http://localhost:8080/api/extensions/club-tv/parts/club-tv/enabled
 ```
 
-**Plugins.** A plugin is a part of an extension package: race views and blocks of the club's own in JavaScript, which the displays' browsers load from the service (format on the handbook's page [Plugin format](https://element54.github.io/slotpilot/dev/reference/plugin-format.html)).
+**Plugins.** A plugin is a part of an extension package: race views and blocks of the club's own in JavaScript, which the displays' browsers load from the service (format on the handbook's page [Plugin format](https://element54.github.io/slotpilot/latest/reference/plugin-format.html)).
 
 A plugin runs while it is on and its package's plugins are approved. A new package's plugins are on but not approved; approving them (`PUT /api/extensions/{package}/approval` with `{"approved": true}`) lets the code of all of them run in the browser of every display, with the login of whoever looks at it, so approve only plugins you trust; each can still be switched off (`PUT /api/extensions/{package}/parts/{part}/enabled`).
 
@@ -214,7 +214,7 @@ curl -X PUT -H "Authorization: Bearer $SLOTPILOT_TOKEN" -H 'Content-Type: applic
   - `PUT /api/themes/{package}/{part}/files/{slot}` with the file as the body puts an image into `logo-light`, `logo-dark`, `background-light` or `background-dark` (up to 10 MiB and 8192 pixels a side), or a font file into `font-text-0` (`font-<text|numbers|headings>-<n>`, `n` from 0 to 15, up to 5 MiB, with `?family=&weight=&style=`). `DELETE` takes it out again.
 - **Errors:** a value against the rules is `theme_invalid` with `field` (e.g. `dark.accent`) and `reason`; a theme of an uploaded package is `extension_read_only`.
 
-The format of a package is on the handbook's page [Theme format](https://element54.github.io/slotpilot/dev/reference/theme-format.html), with the JSON schema [`schemas/slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json).
+The format of a package is on the handbook's page [Theme format](https://element54.github.io/slotpilot/latest/reference/theme-format.html), with the JSON schema [`schemas/slotpilot.extension.v1.schema.json`](https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json).
 
 ```sh
 curl http://localhost:8080/api/appearance
@@ -266,7 +266,7 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 **A result's race evening.** `GET /api/results/{id}` gives `evening`, the race evening whose section counts the result's run, as `{"id": 3, "name": "Club night", "section": 2}` (the section counted from 0), or `null`. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. `GET /api/evenings/{id}` gives that evening.
 
-**Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([development version](https://element54.github.io/slotpilot/dev/api/); each release has its own beside its handbook) only shows the reference.
+**Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([of the newest release](https://element54.github.io/slotpilot/latest/api/); each release has its own beside its handbook) only shows the reference.
 
 Read the run under way and the saved results, without a login (`no_run` with 404 while nothing runs):
 
