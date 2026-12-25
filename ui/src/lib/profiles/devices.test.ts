@@ -59,6 +59,18 @@ describe('track devices', () => {
     expect(trackFileFrom(form).devices[1].on_failure).toBe('warn');
   });
 
+  it('take a file with the kind of before Cockpit-XP and write the new one', () => {
+    const [first, ...others] = twoDevices.devices;
+    const connection = { kind: 'legacy_arduino_due' as const, port: 'COM3' };
+    const form = trackFormFrom({ ...twoDevices, devices: [{ ...first, connection }, ...others] });
+    expect(form.devices[0]).toMatchObject({ kind: 'cockpitxp_arduino_due', port: 'COM3' });
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form).devices[0].connection).toEqual({
+      kind: 'cockpitxp_arduino_due',
+      port: 'COM3',
+    });
+  });
+
   it('put pins not wired on the main device, else the first', () => {
     const form = trackFormFrom({ ...twoDevices, devices: [relays, due] });
     expect(defaultDevice(form)).toBe('due');
@@ -171,8 +183,8 @@ describe('track devices', () => {
       (
         [
           'simulator',
-          'legacy_arduino_due',
-          'legacy_usb_box',
+          'cockpitxp_arduino_due',
+          'cockpitxp_usb_box',
           'osrp_serial',
           'osrp_tcp',
           'osrp_ble',
@@ -270,8 +282,8 @@ describe('devices connected side by side', () => {
 
   it('refuse two USB boxes with the same number or both without one', () => {
     const form = twoDevices();
-    form.devices[0].kind = 'legacy_usb_box';
-    form.devices[1].kind = 'legacy_usb_box';
+    form.devices[0].kind = 'cockpitxp_usb_box';
+    form.devices[1].kind = 'cockpitxp_usb_box';
     const clash = {
       key: 'profiles.devices.problem.same_connection',
       params: { device: 'Relays', other: 'Due' },
@@ -388,7 +400,7 @@ describe('devices connected side by side', () => {
 
   it('warn that a USB box times laps only roughly unless it is the main device', () => {
     const form = twoDevices();
-    form.devices[1].kind = 'legacy_usb_box';
+    form.devices[1].kind = 'cockpitxp_usb_box';
     form.lanes[0].timingPoints = [{ device: 'relays', number: 1, level: 'low' }];
     const problems = trackProblems(form);
     expect(problems).toEqual([
@@ -415,7 +427,7 @@ describe('devices connected side by side', () => {
     const key = 'profiles.devices.warning.usb_box_input_12';
     const keys = (form: TrackForm) => trackProblems(form).map((problem) => problem.key);
     const form = twoDevices();
-    form.devices[1].kind = 'legacy_usb_box';
+    form.devices[1].kind = 'cockpitxp_usb_box';
     form.lanes[1].sensor = { device: 'relays', number: 12, level: 'low' };
     const problems = trackProblems(form);
     expect(problems.filter((problem) => problem.key === key)).toEqual([
@@ -430,13 +442,13 @@ describe('devices connected side by side', () => {
     form.lanes[1].sensor.number = 11;
     expect(keys(form)).not.toContain(key);
     form.lanes[1].sensor.number = 12;
-    form.devices[1].kind = 'legacy_arduino_due';
+    form.devices[1].kind = 'cockpitxp_arduino_due';
     expect(keys(form)).not.toContain(key);
   });
 
   it('allow chaos inputs on input 12 and lane power on output 12 of a USB box', () => {
     const form = twoDevices();
-    form.devices[1].kind = 'legacy_usb_box';
+    form.devices[1].kind = 'cockpitxp_usb_box';
     form.lanes[1].power.number = 12;
     form.buttons = [chaosButton('relays', 12, 2)];
     expect(trackProblems(form)).toEqual([]);

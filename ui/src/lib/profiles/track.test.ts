@@ -178,7 +178,7 @@ describe('track profiles', () => {
     ]);
     // A simulator beside a real main device does not limit the lanes.
     form.devices[0].main = false;
-    form.devices.push({ ...newDeviceForm('box', 'Box', 'legacy_usb_box'), main: true });
+    form.devices.push({ ...newDeviceForm('box', 'Box', 'cockpitxp_usb_box'), main: true });
     expect(trackProblems(form)).not.toContainEqual({
       key: 'profiles.problem.simulator_lanes',
       params: { max: SIMULATOR_LANES },
@@ -233,7 +233,7 @@ describe('track wiring', () => {
     expect(file.lanes[0].sensor).toEqual({ device: 'due', input: 1, active: 'low' });
   });
 
-  it('needs a port and a sensor on every lane for the legacy controller', () => {
+  it('needs a port and a sensor on every lane for the Cockpit-XP controller', () => {
     const form = trackFormFrom(wiredFile);
     form.devices[0].port = '  ';
     form.lanes[1].sensor.number = null;
@@ -270,7 +270,7 @@ describe('track wiring', () => {
   });
 
   it('warns of pins the device lacked when last seen, without keeping it from being saved', () => {
-    const form = trackFormFrom(on({ kind: 'legacy_usb_box' }));
+    const form = trackFormFrom(on({ kind: 'cockpitxp_usb_box' }));
     // As a USB box with 16 inputs and no outputs, but only 1 to 3 given.
     const pins = [1, 2, 3].map((number) => ({ number, label: '', input: true, output: false }));
     const seen = { due: { pins, seen: '12/12/2026' } };
@@ -299,26 +299,26 @@ describe('track wiring', () => {
   });
 
   it('reads and writes the USB box with its box number', () => {
-    const onBox = on({ kind: 'legacy_usb_box', box_number: 2 });
+    const onBox = on({ kind: 'cockpitxp_usb_box', box_number: 2 });
     const form = trackFormFrom(onBox);
-    expect(form.devices[0].kind).toBe('legacy_usb_box');
+    expect(form.devices[0].kind).toBe('cockpitxp_usb_box');
     expect(form.devices[0].boxNumber).toBe(2);
     expect(trackFileFrom(form)).toEqual(onBox);
     // Without a box number: the only box plugged in, written without one.
-    const any = on({ kind: 'legacy_usb_box' });
+    const any = on({ kind: 'cockpitxp_usb_box' });
     expect(trackFormFrom(any).devices[0].boxNumber).toBeNull();
     expect(trackFileFrom(trackFormFrom(any))).toEqual(any);
     // The port is kept for switching back, and the box number the other way.
-    const legacy = trackFormFrom(wiredFile);
-    expect(legacy.devices[0].boxNumber).toBeNull();
-    legacy.devices[0].kind = 'legacy_usb_box';
-    expect(trackFileFrom(legacy).devices[0].connection).toEqual({ kind: 'legacy_usb_box' });
-    legacy.devices[0].kind = 'legacy_arduino_due';
-    expect(trackFileFrom(legacy).devices[0].connection).toEqual(due.connection);
+    const cockpitXp = trackFormFrom(wiredFile);
+    expect(cockpitXp.devices[0].boxNumber).toBeNull();
+    cockpitXp.devices[0].kind = 'cockpitxp_usb_box';
+    expect(trackFileFrom(cockpitXp).devices[0].connection).toEqual({ kind: 'cockpitxp_usb_box' });
+    cockpitXp.devices[0].kind = 'cockpitxp_arduino_due';
+    expect(trackFileFrom(cockpitXp).devices[0].connection).toEqual(due.connection);
   });
 
   it('needs a box number from 1 to 255 if any, a sensor on every lane and pins up to 16 for the USB box', () => {
-    const form = trackFormFrom(on({ kind: 'legacy_usb_box', box_number: 1 }));
+    const form = trackFormFrom(on({ kind: 'cockpitxp_usb_box', box_number: 1 }));
     const device = form.devices[0];
     expect(trackProblems(form)).toEqual([]);
     device.boxNumber = null;
@@ -367,9 +367,9 @@ describe('track wiring', () => {
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.devices.problem.port', params: { device: 'Due' } },
     ]);
-    // The legacy Arduino Due has no output above 16 and no input above 64.
+    // The Cockpit-XP Arduino Due has no output above 16 and no input above 64.
     device.port = 'COM4';
-    device.kind = 'legacy_arduino_due';
+    device.kind = 'cockpitxp_arduino_due';
     expect(trackProblems(form)).toHaveLength(1);
     form.lanes[0].power.number = 1;
     form.lanes[0].sensor.number = 65;
@@ -737,7 +737,7 @@ describe('refuel points', () => {
     expect(trackFileFrom(form).lanes[1].refuel).toEqual(refuelFile.lanes[1].refuel);
   });
 
-  it('need their inputs with the legacy controller, each used once', () => {
+  it('need their inputs with the Cockpit-XP controller, each used once', () => {
     const form = trackFormFrom(refuelFile);
     form.lanes[0].refuelSensor.number = null;
     form.lanes[1].refuelExit.number = 10;
@@ -811,7 +811,7 @@ describe('timing points and speed traps', () => {
     expect(form.lanes[1].timingPoints).toHaveLength(7);
   });
 
-  it('need their inputs with the legacy controller, each used once, and sensible numbers', () => {
+  it('need their inputs with the Cockpit-XP controller, each used once, and sensible numbers', () => {
     const form = trackFormFrom(timedFile);
     form.lanes[0].timingPoints[0].number = null;
     form.lanes[0].trapExit.number = 12;

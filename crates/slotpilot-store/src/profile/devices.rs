@@ -531,14 +531,14 @@ mod tests {
             add_device(
                 &mut most,
                 json!({"id": format!("d{number}"), "name": format!("D{number}"),
-                       "connection": {"kind": "legacy_usb_box", "box_number": number}}),
+                       "connection": {"kind": "cockpitxp_usb_box", "box_number": number}}),
             );
         }
         assert_eq!(track(most.clone()).unwrap().devices.len(), MAX_DEVICES);
         add_device(
             &mut most,
             json!({"id": "one-more", "name": "One more",
-                   "connection": {"kind": "legacy_usb_box"}}),
+                   "connection": {"kind": "cockpitxp_usb_box"}}),
         );
         assert!(invalid(track(most)));
         let mut missing = track_json();
@@ -616,8 +616,8 @@ mod tests {
         assert_eq!(track(other).unwrap().main_device().id.as_str(), "relays");
         for controller in [
             json!({"kind": "simulator"}),
-            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
-            json!({"kind": "legacy_usb_box"}),
+            json!({"kind": "cockpitxp_arduino_due", "port": "COM3"}),
+            json!({"kind": "cockpitxp_usb_box"}),
             json!({"kind": "osrp_serial", "port": "COM3"}),
             json!({"kind": "osrp_tcp", "uid": "AB"}),
             json!({"kind": "osrp_ble", "uid": "AB"}),
@@ -657,11 +657,11 @@ mod tests {
         let refused = Err(ProfileError::Invalid(
             "devices \"main\" and \"relays\" have the same connection".into(),
         ));
-        let due = |port: &str| json!({"kind": "legacy_arduino_due", "port": port});
+        let due = |port: &str| json!({"kind": "cockpitxp_arduino_due", "port": port});
         let osrp_serial = |port: &str| json!({"kind": "osrp_serial", "port": port});
         let usb_box = |number: Option<u8>| match number {
-            Some(number) => json!({"kind": "legacy_usb_box", "box_number": number}),
-            None => json!({"kind": "legacy_usb_box"}),
+            Some(number) => json!({"kind": "cockpitxp_usb_box", "box_number": number}),
+            None => json!({"kind": "cockpitxp_usb_box"}),
         };
         let tcp_host =
             |host: &str, port: u16| json!({"kind": "osrp_tcp", "host": host, "port": port});

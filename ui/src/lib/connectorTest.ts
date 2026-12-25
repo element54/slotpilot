@@ -6,10 +6,16 @@ import type {
   ConnectorLogEntry,
   ConnectorTestSpec,
   ConnectorTestStatus,
+  TrackConnectionFile,
   TrackController,
 } from './api';
 import { controllerKindKey } from './controller';
-import { connectionKinds, controllerFile, type ConnectionForm } from './controllerConnection';
+import {
+  connectionKinds,
+  controllerFile,
+  currentConnection,
+  type ConnectionForm,
+} from './controllerConnection';
 import { pageUrl } from './menu';
 import { DEVICE_ID, connectionFormFrom } from './profiles';
 import type { components } from './api-types';
@@ -63,11 +69,13 @@ export function deviceTestFrom(search: string): DeviceTest | null {
   if (typeof connection !== 'object' || connection === null || !('kind' in connection)) {
     return null;
   }
-  if (!(connectionKinds as readonly unknown[]).includes(connection.kind)) return null;
+  // An address kept from before may name an older kind.
+  const current = currentConnection(connection as TrackConnectionFile);
+  if (!(connectionKinds as readonly unknown[]).includes(current.kind)) return null;
   return {
     device,
     name: params.get('name') ?? device,
-    connection: connection as TrackController,
+    connection: current,
     lanes,
   };
 }
@@ -100,7 +108,7 @@ export function testSpec(
 /** A row of the pin table: what a pin can be set up as, what it is and its
  * level now. */
 export interface PinRow {
-  /** Unique in the table: a legacy controller numbers inputs and outputs
+  /** Unique in the table: a Cockpit-XP controller numbers inputs and outputs
    * apart. */
   key: string;
   number: number;
@@ -113,7 +121,7 @@ export interface PinRow {
   pull: PinPull;
   /** Its level now; `null` while it is not set up. */
   high: boolean | null;
-  /** A legacy controller's pin, which is what it is. */
+  /** A Cockpit-XP controller's pin, which is what it is. */
   fixed: boolean;
 }
 
@@ -121,7 +129,7 @@ export interface PinRow {
 export type PinDraft = Record<number, { mode: PinMode; pull: PinPull }>;
 
 /** The pin table: an OSRP device's pins as the test set them up, else a
- * legacy controller's inputs and then its outputs, fixed. */
+ * Cockpit-XP controller's inputs and then its outputs, fixed. */
 export function pinRows(status: Pick<ConnectorTestStatus, 'pin_setup' | 'io'>): PinRow[] {
   const io = status.io;
   if (io === null) return [];
@@ -239,7 +247,7 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
   const lane = (index: number) => laneNumber(t, index + 1);
   switch (entry.kind) {
     case 'connecting':
-      if (entry.controller === 'legacy_usb_box') {
+      if (entry.controller === 'cockpitxp_usb_box') {
         return line(
           entry.box_number === null
             ? t('controller.connecting_box_any')

@@ -4,7 +4,7 @@
 // as a select offers them.
 
 import { limits } from './limits';
-import type { ConnectionKind } from './controllerConnection';
+import { currentConnection, type ConnectionKind } from './controllerConnection';
 import { trackPins } from './occupancy';
 import {
   MAX_DEVICES,
@@ -151,7 +151,7 @@ export function devicesSummary(
   if (!main) return null;
   return {
     name: main.name.trim() || main.id,
-    kind: main.connection.kind,
+    kind: currentConnection(main.connection).kind,
     others: file.devices.length - 1,
   };
 }

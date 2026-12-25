@@ -1513,13 +1513,13 @@ pub(crate) mod tests {
         "grid": "past_line",
         "devices": [
             {"id": "due", "name": "Due", "main": true,
-             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}},
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0"}},
             {"id": "serial", "name": "Serial", "on_failure": "warn",
              "connection": {"kind": "osrp_serial", "port": "/dev/ttyACM1"}},
             {"id": "box", "name": "Box", "on_failure": "warn",
-             "connection": {"kind": "legacy_usb_box", "box_number": 1}},
+             "connection": {"kind": "cockpitxp_usb_box", "box_number": 1}},
             {"id": "other", "name": "Other", "on_failure": "warn",
-             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM5"}}
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM5"}}
         ],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,

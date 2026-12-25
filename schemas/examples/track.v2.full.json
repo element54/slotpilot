@@ -8,7 +8,7 @@
       "id": "due",
       "name": "Arduino Due",
       "main": true,
-      "connection": { "kind": "legacy_arduino_due", "port": "/dev/ttyACM0" },
+      "connection": { "kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0" },
       "start_lights": [
         {
           "kind": "outputs",

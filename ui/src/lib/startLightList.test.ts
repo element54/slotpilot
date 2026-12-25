@@ -34,8 +34,8 @@ import {
 
 /** A track whose main device is a Due, with a USB box beside it. */
 function dueAndBox(): TrackForm {
-  const due = { ...newDeviceForm('due', 'Due', 'legacy_arduino_due'), main: true };
-  const box = newDeviceForm('box', 'Box', 'legacy_usb_box');
+  const due = { ...newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'), main: true };
+  const box = newDeviceForm('box', 'Box', 'cockpitxp_usb_box');
   return { ...newTrackForm(), devices: [due, box] };
 }
 
@@ -110,7 +110,7 @@ describe('lampSlots', () => {
 
 describe('lampDevices', () => {
   it('offers the devices with outputs, not the simulator', () => {
-    const form = addDevice(newTrackForm(), 'legacy_arduino_due', 'Due');
+    const form = addDevice(newTrackForm(), 'cockpitxp_arduino_due', 'Due');
     expect(lampDevices(form)).toEqual([{ id: 'due', name: 'Due', main: false }]);
     expect(lampDevices(newTrackForm())).toEqual([]);
   });
@@ -119,7 +119,7 @@ describe('lampDevices', () => {
 describe('proposedLightDevice', () => {
   it('proposes the main device if it can have lamps, else the first that can', () => {
     expect(proposedLightDevice(dueAndBox())).toBe('due');
-    const form = addDevice(newTrackForm(), 'legacy_usb_box', 'Box');
+    const form = addDevice(newTrackForm(), 'cockpitxp_usb_box', 'Box');
     expect(proposedLightDevice(form)).toBe('box');
     expect(proposedLightDevice(newTrackForm())).toBeNull();
   });

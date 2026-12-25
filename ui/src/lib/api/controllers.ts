@@ -25,7 +25,13 @@ export type UsbDevice = Schemas['UsbDevice'];
 
 /** A track profile's `controller`: the kind of controller and how it is
  * reached. */
-export type TrackController = Schemas['TrackProfileController'];
+export type TrackController = Exclude<
+  TrackConnectionFile,
+  { kind: 'legacy_arduino_due' | 'legacy_usb_box' }
+>;
+/** The same as a file may hold it, with the kinds of versions up to 0.2.0
+ * (`currentConnection` turns them into the new ones). */
+export type TrackConnectionFile = Schemas['TrackProfileController'];
 
 /** The connector to test: the connection as a track profile's device names
  * it, optionally the profile's device it is, and `lanes` with the simulator

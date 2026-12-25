@@ -84,7 +84,7 @@ describe('adding and removing devices', () => {
   it('makes the first device with a clock the main device if there is none', () => {
     const form = newTrackForm();
     form.devices[0].main = false;
-    expect(addDevice(form, 'legacy_usb_box', 'Box').devices.map((d) => d.main)).toEqual([
+    expect(addDevice(form, 'cockpitxp_usb_box', 'Box').devices.map((d) => d.main)).toEqual([
       true,
       false,
     ]);
@@ -191,7 +191,7 @@ describe('devicesSummary', () => {
     const due = {
       id: 'due',
       name: 'Due',
-      connection: { kind: 'legacy_arduino_due' as const, port: 'COM3' },
+      connection: { kind: 'cockpitxp_arduino_due' as const, port: 'COM3' },
     };
     const relays = {
       id: 'relays',
@@ -206,9 +206,16 @@ describe('devicesSummary', () => {
     });
     expect(devicesSummary({ devices: [due] })).toEqual({
       name: 'Due',
-      kind: 'legacy_arduino_due',
+      kind: 'cockpitxp_arduino_due',
       others: 0,
     });
     expect(devicesSummary({ devices: [] })).toBeNull();
+  });
+
+  it('names an older kind as it is called today', () => {
+    const connection = { kind: 'legacy_usb_box' as const };
+    expect(devicesSummary({ devices: [{ id: 'box', name: 'Box', connection }] })?.kind).toBe(
+      'cockpitxp_usb_box',
+    );
   });
 });

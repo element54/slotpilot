@@ -46,10 +46,10 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
   switch (kind) {
     case 'simulator':
       return 'wiring.kind.simulator';
-    case 'legacy_arduino_due':
-      return 'wiring.kind.legacy_arduino_due';
-    case 'legacy_usb_box':
-      return 'wiring.kind.legacy_usb_box';
+    case 'cockpitxp_arduino_due':
+      return 'wiring.kind.cockpitxp_arduino_due';
+    case 'cockpitxp_usb_box':
+      return 'wiring.kind.cockpitxp_usb_box';
     case 'osrp_serial':
       return 'wiring.kind.osrp_serial';
     case 'osrp_tcp':
@@ -115,7 +115,7 @@ export function controllerNotice(
     return {
       alert: false,
       text:
-        controller.kind === 'legacy_usb_box'
+        controller.kind === 'cockpitxp_usb_box'
           ? box === null
             ? t('controller.connecting_box_any')
             : t('controller.connecting_box', { box })
@@ -133,7 +133,7 @@ export function controllerNotice(
   return {
     alert: true,
     text:
-      controller.kind === 'legacy_usb_box'
+      controller.kind === 'cockpitxp_usb_box'
         ? box === null
           ? t('controller.failed_box_any', { reason })
           : t('controller.failed_box', { box, reason })

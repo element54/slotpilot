@@ -394,7 +394,7 @@ export function pinCells(levels: boolean[], pins: PinName[], use: 'input' | 'out
     }));
 }
 
-/** The name the controller gives pin `number`, if any (a legacy
+/** The name the controller gives pin `number`, if any (a Cockpit-XP
  * controller's pins have none, an empty label). */
 export function pinLabel(pins: PinName[], number: number): string | null {
   return pins.find((pin) => pin.number === number)?.label || null;
@@ -413,7 +413,7 @@ export type PinsQuery = { track?: string; device?: string; port?: string };
 
 /** What to ask the service for the pins of a device of a track profile in
  * the editor: the device by its id if its fields name it (an OSRP
- * device's uid, the Legacy Arduino Due's port as `legacy-due:<port>`, the
+ * device's uid, the Cockpit-XP Arduino Due's port as `legacy-due:<port>`, the
  * USB box's number as `legacy-usb-box:<number>`), an OSRP device on a
  * serial port by that port (with the saved profile `id`, which stands in
  * while the service has seen none there), else, for the main device, the
@@ -429,11 +429,11 @@ export function pinsQuery(
     case 'simulator':
     case 'rpi_gpio':
       return null;
-    case 'legacy_arduino_due': {
+    case 'cockpitxp_arduino_due': {
       const port = form.port.trim();
       return port === '' ? byTrack : { device: `legacy-due:${port}` };
     }
-    case 'legacy_usb_box': {
+    case 'cockpitxp_usb_box': {
       const box = form.boxNumber;
       return box !== null && validBoxNumber(box) ? { device: `legacy-usb-box:${box}` } : byTrack;
     }

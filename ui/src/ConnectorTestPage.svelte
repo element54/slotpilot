@@ -2,7 +2,7 @@
   // Testing a connector by hand: choose one and type in its settings,
   // connect, and follow what it reports (input changes, raw bytes if
   // wanted) in a table of its pins: an OSRP device's pins set up as
-  // chosen, the Raspberry Pi's own likewise, a legacy controller's as they
+  // chosen, the Raspberry Pi's own likewise, a Cockpit-XP controller's as they
   // are; switch outputs, press the
   // simulator's buttons. Administrators only, in setup only.
   import { tick, untrack } from 'svelte';
@@ -68,7 +68,7 @@
   const given = handed === null ? null : connectionFormFrom(handed.connection);
 
   // The settings, as typed in.
-  let kind = $state<ConnectionKind>(given?.kind ?? 'legacy_arduino_due');
+  let kind = $state<ConnectionKind>(given?.kind ?? 'cockpitxp_arduino_due');
   // An OSRP device on the network.
   let tcpBy = $state<'address' | 'uid'>(given?.tcpBy ?? 'uid');
   let host = $state(given?.host ?? '');

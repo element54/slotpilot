@@ -2,7 +2,7 @@
 // (`ControllerConnectionFields.svelte`) wherever one is chosen: the track
 // profile editor, the connector test and the OSRP devices page.
 
-import type { ControllerKind, TrackController } from './api';
+import type { ControllerKind, TrackConnectionFile, TrackController } from './api';
 import type { MessageKey } from './i18n';
 import {
   OSRP_TCP_PORT,
@@ -16,12 +16,27 @@ import {
 /** The kinds of controller a connection can be entered for. */
 export type ConnectionKind = ControllerKind;
 
+/** A device's connection as the service names it today: the kinds
+ * `legacy_arduino_due` and `legacy_usb_box`, as versions up to 0.2.0 called
+ * them, become the new ones. The service gives only those, but a file or an
+ * address kept from before may still hold the old ones. */
+export function currentConnection(connection: TrackConnectionFile): TrackController {
+  switch (connection.kind) {
+    case 'legacy_arduino_due':
+      return { ...connection, kind: 'cockpitxp_arduino_due' };
+    case 'legacy_usb_box':
+      return { ...connection, kind: 'cockpitxp_usb_box' };
+    default:
+      return connection;
+  }
+}
+
 /** Every kind, in the order they are offered, and whether it is offered
  * (a kind the API adds and this misses fails the type check). */
 const KINDS = {
   simulator: true,
-  legacy_arduino_due: true,
-  legacy_usb_box: true,
+  cockpitxp_arduino_due: true,
+  cockpitxp_usb_box: true,
   osrp_serial: true,
   osrp_tcp: true,
   osrp_ble: true,
@@ -62,7 +77,7 @@ export function isCarreraCu(kind: ConnectionKind): boolean {
 /** The hint that the kind was not tried on a real device or track yet, or
  * `null` for the others. */
 export function untriedKey(kind: ConnectionKind): MessageKey | null {
-  if (kind === 'legacy_arduino_due') return 'profiles.legacy_arduino_due.untried';
+  if (kind === 'cockpitxp_arduino_due') return 'profiles.cockpitxp_arduino_due.untried';
   return isCarreraCu(kind) ? 'profiles.carrera_cu.untried' : null;
 }
 
@@ -86,7 +101,7 @@ export interface ConnectionForm extends TcpTargetForm {
 /** Whether the controller is found by its serial port. */
 export function hasPort(kind: ConnectionKind): boolean {
   return (
-    kind === 'legacy_arduino_due' ||
+    kind === 'cockpitxp_arduino_due' ||
     kind === 'osrp_serial' ||
     kind === 'adalight' ||
     kind === 'carrera_cu_serial'
@@ -112,7 +127,7 @@ export function connectionValid(form: ConnectionForm): boolean {
       return true;
     case 'carrera_cu_ble':
       return validCuAddress(form.address);
-    case 'legacy_usb_box':
+    case 'cockpitxp_usb_box':
       return validBoxNumber(form.boxNumber);
     case 'osrp_tcp':
       return tcpTargetValid(form);
@@ -132,8 +147,8 @@ export function controllerFile(form: ConnectionForm): TrackController {
       return { kind: 'simulator' };
     case 'rpi_gpio':
       return { kind: 'rpi_gpio' };
-    case 'legacy_arduino_due':
-      return { kind: 'legacy_arduino_due', port: form.port.trim() };
+    case 'cockpitxp_arduino_due':
+      return { kind: 'cockpitxp_arduino_due', port: form.port.trim() };
     case 'osrp_serial':
       return { kind: 'osrp_serial', port: form.port.trim() };
     case 'osrp_tcp':
@@ -148,9 +163,9 @@ export function controllerFile(form: ConnectionForm): TrackController {
       const address = form.address.trim();
       return { kind: 'carrera_cu_ble', ...(address === '' ? {} : { address }) };
     }
-    case 'legacy_usb_box':
+    case 'cockpitxp_usb_box':
       return {
-        kind: 'legacy_usb_box',
+        kind: 'cockpitxp_usb_box',
         ...(form.boxNumber === null ? {} : { box_number: form.boxNumber }),
       };
   }

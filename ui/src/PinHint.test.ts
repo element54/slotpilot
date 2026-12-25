@@ -32,7 +32,7 @@ describe('the hint at a pin field', () => {
   });
 
   it('refuses a name for a device whose pins have none', () => {
-    expect(text(NaN, [], newDeviceForm('due', 'Due', 'legacy_arduino_due'))).toBe(
+    expect(text(NaN, [], newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'))).toBe(
       'not on the device',
     );
   });

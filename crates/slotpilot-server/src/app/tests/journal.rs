@@ -101,6 +101,44 @@ fn a_race_survives_a_restart_of_the_service() {
 }
 
 #[test]
+fn a_race_begun_before_the_connectors_were_renamed_is_continued() {
+    let folder = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+    let (app, _events) = app_on(&folder, db.clone());
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    drop(app);
+
+    // The journal as 0.2.0 wrote it on a track of the Due.
+    {
+        let db = db.lock().unwrap();
+        let entries = db.journal().unwrap();
+        db.clear_journal().unwrap();
+        for entry in entries {
+            let mut entry: Value = serde_json::from_str(&entry).unwrap();
+            if entry.get("track").is_some() {
+                entry["track_id"] = "club".into();
+                entry["track"] = COCKPITXP_DUE_TRACK
+                    .replace("cockpitxp_arduino_due", "legacy_arduino_due")
+                    .into();
+            }
+            db.append_journal(&entry.to_string()).unwrap();
+        }
+        let journal = db.journal().unwrap().concat();
+        assert!(journal.contains("legacy_arduino_due"), "{journal}");
+        db.set_journal_clock(1_000).unwrap();
+    }
+
+    let (app, _events) = app_on(&folder, db);
+    assert_eq!(status(&app)["recovery"]["kind"], "race");
+    app.handle(r#"{"type":"recover_run"}"#, STAFF).unwrap();
+    assert_eq!(snapshot(&app)["state"], "paused");
+    assert_eq!(
+        app.session().track().main_device().connection.kind(),
+        ControllerKind::CockpitXpDue
+    );
+}
+
+#[test]
 fn a_result_lost_after_the_journal_was_written_is_saved_on_the_next_start() {
     let folder = tempfile::tempdir().unwrap();
     let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));

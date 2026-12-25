@@ -762,8 +762,8 @@ export type ControllerError =
  */
 export type ControllerKind =
   | 'simulator'
-  | 'legacy_arduino_due'
-  | 'legacy_usb_box'
+  | 'cockpitxp_arduino_due'
+  | 'cockpitxp_usb_box'
   | 'osrp_serial'
   | 'osrp_tcp'
   | 'osrp_ble'

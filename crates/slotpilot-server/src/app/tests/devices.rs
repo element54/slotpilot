@@ -140,7 +140,7 @@ fn a_track_on_the_cockpitxp_due_needs_it_connected() {
         json!([{
             "id": "due",
             "name": "Due",
-            "kind": "legacy_arduino_due",
+            "kind": "cockpitxp_arduino_due",
             "main": true,
             "on_failure": "pause",
             "state": "connecting",
@@ -258,11 +258,11 @@ const THREE_DUES_TRACK: &str = r##"{
         "grid": "past_line",
         "devices": [
             {"id": "due", "name": "Due", "main": true,
-             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}},
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0"}},
             {"id": "relays", "name": "Relays",
-             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM1"}},
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM1"}},
             {"id": "lights", "name": "Lights", "on_failure": "warn",
-             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM2"},
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM2"},
              "start_lights": [{"kind": "outputs",
                                "red": [{"output": 1, "on": "high"}, {"output": 2, "on": "high"},
                                        {"output": 3, "on": "high"}, {"output": 4, "on": "high"},
@@ -473,7 +473,7 @@ fn a_device_renamed_by_another_track_stays_connected() {
         .replace("\"relays\"", "\"power\"")
         .replace(
             r#"{"id": "lights", "name": "Lights", "on_failure": "warn",
-             "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM2"},
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM2"},
              "start_lights": [{"kind": "outputs",
                                "red": [{"output": 1, "on": "high"}, {"output": 2, "on": "high"},
                                        {"output": 3, "on": "high"}, {"output": 4, "on": "high"},

@@ -1291,7 +1291,7 @@ mod tests {
         assert_matches(schema("Diagnostics"), &track);
         let start = json!({"connection": {"kind": "simulator"}, "lanes": 2});
         assert_matches(schema("ConnectorTestStart"), &start);
-        let usb_box = json!({"connection": {"kind": "legacy_usb_box"}});
+        let usb_box = json!({"connection": {"kind": "cockpitxp_usb_box"}});
         assert_matches(schema("ConnectorTestStart"), &usb_box);
         let (_, ports) = f
             .send(admin, Method::GET, "/api/diagnostics/ports", None)
@@ -1446,13 +1446,13 @@ mod tests {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let path = "/api/diagnostics/connector";
-        let start = json!({"connection": {"kind": "legacy_usb_box", "box_number": 3}});
+        let start = json!({"connection": {"kind": "cockpitxp_usb_box", "box_number": 3}});
         let (status, _) = f.send(admin, Method::POST, path, Some(start)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
         loop {
             let (_, json) = f.send(admin, Method::GET, path, None).await;
-            assert_eq!(json["kind"], "legacy_usb_box");
+            assert_eq!(json["kind"], "cockpitxp_usb_box");
             assert_eq!(json["box_number"], 3);
             assert_eq!(json["port"], Value::Null);
             assert_eq!(json["entries"][0]["kind"], "connecting");
@@ -1464,16 +1464,43 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "not failed: {json}");
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
-        let zero = json!({"connection": {"kind": "legacy_usb_box", "box_number": 0}});
+        let zero = json!({"connection": {"kind": "cockpitxp_usb_box", "box_number": 0}});
         let (status, _) = f.send(admin, Method::POST, path, Some(zero)).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         // Without a number: the only box plugged in.
-        let any = json!({"connection": {"kind": "legacy_usb_box"}});
+        let any = json!({"connection": {"kind": "cockpitxp_usb_box"}});
         let (status, _) = f.send(admin, Method::POST, path, Some(any)).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
         let (_, json) = f.send(admin, Method::GET, path, None).await;
-        assert_eq!(json["entries"][0]["controller"], "legacy_usb_box");
+        assert_eq!(json["entries"][0]["controller"], "cockpitxp_usb_box");
         assert_eq!(json["entries"][0]["box_number"], Value::Null);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_connector_is_tested_by_its_old_kind_and_reported_by_the_new() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/connector";
+        for (old, new) in [
+            (
+                json!({"kind": "legacy_usb_box", "box_number": 3}),
+                "cockpitxp_usb_box",
+            ),
+            (
+                json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}),
+                "cockpitxp_arduino_due",
+            ),
+        ] {
+            let start = json!({"connection": old});
+            crate::openapi::assert_matches(
+                json!({"$ref": "#/components/schemas/ConnectorTestStart"}),
+                &start,
+            );
+            let (status, _) = f.send(admin, Method::POST, path, Some(start)).await;
+            assert_eq!(status, StatusCode::NO_CONTENT);
+            let (_, json) = f.send(admin, Method::GET, path, None).await;
+            assert_eq!(json["kind"], new);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1648,11 +1675,11 @@ mod tests {
             // The simulator needs lanes, nothing else takes them.
             json!({"connection": {"kind": "simulator"}}),
             json!({"connection": {"kind": "simulator"}, "lanes": 9}),
-            json!({"connection": {"kind": "legacy_usb_box"}, "lanes": 2}),
+            json!({"connection": {"kind": "cockpitxp_usb_box"}, "lanes": 2}),
             // Checked as in a track profile.
             json!({"connection": {"kind": "osrp_serial", "port": "COM3", "watchdog_s": 1}}),
             json!({"connection": {"kind": "osrp_serial", "port": "COM3", "raw": true}}),
-            json!({"connection": {"kind": "legacy_usb_box"}, "kind": "legacy_usb_box"}),
+            json!({"connection": {"kind": "cockpitxp_usb_box"}, "kind": "cockpitxp_usb_box"}),
             json!({"kind": "osrp_serial", "port": "COM3"}),
         ] {
             let (status, _) = f.send(admin, Method::POST, path, Some(wrong.clone())).await;

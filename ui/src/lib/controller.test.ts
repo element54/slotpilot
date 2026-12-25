@@ -13,10 +13,10 @@ import type { DeviceStatus } from './protocol';
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
 
-const legacy: DeviceStatus = {
+const cockpitXp: DeviceStatus = {
   id: 'due',
   name: 'Due',
-  kind: 'legacy_arduino_due',
+  kind: 'cockpitxp_arduino_due',
   main: true,
   on_failure: 'pause',
   port: '/dev/ttyACM0',
@@ -38,13 +38,13 @@ const legacy: DeviceStatus = {
 describe('mainDevice', () => {
   it('is the main device of the list', () => {
     const relays: DeviceStatus = {
-      ...legacy,
+      ...cockpitXp,
       id: 'relays',
       name: 'Relays',
       main: false,
       state: 'connecting',
     };
-    expect(mainDevice([relays, legacy])).toBe(legacy);
+    expect(mainDevice([relays, cockpitXp])).toBe(cockpitXp);
     expect(mainDevice([relays])).toBeNull();
     expect(mainDevice(undefined)).toBeNull();
   });
@@ -53,37 +53,39 @@ describe('mainDevice', () => {
 describe('simulated', () => {
   it('is true for the simulator only', () => {
     expect(simulated(null)).toBe(true);
-    expect(simulated({ ...legacy, kind: 'simulator', port: null })).toBe(true);
-    expect(simulated(legacy)).toBe(false);
+    expect(simulated({ ...cockpitXp, kind: 'simulator', port: null })).toBe(true);
+    expect(simulated(cockpitXp)).toBe(false);
   });
 
   it('is false while a connector test runs', () => {
-    expect(simulated({ ...legacy, kind: 'simulator', port: null, state: 'testing' })).toBe(false);
+    expect(simulated({ ...cockpitXp, kind: 'simulator', port: null, state: 'testing' })).toBe(
+      false,
+    );
   });
 });
 
 describe('connected', () => {
   it('is true only while the controller is connected', () => {
     expect(connected(null)).toBe(true);
-    expect(connected(legacy)).toBe(true);
-    expect(connected({ ...legacy, state: 'connecting' })).toBe(false);
-    expect(connected({ ...legacy, state: 'failed', error: 'lost' })).toBe(false);
-    expect(connected({ ...legacy, state: 'testing' })).toBe(false);
+    expect(connected(cockpitXp)).toBe(true);
+    expect(connected({ ...cockpitXp, state: 'connecting' })).toBe(false);
+    expect(connected({ ...cockpitXp, state: 'failed', error: 'lost' })).toBe(false);
+    expect(connected({ ...cockpitXp, state: 'testing' })).toBe(false);
   });
 });
 
 describe('controllerNotice', () => {
   it('says nothing while all is well', () => {
     expect(controllerNotice(null, t)).toBeNull();
-    expect(controllerNotice({ ...legacy, kind: 'simulator', port: null }, t)).toBeNull();
-    expect(controllerNotice(legacy, t)).toBeNull();
+    expect(controllerNotice({ ...cockpitXp, kind: 'simulator', port: null }, t)).toBeNull();
+    expect(controllerNotice(cockpitXp, t)).toBeNull();
     // A state this UI does not know (such as one dropped by the service).
     const retired = 'retired' as string as DeviceStatus['state'];
-    expect(controllerNotice({ ...legacy, main: false, state: retired }, t)).toBeNull();
+    expect(controllerNotice({ ...cockpitXp, main: false, state: retired }, t)).toBeNull();
   });
 
   it('shows that a connector test runs', () => {
-    expect(controllerNotice({ ...legacy, state: 'testing' }, t)).toEqual({
+    expect(controllerNotice({ ...cockpitXp, state: 'testing' }, t)).toEqual({
       alert: false,
       text: 'An administrator is testing a connector. The track is connected again when the test ends.',
       detail: null,
@@ -91,20 +93,20 @@ describe('controllerNotice', () => {
   });
 
   it('shows that its firmware is updated, which is no failure', () => {
-    const notice = controllerNotice({ ...legacy, state: 'updating' }, t);
+    const notice = controllerNotice({ ...cockpitXp, state: 'updating' }, t);
     expect(notice?.alert).toBe(false);
     expect(notice?.text).toContain('firmware update');
   });
 
   it('says that the connection is being made again and the run goes on', () => {
-    const follow = { ...legacy, interruption: { passes_follow: true } };
+    const follow = { ...cockpitXp, interruption: { passes_follow: true } };
     const interrupted = 'Connection interrupted, reconnecting …';
     expect(controllerNotice(follow, t)).toEqual({ alert: false, text: interrupted, detail: null });
     expect(controllerNotice(follow, t, true)?.text).toBe(
       `${interrupted} The run goes on. Passes made meanwhile are added once the device is back.`,
     );
     // No promise for a device that does not keep them.
-    const gone = { ...legacy, interruption: { passes_follow: false } };
+    const gone = { ...cockpitXp, interruption: { passes_follow: false } };
     expect(controllerNotice(gone, t, true)?.text).toBe(`${interrupted} The run goes on.`);
     // An update or a test of the device says so itself.
     expect(controllerNotice({ ...follow, state: 'updating' }, t, true)?.text).toBe(
@@ -113,7 +115,7 @@ describe('controllerNotice', () => {
   });
 
   it('shows that it connects', () => {
-    expect(controllerNotice({ ...legacy, state: 'connecting' }, t)).toEqual({
+    expect(controllerNotice({ ...cockpitXp, state: 'connecting' }, t)).toEqual({
       alert: false,
       text: 'Connecting to Legacy Arduino Due at /dev/ttyACM0 …',
       detail: null,
@@ -123,7 +125,7 @@ describe('controllerNotice', () => {
   it('shows why it failed, with the system’s own words', () => {
     const notice = controllerNotice(
       {
-        ...legacy,
+        ...cockpitXp,
         state: 'failed',
         error: 'port',
         detail: 'cannot open the serial port: No such file or directory',
@@ -135,13 +137,13 @@ describe('controllerNotice', () => {
       text: 'Legacy Arduino Due at /dev/ttyACM0: the serial port cannot be opened. Trying again every few seconds.',
       detail: 'cannot open the serial port: No such file or directory',
     });
-    expect(controllerNotice({ ...legacy, state: 'failed', error: 'lost' }, t)?.text).toBe(
+    expect(controllerNotice({ ...cockpitXp, state: 'failed', error: 'lost' }, t)?.text).toBe(
       'Legacy Arduino Due at /dev/ttyACM0: the connection broke. Trying again every few seconds.',
     );
   });
 
   it('leaves out where the device is when the status does not say', () => {
-    const nowhere = { ...legacy, port: null };
+    const nowhere = { ...cockpitXp, port: null };
     expect(controllerNotice({ ...nowhere, state: 'connecting' }, t)?.text).toBe(
       'Connecting to Legacy Arduino Due …',
     );
@@ -151,7 +153,7 @@ describe('controllerNotice', () => {
   });
 
   it('says how to pair a device over Bluetooth that refuses', () => {
-    const ble: DeviceStatus = { ...legacy, kind: 'osrp_ble', port: null, uid: '7C1F' };
+    const ble: DeviceStatus = { ...cockpitXp, kind: 'osrp_ble', port: null, uid: '7C1F' };
     expect(controllerNotice({ ...ble, state: 'connecting' }, t)?.text).toBe(
       'Looking for the OSRP device 7C1F over Bluetooth …',
     );
@@ -168,7 +170,7 @@ describe('controllerNotice', () => {
   });
 
   it('names a device on the network by its address or uid', () => {
-    const network: DeviceStatus = { ...legacy, kind: 'osrp_tcp', port: null };
+    const network: DeviceStatus = { ...cockpitXp, kind: 'osrp_tcp', port: null };
     const at = { ...network, address: '192.168.1.20:7350' };
     expect(controllerNotice({ ...at, state: 'connecting' }, t)?.text).toBe(
       'Connecting to OSRP device (network) at 192.168.1.20:7350 …',
@@ -187,8 +189,8 @@ describe('controllerNotice', () => {
 
   it('names the USB box by its box number', () => {
     const usbBox: DeviceStatus = {
-      ...legacy,
-      kind: 'legacy_usb_box',
+      ...cockpitXp,
+      kind: 'cockpitxp_usb_box',
       port: null,
       box_number: 2,
     };
@@ -208,8 +210,13 @@ describe('controllerNotice', () => {
   });
 
   it('says what a device the service may not open needs, on a serial port or the USB box', () => {
-    const usbBox: DeviceStatus = { ...legacy, kind: 'legacy_usb_box', port: null, box_number: 2 };
-    const serial: DeviceStatus = { ...legacy, kind: 'osrp_serial' };
+    const usbBox: DeviceStatus = {
+      ...cockpitXp,
+      kind: 'cockpitxp_usb_box',
+      port: null,
+      box_number: 2,
+    };
+    const serial: DeviceStatus = { ...cockpitXp, kind: 'osrp_serial' };
     const access =
       'the service may not open the device. On Linux its user needs the group “dialout” for a serial port (“uucp” on Arch Linux), a udev rule for the Legacy USB-Box (see the handbook, page “Hardware”).';
     expect(controllerNotice({ ...usbBox, state: 'failed', error: 'access' }, t)?.text).toBe(
@@ -229,8 +236,8 @@ describe('controllerNotice', () => {
 describe('controllerKindKey', () => {
   it('names every kind of controller with its own text', () => {
     expect(controllerKindKey('simulator')).toBe('wiring.kind.simulator');
-    expect(controllerKindKey('legacy_arduino_due')).toBe('wiring.kind.legacy_arduino_due');
-    expect(controllerKindKey('legacy_usb_box')).toBe('wiring.kind.legacy_usb_box');
+    expect(controllerKindKey('cockpitxp_arduino_due')).toBe('wiring.kind.cockpitxp_arduino_due');
+    expect(controllerKindKey('cockpitxp_usb_box')).toBe('wiring.kind.cockpitxp_usb_box');
     expect(controllerKindKey('osrp_serial')).toBe('wiring.kind.osrp_serial');
     expect(controllerKindKey('osrp_tcp')).toBe('wiring.kind.osrp_tcp');
     expect(controllerKindKey('osrp_ble')).toBe('wiring.kind.osrp_ble');
@@ -244,7 +251,7 @@ describe('onControlUnit', () => {
     expect(onControlUnit([{ main: true, kind: 'carrera_cu_serial' }])).toBe(true);
     expect(
       onControlUnit([
-        { main: true, kind: 'legacy_arduino_due' },
+        { main: true, kind: 'cockpitxp_arduino_due' },
         { main: false, kind: 'adalight' },
       ]),
     ).toBe(false);

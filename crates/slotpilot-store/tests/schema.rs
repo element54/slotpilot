@@ -384,10 +384,26 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(&wired, "start_button_hold_s", json!(5)),
         set(&older, "lanes/0/chaos_button/kind", json!("switch")),
         set(&older, "chaos_buttons/0/kind", json!("button")),
+        // The kinds of before they were called Cockpit-XP.
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
+        ),
         set(
             &wired,
             "devices/0/connection",
             json!({"kind": "legacy_usb_box"}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "legacy_usb_box", "box_number": 255}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "cockpitxp_usb_box"}),
         ),
         set(
             &base,
@@ -397,12 +413,12 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "box_number": 1}),
+            json!({"kind": "cockpitxp_usb_box", "box_number": 1}),
         ),
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "box_number": 255}),
+            json!({"kind": "cockpitxp_usb_box", "box_number": 255}),
         ),
         set(
             &wired,
@@ -486,12 +502,12 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &base,
             "devices/0/connection",
-            json!({"kind": "legacy_arduino_due"}),
+            json!({"kind": "cockpitxp_arduino_due"}),
         ),
         set(
             &base,
             "devices/0/connection",
-            json!({"kind": "legacy_arduino_due", "port": " "}),
+            json!({"kind": "cockpitxp_arduino_due", "port": " "}),
         ),
         set(
             &base,
@@ -564,7 +580,7 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "watchdog_s": 2}),
+            json!({"kind": "cockpitxp_usb_box", "watchdog_s": 2}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
@@ -595,7 +611,32 @@ fn schema_and_parser_agree_on_track_profiles() {
         set(
             &wired,
             "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "halts": true}),
+            json!({"kind": "cockpitxp_usb_box", "halts": true}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "cockpitxp_usb_box", "box_number": 0}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "cockpitxp_usb_box", "box_number": 256}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "cockpitxp_usb_box", "box_number": "1"}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "cockpitxp_usb_box", "port": "/dev/ttyACM0"}),
+        ),
+        set(
+            &wired,
+            "devices/0/connection",
+            json!({"kind": "legacy_arduino_due"}),
         ),
         set(
             &wired,
@@ -603,24 +644,19 @@ fn schema_and_parser_agree_on_track_profiles() {
             json!({"kind": "legacy_usb_box", "box_number": 0}),
         ),
         set(
-            &wired,
+            &without(&wired, "lanes/0/sensor"),
             "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "box_number": 256}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "box_number": "1"}),
-        ),
-        set(
-            &wired,
-            "devices/0/connection",
-            json!({"kind": "legacy_usb_box", "port": "/dev/ttyACM0"}),
+            json!({"kind": "legacy_usb_box"}),
         ),
         set(
             &without(&wired, "lanes/0/sensor"),
             "devices/0/connection",
-            json!({"kind": "legacy_usb_box"}),
+            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
+        ),
+        set(
+            &without(&wired, "lanes/0/sensor"),
+            "devices/0/connection",
+            json!({"kind": "cockpitxp_usb_box"}),
         ),
         without(&wired, "lanes/0/sensor"),
         set(&wired, "lanes/0/sensor/input", json!(0)),
@@ -735,7 +771,7 @@ fn schema_and_parser_agree_on_track_profiles() {
 fn wired_sample() -> Value {
     let mut value = track_sample();
     value["devices"][0]["connection"] =
-        json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
+        json!({"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0"});
     for lane in 0..2 {
         value["lanes"][lane]["sensor"] =
             json!({"device": "main", "input": lane + 1, "active": "low"});
@@ -769,7 +805,7 @@ fn older_wired_sample() -> Value {
 #[test]
 fn written_wiring_matches_the_schema() {
     let mut on_usb_box = wired_sample();
-    on_usb_box["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 3});
+    on_usb_box["devices"][0]["connection"] = json!({"kind": "cockpitxp_usb_box", "box_number": 3});
     // On the Raspberry Pi's own pins, from GPIO 4 on.
     let mut on_gpio = wired_sample();
     on_gpio["devices"][0]["connection"] = json!({"kind": "rpi_gpio"});
@@ -2685,7 +2721,7 @@ fn schema_and_parser_agree_on_devices() {
     let two = two_devices_sample();
     let device = |number: usize| {
         json!({"id": format!("d{number}"), "name": format!("D{number}"),
-               "connection": {"kind": "legacy_usb_box", "box_number": number}})
+               "connection": {"kind": "cockpitxp_usb_box", "box_number": number}})
     };
     let devices = |count: usize| {
         let mut value = base.clone();
@@ -3065,7 +3101,7 @@ fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
         set(
             &two,
             "devices/1/connection",
-            json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}),
+            json!({"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0"}),
         ),
         set(
             &set(&two, "devices/1/on_failure", json!("warn")),

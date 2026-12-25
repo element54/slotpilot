@@ -26,7 +26,7 @@ const retired = 'retired' as string as DeviceStatus['state'];
 const due: DeviceStatus = {
   id: 'due',
   name: 'Due',
-  kind: 'legacy_arduino_due',
+  kind: 'cockpitxp_arduino_due',
   main: true,
   on_failure: 'pause',
   port: '/dev/ttyACM0',

@@ -1454,6 +1454,78 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_old_kinds_of_the_cockpitxp_connectors_are_taken_and_never_given() {
+        use crate::openapi::assert_matches;
+        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+        let f = fixture();
+        // A profile file of 0.1.0.
+        let old: Value = serde_json::from_str(include_str!(
+            "../../slotpilot-store/tests/data/v0.1.0/tracks/club.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            old["devices"][0]["connection"]["kind"],
+            "legacy_arduino_due"
+        );
+        let given = |reply: &Value| {
+            assert_matches(schema("SavedTrackProfile"), reply);
+            assert_eq!(
+                reply["profile"]["devices"][0]["connection"]["kind"],
+                "cockpitxp_arduino_due"
+            );
+        };
+
+        let import = json!({"id": "club", "profile": old});
+        assert_matches(schema("TrackProfileImport"), &import);
+        let reply = f
+            .admin(Method::POST, "/api/tracks/import", Some(import))
+            .await;
+        assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.json);
+        given(&reply.json);
+
+        assert_matches(schema("TrackProfile"), &old);
+        let reply = f
+            .admin(Method::PUT, "/api/tracks/club", Some(old.clone()))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.json);
+        given(&reply.json);
+        let file = std::fs::read_to_string(f.folder.path().join("tracks/club.json")).unwrap();
+        assert!(!file.contains("legacy"), "{file}");
+
+        // A file an older version left is given with the new kind, but only
+        // written when it is saved.
+        let path = f.folder.path().join("tracks/older.json");
+        std::fs::write(&path, old.to_string()).unwrap();
+        f.staff(
+            Method::POST,
+            "/api/command",
+            Some(json!({"type": "reload_profiles"})),
+        )
+        .await;
+        let tracks = f.staff(Method::GET, "/api/tracks", None).await.json;
+        let older = tracks
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == "older");
+        given(older.expect("the older file is listed"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), old.to_string());
+        let exported = f
+            .raw(
+                As::User(&f.admin),
+                Method::GET,
+                "/api/tracks/older/export.json",
+                b"",
+            )
+            .await
+            .json();
+        assert_eq!(
+            exported["devices"][0]["connection"]["kind"],
+            "cockpitxp_arduino_due"
+        );
+    }
+
+    #[tokio::test]
     async fn an_exported_track_profile_carries_its_logo_and_imports_with_it() {
         let f = fixture();
         let path = "/api/tracks/standard/export.json";

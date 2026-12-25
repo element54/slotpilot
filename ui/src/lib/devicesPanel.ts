@@ -126,7 +126,7 @@ export function connectionSummary(
           rpi_gpio_last: limitParams.rpi_gpio_last,
         },
       };
-    case 'legacy_usb_box':
+    case 'cockpitxp_usb_box':
       return device.boxNumber === null
         ? { key: 'profiles.box_number_auto' }
         : { key: 'profiles.devices.box', params: { number: device.boxNumber } };

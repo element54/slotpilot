@@ -74,7 +74,7 @@ export type OutputFile = Schemas['TrackProfileOutput'];
 export type LaneFile = Schemas['TrackProfileLane'];
 
 /** A speed trap: two sensors of its own `distance_cm` apart (needed by the
- * legacy controller), or one of the lane's sectors, `length_cm` long. */
+ * Cockpit-XP controller), or one of the lane's sectors, `length_cm` long. */
 type SpeedTrapFile = Schemas['TrackProfileSpeedTrap'];
 
 /** The most timing points a lane may have, as the service allows. */
@@ -82,7 +82,7 @@ export const MAX_TIMING_POINTS = limits.timing_points;
 
 /** Where a lane's car refuels: over the start/finish sensor, over a refuel
  * sensor of its own, in a refuel zone between an entry and an exit sensor,
- * or nowhere. The inputs are needed by the legacy controller. */
+ * or nowhere. The inputs are needed by the Cockpit-XP controller. */
 type LaneRefuelFile = Schemas['TrackProfileRefuel'];
 
 type RefuelKind = LaneRefuelFile['kind'];
@@ -712,8 +712,8 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
  * the run when it fails, and a speed trap's two sensors and a refuel
  * zone's entry and exit are on one device, which times both. Warnings:
  * inputs that time laps (start/finish and refuel sensors, timing points,
- * speed traps) on a Legacy USB-Box other than the main device, whose clock
- * is matched to the main device's only roughly; input 12 of a Legacy
+ * speed traps) on a Cockpit-XP USB-Box other than the main device, whose clock
+ * is matched to the main device's only roughly; input 12 of a Cockpit-XP
  * USB-Box used for anything but chaos, as one variant (the relay card
  * with 12 inputs and 4 relays) switches all its relays off while that
  * input is low, and the profile does not know the variant; chaos inputs
@@ -773,10 +773,10 @@ function roleProblems(form: TrackForm): Problem[] {
   const warnings: Problem[] = [];
   for (const device of form.devices) {
     const params = { device: device.name.trim() || device.id };
-    if (timed.has(device.id) && device.kind === 'legacy_usb_box') {
+    if (timed.has(device.id) && device.kind === 'cockpitxp_usb_box') {
       warnings.push({ key: 'profiles.devices.warning.usb_box_timing', params, warning: true });
     }
-    if (cutting.has(device.id) && device.kind === 'legacy_usb_box') {
+    if (cutting.has(device.id) && device.kind === 'cockpitxp_usb_box') {
       warnings.push({ key: 'profiles.devices.warning.usb_box_input_12', params, warning: true });
     }
     if (device.main || device.onFailure !== 'warn') continue;
@@ -797,7 +797,7 @@ function roleProblems(form: TrackForm): Problem[] {
   return [...problems, ...warnings];
 }
 
-/** The input with which the Legacy USB-Box's relay card switches all its
+/** The input with which the Cockpit-XP USB-Box's relay card switches all its
  * relays off by itself. */
 const USB_BOX_CHAOS_INPUT = 12;
 

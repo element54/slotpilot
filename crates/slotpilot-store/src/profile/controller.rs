@@ -111,10 +111,10 @@ pub enum ControllerChoice {
 pub enum ControllerKind {
     Simulator,
     /// The Cockpit-XP controller (Arduino Due) on a serial port.
-    #[serde(rename = "legacy_arduino_due")]
+    #[serde(rename = "cockpitxp_arduino_due")]
     CockpitXpDue,
     /// The Cockpit-XP USB box.
-    #[serde(rename = "legacy_usb_box")]
+    #[serde(rename = "cockpitxp_usb_box")]
     CockpitXpUsbBox,
     /// A device that speaks OSRP on a serial port.
     OsrpSerial,
@@ -424,11 +424,13 @@ pub(super) enum ControllerFile {
         #[serde(default, skip_serializing_if = "is_false")]
         own_start_lights: bool,
     },
-    #[serde(rename = "legacy_arduino_due")]
+    /// Called `legacy_arduino_due` up to 0.2.0; still read, never written.
+    #[serde(rename = "cockpitxp_arduino_due", alias = "legacy_arduino_due")]
     CockpitXpDue {
         port: String,
     },
-    #[serde(rename = "legacy_usb_box")]
+    /// Called `legacy_usb_box` up to 0.2.0; still read, never written.
+    #[serde(rename = "cockpitxp_usb_box", alias = "legacy_usb_box")]
     CockpitXpUsbBox {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         box_number: Option<u8>,
@@ -559,8 +561,8 @@ mod tests {
     fn the_kind_of_a_controller_is_named_as_in_the_track_profile() {
         for controller in [
             json!({"kind": "simulator", "halts": true}),
-            json!({"kind": "legacy_arduino_due", "port": "COM3"}),
-            json!({"kind": "legacy_usb_box"}),
+            json!({"kind": "cockpitxp_arduino_due", "port": "COM3"}),
+            json!({"kind": "cockpitxp_usb_box"}),
             json!({"kind": "osrp_serial", "port": "COM3"}),
             json!({"kind": "osrp_tcp", "uid": "AB"}),
             json!({"kind": "osrp_ble", "uid": "AB"}),
@@ -669,8 +671,8 @@ mod tests {
             })
         );
         for wrong in [
-            json!({"kind": "legacy_arduino_due", "port": " "}),
-            json!({"kind": "legacy_usb_box", "box_number": 0}),
+            json!({"kind": "cockpitxp_arduino_due", "port": " "}),
+            json!({"kind": "cockpitxp_usb_box", "box_number": 0}),
             json!({"kind": "osrp_tcp", "host": "a", "uid": "AB"}),
             // A watchdog time of the OSRP before 0.1.0.
             json!({"kind": "osrp_ble", "uid": "AB", "watchdog_s": 1}),
@@ -858,9 +860,43 @@ mod tests {
     }
 
     #[test]
+    fn the_kinds_of_before_cockpit_xp_are_read_and_written_as_the_new_ones() {
+        for (old, new) in [
+            (
+                json!({"kind": "legacy_arduino_due", "port": "COM3"}),
+                json!({"kind": "cockpitxp_arduino_due", "port": "COM3"}),
+            ),
+            (
+                json!({"kind": "legacy_usb_box"}),
+                json!({"kind": "cockpitxp_usb_box"}),
+            ),
+            (
+                json!({"kind": "legacy_usb_box", "box_number": 2}),
+                json!({"kind": "cockpitxp_usb_box", "box_number": 2}),
+            ),
+        ] {
+            let read = |connection: &Value| {
+                let mut value = wired_track_json();
+                value["devices"][0]["connection"] = connection.clone();
+                track(value).unwrap()
+            };
+            assert_eq!(read(&old), read(&new));
+            let written: Value = serde_json::from_str(&read(&old).to_json()).unwrap();
+            assert_eq!(written["devices"][0]["connection"], new);
+            // As the connector test takes it.
+            assert_eq!(
+                serde_json::from_value::<ControllerChoice>(old).unwrap(),
+                serde_json::from_value::<ControllerChoice>(new.clone()).unwrap()
+            );
+            let kind = read(&new).main_device().connection.kind();
+            assert_eq!(serde_json::to_value(kind).unwrap(), new["kind"]);
+        }
+    }
+
+    #[test]
     fn reads_a_track_on_the_cockpitxp_usb_box() {
         let mut value = wired_track_json();
-        value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box", "box_number": 2});
+        value["devices"][0]["connection"] = json!({"kind": "cockpitxp_usb_box", "box_number": 2});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.main_device().connection,
@@ -873,7 +909,7 @@ mod tests {
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
         // Without a number: the only box plugged in, written as it was.
-        value["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
+        value["devices"][0]["connection"] = json!({"kind": "cockpitxp_usb_box"});
         let profile = track(value.clone()).unwrap();
         assert_eq!(
             profile.main_device().connection,
@@ -882,22 +918,22 @@ mod tests {
         let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
         assert_eq!(
             written["devices"][0]["connection"],
-            json!({"kind": "legacy_usb_box"})
+            json!({"kind": "cockpitxp_usb_box"})
         );
         for number in [json!(0), json!(256), json!(1.5)] {
             value["devices"][0]["connection"] =
-                json!({"kind": "legacy_usb_box", "box_number": number});
+                json!({"kind": "cockpitxp_usb_box", "box_number": number});
             assert!(track(value.clone()).is_err(), "box {number}");
         }
 
         // It needs a sensor on every lane, as the Arduino Due does.
         let mut no_sensor = no_sensor_json();
-        no_sensor["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
+        no_sensor["devices"][0]["connection"] = json!({"kind": "cockpitxp_usb_box"});
         assert!(invalid(track(no_sensor)));
 
         // No box has more than 16 inputs or outputs.
         let mut wide = wired_track_json();
-        wide["devices"][0]["connection"] = json!({"kind": "legacy_usb_box"});
+        wide["devices"][0]["connection"] = json!({"kind": "cockpitxp_usb_box"});
         wide["lanes"][0]["sensor"]["input"] = json!(16);
         wide["lanes"][0]["power"]["output"] = json!(16);
         assert!(track(wide.clone()).is_ok());
@@ -906,7 +942,7 @@ mod tests {
         assert!(invalid(track(input_17.clone())));
         // The Arduino Due has more, up to 64.
         input_17["devices"][0]["connection"] =
-            json!({"kind": "legacy_arduino_due", "port": "COM3"});
+            json!({"kind": "cockpitxp_arduino_due", "port": "COM3"});
         assert!(track(input_17.clone()).is_ok());
         // But no output above 16; an OSRP device may have up to 128.
         let mut output_17 = input_17;

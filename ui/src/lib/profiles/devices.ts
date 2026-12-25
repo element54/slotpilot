@@ -1,9 +1,11 @@
 // The devices of a track profile and the start lights on them: their files,
 // their forms and what is wrong with them.
 
+import type { TrackConnectionFile, TrackController as ControllerFile } from '../api';
 import { limitParams, limits } from '../limits';
 import {
   controllerFile,
+  currentConnection,
   hasPort,
   isCarreraCu,
   validBoxNumber,
@@ -40,10 +42,10 @@ import type { TrackForm } from './track';
 /** The highest input and output numbers a track profile may name. */
 export const MAX_INPUT = limits.input;
 export const MAX_OUTPUT = limits.output;
-/** The Legacy Arduino Due has no input above 64. */
-const LEGACY_MAX_INPUT = 64;
-/** The legacy controllers have no output above 16. */
-const LEGACY_MAX_OUTPUT = 16;
+/** The Cockpit-XP Arduino Due has no input above 64. */
+const COCKPITXP_MAX_INPUT = 64;
+/** The Cockpit-XP controllers have no output above 16. */
+const COCKPITXP_MAX_OUTPUT = 16;
 const USB_BOX_MAX_PIN = 16;
 export { MAX_BOX_NUMBER, hasPort } from '../controllerConnection';
 
@@ -51,10 +53,10 @@ export { MAX_BOX_NUMBER, hasPort } from '../controllerConnection';
  * LED light and a Control Unit, which have no pins. */
 export function pinLimits(controller: ControllerFile['kind']): { input: number; output: number } {
   switch (controller) {
-    case 'legacy_usb_box':
+    case 'cockpitxp_usb_box':
       return { input: USB_BOX_MAX_PIN, output: USB_BOX_MAX_PIN };
-    case 'legacy_arduino_due':
-      return { input: LEGACY_MAX_INPUT, output: LEGACY_MAX_OUTPUT };
+    case 'cockpitxp_arduino_due':
+      return { input: COCKPITXP_MAX_INPUT, output: COCKPITXP_MAX_OUTPUT };
     case 'rpi_gpio':
       return { input: RPI_GPIO_LAST, output: RPI_GPIO_LAST };
     case 'adalight':
@@ -67,9 +69,6 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
 }
 
 export type Level = Schemas['TrackProfileLevel'];
-
-/** How the service connects to a device of the track. */
-type ControllerFile = Schemas['TrackProfileController'];
 
 /** A device of the track: its connection and the start lights on it. */
 export type DeviceFile = Schemas['TrackProfileDevice'];
@@ -231,20 +230,20 @@ export function newDeviceForm(id: string, name: string, kind: ConnectionKind): D
 
 /** The fields of a device with the connection `connection` (a device
  * file's), e.g. to fill the connector test's fields. */
-export function connectionFormFrom(connection: ControllerFile): DeviceForm {
+export function connectionFormFrom(connection: TrackConnectionFile): DeviceForm {
   return deviceForm({ id: '', name: '', connection });
 }
 
 /** A device's form from its file. */
 export function deviceForm(file: DeviceFile): DeviceForm {
-  const connection = file.connection;
+  const connection = currentConnection(file.connection);
   return {
     ...newDeviceForm(file.id, file.name, connection.kind),
     main: file.main === true,
     onFailure: file.on_failure ?? 'pause',
     port: 'port' in connection && hasPort(connection.kind) ? String(connection.port) : '',
     address: connection.kind === 'carrera_cu_ble' ? (connection.address ?? '') : '',
-    boxNumber: connection.kind === 'legacy_usb_box' ? (connection.box_number ?? null) : null,
+    boxNumber: connection.kind === 'cockpitxp_usb_box' ? (connection.box_number ?? null) : null,
     ...tcpForm(connection),
     simHalts: connection.kind === 'simulator' && connection.halts === true,
     simOwnLights: connection.kind === 'simulator' && connection.own_start_lights === true,
@@ -402,8 +401,8 @@ export function hasClock(kind: ConnectionKind): boolean {
  * misses fails the type check). */
 const CLOCKS = {
   simulator: true,
-  legacy_arduino_due: true,
-  legacy_usb_box: true,
+  cockpitxp_arduino_due: true,
+  cockpitxp_usb_box: true,
   osrp_serial: true,
   osrp_tcp: true,
   osrp_ble: true,
@@ -482,7 +481,7 @@ function connectionTarget(device: DeviceForm): string | null {
       return null;
     case 'rpi_gpio':
       return 'gpio';
-    case 'legacy_usb_box':
+    case 'cockpitxp_usb_box':
       return `box:${device.boxNumber ?? 'any'}`;
     case 'carrera_cu_ble':
       return `cu-ble:${device.address.trim().toLowerCase() || 'any'}`;
@@ -523,7 +522,7 @@ function sharedConnections(devices: readonly DeviceForm[]): Problem[] {
   return problems;
 }
 
-/** What is missing from a device's connection fields: the legacy
+/** What is missing from a device's connection fields: the Cockpit-XP
  * controller's port, the USB box's box number, an OSRP device's address
  * or uid; or a speed WLED lacks. */
 function connectionProblems(device: DeviceForm): Problem[] {
@@ -548,7 +547,7 @@ function connectionProblems(device: DeviceForm): Problem[] {
   if (device.kind === 'carrera_cu_ble' && !validCuAddress(device.address)) {
     problems.push({ key: 'profiles.devices.problem.address', params });
   }
-  if (device.kind === 'legacy_usb_box' && !validBoxNumber(device.boxNumber)) {
+  if (device.kind === 'cockpitxp_usb_box' && !validBoxNumber(device.boxNumber)) {
     problems.push({ key: 'profiles.devices.problem.box_number', params });
   }
   if (device.kind === 'adalight' && device.switchWled && !wledBaud(device.baud)) {

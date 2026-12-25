@@ -113,7 +113,7 @@
   {#if kind === 'carrera_cu_serial'}
     <p class="warning">{t('profiles.carrera_cu.ttl_warning')}</p>
   {/if}
-{:else if kind === 'legacy_usb_box'}
+{:else if kind === 'cockpitxp_usb_box'}
   <div class="labelled narrow">
     <span class="with-help">
       <label for="{id}-box">{t('profiles.box_number')}</label>

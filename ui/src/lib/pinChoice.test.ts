@@ -48,15 +48,15 @@ describe('pinOptions', () => {
   });
 
   it('lists the numbers up to the limit for controllers without names', () => {
-    const box = pinOptions('legacy_usb_box', [], 'output');
+    const box = pinOptions('cockpitxp_usb_box', [], 'output');
     expect(box).toHaveLength(16);
     expect(box?.[0]).toEqual({ number: 1, label: null });
     expect(box?.[15]).toEqual({ number: 16, label: null });
-    expect(pinOptions('legacy_arduino_due', [], 'input')).toHaveLength(64);
-    expect(pinOptions('legacy_arduino_due', [], 'output')).toHaveLength(16);
+    expect(pinOptions('cockpitxp_arduino_due', [], 'input')).toHaveLength(64);
+    expect(pinOptions('cockpitxp_arduino_due', [], 'output')).toHaveLength(16);
   });
 
-  it('lists exactly the numbers a legacy controller had when last connected', () => {
+  it('lists exactly the numbers a Cockpit-XP controller had when last connected', () => {
     // A USB box with 12 inputs and 4 outputs.
     const box: PinName[] = Array.from({ length: 12 }, (_, index) => ({
       number: index + 1,
@@ -64,10 +64,10 @@ describe('pinOptions', () => {
       input: true,
       output: index < 4,
     }));
-    const inputs = pinOptions('legacy_usb_box', box, 'input');
+    const inputs = pinOptions('cockpitxp_usb_box', box, 'input');
     expect(inputs).toHaveLength(12);
     expect(inputs?.[11]).toEqual({ number: 12, label: null });
-    expect(pinOptions('legacy_usb_box', box, 'output')).toEqual([
+    expect(pinOptions('cockpitxp_usb_box', box, 'output')).toEqual([
       { number: 1, label: null },
       { number: 2, label: null },
       { number: 3, label: null },
@@ -80,8 +80,8 @@ describe('pinOptions', () => {
       input: true,
       output: false,
     }));
-    expect(pinOptions('legacy_arduino_due', due, 'input')).toHaveLength(47);
-    expect(pinOptions('legacy_arduino_due', due, 'output')).toBeNull();
+    expect(pinOptions('cockpitxp_arduino_due', due, 'input')).toHaveLength(47);
+    expect(pinOptions('cockpitxp_arduino_due', due, 'output')).toBeNull();
   });
 
   it('has no list for the simulator', () => {
@@ -116,7 +116,7 @@ describe('matchingPins', () => {
   });
 
   it('narrows numbers without names by their start', () => {
-    const box = pinOptions('legacy_usb_box', [], 'input') ?? [];
+    const box = pinOptions('cockpitxp_usb_box', [], 'input') ?? [];
     expect(matchingPins(box, '1').map((o) => o.number)).toEqual([1, 10, 11, 12, 13, 14, 15, 16]);
   });
 });
@@ -152,7 +152,7 @@ describe('pinFromText', () => {
 describe('pins of every device', () => {
   const form = newTrackForm();
   form.devices.push(newDeviceForm('esp', 'ESP32 Kurve', 'osrp_tcp'));
-  form.devices.push(newDeviceForm('box', 'Box', 'legacy_usb_box'));
+  form.devices.push(newDeviceForm('box', 'Box', 'cockpitxp_usb_box'));
   const seen = { esp: { pins, seen: '' } };
 
   it('are offered device by device as "device · pin", by name where known', () => {

@@ -18,9 +18,9 @@ export interface PinOption {
 
 /** The pins a field for an input or output offers: those the device
  * named for that direction when it was last connected (an OSRP device's
- * with their names, a legacy controller's numbers alone); without them,
+ * with their names, a Cockpit-XP controller's numbers alone); without them,
  * nothing for an OSRP device (nobody knows which it has) and the numbers
- * 1 to the limit for a legacy controller; the Raspberry Pi's pins, always
+ * 1 to the limit for a Cockpit-XP controller; the Raspberry Pi's pins, always
  * the same, whether seen or not; nothing for the simulator and an LED
  * light, nor for a direction the device has no pin for. */
 export function pinOptions(

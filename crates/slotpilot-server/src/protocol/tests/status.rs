@@ -130,7 +130,7 @@ fn writes_the_status() {
                 {
                     "id": "due",
                     "name": "Due",
-                    "kind": "legacy_arduino_due",
+                    "kind": "cockpitxp_arduino_due",
                     "main": true,
                     "on_failure": "pause",
                     "state": "failed",

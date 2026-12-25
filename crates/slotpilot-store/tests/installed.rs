@@ -131,10 +131,15 @@ fn start_lights_of_version_0_1_0_are_f1_lights_written_as_they_were() {
             StartLight::Leds(led) => assert!(led.ambers.is_empty()),
         }
     }
-    // Written again, its devices are byte for byte as they were (only its
-    // buttons move into the one list, see below).
+    // Written again, its devices are byte for byte as they were but for the
+    // Due's kind (its buttons move into the one list, see below).
     let written: Value = serde_json::from_str(&track.to_json()).unwrap();
-    let file: Value = serde_json::from_str(&text).unwrap();
+    let mut file: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        file["devices"][0]["connection"]["kind"],
+        "legacy_arduino_due"
+    );
+    file["devices"][0]["connection"]["kind"] = "cockpitxp_arduino_due".into();
     assert_eq!(
         serde_json::to_string_pretty(&written["devices"]).unwrap(),
         serde_json::to_string_pretty(&file["devices"]).unwrap()
@@ -160,11 +165,12 @@ fn chaos_buttons_of_version_0_1_0_become_buttons() {
             TrackButton::chaos(relays, 3, Level::Low, None),
         ]
     );
-    // Written again, the file is the same but for the buttons, now in the
-    // one list, and matches the schema.
+    // Written again, the file is the same but for the Due's kind and the
+    // buttons, now in the one list, and matches the schema.
     let written: Value = serde_json::from_str(&track.to_json()).unwrap();
     assert!(validator(TRACK_SCHEMA).is_valid(&written));
     let mut expected: Value = serde_json::from_str(&text).unwrap();
+    expected["devices"][0]["connection"]["kind"] = "cockpitxp_arduino_due".into();
     let object = expected.as_object_mut().unwrap();
     object.remove("chaos_buttons");
     for lane in object["lanes"].as_array_mut().unwrap() {

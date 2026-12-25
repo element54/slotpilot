@@ -34,7 +34,7 @@ const track: TrackFile = {
       id: 'due',
       name: 'Due',
       main: true,
-      connection: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+      connection: { kind: 'cockpitxp_arduino_due', port: '/dev/ttyACM0' },
     },
   ],
   lanes: [
@@ -528,18 +528,18 @@ describe('named pins', () => {
     expect(pinText([], 4)).toBe('4');
   });
 
-  it('shows the numbered pins of a legacy controller without names', () => {
-    const legacy: PinName[] = [
+  it('shows the numbered pins of a Cockpit-XP controller without names', () => {
+    const cockpitXp: PinName[] = [
       { number: 1, label: '', input: true, output: true },
       { number: 2, label: '', input: true, output: false },
     ];
-    expect(pinCells([false, true, true], legacy, 'input')).toEqual([
+    expect(pinCells([false, true, true], cockpitXp, 'input')).toEqual([
       { number: 1, high: false, label: null },
       { number: 2, high: true, label: null },
     ]);
-    expect(pinCells([true], legacy, 'output')).toEqual([{ number: 1, high: true, label: null }]);
-    expect(pinLabel(legacy, 1)).toBeNull();
-    expect(pinText(legacy, 2)).toBe('2');
+    expect(pinCells([true], cockpitXp, 'output')).toEqual([{ number: 1, high: true, label: null }]);
+    expect(pinLabel(cockpitXp, 1)).toBeNull();
+    expect(pinText(cockpitXp, 2)).toBe('2');
   });
 });
 
@@ -582,21 +582,21 @@ describe('pins in the track profile editor', () => {
     }
   });
 
-  it('asks for a legacy controller by its port or box number, else by the track', () => {
-    expect(pinsQuery(form('legacy_arduino_due', { port: ' COM3 ' }), null)).toEqual({
+  it('asks for a Cockpit-XP controller by its port or box number, else by the track', () => {
+    expect(pinsQuery(form('cockpitxp_arduino_due', { port: ' COM3 ' }), null)).toEqual({
       device: 'legacy-due:COM3',
     });
-    expect(pinsQuery(form('legacy_arduino_due'), 'club')).toEqual({ track: 'club' });
-    expect(pinsQuery(form('legacy_usb_box', { boxNumber: 2 }), 'club')).toEqual({
+    expect(pinsQuery(form('cockpitxp_arduino_due'), 'club')).toEqual({ track: 'club' });
+    expect(pinsQuery(form('cockpitxp_usb_box', { boxNumber: 2 }), 'club')).toEqual({
       device: 'legacy-usb-box:2',
     });
-    expect(pinsQuery(form('legacy_usb_box'), 'club')).toEqual({ track: 'club' });
-    expect(pinsQuery(form('legacy_usb_box', { boxNumber: 0 }), null)).toBeNull();
+    expect(pinsQuery(form('cockpitxp_usb_box'), 'club')).toEqual({ track: 'club' });
+    expect(pinsQuery(form('cockpitxp_usb_box', { boxNumber: 0 }), null)).toBeNull();
   });
 
   it('asks for the pins of each device, by the saved track for the main device only', () => {
     const devices = [
-      { ...newDeviceForm('due', 'Due', 'legacy_arduino_due'), main: true },
+      { ...newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'), main: true },
       { ...newDeviceForm('relays', 'Relays', 'osrp_tcp'), uid: 'F00D' },
       newDeviceForm('lights', 'Lights', 'osrp_serial'),
       { ...newDeviceForm('chaos', 'Chaos', 'osrp_serial'), port: 'COM3' },
@@ -623,14 +623,14 @@ describe('pins in the track profile editor', () => {
     expect(pinHint([], NaN, 'input')).toEqual({ missing: true });
   });
 
-  it('says nothing beside a legacy pin the device has, only of one it lacks', () => {
-    const legacy: PinName[] = [
+  it('says nothing beside a Cockpit-XP pin the device has, only of one it lacks', () => {
+    const cockpitXp: PinName[] = [
       { number: 1, label: '', input: true, output: true },
       { number: 2, label: '', input: true, output: false },
     ];
-    expect(pinHint(legacy, 1, 'output')).toBeNull();
-    expect(pinHint(legacy, 2, 'output')).toEqual({ missing: true });
-    expect(pinHint(legacy, 3, 'input')).toEqual({ missing: true });
+    expect(pinHint(cockpitXp, 1, 'output')).toBeNull();
+    expect(pinHint(cockpitXp, 2, 'output')).toEqual({ missing: true });
+    expect(pinHint(cockpitXp, 3, 'input')).toEqual({ missing: true });
   });
 });
 

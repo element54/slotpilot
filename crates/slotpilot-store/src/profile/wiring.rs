@@ -653,7 +653,7 @@ mod tests {
             {"id": "cu", "name": "CU", "main": true,
              "connection": {"kind": "carrera_cu_serial", "port": "COM3"}},
             {"id": "due", "name": "Due",
-             "connection": {"kind": "legacy_arduino_due", "port": "COM4"}},
+             "connection": {"kind": "cockpitxp_arduino_due", "port": "COM4"}},
         ]);
         value
     }

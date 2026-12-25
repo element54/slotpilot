@@ -956,7 +956,7 @@ mod tests {
             r##"{"format": "slotpilot.track", "version": 2, "name": "Club",
                 "grid": "past_line",
                 "devices": [{"id": "due", "name": "Due", "main": true,
-                             "connection": {"kind": "legacy_arduino_due",
+                             "connection": {"kind": "cockpitxp_arduino_due",
                                             "port": "/dev/ttyACM0"}}],
                 "lanes": [{"color": "#3b82f6", "min_lap_s": 1.5,
                            "sensor": {"device": "due", "input": 1, "active": "low"}}]}"##,
@@ -990,7 +990,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&devices).unwrap(),
             serde_json::json!([{
-                "id": "due", "name": "Due", "kind": "legacy_arduino_due", "main": true,
+                "id": "due", "name": "Due", "kind": "cockpitxp_arduino_due", "main": true,
                 "on_failure": "pause", "state": "failed", "error": "port",
                 "detail": "no such file", "port": "/dev/ttyACM0", "box_number": null,
                 "address": null, "uid": null, "clock": "main", "timing_inputs": true,

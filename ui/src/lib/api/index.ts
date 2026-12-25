@@ -301,6 +301,7 @@ export type {
   OsrpDevice,
   SerialPort,
   ServiceHost,
+  TrackConnectionFile,
   TrackController,
   TrackDiagnostics,
   Transport,

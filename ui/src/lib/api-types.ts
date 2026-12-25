@@ -7506,8 +7506,8 @@ export interface components {
      */
     ControllerKind:
       | 'simulator'
-      | 'legacy_arduino_due'
-      | 'legacy_usb_box'
+      | 'cockpitxp_arduino_due'
+      | 'cockpitxp_usb_box'
       | 'osrp_serial'
       | 'osrp_tcp'
       | 'osrp_ble'
@@ -15249,7 +15249,7 @@ export interface components {
     };
     /**
      * SlotPilot track profile, format version 2
-     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Legacy USB-Box has no input or output above 16, a Legacy Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them); and all devices together have at most 16 start lights.
+     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Cockpit-XP USB-Box has no input or output above 16, a Cockpit-XP Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them); and all devices together have at most 16 start lights.
      */
     TrackProfile: {
       /** @description The buttons and switches at the track, on any device with inputs, each with what it does: chaos buttons of a lane (a driver's) or of none (e.g. a marshal's or race control's), which pause the race, and start buttons (e.g. one at race control's desk and one at the start line). Missing: none. It replaces chaos_buttons, start_buttons and the lanes' chaos_button: a file with it has none of those. */
@@ -15337,7 +15337,7 @@ export interface components {
        */
       kind?: 'button' | 'switch';
     };
-    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Legacy Arduino Due on a serial port, the Legacy USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port. */
+    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Cockpit-XP Arduino Due on a serial port, the Cockpit-XP USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port. */
     TrackProfileController:
       | {
           /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
@@ -15349,12 +15349,24 @@ export interface components {
         }
       | {
           /** @constant */
+          kind: 'cockpitxp_arduino_due';
+          /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
+          port: string;
+        }
+      | {
+          /** @description The box number, as set in the box. Missing: the only Cockpit-XP USB-Box plugged in, whatever its number; needed only with several boxes. */
+          box_number?: number;
+          /** @constant */
+          kind: 'cockpitxp_usb_box';
+        }
+      | {
+          /** @constant */
           kind: 'legacy_arduino_due';
           /** @description The serial port, e.g. /dev/ttyACM0 or COM3. Must not be blank. */
           port: string;
         }
       | {
-          /** @description The box number, as set in the box. Missing: the only Legacy USB-Box plugged in, whatever its number; needed only with several boxes. */
+          /** @description The box number, as set in the box. Missing: the only Cockpit-XP USB-Box plugged in, whatever its number; needed only with several boxes. */
           box_number?: number;
           /** @constant */
           kind: 'legacy_usb_box';

@@ -57,7 +57,7 @@ pub(super) fn invalid(result: Result<impl fmt::Debug, ProfileError>) -> bool {
 pub(super) fn wired_track_json() -> Value {
     let mut value = track_json();
     value["devices"][0]["connection"] =
-        json!({"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"});
+        json!({"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0"});
     for lane in 0..2 {
         value["lanes"][lane]["sensor"] =
             json!({"device": "main", "input": lane + 1, "active": "low"});

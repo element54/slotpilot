@@ -38,7 +38,7 @@ export const due: DeviceFile = {
   id: 'due',
   name: 'Due',
   main: true,
-  connection: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+  connection: { kind: 'cockpitxp_arduino_due', port: '/dev/ttyACM0' },
 };
 
 /** The buttons of `wiredFile`: lane 1's chaos button, a chaos button and

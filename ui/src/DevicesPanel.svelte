@@ -331,7 +331,7 @@
         <p class="hint">{t('profiles.pins_unknown')}</p>
       {/if}
     {/if}
-    {#if shown.kind === 'legacy_arduino_due' || shown.kind === 'legacy_usb_box'}
+    {#if shown.kind === 'cockpitxp_arduino_due' || shown.kind === 'cockpitxp_usb_box'}
       {#if shownKnown}
         <p class="hint">
           {t('profiles.legacy_pins_known', {

@@ -38,8 +38,8 @@ describe('testSpec', () => {
   };
 
   it('sends the controller as a track profile names it', () => {
-    expect(testSpec({ ...fields, kind: 'legacy_arduino_due' }, 2, true)).toEqual({
-      connection: { kind: 'legacy_arduino_due', port: '/dev/ttyACM0' },
+    expect(testSpec({ ...fields, kind: 'cockpitxp_arduino_due' }, 2, true)).toEqual({
+      connection: { kind: 'cockpitxp_arduino_due', port: '/dev/ttyACM0' },
       raw: true,
     });
   });
@@ -50,7 +50,9 @@ describe('testSpec', () => {
       lanes: 3,
       raw: false,
     });
-    expect(testSpec({ ...fields, kind: 'legacy_usb_box' }, 3, false)).not.toHaveProperty('lanes');
+    expect(testSpec({ ...fields, kind: 'cockpitxp_usb_box' }, 3, false)).not.toHaveProperty(
+      'lanes',
+    );
   });
 });
 
@@ -70,6 +72,19 @@ describe('testing a device of a track profile', () => {
     const url = deviceTestUrl(test);
     expect(url.startsWith('/connector-test?')).toBe(true);
     expect(deviceTestFrom(url.slice(url.indexOf('?')))).toEqual(test);
+  });
+
+  it('reads an address kept from before the kinds were called Cockpit-XP', () => {
+    const query = new URLSearchParams({
+      device: 'box',
+      name: 'Box',
+      connection: JSON.stringify({ kind: 'legacy_usb_box', box_number: 2 }),
+      lanes: '2',
+    });
+    expect(deviceTestFrom(`?${query}`)?.connection).toEqual({
+      kind: 'cockpitxp_usb_box',
+      box_number: 2,
+    });
   });
 
   it('reads no device from an address without one or with nonsense', () => {
@@ -156,7 +171,7 @@ describe('pinRows', () => {
     expect(rows[0].label).toBe('P4');
   });
 
-  it('lists the fixed inputs, then the outputs of a legacy controller', () => {
+  it('lists the fixed inputs, then the outputs of a Cockpit-XP controller', () => {
     const rows = pinRows({ pin_setup: [], io: { inputs: [true, false], outputs: [true] } });
     expect(rows.map((row) => [row.key, row.number, row.mode, row.high, row.fixed])).toEqual([
       ['in1', 1, 'input', true, true],
@@ -324,7 +339,7 @@ describe('logLine', () => {
 
 describe('logLine for the USB box', () => {
   it('names the box by its number, once known', () => {
-    const connecting = { kind: 'connecting', controller: 'legacy_usb_box', port: null } as const;
+    const connecting = { kind: 'connecting', controller: 'cockpitxp_usb_box', port: null } as const;
     expect(logLine(entry(0, { ...connecting, box_number: 2 }), t).text).toBe(
       'Connecting to Legacy USB-Box 2 …',
     );
@@ -357,7 +372,7 @@ describe('logText', () => {
       [
         entry(0, {
           kind: 'connecting',
-          controller: 'legacy_arduino_due',
+          controller: 'cockpitxp_arduino_due',
           port: '/dev/ttyACM0',
           box_number: null,
         }),

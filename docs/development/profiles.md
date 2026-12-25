@@ -87,14 +87,21 @@ A device's `connection` says how the service connects to it, by its `kind`:
 | `kind` | Fields | Notes |
 |---|---|---|
 | `simulator` | `"halts": true` (optional) | With `"halts": true` it plays a controller that stops all cars at once instead of switching a relay per lane (`SimulatorOptions`, `SimOptions` in the simulator, set by `connector::run` with `Simulator::configure`). |
-| `legacy_arduino_due` | `port` | |
+| `cockpitxp_arduino_due` | `port` | |
 | `osrp_serial` | `port` | An OSRP device. Inputs and outputs are its pin numbers, up to 128, checked against the device's pins when connecting. |
 | `osrp_tcp` | `host` (and `port`, default 7350) or a `uid` | With a `uid`: the device found on the network by mDNS wherever it is. `OsrpTarget` in the store holds it; its `new` checks it for the profile and the connector test, and its `parse` and `Display` read and write it in links. |
 | `osrp_ble` | `uid` | The device over Bluetooth LE, found among those nearby (`ControllerChoice::OsrpBle`). It is paired in the operating system beforehand. |
-| `legacy_usb_box` | `box_number` (optional) | Only several boxes need a `box_number`: without one the service takes the only box plugged in, and with several it fails with `several_boxes`. A Legacy USB-Box has no input or output above 16. |
+| `cockpitxp_usb_box` | `box_number` (optional) | Only several boxes need a `box_number`: without one the service takes the only box plugged in, and with several it fails with `several_boxes`. A Cockpit-XP USB-Box has no input or output above 16. |
 | `rpi_gpio` | none | The pins of the Raspberry Pi the service runs on: GPIO (BCM) 2 to 27, `RPI_GPIO_PINS`. A pin is either an input or an output, checked by the parser. |
 | `carrera_cu_serial` | `port` | A Carrera Digital 124/132 Control Unit on its serial cable. It has no pins and can only be the main device; see [A Control Unit as the main device](#a-control-unit-as-the-main-device) and [Carrera Digital Control Unit](controllers.md#carrera-digital-control-unit). |
 | `carrera_cu_ble` | `address` (optional) | The same over Bluetooth LE (Carrera AppConnect): at its Bluetooth `address` (on macOS the system's id), else the first one found. |
+
+#### Older kinds
+
+Up to 0.2.0 the Cockpit-XP connectors were called `legacy_arduino_due` and `legacy_usb_box`. The old kinds are read for good wherever a connection is taken (profile files, imports, backups, the journal, the API): they are aliases in `ControllerFile`, and `deprecated` in the track schema and with it in the OpenAPI specification. They are never written or reported:
+
+- Nothing rewrites the files at an update; a file gets the new kind when its profile is saved. 0.2.0 cannot read it then.
+- In the UI, `currentConnection` (`lib/controllerConnection.ts`) turns them into the new ones, for a file or an address of the connector test kept from before.
 
 #### A Control Unit as the main device
 

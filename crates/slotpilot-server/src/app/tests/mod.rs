@@ -114,7 +114,7 @@ const COCKPITXP_DUE_TRACK: &str = r##"{
         "format": "slotpilot.track", "version": 2, "name": "Club track",
         "grid": "past_line",
         "devices": [{"id": "due", "name": "Due", "main": true,
-                     "connection": {"kind": "legacy_arduino_due", "port": "/dev/ttyACM0"}}],
+                     "connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyACM0"}}],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
              "sensor": {"device": "due", "input": 1, "active": "low"},

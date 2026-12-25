@@ -85,7 +85,7 @@ describe('addableKinds', () => {
   it('leaves out the simulator while the track has one', () => {
     expect(addableKinds(newTrackForm(), true)).not.toContain('simulator');
     const form = newTrackForm();
-    form.devices = [{ ...newDeviceForm('due', 'Due', 'legacy_arduino_due'), main: true }];
+    form.devices = [{ ...newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'), main: true }];
     expect(addableKinds(form, true)).toContain('simulator');
   });
 
@@ -149,7 +149,7 @@ describe('connectionSummary', () => {
 
   it('has nothing for the simulator or empty fields', () => {
     expect(connectionSummary(device('simulator'))).toBeNull();
-    expect(connectionSummary(device('legacy_arduino_due'))).toBeNull();
+    expect(connectionSummary(device('cockpitxp_arduino_due'))).toBeNull();
     expect(connectionSummary(device('osrp_ble'))).toBeNull();
   });
 
@@ -168,10 +168,10 @@ describe('connectionSummary', () => {
   });
 
   it('names the USB box by its number, or any box', () => {
-    expect(connectionSummary(device('legacy_usb_box'))).toEqual({
+    expect(connectionSummary(device('cockpitxp_usb_box'))).toEqual({
       key: 'profiles.box_number_auto',
     });
-    expect(connectionSummary({ ...device('legacy_usb_box'), boxNumber: 3 })).toEqual({
+    expect(connectionSummary({ ...device('cockpitxp_usb_box'), boxNumber: 3 })).toEqual({
       key: 'profiles.devices.box',
       params: { number: 3 },
     });

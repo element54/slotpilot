@@ -4,6 +4,7 @@ import {
   connectionKinds,
   connectionValid,
   controllerFile,
+  currentConnection,
   deviceLink,
   hasPort,
   isCarreraCu,
@@ -26,6 +27,20 @@ const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
 });
 
 describe('controllerConnection', () => {
+  it('reads the kinds of before Cockpit-XP as the new ones', () => {
+    expect(currentConnection({ kind: 'legacy_arduino_due', port: 'COM3' })).toEqual({
+      kind: 'cockpitxp_arduino_due',
+      port: 'COM3',
+    });
+    expect(currentConnection({ kind: 'legacy_usb_box' })).toEqual({ kind: 'cockpitxp_usb_box' });
+    expect(currentConnection({ kind: 'legacy_usb_box', box_number: 2 })).toEqual({
+      kind: 'cockpitxp_usb_box',
+      box_number: 2,
+    });
+    const osrp = { kind: 'osrp_ble', uid: '7C1F' } as const;
+    expect(currentConnection(osrp)).toEqual(osrp);
+  });
+
   it('names the controller as a track profile does', () => {
     expect(controllerFile(form({ kind: 'osrp_serial', port: ' COM3 ' }))).toEqual({
       kind: 'osrp_serial',
@@ -38,9 +53,11 @@ describe('controllerConnection', () => {
     expect(
       controllerFile(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'a', tcpPort: 7351 })),
     ).toEqual({ kind: 'osrp_tcp', host: 'a', port: 7351 });
-    expect(controllerFile(form({ kind: 'legacy_usb_box' }))).toEqual({ kind: 'legacy_usb_box' });
-    expect(controllerFile(form({ kind: 'legacy_usb_box', boxNumber: 2 }))).toEqual({
-      kind: 'legacy_usb_box',
+    expect(controllerFile(form({ kind: 'cockpitxp_usb_box' }))).toEqual({
+      kind: 'cockpitxp_usb_box',
+    });
+    expect(controllerFile(form({ kind: 'cockpitxp_usb_box', boxNumber: 2 }))).toEqual({
+      kind: 'cockpitxp_usb_box',
       box_number: 2,
     });
     expect(controllerFile(form({ kind: 'simulator' }))).toEqual({ kind: 'simulator' });
@@ -79,19 +96,19 @@ describe('controllerConnection', () => {
   it('says which kinds were not tried on a real device or track yet', () => {
     expect(untriedKey('carrera_cu_serial')).toBe('profiles.carrera_cu.untried');
     expect(untriedKey('carrera_cu_ble')).toBe('profiles.carrera_cu.untried');
-    expect(untriedKey('legacy_arduino_due')).toBe('profiles.legacy_arduino_due.untried');
+    expect(untriedKey('cockpitxp_arduino_due')).toBe('profiles.cockpitxp_arduino_due.untried');
     expect(connectionKinds.filter((kind) => untriedKey(kind) !== null)).toEqual([
-      'legacy_arduino_due',
+      'cockpitxp_arduino_due',
       'carrera_cu_serial',
       'carrera_cu_ble',
     ]);
   });
 
   it('knows which kinds are found by their port', () => {
-    expect(hasPort('legacy_arduino_due')).toBe(true);
+    expect(hasPort('cockpitxp_arduino_due')).toBe(true);
     expect(hasPort('osrp_serial')).toBe(true);
     expect(hasPort('osrp_tcp')).toBe(false);
-    expect(hasPort('legacy_usb_box')).toBe(false);
+    expect(hasPort('cockpitxp_usb_box')).toBe(false);
   });
 
   it('takes box numbers 1 to 255 or none', () => {
@@ -107,8 +124,10 @@ describe('controllerConnection', () => {
     expect(connectionValid(form({ kind: 'simulator' }))).toBe(true);
     expect(connectionValid(form({ kind: 'osrp_serial' }))).toBe(false);
     expect(connectionValid(form({ kind: 'osrp_serial', port: ' COM3 ' }))).toBe(true);
-    expect(connectionValid(form({ kind: 'legacy_arduino_due', port: '/dev/ttyACM0' }))).toBe(true);
-    expect(connectionValid(form({ kind: 'legacy_usb_box', boxNumber: 300 }))).toBe(false);
+    expect(connectionValid(form({ kind: 'cockpitxp_arduino_due', port: '/dev/ttyACM0' }))).toBe(
+      true,
+    );
+    expect(connectionValid(form({ kind: 'cockpitxp_usb_box', boxNumber: 300 }))).toBe(false);
     expect(connectionValid(form({ kind: 'osrp_ble', uid: '7c1f' }))).toBe(true);
     expect(connectionValid(form({ kind: 'osrp_ble', uid: 'xyz' }))).toBe(false);
     expect(connectionValid(form({ kind: 'osrp_tcp', tcpBy: 'address', host: 'osc.local' }))).toBe(
@@ -138,7 +157,7 @@ describe('controllerConnection', () => {
   });
 
   it('names no device for other kinds or fields that name none', () => {
-    expect(deviceLink(form({ kind: 'legacy_arduino_due', port: 'COM3' }))).toBeNull();
+    expect(deviceLink(form({ kind: 'cockpitxp_arduino_due', port: 'COM3' }))).toBeNull();
     expect(deviceLink(form({ kind: 'simulator' }))).toBeNull();
     expect(deviceLink(form({ port: '' }))).toBeNull();
   });
