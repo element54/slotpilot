@@ -386,8 +386,9 @@ fn handbook_packages() -> Result<Vec<ListedPackage>, String> {
         .collect()
 }
 
-/// Where the notices of the libraries bundled in Swagger UI are checked in
-/// (its source ZIP has none), with the Swagger UI version they belong to.
+/// Where the notices of the libraries bundled in Swagger UI are checked in,
+/// with the Swagger UI version they belong to, beside the crate that carries
+/// its ZIP.
 const SWAGGER_UI_NOTICES: &str = "third-party/swagger-ui";
 
 /// The notices checked in for the libraries bundled in Swagger UI, by file
@@ -405,9 +406,7 @@ fn swagger_ui_notices(version: &str) -> BTreeMap<String, String> {
     if noticed.trim() != version {
         panic!(
             "the service embeds Swagger UI {version}, but the notices in {} are of {}: \
-             take swagger-ui-bundle.js.LICENSE.txt and \
-             swagger-ui-standalone-preset.js.LICENSE.txt from the npm package \
-             swagger-ui-dist {version} and write {version} to VERSION there",
+             take them anew as the README there says and write {version} to VERSION",
             dir.display(),
             noticed.trim()
         );
@@ -415,6 +414,7 @@ fn swagger_ui_notices(version: &str) -> BTreeMap<String, String> {
     [
         "swagger-ui-bundle.js.LICENSE.txt",
         "swagger-ui-standalone-preset.js.LICENSE.txt",
+        "swagger-ui-js-yaml.LICENSE.txt",
     ]
     .into_iter()
     .map(|name| (name.to_owned(), read(name)))

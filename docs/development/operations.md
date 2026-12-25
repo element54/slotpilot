@@ -561,7 +561,7 @@ The root (`index.html`) leads to `latest/`, or to `dev/` while there is no relea
 
   They are added only to these builds by setting `additional-css` and `additional-js` through mdBook's environment variables, never in `book.toml`, so the handbook in the service has none of them. The variables replace the lists of `book.toml`, so `additional-css` there names `book.toml`'s own `css/gallery.css` (the picture grids) as well.
 - `api/`: Swagger UI with that commit's `schemas/openapi.json`, set up as the service's `/api/docs` (`swagger-initializer.js` in `docs/user/online/`).
-  - Its files come from the same crate the service embeds them from (`utoipa-swagger-ui-vendored`, downloaded by `fetch.sh` with the checksum in `Cargo.lock`).
+  - Its files come from the same archive the service embeds them from (in `crates/slotpilot-server/third-party/swagger-ui/`).
   - They come with its licence, its notice and the notices in `crates/slotpilot-server/third-party/swagger-ui/`, which must be of the same version.
 - `version.txt` (releases only): the version, which decides whether a release may replace `latest/`.
 

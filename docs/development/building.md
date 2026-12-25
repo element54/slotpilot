@@ -402,7 +402,7 @@ The handbook and the API reference (Swagger UI) are also published on GitHub Pag
 packaging/pages.sh build dev /tmp/pages/out
 ```
 
-This builds the handbook with the online site URL and the files only the online docs get (from `docs/user/online/`), and adds `api/` with Swagger UI and this commit's `schemas/openapi.json`. It needs mdBook 0.5.4, `curl`, `sha256sum`, `tar` and `unzip`, and network access: Swagger UI's files are downloaded from crates.io, in the version and with the checksum in `Cargo.lock`. Releases use `build vX.Y.Z` instead of `build dev`.
+This builds the handbook with the online site URL and the files only the online docs get (from `docs/user/online/`), and adds `api/` with Swagger UI and this commit's `schemas/openapi.json`. It needs mdBook 0.5.4 and `unzip`, and no network access: Swagger UI's files come from the archive in `crates/slotpilot-server/third-party/swagger-ui/`. Releases use `build vX.Y.Z` instead of `build dev`.
 
 How to look at the result locally, what each folder holds and how publishing works is in [Online docs in operations.md](operations.md#online-docs).
 

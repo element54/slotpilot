@@ -90,9 +90,9 @@ memory-stats = "1"
 # The OpenAPI specification of the HTTP API, made from the handlers and types.
 utoipa = "6"
 utoipa-axum = "0.3"
-# Swagger UI for the specification. `vendored` takes its files from a crate on
-# crates.io instead of downloading them from GitHub while building, so the
-# service builds offline.
+# Swagger UI for the specification. `vendored` takes its files from a crate
+# instead of downloading them from GitHub while building, so the service
+# builds offline; that crate is our own (`[patch.crates-io]` below).
 utoipa-swagger-ui = { version = "10", default-features = false, features = ["axum", "vendored"] }
 # Keeping the computer from sleeping during a run: logind's inhibitor lock
 # (over zbus), SetThreadExecutionState on Windows, a power assertion on macOS.
@@ -141,3 +141,8 @@ opt-level = 3
 
 [profile.dev.package.miniz_oxide]
 opt-level = 3
+
+# The crate on crates.io still carries Swagger UI 5.32.6; ours holds a newer
+# release. Its README says how to raise it and when to drop it.
+[patch.crates-io]
+utoipa-swagger-ui-vendored = { path = "crates/slotpilot-server/third-party/swagger-ui" }

@@ -180,7 +180,7 @@ The HTTP API is described in an OpenAPI specification made from the code, so the
 
 Swagger UI is at `/api/docs` (`utoipa-swagger-ui` with `vendored`):
 
-- Its files come from a crate on crates.io and are built into the binary, no download while building.
+- Its files are built into the binary, no download while building. They come from Swagger UI's release archive in `crates/slotpilot-server/third-party/swagger-ui/`, a crate that stands in for the one on crates.io, which carries an older Swagger UI; its README says how to raise it.
 - The online validator is off, `validator_url("none")`, so the page loads nothing from the internet.
 
 How a module is described:

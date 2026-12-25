@@ -221,7 +221,8 @@ mod tests {
         let version = std::fs::read_to_string(checked_in).unwrap();
         assert_eq!(swagger_ui["version"], version.trim());
         assert!(text("swagger-ui-bundle.js.LICENSE.txt").contains("DOMPurify"));
-        assert!(text("swagger-ui-standalone-preset.js.LICENSE.txt").contains("js-yaml"));
+        assert!(text("swagger-ui-standalone-preset.js.LICENSE.txt").contains("ieee754"));
+        assert!(text("swagger-ui-js-yaml.LICENSE.txt").contains("Vitaly Puzrin"));
         // What mdBook put into the handbook, as checked in.
         let handbook: Vec<Value> = serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),

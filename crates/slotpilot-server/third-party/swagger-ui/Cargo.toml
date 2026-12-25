@@ -1,0 +1,10 @@
+# Stands in for the crate of the same name on crates.io, which carries an
+# older Swagger UI (`[patch.crates-io]` in the root `Cargo.toml`; see the
+# README here).
+[package]
+name = "utoipa-swagger-ui-vendored"
+description = "Swagger UI's release archive for utoipa-swagger-ui"
+version = "0.2.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false

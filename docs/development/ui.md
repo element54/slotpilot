@@ -1160,8 +1160,8 @@ Swagger UI is embedded files, no crate linked with the service, so `build.rs` ad
 
 - it finds the `utoipa-swagger-ui-vendored` crate that `utoipa-swagger-ui` builds with, reads `LICENSE` and `NOTICE` and the version from the ZIP in it;
 - it adds the notices of the JavaScript libraries bundled in Swagger UI.
-  - These are missing from that ZIP, so they are checked in under `crates/slotpilot-server/third-party/swagger-ui/` from the npm package `swagger-ui-dist` of the same version, with that version in `VERSION`.
-  - The build stops when the embedded Swagger UI is of another version, so an update of it needs both `*.LICENSE.txt` files of the new version.
+  - They are checked in under `crates/slotpilot-server/third-party/swagger-ui/`, beside the ZIP, with the version they belong to in `VERSION`; the README there says where each comes from.
+  - The build stops when the embedded Swagger UI is of another version, so an update of it needs the `*.LICENSE.txt` files of the new version.
 
 It also writes all of them to `OUT_DIR/third-party/`, from where `packaging/build.sh` (which reads the build script's `out_dir` from `cargo build --message-format=json-render-diagnostics`) copies them into the packages' `third-party/`.
 

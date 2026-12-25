@@ -28,8 +28,7 @@
 # PAGES_BASE is the path the site is served at, by default /slotpilot/;
 # PAGES_REMOTE the remote to publish to, by default origin.
 #
-# Needs mdbook (the version packaging/check-mdbook.sh wants), curl,
-# sha256sum, tar and unzip.
+# Needs mdbook (the version packaging/check-mdbook.sh wants) and unzip.
 set -euo pipefail
 
 usage() {
@@ -45,30 +44,17 @@ absolute() { mkdir -p "$1" && (cd "$1" && pwd); }
 repo=$(cd "$(dirname "$0")/.." && pwd)
 base=${PAGES_BASE:-/slotpilot/}
 
-# Swagger UI's files, from the same crate the service embeds them from
-# (utoipa-swagger-ui-vendored, its version and checksum in Cargo.lock),
-# unpacked into $1.
+# Swagger UI's files, from the same archive the service embeds them from
+# (in crates/slotpilot-server/third-party/swagger-ui/), unpacked into $1.
 swagger_ui() {
-  local dest=$1 lock version checksum crate zip top
-  lock=$(awk '/^\[\[package\]\]/ { found = 0 }
-              /^name = "utoipa-swagger-ui-vendored"$/ { found = 1 }
-              found && /^(version|checksum) = / { gsub(/"/, "", $3); print $3 }' \
-    "$repo/Cargo.lock")
-  version=$(sed -n 1p <<< "$lock") checksum=$(sed -n 2p <<< "$lock")
-  test -n "$version" && test -n "$checksum" || {
-    echo "no utoipa-swagger-ui-vendored in Cargo.lock" >&2
-    exit 1
-  }
-  crate=$("$repo/packaging/fetch.sh" "utoipa-swagger-ui-vendored-$version.crate" "$checksum" \
-    "https://static.crates.io/crates/utoipa-swagger-ui-vendored/utoipa-swagger-ui-vendored-$version.crate")
-  mkdir -p "$tmp/crate"
-  tar -xzf "$crate" -C "$tmp/crate" --wildcards '*/res/*.zip'
+  local dest=$1 version zip top
+  version=$(cat "$repo/crates/slotpilot-server/third-party/swagger-ui/VERSION")
+  zip=$repo/crates/slotpilot-server/third-party/swagger-ui/res/v$version.zip
   # sed, not head, reads all: no broken pipe that pipefail would stop at.
-  zip=$(find "$tmp/crate" -name '*.zip' | sed -n 1p)
   top=$(unzip -Z1 "$zip" | sed -n '1s,/.*,,p')
   # The notices of the libraries bundled in it are checked in for one
   # version, as the server's build script checks too.
-  if [ "swagger-ui-$(cat "$repo/crates/slotpilot-server/third-party/swagger-ui/VERSION")" != "$top" ]; then
+  if [ "swagger-ui-$version" != "$top" ]; then
     echo "Swagger UI is $top, but the notices in crates/slotpilot-server/third-party/swagger-ui/ are of another version" >&2
     exit 1
   fi
