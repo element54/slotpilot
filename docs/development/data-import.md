@@ -84,7 +84,7 @@ A `Format` describes itself: a fixed `id`, the `name` shown (the same in every l
 
 ## The two formats there are
 
-`cxp-sqlite` and `cxp-paradox` are two states of the same program, which changed its database at some time. Their tables have the same names and nearly the same columns, so `formats/cxp/` reads both through the trait `Tables`; only `formats/cxp/mod.rs` names the program ([CLAUDE.md](../../CLAUDE.md), "Naming rule and confidential material"). An import reads one of them; whoever has both imports twice. Only exported data was used to find out what the tables mean.
+`cxp-sqlite` and `cxp-paradox` are two states of the same program, which changed its database at some time. Their tables have the same names and nearly the same columns, so `formats/cxp/` reads both through the trait `Tables`; `formats/cxp/mod.rs` holds the name of the program, everything else calls the formats by their ids. An import reads one of them; whoever has both imports twice. Only exported data was used to find out what the tables mean.
 
 - **Texts** are Windows-1252, though the SQLite files claim UTF-8.
 - **Races** (`results.rs`): the lines of a result share a race number and the time they were stored, right after the end. A result can include the qualifying before it.
@@ -104,7 +104,6 @@ A `Format` describes itself: a fixed `id`, the `name` shown (the same in every l
 2. Its reader puts a `Model` together. For databases implement `Tables`, or use the ones there are.
 3. Follow the rules of [the model](#the-model), make keys with `KeyMaker` and `settle`, warn with `Model::warn`, and call `suggest` at the end.
 4. Tests as below: made-up data written by the test, damaged files, equal keys if the program has several formats.
-5. Naming the other program is only allowed as [CLAUDE.md](../../CLAUDE.md) says.
 
 ## From the model into the database
 
