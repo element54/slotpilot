@@ -125,6 +125,7 @@ With **At time end** set to **Power off, enter the metre lap**, a time race stop
 
 On the same laps, more marks win; on the same marks too, whoever completed the last lap first. The standings, the finish screen, the saved result, its printout and CSV (column `metre_lap`) and the certificates show the metre lap next to the laps, e.g. "123 + 47"; on the podium every driver's metre lap follows their laps or gap, e.g. "+2 laps · metre lap 12".
 
+- A car that crossed the line just before the end still gets its lap when the device reports the pass a moment later, for example after a short break of its connection, as long as you have not confirmed the metre laps or ended the race.
 - **End with result** meanwhile ends the race without metre laps; **Discard** and **Restart** work as ever.
 - In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.
 - If the service stops while the metre laps are entered, continuing the race after the restart brings you back to the entry. Metre laps confirmed before are kept.

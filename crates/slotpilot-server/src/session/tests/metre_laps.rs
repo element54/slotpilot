@@ -294,3 +294,145 @@ fn metre_laps_entered_before_a_crash_are_entered_again() {
     assert_eq!(standings, [(2, Some(10)), (1, Some(30))]);
     assert_eq!(saved[0].entries[0].metre_lap, Some(30));
 }
+
+/// A race of 10 s ending with the metre lap on a track with timing points
+/// and speed traps, with a lap on each lane and a stop-and-go for lane 0.
+fn timed_metre_race() -> Setup {
+    let mut profile = race_profile("r", RaceMode::Time(Duration::from_secs(10)));
+    profile.rules.time_end = TimeEnd::MetreLap;
+    profile.rules.stop_and_go.stand = Duration::from_secs(1);
+    let mut setup = Setup::with(vec![timed_track()], vec![profile]);
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 2_000);
+    setup.leave(0, 2_010);
+    setup.pass(1, 2_500);
+    give(&mut setup, 3_000, 0, PenaltyDto::StopAndGo);
+    setup
+}
+
+/// What the track reports of the last seconds before the time runs out.
+fn last_seconds(setup: &mut Setup) {
+    setup.sector(0, 1, 3_500);
+    setup.trap(0, 125, 4_000);
+    setup.sector(0, 2, 5_000);
+    setup.pass(0, 6_200);
+    setup.leave(0, 7_700);
+    setup.pass(1, 9_990);
+}
+
+/// What is driven in the run as its result has it: the entries, and the
+/// events the track made that count.
+fn driven(setup: &Setup) -> (String, Vec<String>) {
+    use ResultEventKind as K;
+    let (_, result) = setup.session.run_result().unwrap();
+    let events = result
+        .events
+        .iter()
+        // A pass after the end is logged on the lap known by then.
+        .filter(|event| event.pass != Some(PassStatus::Over))
+        .filter(|event| {
+            matches!(
+                event.kind,
+                K::Pass
+                    | K::Sector
+                    | K::SectorTime
+                    | K::Speed
+                    | K::PitStop
+                    | K::StopAndGoServed
+                    | K::StopAndGoReplaced
+            )
+        })
+        .map(|event| format!("{event:?}"))
+        .collect();
+    (format!("{:?}", result.entries), events)
+}
+
+#[test]
+fn what_was_driven_before_the_time_ran_out_counts_also_when_reported_after_it() {
+    let mut on_time = timed_metre_race();
+    last_seconds(&mut on_time);
+    tick_at(&mut on_time, 10_001);
+
+    let mut late = timed_metre_race();
+    let mut journal = Vec::new();
+    tick_at(&mut late, 10_001);
+    assert_eq!(late.session.snapshot().state, RaceStatus::MetreLaps);
+    // Something from after the end first: the replay of the journal then
+    // finds the time up before what is reported late, as the race did.
+    late.sector(1, 1, 10_100);
+    late.pass(1, 10_200);
+    on_time.sector(1, 1, 10_100);
+    on_time.pass(1, 10_200);
+    late.session.take_announcements();
+    last_seconds(&mut late);
+    late.at(11_000);
+    assert_eq!(late.session.snapshot().state, RaceStatus::MetreLaps);
+    assert!(!power(&late));
+    assert_eq!(late.session.snapshot().elapsed_ms, 10_000);
+    assert_eq!(standings(&late), [(0, 2, None), (1, 2, None)]);
+    let said = late.session.take_announcements();
+    assert!(said.contains(&AnnouncementDto::StopAndGoServed { lane: 0 }));
+    assert!(said.contains(&AnnouncementDto::LapCompleted {
+        lane: 1,
+        lap: 2,
+        time_ms: 7_490
+    }));
+    assert_eq!(driven(&late), driven(&on_time));
+    let (_, result) = late.session.run_result().unwrap();
+    let pass = result
+        .events
+        .iter()
+        .find(|e| e.lane == Some(2) && e.lap == 2 && e.kind == ResultEventKind::Pass)
+        .unwrap();
+    assert_eq!((pass.at_s, pass.pass), (9.99, Some(PassStatus::Lap)));
+
+    // A crash before the metre laps are entered loses nothing of it.
+    journal_of(&mut late, &mut journal);
+    let mut after = Setup::with(
+        vec![timed_track()],
+        vec![race_profile("r", RaceMode::Laps(5))],
+    );
+    after.session.offer_recovery(journal, Some(11_000));
+    after.session.recover().unwrap();
+    assert_eq!(after.session.snapshot().state, RaceStatus::MetreLaps);
+    assert_eq!(driven(&after), driven(&late));
+
+    for setup in [&mut late, &mut after] {
+        setup.session.enter_metre_laps(&[5, 40]).unwrap();
+        assert_eq!(standings(setup), [(1, 2, Some(40)), (0, 2, Some(5))]);
+        // Now nothing counts any more.
+        setup.pass(1, 9_999);
+        assert_eq!(standings(setup), [(1, 2, Some(40)), (0, 2, Some(5))]);
+    }
+}
+
+#[test]
+fn a_heat_takes_a_lap_reported_after_its_time_ran_out() {
+    let mut setup = metre_heats();
+    let mut journal = Vec::new();
+    to_time_up(&mut setup);
+    setup.pass(1, 9_990);
+    assert_eq!(standings(&setup), [(1, 3, None), (0, 2, None)]);
+    setup.at(11_000);
+    setup.session.enter_metre_laps(&[30, 10]).unwrap();
+    // Between the heats it belongs to none.
+    setup.pass(0, 9_995);
+    let (saved, _) = results(&mut setup);
+    let laps = |result: &RaceResult| {
+        let entries = result.entries.iter();
+        entries.map(|e| (e.lane, e.laps)).collect::<Vec<_>>()
+    };
+    assert_eq!(laps(&saved[0]), [(Some(2), 3), (Some(1), 2)]);
+    journal_of(&mut setup, &mut journal);
+    let mut after = metre_heats();
+    after.session.offer_recovery(journal, Some(12_000));
+    after.session.recover().unwrap();
+    let overall = |setup: &Setup| {
+        let meeting = setup.session.snapshot().meeting.unwrap();
+        let standings = meeting.standings.iter();
+        standings.map(|s| (s.driver, s.laps)).collect::<Vec<_>>()
+    };
+    assert_eq!(overall(&after), [(2, 3), (1, 2)]);
+    assert_eq!(overall(&after), overall(&setup));
+}

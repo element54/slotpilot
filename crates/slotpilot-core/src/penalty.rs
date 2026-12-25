@@ -239,6 +239,17 @@ impl PenaltyBook {
     pub fn close(&mut self, lane: usize) -> Vec<PenaltyId> {
         self.lap_completed(lane, usize::MAX)
     }
+
+    /// The run goes on where the book stood as `before`: a stop-and-go
+    /// replaced since is still to serve. Everything given or taken back
+    /// since stays.
+    pub(crate) fn reopen(&mut self, before: &Self) {
+        for (record, before) in self.records.iter_mut().zip(&before.records) {
+            if record.status == PenaltyStatus::Replaced {
+                record.status = before.status;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

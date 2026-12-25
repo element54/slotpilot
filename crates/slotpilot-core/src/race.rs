@@ -47,8 +47,8 @@ pub enum TimeEnd {
     /// [`FinishRule`] says.
     #[default]
     FinishLap,
-    /// The power goes off at once and passes count no more: the race waits
-    /// in [`RaceState::TimeUp`] until race control enters how far each car
+    /// The power goes off at once and later passes count no more: the race
+    /// waits in [`RaceState::TimeUp`] until race control enters how far each car
     /// got on its last lap, its metre lap ([`Race::enter_metre_laps`]),
     /// which places drivers on the same laps. The finish rule has no effect.
     MetreLap,
@@ -174,9 +174,10 @@ pub struct TrackSettings {
 pub enum RaceState {
     Running,
     Paused,
-    /// The time of a race that ends with the metre lap ran out: nothing
-    /// counts any more, and race control enters the metre laps
-    /// ([`Race::enter_metre_laps`]) before the race is over.
+    /// The time of a race that ends with the metre lap ran out: only what
+    /// happened before and is reported late still counts, and race control
+    /// enters the metre laps ([`Race::enter_metre_laps`]) before the race
+    /// is over.
     TimeUp,
     /// Everyone has finished, or race control ended the race.
     Over,
@@ -444,6 +445,22 @@ pub struct Race {
     metre_laps: Option<Vec<u32>>,
     /// Race control ended the race while it waited for the metre laps.
     metre_laps_skipped: bool,
+    /// While the race waits for the metre laps, how it stood before its
+    /// time ran out, for what is reported late ([`Race::at_its_time`]).
+    before_end: Option<Box<BeforeEnd>>,
+}
+
+/// What the end of its time changed in a race ending with the metre lap,
+/// as it was before.
+#[derive(Debug, Clone)]
+struct BeforeEnd {
+    lanes: Vec<Lane>,
+    paused_since: Option<Timestamp>,
+    paused_total: Duration,
+    pauses: Vec<(Timestamp, Timestamp)>,
+    penalties: PenaltyBook,
+    weather: Option<Weather>,
+    weather_log: Vec<WeatherRecord>,
 }
 
 /// What happened in the knock-outs of a race.
@@ -543,6 +560,7 @@ impl Race {
             time_up: false,
             metre_laps: None,
             metre_laps_skipped: false,
+            before_end: None,
             rules,
         }
     }
@@ -795,6 +813,7 @@ impl Race {
             RaceState::Over => Err(ControlError::Over),
             RaceState::TimeUp => {
                 self.metre_laps_skipped = true;
+                self.before_end = None;
                 Ok(())
             }
             RaceState::Running | RaceState::Paused => {
@@ -816,6 +835,7 @@ impl Race {
                     .map(|lane| marks.get(lane).copied().unwrap_or(0))
                     .collect();
                 self.metre_laps = Some(marks);
+                self.before_end = None;
                 Ok(())
             }
             RaceState::Over => Err(ControlError::Over),
@@ -871,6 +891,89 @@ impl Race {
         (now > up).then_some(up)
     }
 
+    /// The time of a race ending with the metre lap runs out at `up`: it
+    /// stops there, with everything worked out up to then.
+    fn run_out(&mut self, up: Timestamp) {
+        self.before_end = Some(Box::new(BeforeEnd {
+            lanes: self.lanes.clone(),
+            paused_since: self.paused_since,
+            paused_total: self.paused_total,
+            pauses: self.pauses.clone(),
+            penalties: self.penalties.clone(),
+            weather: self.weather.clone(),
+            weather_log: self.weather_log.clone(),
+        }));
+        self.work_out(up);
+        self.time_up = true;
+        self.seal(up);
+    }
+
+    /// Takes in `event`, which the track reported for `at`. If the time of
+    /// a race ending with the metre lap ran out since, but race control has
+    /// not entered the metre laps nor ended the race yet, the race goes
+    /// back to how it stood before its end, takes the event and ends again
+    /// where it did: it then stands as if the event had been reported at
+    /// once, which is also how a journal replays it. What race control did
+    /// meanwhile stays.
+    fn at_its_time<T>(&mut self, at: Timestamp, event: impl FnOnce(&mut Self) -> T) -> T {
+        let up = self.reopen(at);
+        let outcome = event(self);
+        if let Some(up) = up {
+            self.run_out(up);
+        }
+        outcome
+    }
+
+    /// Takes the end of the time back if the race waits for its metre laps
+    /// and `at` was not after it; gives when the time ran out.
+    fn reopen(&mut self, at: Timestamp) -> Option<Timestamp> {
+        let up = self.ended_at.filter(|&up| at <= up)?;
+        if !self.awaits_metre_laps() {
+            return None;
+        }
+        let before = *self.before_end.take()?;
+        let ended = std::mem::replace(&mut self.lanes, before.lanes);
+        for (lane, ended) in self.lanes.iter_mut().zip(ended) {
+            lane.at_refuel_point = ended.at_refuel_point;
+            lane.at_penalty_point = ended.at_penalty_point;
+            lane.refuel_barred |= ended.refuel_barred;
+        }
+        self.paused_since = before.paused_since;
+        self.paused_total = before.paused_total;
+        self.pauses = before.pauses;
+        self.penalties.reopen(&before.penalties);
+        self.weather = before.weather;
+        self.weather_log = before.weather_log;
+        self.time_up = false;
+        self.ended_at = None;
+        Some(up)
+    }
+
+    /// Whether the time of a race ending with the metre lap had run out at
+    /// `at`, while it runs, is paused or waits for the metre laps.
+    pub fn time_ran_out(&self, at: Timestamp) -> bool {
+        if self.awaits_metre_laps() {
+            self.ended_at.is_some_and(|up| at > up)
+        } else {
+            self.time_up_by(at).is_some()
+        }
+    }
+
+    /// Whether what the track reports for `at` counts now: the race runs,
+    /// or it waits for its metre laps and ran until its time was up, which
+    /// was not before `at`.
+    pub fn counts_at(&self, at: Timestamp) -> bool {
+        let ran = match self.state() {
+            RaceState::Running => true,
+            RaceState::TimeUp => self
+                .before_end
+                .as_ref()
+                .is_some_and(|before| before.paused_since.is_none()),
+            RaceState::Paused | RaceState::Over => false,
+        };
+        ran && !self.time_ran_out(at)
+    }
+
     /// The race is over at `at`: no fuel flows any more, and no tires
     /// are changed.
     fn close(&mut self, at: Timestamp) {
@@ -904,9 +1007,14 @@ impl Race {
         if self.ended_at.is_some() {
             return;
         }
-        // A race ending with the metre lap stops where its time ran out.
-        let time_up = self.time_up_by(now);
-        let now = time_up.unwrap_or(now);
+        match self.time_up_by(now) {
+            Some(up) => self.run_out(up),
+            None => self.work_out(now),
+        }
+    }
+
+    /// [`Self::advance`] while the time of the race has not run out.
+    fn work_out(&mut self, now: Timestamp) {
         self.give_greens(now);
         let clock = self.elapsed(now);
         let mut wet = self.wet();
@@ -925,10 +1033,6 @@ impl Race {
         }
         self.settle_tires(now, wet);
         self.knock_out(now);
-        if let Some(at) = time_up {
-            self.time_up = true;
-            self.seal(at);
-        }
     }
 
     /// Changes the tires of cars that have stood long enough by `until`,
@@ -1048,8 +1152,12 @@ impl Race {
     }
 
     /// Race time at `now`. If the race clock stops during pauses, pauses
-    /// are not counted.
+    /// are not counted. Once the time of a race ending with the metre lap
+    /// ran out it stands still, but a moment before keeps its own.
     pub fn elapsed(&self, now: Timestamp) -> Duration {
+        if self.time_up && self.ended_at.is_some_and(|up| now < up) {
+            return self.clock_of(now);
+        }
         let clock_stops = self.rules.pause.race_clock == RaceClockOnPause::Stops;
         let until = match (self.ended_at, self.paused_since) {
             (Some(ended), _) => ended,
@@ -1118,8 +1226,15 @@ impl Race {
         }
     }
 
-    /// Records a pass at start/finish on `lane` (counting from 0).
+    /// Records a pass at start/finish on `lane` (counting from 0). One from
+    /// before the time of a race ending with the metre lap ran out counts
+    /// also when it is reported after that, until race control enters the
+    /// metre laps or ends the race.
     pub fn record(&mut self, lane: usize, at: Timestamp) -> RacePass {
+        self.at_its_time(at, |race| race.record_now(lane, at))
+    }
+
+    fn record_now(&mut self, lane: usize, at: Timestamp) -> RacePass {
         self.advance(at);
         if let Some(state) = self.lanes.get_mut(lane)
             && state.refuel_point == RefuelPoint::StartFinish
@@ -1315,9 +1430,11 @@ impl Race {
     /// The car on `lane` left the start/finish sensor at `at`, ending a
     /// refuelling stop if the lane refuels there.
     pub fn leave(&mut self, lane: usize, at: Timestamp) {
-        self.advance(at);
-        self.leave_point(lane, RefuelPoint::StartFinish, at);
-        self.leave_penalty_point(lane, RefuelPoint::StartFinish, at);
+        self.at_its_time(at, |race| {
+            race.advance(at);
+            race.leave_point(lane, RefuelPoint::StartFinish, at);
+            race.leave_penalty_point(lane, RefuelPoint::StartFinish, at);
+        });
     }
 
     /// Where the car on `lane` serves a stop-and-go.
@@ -1388,6 +1505,7 @@ impl Race {
         if lane >= self.lanes.len() {
             return Err(PenaltyError::UnknownLane);
         }
+        self.advance_if_time_up(at);
         if self.rules.knockout.is_some() {
             self.advance(at);
         }
@@ -1757,6 +1875,10 @@ impl Race {
     /// at `at`: it stands over its refuel sensor or entered its refuel
     /// zone. Ignored on a lane that refuels elsewhere or nowhere.
     pub fn enter_refuel_point(&mut self, lane: usize, at: Timestamp) {
+        self.at_its_time(at, |race| race.enter_refuel_point_now(lane, at));
+    }
+
+    fn enter_refuel_point_now(&mut self, lane: usize, at: Timestamp) {
         self.advance(at);
         let running = self.state() == RaceState::Running;
         let refuels = self.refuels(lane);
@@ -1782,9 +1904,11 @@ impl Race {
     /// The car on `lane` left its refuel point apart from start/finish at
     /// `at`, ending a refuelling stop.
     pub fn leave_refuel_point(&mut self, lane: usize, at: Timestamp) {
-        self.advance(at);
-        self.leave_point(lane, RefuelPoint::Apart, at);
-        self.leave_penalty_point(lane, RefuelPoint::Apart, at);
+        self.at_its_time(at, |race| {
+            race.advance(at);
+            race.leave_point(lane, RefuelPoint::Apart, at);
+            race.leave_penalty_point(lane, RefuelPoint::Apart, at);
+        });
     }
 
     /// The car on `lane` left `point` at `at`; only matters if it is the
@@ -1809,6 +1933,10 @@ impl Race {
     /// From `at` on the car on `lane` gets no more fuel, e.g. once it has
     /// made the last pit stop the race allows; a stop under way ends.
     pub fn bar_refuel(&mut self, lane: usize, at: Timestamp) {
+        self.at_its_time(at, |race| race.bar_refuel_now(lane, at));
+    }
+
+    fn bar_refuel_now(&mut self, lane: usize, at: Timestamp) {
         self.advance(at);
         let Some(state) = self.lanes.get_mut(lane) else {
             return;
@@ -2932,6 +3060,239 @@ mod tests {
         assert!(race.standings().iter().all(|s| !s.finished));
         assert_eq!(race.pause(t(61_000)), Err(ControlError::NotRunning));
         assert_eq!(race.resume(t(61_000)), Err(ControlError::NotPaused));
+    }
+
+    /// What the track reported to a race on two lanes.
+    #[derive(Clone, Copy)]
+    enum Report {
+        Pass(usize, u64),
+        Leave(usize, u64),
+        Enter(usize, u64),
+        Exit(usize, u64),
+    }
+
+    impl Report {
+        fn tell(self, race: &mut Race) {
+            match self {
+                Self::Pass(lane, at) => {
+                    race.record(lane, t(at));
+                }
+                Self::Leave(lane, at) => race.leave(lane, t(at)),
+                Self::Enter(lane, at) => race.enter_refuel_point(lane, t(at)),
+                Self::Exit(lane, at) => race.leave_refuel_point(lane, t(at)),
+            }
+        }
+    }
+
+    /// Reports `late` to `race` before its time of 60 s is noticed to have
+    /// run out, and to a copy of it after: both must stand the same, and
+    /// the same as a journal without the tick replays it. Gives the late
+    /// one.
+    fn late_as_on_time(race: &Race, late: &[Report]) -> Race {
+        let mut on_time = race.clone();
+        let mut after = race.clone();
+        after.advance(t(60_010));
+        assert_eq!(after.state(), RaceState::TimeUp);
+        for report in late {
+            report.tell(&mut on_time);
+            report.tell(&mut after);
+            assert_eq!(after.state(), RaceState::TimeUp);
+        }
+        on_time.advance(t(60_010));
+        assert_eq!(format!("{after:?}"), format!("{on_time:?}"));
+        after
+    }
+
+    #[test]
+    fn a_pass_from_before_the_time_ran_out_counts_when_reported_after_it() {
+        for clock in [RaceClockOnPause::Runs, RaceClockOnPause::Stops] {
+            let mut race = metre_race(2, FinishRule::EachDriver, clock);
+            race.record(0, t(30_000));
+            race.record(1, t(31_000));
+            let late = late_as_on_time(&race, &[Report::Pass(1, 59_990)]);
+            assert_eq!(order(&late), [1, 0]);
+            assert_eq!(late.laps(1), [ms(31_000), ms(28_990)]);
+            assert_eq!(standing(&late, 1).best_lap, Some(ms(28_990)));
+            assert_eq!(late.lap_clocks(1), [ms(31_000), ms(59_990)]);
+            assert_eq!(late.elapsed(t(90_000)), ms(60_000));
+        }
+    }
+
+    #[test]
+    fn late_passes_count_until_the_metre_laps_are_entered_or_the_race_is_ended() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.advance(t(60_010));
+        assert_eq!(race.record(0, t(30_000)), RacePass::Lap(ms(30_000)));
+        // Exactly the end still counts, nothing after it does, nor does a
+        // pass right after another.
+        assert_eq!(race.record(1, t(60_000)), RacePass::Lap(ms(60_000)));
+        let over = RacePass::Rejected(RaceRejection::Over);
+        assert_eq!(race.record(1, t(60_001)), over);
+        assert_eq!(
+            race.record(0, t(30_100)),
+            RacePass::Rejected(RaceRejection::Lane(Rejection::TooSoon))
+        );
+        let mut ended = race.clone();
+        ended.end(t(62_000)).unwrap();
+        race.enter_metre_laps(&[3, 4], t(62_000)).unwrap();
+        for mut race in [race, ended] {
+            assert_eq!(race.record(0, t(59_000)), over);
+            assert_eq!(standing(&race, 0).laps, 1);
+            assert!(race.is_over());
+        }
+    }
+
+    #[test]
+    fn the_race_clock_of_a_late_pass_is_its_own() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Stops);
+        race.pause(t(20_000)).unwrap();
+        race.resume(t(25_000)).unwrap();
+        race.advance(t(65_010));
+        assert_eq!(race.state(), RaceState::TimeUp);
+        assert_eq!(race.elapsed(t(64_990)), ms(59_990));
+        assert_eq!(race.elapsed(t(66_000)), ms(60_000));
+        race.record(0, t(64_990));
+        assert_eq!(race.lap_clocks(0), [ms(59_990)]);
+    }
+
+    #[test]
+    fn a_late_pass_of_a_race_whose_time_ran_out_in_a_pause_does_not_count() {
+        // As if it had been reported during the pause.
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.pause(t(50_000)).unwrap();
+        race.advance(t(60_010));
+        assert!(!race.counts_at(t(55_000)));
+        assert_eq!(
+            race.record(0, t(55_000)),
+            RacePass::Rejected(RaceRejection::Paused)
+        );
+        assert_eq!(race.state(), RaceState::TimeUp);
+        assert_eq!(race.elapsed(t(80_000)), ms(60_000));
+    }
+
+    #[test]
+    fn a_late_pass_uses_fuel_and_tires_and_costs_its_penalties() {
+        let mut rules = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        rules.fuel = Some(FuelRules {
+            consumption_per_lap: 50.0,
+            empty_tank: EmptyTank::Penalty(ms(4_000)),
+            ..FuelRules::default()
+        });
+        rules.tires = Some(TireRules {
+            wear_per_lap: 60.0,
+            worn_level: 50.0,
+            worn: WornTires::Penalty(ms(3_000)),
+            ..TireRules::default()
+        });
+        let mut race = Race::start(track(2), rules, START);
+        race.record(0, t(20_000));
+        race.leave(0, t(20_050));
+        race.record(0, t(40_000));
+        race.leave(0, t(40_050));
+        let late = late_as_on_time(&race, &[Report::Pass(0, 59_000), Report::Leave(0, 59_050)]);
+        assert_eq!(late.fuel_left(0), Some(0.0));
+        assert_eq!(late.penalty(0), ms(4_000 + 2 * 3_000));
+        assert_eq!(standing(&late, 0).laps, 3);
+        // A car that stays over start/finish refuels until the end.
+        let mut rules = race.rules.clone();
+        rules.tires = None;
+        let mut race = Race::start(track(2), rules, START);
+        race.record(0, t(20_000));
+        race.leave(0, t(20_050));
+        let late = late_as_on_time(&race, &[Report::Pass(0, 57_000)]);
+        assert_eq!(late.fuel_left(0), Some(15.0));
+    }
+
+    #[test]
+    fn a_refuelling_stop_reported_late_counts_as_it_was() {
+        let mut settings = track(2);
+        settings.lanes[0].refuel_point = RefuelPoint::Apart;
+        let mut rules = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        rules.fuel = Some(FuelRules {
+            consumption_per_lap: 50.0,
+            ..FuelRules::default()
+        });
+        let mut race = Race::start(settings, rules, START);
+        race.record(0, t(20_000));
+        race.record(0, t(40_000));
+        let late = late_as_on_time(&race, &[Report::Enter(0, 56_000), Report::Exit(0, 59_000)]);
+        assert_eq!(late.fuel_left(0), Some(15.0));
+        // One under way when the time ran out was over sooner.
+        race.enter_refuel_point(0, t(56_000));
+        let late = late_as_on_time(&race, &[Report::Exit(0, 59_000), Report::Pass(1, 59_500)]);
+        assert_eq!(late.fuel_left(0), Some(15.0));
+    }
+
+    #[test]
+    fn a_stop_and_go_served_before_the_end_but_reported_after_it_counts() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(50_000));
+        race.leave(0, t(50_050));
+        let id = race.penalize(0, Penalty::StopAndGo, t(51_000)).unwrap();
+        let revoked = race.penalize(1, Penalty::StopAndGo, t(51_000)).unwrap();
+        let status = |race: &Race, id| race.penalties().record(id).unwrap().status;
+        let mut late = late_as_on_time(&race, &[Report::Pass(0, 53_000), Report::Leave(0, 59_000)]);
+        assert_eq!(status(&late, id), PenaltyStatus::Served);
+        assert_eq!(status(&late, revoked), PenaltyStatus::Replaced);
+        // What race control does while the time is up stays.
+        late.revoke_penalty(revoked).unwrap();
+        let given = late.penalize(1, Penalty::StopAndGo, t(61_000)).unwrap();
+        late.correct(1, Correction::AdjustLaps(2), t(61_000))
+            .unwrap();
+        late.record(1, t(59_990));
+        assert_eq!(status(&late, revoked), PenaltyStatus::Revoked);
+        assert_eq!(status(&late, given), PenaltyStatus::Replaced);
+        assert_eq!(standing(&late, 1).laps, 3);
+    }
+
+    #[test]
+    fn a_late_pass_of_a_disqualified_driver_does_not_count() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.advance(t(60_010));
+        race.penalize(0, Penalty::Disqualified, t(61_000)).unwrap();
+        assert_eq!(
+            race.record(0, t(59_990)),
+            RacePass::Rejected(RaceRejection::Disqualified)
+        );
+        assert_eq!(race.record(1, t(59_990)), RacePass::Lap(ms(59_990)));
+    }
+
+    #[test]
+    fn a_late_lap_on_tires_for_the_weather_when_it_was_driven_costs_nothing() {
+        // Rain begins between the pass and the end.
+        let mut rules = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        rules.tires = Some(TireRules::default());
+        rules.rain = Some(manual_rain());
+        let warning = rules.rain.as_ref().unwrap().warning;
+        let mut race = Race::start(track(2), rules, START);
+        race.call_weather(true, t(59_500 - warning.as_millis() as u64))
+            .unwrap();
+        let late = late_as_on_time(&race, &[Report::Pass(0, 59_000), Report::Pass(1, 59_900)]);
+        assert!(late.wet());
+        assert_eq!(late.tire_tally(0).wrong_type_laps, 0);
+        assert_eq!(late.tire_tally(1).wrong_type_laps, 1);
+    }
+
+    #[test]
+    fn what_is_reported_counts_up_to_the_end_of_the_time() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        for _ in 0..2 {
+            assert!(race.counts_at(t(60_000)));
+            assert!(!race.counts_at(t(60_001)));
+            assert!(!race.time_ran_out(t(60_000)));
+            assert!(race.time_ran_out(t(60_001)));
+            race.advance(t(60_010));
+        }
+        race.enter_metre_laps(&[1], t(61_000)).unwrap();
+        assert!(!race.counts_at(t(59_000)));
+    }
+
+    #[test]
+    fn a_disqualification_just_after_the_time_ran_out_leaves_the_end_where_it_was() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.penalize(0, Penalty::Disqualified, t(62_000)).unwrap();
+        assert_eq!(race.state(), RaceState::TimeUp);
+        assert_eq!(race.elapsed(t(90_000)), ms(60_000));
     }
 
     #[test]

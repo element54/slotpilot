@@ -360,7 +360,7 @@ impl Announcer {
         let lanes = by_lane(&standings);
         self.laps(&lanes, &mut events);
         // The metre laps entered name the winner, not a new leader.
-        if was != RaceState::TimeUp {
+        if was != RaceState::TimeUp || state == RaceState::TimeUp {
             self.lead(race, &standings, &mut events);
         }
         self.finishes(&standings, &lanes, &mut events);
@@ -1084,6 +1084,35 @@ mod tests {
         assert_eq!(f.tick(70_000), []);
         f.race.enter_metre_laps(&[2, 5], t(80_000)).unwrap();
         assert_eq!(f.tick(80_000), [RaceOver { winner: Some(1) }]);
+    }
+
+    #[test]
+    fn a_lap_reported_after_the_time_of_a_metre_lap_race_ran_out_may_take_the_lead() {
+        let mut rules = rules(RaceMode::Time(MINUTE), FinishRule::EachDriver, CONTINUE);
+        rules.time_end = crate::race::TimeEnd::MetreLap;
+        let mut f = Fixture::with_rules(2, rules).0;
+        f.passes(&[(0, 30_000), (1, 31_000)]);
+        assert_eq!(f.tick(60_010), [TimeUp]);
+        assert_eq!(
+            f.pass(1, 59_990),
+            [
+                LapCompleted {
+                    lane: 1,
+                    lap: 2,
+                    time: ms(28_990)
+                },
+                PersonalBest {
+                    lane: 1,
+                    time: ms(28_990)
+                },
+                FastestLap {
+                    lane: 1,
+                    time: ms(28_990)
+                },
+                LeadChange { lane: 1 },
+            ]
+        );
+        assert_eq!(f.tick(60_100), []);
     }
 
     #[test]

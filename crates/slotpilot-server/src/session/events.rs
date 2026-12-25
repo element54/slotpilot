@@ -410,12 +410,10 @@ impl Session {
             }
             TrackEvent::Sector { lane, sector, at } => {
                 // Passes between qualifying runs or heats belong to none,
-                // nor those after the time ran out for the metre lap.
+                // nor those after the time ran out for the metre lap; one
+                // from before it that is reported late does.
                 if self.heat.as_ref().is_none_or(|heat| {
-                    matches!(
-                        heat.status(),
-                        RaceStatus::BetweenRuns | RaceStatus::MetreLaps
-                    )
+                    heat.status() == RaceStatus::BetweenRuns || heat.time_ran_out(at)
                 }) {
                     return;
                 }
@@ -434,11 +432,7 @@ impl Session {
                 }
             }
             TrackEvent::SpeedTrap { lane, entered, at } => {
-                if self
-                    .heat
-                    .as_ref()
-                    .is_none_or(|heat| heat.status() != RaceStatus::Running)
-                {
+                if self.heat.as_ref().is_none_or(|heat| !heat.counts_at(at)) {
                     return;
                 }
                 if let Some((driver, laps)) = self.driving(lane) {

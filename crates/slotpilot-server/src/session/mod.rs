@@ -272,6 +272,29 @@ impl Heat {
             },
         }
     }
+
+    /// The race under way: a race's own or that of the heat under way.
+    fn race(&self) -> Option<&Race> {
+        match self {
+            Heat::Race { race, .. } => Some(race),
+            Heat::Meeting { meeting, .. } => meeting.heat_race(),
+            Heat::Practice { .. } | Heat::Qualifying { .. } => None,
+        }
+    }
+
+    /// Whether what the track reports for `at` counts: it runs, or it waits
+    /// for the metre laps and still ran then.
+    fn counts_at(&self, at: Timestamp) -> bool {
+        match self.race() {
+            Some(race) => race.counts_at(at),
+            None => self.status() == RaceStatus::Running,
+        }
+    }
+
+    /// Whether the time had run out for the metre lap at `at`.
+    fn time_ran_out(&self, at: Timestamp) -> bool {
+        self.race().is_some_and(|race| race.time_ran_out(at))
+    }
 }
 
 /// How long a flashing light stays on, and then off, in ms.

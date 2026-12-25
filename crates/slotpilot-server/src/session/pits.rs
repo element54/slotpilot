@@ -106,13 +106,9 @@ impl Session {
     }
 
     /// The car on `lane` arrived at its pit at `at`: a stand begins if the
-    /// run is under way and its driver still drives.
+    /// run was under way then and its driver still drives.
     pub(super) fn pit_arrive(&mut self, lane: usize, at: Timestamp) {
-        if self
-            .heat
-            .as_ref()
-            .is_none_or(|heat| heat.status() != RaceStatus::Running)
-        {
+        if self.heat.as_ref().is_none_or(|heat| !heat.counts_at(at)) {
             return;
         }
         let Some((driver, laps)) = self.driving(lane) else {

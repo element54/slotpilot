@@ -291,6 +291,16 @@ impl RunLog {
         }
     }
 
+    /// Forgets that the stop-and-go `id` (of heat `heat`) was replaced: it
+    /// turned out to be served.
+    pub fn drop_replaced(&mut self, id: usize, heat: Option<usize>) {
+        self.entries.retain(|entry| {
+            entry.event.kind != ResultEventKind::StopAndGoReplaced
+                || entry.event.penalty != Some(id)
+                || entry.heat != heat
+        });
+    }
+
     /// Race control made or took back (`kind`) correction `id` of `lane`
     /// (in heat `heat`) at `moment`.
     pub fn correction(

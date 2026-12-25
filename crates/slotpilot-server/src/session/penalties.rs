@@ -11,7 +11,13 @@ impl Session {
             let key = (view.heat, view.record.id.0);
             let status = view.record.status;
             let was = self.penalty_seen.insert(key, status);
-            if !matches!(was, Some(PenaltyStatus::Pending { .. })) || was == Some(status) {
+            // Replaced when the time ran out for the metre lap, but served
+            // before, as was reported late.
+            let served_after_all =
+                (was, status) == (Some(PenaltyStatus::Replaced), PenaltyStatus::Served);
+            if served_after_all {
+                self.log.drop_replaced(view.record.id.0, view.heat);
+            } else if !matches!(was, Some(PenaltyStatus::Pending { .. })) || was == Some(status) {
                 continue;
             }
             let kind = match status {
