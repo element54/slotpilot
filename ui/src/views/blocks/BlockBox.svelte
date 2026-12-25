@@ -37,7 +37,10 @@
     justify-content: flex-start;
   }
 
+  /* Never lower than its text, which it would cut off (`overflow`): what
+     does not fit a low field reaches into the padding. */
   .block-box :global(.caption) {
+    flex: none;
     font-size: min(18cqh, 7cqw, calc(28 * var(--v)));
     line-height: 1.1;
     color: var(--muted);
