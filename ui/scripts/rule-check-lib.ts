@@ -1,7 +1,7 @@
-// The pure parts of the rule check (`rule-check.ts`): the words and
-// patterns it looks for and how it finds them in a text. Tested with Vitest
-// (`rule-check-lib.test.ts`). The words that must not appear and the
-// private paths come from outside the repository, never from here.
+// The pure parts of the rule check (`rule-check.ts`): the patterns it looks
+// for and how it finds them in a text. Tested with Vitest
+// (`rule-check-lib.test.ts`). The private paths come from outside the
+// repository, never from here.
 
 import { relative } from 'node:path';
 
@@ -12,8 +12,6 @@ export interface RuleCheckArgs {
   /** The tag the commit messages and changed UI files are taken since;
    * the last tag if missing. */
   since: string | null;
-  /** A file outside the repository with the forbidden words, one a line. */
-  forbidden: string | null;
   /** The owner's notes folder, whose file names give the requirement IDs. */
   notes: string | null;
   /** More private paths to look for (a file of notes beside the
@@ -26,8 +24,6 @@ export interface RuleCheckArgs {
 export const usage = `Usage: pnpm rule-check [options]
 
   --since <tag>       commit messages and changed UI files since this tag (default: the last tag)
-  --forbidden <file>  the words that must not appear, one a line (or SLOTPILOT_FORBIDDEN_WORDS,
-                      separated by commas or new lines)
   --notes <folder>    the notes folder whose file names are requirement IDs (e.g. tasks/XQ-12.md);
                       its path counts as private
   --private <path>    one more private path (a file or folder outside the repository); repeatable
@@ -36,14 +32,12 @@ export const usage = `Usage: pnpm rule-check [options]
 export function parseArgs(argv: readonly string[]): RuleCheckArgs {
   const args: RuleCheckArgs = {
     since: null,
-    forbidden: null,
     notes: null,
     private: [],
     json: null,
   };
   const valued = {
     '--since': 'since',
-    '--forbidden': 'forbidden',
     '--notes': 'notes',
     '--json': 'json',
   } as const;
@@ -61,19 +55,6 @@ export function parseArgs(argv: readonly string[]): RuleCheckArgs {
     i++;
   }
   return args;
-}
-
-/** The words of a list: one a line or separated by commas, each trimmed.
- * Blank lines and lines starting with `#` (after any indent) are left out
- * whole, commas in them included; empty words between commas too. */
-export function parseWordList(text: string): string[] {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '' && !line.startsWith('#'))
-    .flatMap((line) => line.split(','))
-    .map((word) => word.trim())
-    .filter((word) => word !== '');
 }
 
 // ---------------------------------------------------------------------------
@@ -151,44 +132,9 @@ export function privateForms(paths: readonly string[], repos: readonly string[])
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---------------------------------------------------------------------------
-// The exception for the data import
-
-/** The only file that writes out the name of the race program whose data can
- * be imported: the name of a format there is `<name> (<kind of files>)`. */
-export const importFormatFile = 'crates/slotpilot-import/src/formats/cxp/mod.rs';
-
-/** Where that name may stand, exactly as `CLAUDE.md` allows it: the code of
- * the format, the handbook's page of the data import; the UI gets it from the
- * service. Nowhere else, and never in a commit message. */
-export const importNamePaths: readonly string[] = [
-  importFormatFile,
-  'docs/user/src/operations/data-import.md',
-];
-
-const plain = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
-
-/** The name of the program in the source of the format file; `null` if there
- * is none. So the name itself stands nowhere else, not here either. */
-export function importProgramName(source: string): string | null {
-  return /\bname: "([^"(]+?) \([^")]*\)"/.exec(source)?.[1] ?? null;
-}
-
-/** The forbidden words that count in the file `where`: all of them, but on
- * `paths` without the ways to write `name`. */
-export function forbiddenIn(
-  where: string,
-  forbidden: readonly string[],
-  name: string | null,
-  paths: readonly string[] = importNamePaths,
-): readonly string[] {
-  if (name === null || !paths.includes(where)) return forbidden;
-  return forbidden.filter((word) => plain(word) !== plain(name));
-}
-
-// ---------------------------------------------------------------------------
 // Findings
 
-export type Rule = 'forbidden-word' | 'requirement-id' | 'private-path' | 'ui-text';
+export type Rule = 'requirement-id' | 'private-path' | 'ui-text';
 
 export interface Finding {
   rule: Rule;
@@ -199,14 +145,13 @@ export interface Finding {
   match: string;
   /** The line, cut to 200 characters. */
   text: string;
-  /** Certain (an exact word, an ID of the notes, a private path) or only
+  /** Certain (an ID of the notes, a private path) or only
    * possible (an ID-like token, a text that may not be translated): those
    * are for a person to judge. */
   certain: boolean;
 }
 
 export interface Rules {
-  forbidden: readonly string[];
   /** The requirement IDs known from the notes. */
   ids: readonly string[];
   /** Paths that point at private things, given from outside: the notes
@@ -217,18 +162,9 @@ export interface Rules {
   idLike: boolean;
 }
 
-/** The findings in `text` of `where` by `rules`. A forbidden word of four
- * letters or more counts anywhere (also within an identifier), a shorter
- * one only as a word of its own; case is ignored. */
+/** The findings in `text` of `where` by `rules`. */
 export function scan(where: string, text: string, rules: Rules): Finding[] {
   const findings: Finding[] = [];
-  const words = rules.forbidden.map((word) => ({
-    word,
-    pattern:
-      word.length >= 4
-        ? new RegExp(escape(word), 'i')
-        : new RegExp(`(?<![A-Za-z0-9])${escape(word)}(?![A-Za-z0-9])`, 'i'),
-  }));
   const ids = rules.ids.map((id) => ({
     id,
     pattern: new RegExp(`(?<![\\w-])${escape(id)}(?![\\w-]|\\.\\d)`),
@@ -237,8 +173,6 @@ export function scan(where: string, text: string, rules: Rules): Finding[] {
     const line = index + 1;
     const add = (rule: Rule, match: string, certain: boolean) =>
       findings.push({ rule, where, line, match, text: content.trim().slice(0, 200), certain });
-    for (const { word, pattern } of words)
-      if (pattern.test(content)) add('forbidden-word', word, true);
     const known = new Set<string>();
     for (const { id, pattern } of ids) {
       if (pattern.test(content)) {
@@ -306,16 +240,13 @@ export function svelteTexts(where: string, source: string): Finding[] {
 export const failed = (findings: readonly Finding[]) => findings.some((f) => f.certain);
 
 const ruleNames: Record<Rule, string> = {
-  'forbidden-word': 'Forbidden words',
   'requirement-id': 'Requirement IDs',
   'private-path': 'Private paths',
   'ui-text': 'UI texts maybe not translated',
 };
 
-/** The findings as Markdown, by rule; the forbidden words themselves are
- * named only by their position in the list, so the report can be passed
- * on. */
-export function reportMarkdown(findings: readonly Finding[], forbidden: readonly string[]): string {
+/** The findings as Markdown, by rule. */
+export function reportMarkdown(findings: readonly Finding[]): string {
   const lines = [
     '# Rule check',
     '',
@@ -331,13 +262,9 @@ export function reportMarkdown(findings: readonly Finding[], forbidden: readonly
     }
     lines.push('| Where | Line | Found | Certain | Text |', '|---|---|---|---|---|');
     for (const f of of) {
-      const shown =
-        f.rule === 'forbidden-word'
-          ? `word ${forbidden.indexOf(f.match) + 1} of the list`
-          : f.match;
-      const text = f.rule === 'forbidden-word' ? '(not shown)' : f.text.replaceAll('|', '\\|');
+      const text = f.text.replaceAll('|', '\\|');
       lines.push(
-        `| ${f.where} | ${f.line} | ${shown.replaceAll('|', '\\|')} | ${f.certain ? 'yes' : 'judge'} | ${text} |`,
+        `| ${f.where} | ${f.line} | ${f.match.replaceAll('|', '\\|')} | ${f.certain ? 'yes' : 'judge'} | ${text} |`,
       );
     }
     lines.push('');

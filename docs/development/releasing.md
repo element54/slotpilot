@@ -220,7 +220,6 @@ The steps can be run by hand as below, or all together with Claude Code ([The ch
    - Each such change needs a commit marked `!` with a `BREAKING CHANGE:` footer, so the changelog shows it, and `docs/API.md` must describe it.
 8. **Picture comparison** of the race views and the certificate designs ([building.md](building.md#comparing-the-race-views)): `pnpm viewshots` of `<tag>`, twice, in a worktree of it, then of this commit, then `pnpm viewshots compare <out>/a1 <out>/a2 <out>/b <out>/diff`. Every difference must be meant by a commit since `<tag>`.
 9. **Rule check** of [CLAUDE.md](../../CLAUDE.md)'s rules, with `pnpm rule-check` ([below](#the-rule-check)):
-   - no name of the commercial software;
    - no requirement IDs and no private paths, in the tracked files, the commit messages since `<tag>` and the changelog's coming section;
    - the UI texts of changed components in the catalogues.
 
@@ -265,15 +264,16 @@ It writes `update-test.md` and `update-test.json` and keeps the data folders. It
 
 ```sh
 cd ui
-pnpm rule-check --forbidden <file outside the repository> [--notes <notes folder>] [--private <path>] [--json <out>/rule-check.json]
+pnpm rule-check [--since <tag>] [--notes <notes folder>] [--private <path>] [--json <out>/rule-check.json]
 ```
 
-- **Forbidden words:** the names that must not appear come from a file outside the repository, one a line, or from `SLOTPILOT_FORBIDDEN_WORDS`, so the script never holds them. Without them it skips that part and says so. The program whose data can be imported may be named in the files listed in `importNamePaths` (`ui/scripts/rule-check-lib.ts`) and only there; the script takes its name from the file of that format. It looks in every tracked file and file name, in the commit messages since the tag (`--since`, the last tag unless given) and in the coming section of the changelog (`git-cliff --unreleased`).
+It looks in every tracked file, in the commit messages since the tag (`--since`, the last tag unless given) and in the coming section of the changelog (`git-cliff --unreleased`):
+
 - **Requirement IDs:** those named by the files of the notes folder (such as `tasks/XQ-12.md`) are certain findings. Tokens shaped like one (`XQ-12`, without UTF-8, SHA-256, licence names and versions) are for a person to judge.
 - **Private paths:** the notes folder, the paths given with `--private` and the home folder, each also as written from the repository (`../<folder>`). They come from the arguments, never from the script. `CLAUDE.md` names the private folder in its rules and is left out of this part.
 - **UI texts:** text written out in the markup of the `.svelte` files changed since the tag, not taken from the catalogues, for a person to judge. The catalogues themselves are held to each other by `pnpm check`.
 
-It prints the findings as Markdown, naming a forbidden word only by its place in the list. It ends with code 1 if a finding is certain.
+It prints the findings as Markdown and ends with code 1 if a finding is certain.
 
 ### The soak run
 
@@ -311,7 +311,6 @@ Further arguments, all optional:
 | `previous` | the release to compare with and update from, e.g. `"v0.2.0"`; the last tag if missing |
 | `notes` | the maintainer's local task notes, read only: requirement IDs for the rule check, and what was tested how for the untested list |
 | `backup` | a real backup file for the update test |
-| `forbidden` | the file of forbidden words for the rule check |
 | `soakMinutes` | the length of the soak run; 30 if missing, for a trial of the check |
 | `language` | the report's language; German if missing |
 

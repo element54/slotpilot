@@ -3,7 +3,7 @@ export const meta = {
   description:
     'The check before a release: review, security, docs, update test, dependencies, interfaces, pictures, rules, untested list, soak run, changelog draft; a verified report, nothing changed in the repository',
   whenToUse:
-    'Before every release of SlotPilot, on the commit to be released (docs/development/releasing.md, "Before a release: the check"). Args: { out, previous?, notes?, backup?, forbidden?, soakMinutes?, language? }',
+    'Before every release of SlotPilot, on the commit to be released (docs/development/releasing.md, "Before a release: the check"). Args: { out, previous?, notes?, backup?, soakMinutes?, language? }',
   phases: [
     { title: 'Prepare and read', detail: 'build both versions; review, docs and rules, changes since the release' },
     { title: 'Run', detail: 'docs against the app, update test, pictures, soak run' },
@@ -47,7 +47,7 @@ Ground rules:
 - Services you start: always with a scratch data folder (\`SLOTPILOT_DATA_DIR\` under ${WORK}/<your job>/), never the real one (~/.config/slotpilot and the like); on a free port of 127.0.0.1 (\`SLOTPILOT_ADDR=127.0.0.1:<port>\`; find one with \`node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"\`); \`--no-browser\`. Note each PID and stop every process you started before you end; never stop processes you did not start.
 - Cargo: HEAD is built from the repository into its usual \`target/\`. Cargo locks a target folder, so agents that build the same sources at once wait for each other instead of clashing. Never build another source tree (the previous version's worktree) into that folder: the previous version has its own, ${WORK}/target-previous. (Should two source trees ever have to share one target folder, each needs its own \`__CARGO_DEFAULT_LIB_METADATA\` salt and its crate files touched first, \`find crates -type f \\( -name '*.rs' -o -name Cargo.toml \\) -exec touch {} +\`, so cargo takes no artifact of the other tree by its timestamps; this check avoids that.) Prefer the binaries built already in ${WORK}/bin/ (below) over building again.
 - Long commands: the Bash tool stops a foreground command after 10 minutes; run longer ones in the background with their output in a log file under ${WORK}/<your job>/ and poll it.
-- Rules of the repository (CLAUDE.md): requirement IDs and the private notes' paths never go into anything tracked; the commercial software the legacy connector stands in for is never named in tracked files. Your findings may point at such things by file and line, but do not repeat a forbidden word or a private path in your findings: name the file and line.
+- Rules of the repository (CLAUDE.md): requirement IDs and the private notes' paths never go into anything tracked; the protocols of the Cockpit-XP devices are never described in tracked files, only implemented. Your findings may point at such things by file and line, but do not repeat a private path or a description of a protocol in your findings: name the file and line.
 - Every finding must be verified by you before you report it: read the code at the place, follow the call, run a test or reproduce it where you can. Give \`location\` as \`path:line\` (or \`path:line-line\`; a command for runtime findings). Leave out what you could not make sure of, or report it with \`selfVerified: false\` and say why.
 - Severity: \`high\` blocks the release (lost or wrong data, a wrong race result, a hole that lets someone without the role change data or stop a race, a handbook instruction that fails, an unmarked breaking change, a failed update test); \`medium\` should be fixed before the release or soon after; \`low\` minor; \`note\` worth knowing, no action.
 - Write titles, evidence and suggestions in ${LANGUAGE} (the maintainer reads ${LANGUAGE}); keep code, paths, commands and quoted docs as they are.
@@ -161,8 +161,8 @@ Step 3: the handbook (docs/user/src, its SUMMARY.md and introduction), docs/deve
 - Pictures: \`<!-- screenshot: … -->\` markers without a picture, and pictures of pages whose UI changed since the release while the picture did not (\`git log <previous>..HEAD -- docs/user/src/images\` against the UI changes): list them as candidates for \`pnpm screenshots\`, which the maintainer runs after the check.
 
 Step 9: rules of CLAUDE.md, with the script made for it:
-\`pnpm --dir ui rule-check --since <previous>${a.forbidden ? ` --forbidden ${a.forbidden}` : ''}${a.notes ? ` --notes ${a.notes}` : ''} --json ${WORK}/docs/rule-check.json > ${WORK}/docs/rule-check.md\`
-(${a.forbidden ? 'the forbidden words come from that file' : 'no file of forbidden words was given: if SLOTPILOT_FORBIDDEN_WORDS is set in the environment the script takes it, else that part is skipped; say so in notChecked'}; ${a.notes ? 'the requirement IDs come from the names of the notes\' files' : 'no notes folder was given, so requirement IDs are found only by their shape'}). Judge every finding marked "judge" (most tokens shaped like an ID are not one); report the certain ones and those you judge real. Never write a forbidden word into your result: name file and line. Also: every UI text in en and de (\`pnpm --dir ui check\` holds the catalogues to each other; look at texts added since the release in ui/src/lib/i18n/de.ts for English left in the German catalogue and for the glossary's German terms).
+\`pnpm --dir ui rule-check --since <previous>${a.notes ? ` --notes ${a.notes}` : ''} --json ${WORK}/docs/rule-check.json > ${WORK}/docs/rule-check.md\`
+(${a.notes ? 'the requirement IDs come from the names of the notes\' files' : 'no notes folder was given, so requirement IDs are found only by their shape'}). Judge every finding marked "judge" (most tokens shaped like an ID are not one); report the certain ones and those you judge real. Also: every UI text in en and de (\`pnpm --dir ui check\` holds the catalogues to each other; look at texts added since the release in ui/src/lib/i18n/de.ts for English left in the German catalogue and for the glossary's German terms).
 Use \`check\` "3 Docs review" or "9 Rule check".`
 
 const changesPrompt = `${COMMON}
@@ -294,7 +294,7 @@ ${JSON.stringify(jobs, null, 1)}
    - "Ungetestet" (the list for the release notes and the next track test) and "Entwurf Changelog-Zusammenfassung" (the draft in its fenced block, in English as it would go into cliff.toml, with a ${LANGUAGE} note on what to check).
    - "Verworfen": refuted findings, one line each with the reason.
    - "Nicht geprüft": everything the jobs and you left out, and why.
-   Never write a forbidden word or a private path into the report: name file and line.
+   Never write a private path into the report: name file and line.
 3. Clean up what the check made, and nothing else: \`git worktree remove --force ${WORK}/previous\` (if it exists) and \`git worktree prune\`; then delete the previous version's target folder by its literal path, \`rm -rf -- '${WORK}/target-previous'\` (and \`'${OUT}/update-test/target-previous'\` if the update test made one). Check \`git status --porcelain\` shows nothing the check made, and that no service the check started still runs (\`pgrep -af slotpilot-server\` against the binaries under ${WORK}/bin; stop only those).
 Return the report's path and the counts.`
 
