@@ -3253,8 +3253,10 @@ mod tests {
             fake.caps.push("update".into());
             fake.update_chunk = 16;
         }
-        let allowed = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        let guard_allows = allowed.clone();
+        // A run about to begin while the image is sent: `BEGIN` and six of
+        // the 250 blocks, then no more. The guard counts by itself, as the
+        // whole image may be out before this thread runs again.
+        let asked = std::sync::atomic::AtomicUsize::new(0);
         let updates = FirmwareUpdates::default();
         let opened = fake.clone();
         let (finished, ended) = std::sync::mpsc::channel();
@@ -3271,7 +3273,7 @@ mod tests {
             finish: Box::new(move || {
                 let _ = finished.send(());
             }),
-            guard: Arc::new(move || guard_allows.load(std::sync::atomic::Ordering::SeqCst)),
+            guard: Arc::new(move || asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < 7),
         };
         let before = {
             let stream = FakeDevice::connect(&fake).unwrap();
@@ -3281,19 +3283,15 @@ mod tests {
             hello
         };
         assert!(updates.start(&before, job));
-        // A run about to begin while the image is sent: nothing more goes
-        // out, APPLY least of all.
-        until_fake(&fake, |fake| {
-            fake.received_starting("UPDATE DATA").len() > 5
-        })
-        .await;
-        allowed.store(false, std::sync::atomic::Ordering::SeqCst);
         ended.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(!updates.running());
         let status = updates.status();
         assert_eq!(status.state, crate::firmware::UpdateState::Failed);
         assert_eq!(status.error.as_deref(), Some("not_in_setup"));
+        // Nothing more went out, APPLY least of all.
         let fake = fake.lock().unwrap();
+        assert_eq!(fake.received_starting("UPDATE DATA").len(), 6);
+        assert!(fake.received_starting("UPDATE END").is_empty());
         assert!(fake.received_starting("UPDATE APPLY").is_empty());
         assert_eq!(fake.firmware, "0.1.0");
     }
