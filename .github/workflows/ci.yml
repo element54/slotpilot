@@ -143,10 +143,11 @@ jobs:
           jobSummary: false
 
   # No macOS runner (GitHub often cancels their jobs for want of one): the
-  # crates are compiled and linted for macOS here instead, without linking
-  # or running anything. Not the service and the store: SQLite and ring
-  # compile C code for the target, which needs Apple's SDK. SlotPilot's own
-  # code for macOS is all in the tray, which needs neither.
+  # crates are compiled and linted for macOS here instead, all of them with
+  # their tests, without linking or running anything. SQLite and ring
+  # compile C code for the target, which the runner's gcc cannot: the script
+  # downloads Zig in a fixed version, checked by its SHA-256, as the C
+  # compiler for macOS.
   macos:
     name: macOS code (compiled on Linux)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
@@ -164,9 +165,7 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Lint for Apple silicon
-        run: >-
-          cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store
-          --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+        run: packaging/macos/lint.sh
 
   msrv:
     name: Minimum Rust version

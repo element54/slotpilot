@@ -496,6 +496,7 @@ Dependabot raises only the actions. The tools are pinned to exact versions so th
 | Runner images | `runs-on` and the matrices' `os` in `ci.yml`, `packages.yml`, `pages.yml` and `release.yml` | See [Runner images](#runner-images) below. |
 | Container images | the digests in `packages.yml` (Debian, Ubuntu, Arch Linux) | See [Container images](#container-images) below. |
 | Inno Setup, AppImage runtime | `packaging/windows/build.sh`, `packaging/appimage/build.sh` | A version and SHA-256 each, downloaded by `packaging/fetch.sh`. The AppImage runtime's licence file is renewed with it. |
+| Zig | `packaging/macos/lint.sh` | The C compiler of `ci.yml`'s `macos` job: `ZIG_VERSION` and `ZIG_SHA256` (from Zig's [download index](https://ziglang.org/download/index.json)), downloaded by `packaging/fetch.sh`. Mention the new version in [testing.md](testing.md#what-ci-runs). |
 
 ### mdBook
 

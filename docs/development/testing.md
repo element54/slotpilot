@@ -334,12 +334,14 @@ Install the tool with `cargo install --locked cargo-machete@0.10.1` (the version
 
 The steps of the checks are written once, in `.github/workflows/checks.yml`, a reusable workflow that `ci.yml` calls with the runner to use.
 
-No CI job runs on macOS: GitHub often cancels macOS jobs for want of a runner, which held up releases. The `macos` job compiles and lints the code for macOS on Linux instead, without linking or running it, so nothing on macOS is tested; people build the app themselves (the handbook's [macOS page](../user/src/operations/installation/macos.md)).
+No CI job runs on macOS: GitHub often cancels macOS jobs for want of a runner, which held up releases. The `macos` job compiles and lints the code of all crates for macOS (Apple silicon) on Linux instead, without linking or running it, so nothing on macOS is tested; people build the app themselves (the handbook's [macOS page](../user/src/operations/installation/macos.md)).
+
+SQLite and ring compile C code for the target, which Linux's own compiler cannot do for macOS. `packaging/macos/lint.sh` therefore downloads [Zig](https://ziglang.org/) into `dist/tools/`, whose `zig cc` brings the headers of macOS along, and hands it to the build scripts through `packaging/macos/zig-cc.sh`, which leaves out the options Zig does not take.
 
 | Job | Workflow | Runs on | What it does |
 |---|---|---|---|
 | Checks (`check`) | `ci.yml` | Linux x86_64 (`ubuntu-24.04`), Linux aarch64 (`ubuntu-24.04-arm`), Windows x86_64 (`windows-2025`) | The UI first, then Rust (steps below). |
-| macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `cargo clippy --workspace --exclude slotpilot-server --exclude slotpilot-store --all-targets --locked --target aarch64-apple-darwin -- -D warnings` with the latest stable. The service and the store are left out: SQLite and ring compile C code for the target, which needs Apple's SDK. SlotPilot's own code for macOS is all in the tray. Locally, add the target first: `rustup target add aarch64-apple-darwin`. |
+| macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `packaging/macos/lint.sh` with the latest stable: `cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings`, with Zig 0.17.1 as the C compiler for macOS. Locally, on Linux x86_64, add the target first: `rustup target add aarch64-apple-darwin`. |
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
 | Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. The licences of the UI's packages are checked by `pnpm build` in Checks. |
 | Unused dependencies (`unused`) | `ci.yml` | Linux | cargo-machete 0.10.1 with the latest stable Rust: `cargo machete --with-metadata`. |
