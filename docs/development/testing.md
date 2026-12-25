@@ -352,7 +352,7 @@ The runners are named by their image version, never `-latest`, so a new image co
 The steps of Checks (`check`):
 
 1. The UI: `pnpm install --frozen-lockfile`, `pnpm gen:api` with the diff check, `format:check`, `check`, `test`, `build`.
-2. Then Rust with the latest stable: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`.
+2. Then Rust with the latest stable: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked --no-fail-fast`, which goes on after a crate with a failing test, so one run shows every failure.
 
 `--locked` means `Cargo.lock` must already be up to date: commit it with every change to a `Cargo.toml`.
 

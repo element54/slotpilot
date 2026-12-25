@@ -80,5 +80,7 @@ jobs:
         run: cargo fmt --all --check
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Without --no-fail-fast, cargo stops at the first crate with a failing
+      # test, and the crates after it go untested.
       - name: Test
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
