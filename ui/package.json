@@ -37,6 +37,6 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1.89.0",
-    "libheif-js": "^1.23.5"
+    "libheif-js": "^1.23.7"
   }
 }
