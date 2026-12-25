@@ -46,6 +46,8 @@ const PLAIN: &[&str] = &[
     "box_number",
     "baud",
     "switch_wled",
+    "relays",
+    "start_light",
     "color",
     "min_lap_s",
     "length_cm",

@@ -1447,6 +1447,7 @@ const de = {
   'profiles.controller.adalight': 'LED-Startampel (Adalight, WLED)',
   'profiles.controller.carrera_cu_serial': 'Carrera Digital Control Unit (Kabel)',
   'profiles.controller.carrera_cu_ble': 'Carrera Digital Control Unit (Bluetooth LE)',
+  'profiles.controller.bepfe': 'Bepfe-Impulselektronik',
   'profiles.tcp_by': 'Gerät finden',
   'profiles.tcp_by.uid': 'Im Netzwerk an seiner uid (empfohlen)',
   'profiles.tcp_by.address': 'An einer festen Adresse',
@@ -1465,6 +1466,7 @@ const de = {
   'profiles.independent':
     'SlotPilot ist ein unabhängiges Projekt und steht in keiner Verbindung zu {maker}.',
   'profiles.maker.carrera': 'Carrera',
+  'profiles.maker.bepfe': 'Bepfe',
   'profiles.maker.cockpitxp': 'den Machern von Cockpit-XP',
   'profiles.carrera_cu.lights_note':
     'Die gewählte Bahn läuft an einer Carrera Control Unit: Vor jedem Start und nach jeder Pause zählt ihre eigene Startampel herunter. Startarten, Fortsetzen ohne Startampel und der Le-Mans-Start wirken dort nicht; die Einstellungen bleiben für andere Bahnen erhalten. Ein Fehlstart bricht den Countdown ab und startet ihn neu, ohne Strafe.',
@@ -3589,6 +3591,7 @@ const de = {
   'wiring.kind.adalight': 'LED-Startampel',
   'wiring.kind.carrera_cu_serial': 'Carrera Control Unit (Kabel)',
   'wiring.kind.carrera_cu_ble': 'Carrera Control Unit (Bluetooth LE)',
+  'wiring.kind.bepfe': 'Bepfe-Impulselektronik',
   'wiring.device_kind': 'Art',
   'wiring.level': 'Pegel',
   'wiring.state': 'Verbindung',

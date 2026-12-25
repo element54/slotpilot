@@ -507,8 +507,14 @@ impl Session {
         let first = std::iter::once(main)
             .chain(others)
             .find_map(|device| device.start_lights.first());
-        let Some(yellow_blinks) = first.map(StartLight::yellow_blinks) else {
-            return Lights::default();
+        // The light its connection names (a Bepfe-Impulselektronik's) has
+        // no yellow.
+        let own =
+            |device: &slotpilot_store::DeviceProfile| device.connection.own_start_light().is_some();
+        let yellow_blinks = match first {
+            Some(light) => light.yellow_blinks(),
+            None if self.track.devices.iter().any(own) => false,
+            None => return Lights::default(),
         };
         let now = self.now();
         let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);

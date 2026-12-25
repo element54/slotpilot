@@ -1,8 +1,9 @@
 //! Which controller a device is and how the service reaches it, with the
 //! inputs and outputs each kind may have.
 
-use super::is_false;
+use super::{is_false, present};
 use serde::{Deserialize, Serialize};
+use slotpilot_core::LightType;
 use slotpilot_core::device_id::normalize_uid;
 
 /// What `normalize_uid` takes, as a track profile's error says it.
@@ -44,6 +45,11 @@ pub const CARRERA_CU_LANES: usize = 6;
 /// have: the check lanes it reports as sensor groups 2 and 3, which end
 /// sectors 1 and 2.
 pub const CARRERA_CU_TIMING_POINTS: usize = 2;
+
+/// The highest input and the highest output of a Bepfe-Impulselektronik.
+/// The same as `slotpilot_cc_bepfe::MAX_PINS`, which this crate cannot
+/// depend on (the server tests that they agree).
+pub const BEPFE_MAX_PINS: u8 = 8;
 
 /// The speeds an LED light's serial port may have, in baud, the first one
 /// the usual.
@@ -101,6 +107,64 @@ pub enum ControllerChoice {
     /// AppConnect), at its Bluetooth `address` (or the system's id of it),
     /// else the first one found.
     CarreraCuBle { address: Option<String> },
+    /// A Bepfe-Impulselektronik on the serial port `port`. Its inputs and
+    /// outputs have no levels: they are read as `high`.
+    Bepfe {
+        port: String,
+        relays: BepfeRelays,
+        /// The start light plugged into it, if there is one.
+        start_light: Option<BepfeLight>,
+    },
+}
+
+/// The way a Bepfe-Impulselektronik switches its relays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BepfeRelays {
+    #[default]
+    Standard,
+    /// The other way, for a box whose relays do not follow with the usual
+    /// one.
+    Classic,
+}
+
+impl BepfeRelays {
+    fn is_standard(&self) -> bool {
+        *self == BepfeRelays::Standard
+    }
+}
+
+/// A start light plugged into a Bepfe-Impulselektronik. The service times
+/// it like the start lights on a device's outputs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BepfeLight {
+    FiveReds,
+    FourRedsGreen,
+    RedGreen,
+}
+
+impl BepfeLight {
+    /// Which start modes it shows.
+    pub fn light_type(self) -> LightType {
+        match self {
+            BepfeLight::FiveReds | BepfeLight::FourRedsGreen => LightType::F1,
+            BepfeLight::RedGreen => LightType::TrafficLight,
+        }
+    }
+
+    /// How many red lights it has.
+    pub fn reds(self) -> usize {
+        match self {
+            BepfeLight::FiveReds => 5,
+            BepfeLight::FourRedsGreen => 4,
+            BepfeLight::RedGreen => 1,
+        }
+    }
+
+    pub fn has_green(self) -> bool {
+        self != BepfeLight::FiveReds
+    }
 }
 
 /// What kind of controller it is, named as a track profile's device names
@@ -131,6 +195,8 @@ pub enum ControllerKind {
     CarreraCuSerial,
     /// A Carrera Digital Control Unit over Bluetooth LE.
     CarreraCuBle,
+    /// A Bepfe-Impulselektronik on a serial port.
+    Bepfe,
 }
 
 /// The port an OSRP device listens on unless configured otherwise
@@ -319,6 +385,21 @@ impl TryFrom<ControllerFile> for ControllerChoice {
                     address: address.map(str::to_owned),
                 }
             }
+            ControllerFile::Bepfe {
+                port,
+                relays,
+                start_light,
+            } => {
+                let port = port.trim();
+                if port.is_empty() {
+                    return Err("a Bepfe-Impulselektronik needs a port".into());
+                }
+                ControllerChoice::Bepfe {
+                    port: port.to_owned(),
+                    relays,
+                    start_light,
+                }
+            }
         })
     }
 }
@@ -337,6 +418,7 @@ impl ControllerChoice {
             ControllerChoice::Adalight { .. } => ControllerKind::Adalight,
             ControllerChoice::CarreraCuSerial { .. } => ControllerKind::CarreraCuSerial,
             ControllerChoice::CarreraCuBle { .. } => ControllerKind::CarreraCuBle,
+            ControllerChoice::Bepfe { .. } => ControllerKind::Bepfe,
         }
     }
 
@@ -375,7 +457,23 @@ impl ControllerChoice {
                 | ControllerChoice::RpiGpio
                 | ControllerChoice::CarreraCuSerial { .. }
                 | ControllerChoice::CarreraCuBle { .. }
+                | ControllerChoice::Bepfe { .. }
         )
+    }
+
+    /// Whether it is a Bepfe-Impulselektronik, which only reports that a
+    /// car passes an input: none can be a refuel sensor or a button.
+    pub fn is_bepfe(&self) -> bool {
+        matches!(self, ControllerChoice::Bepfe { .. })
+    }
+
+    /// The start light its connection names, apart from the start lights
+    /// listed for the device.
+    pub fn own_start_light(&self) -> Option<BepfeLight> {
+        match self {
+            ControllerChoice::Bepfe { start_light, .. } => *start_light,
+            _ => None,
+        }
     }
 
     /// Whether it is an LED start light, which has one start light of LEDs
@@ -394,6 +492,7 @@ impl ControllerChoice {
             ControllerChoice::CockpitXpUsbBox { .. } => 1..=COCKPITXP_USB_BOX_MAX_PINS,
             ControllerChoice::CockpitXpDue { .. } => 1..=COCKPITXP_DUE_MAX_INPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
+            ControllerChoice::Bepfe { .. } => 1..=BEPFE_MAX_PINS,
             _ => 1..=MAX_INPUT,
         }
     }
@@ -408,6 +507,7 @@ impl ControllerChoice {
             ControllerChoice::CockpitXpUsbBox { .. } => 1..=COCKPITXP_USB_BOX_MAX_PINS,
             ControllerChoice::CockpitXpDue { .. } => 1..=COCKPITXP_DUE_MAX_OUTPUT,
             ControllerChoice::RpiGpio => RPI_GPIO_PINS,
+            ControllerChoice::Bepfe { .. } => 1..=BEPFE_MAX_PINS,
             _ => 1..=MAX_OUTPUT,
         }
     }
@@ -467,6 +567,19 @@ pub(super) enum ControllerFile {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         address: Option<String>,
     },
+    Bepfe {
+        port: String,
+        /// Missing: standard.
+        #[serde(default, skip_serializing_if = "BepfeRelays::is_standard")]
+        relays: BepfeRelays,
+        /// Missing: it has none; never `null`.
+        #[serde(
+            default,
+            deserialize_with = "present",
+            skip_serializing_if = "Option::is_none"
+        )]
+        start_light: Option<BepfeLight>,
+    },
 }
 
 impl ControllerFile {
@@ -516,6 +629,15 @@ impl ControllerFile {
             }
             ControllerChoice::CarreraCuBle { address } => ControllerFile::CarreraCuBle {
                 address: address.clone(),
+            },
+            ControllerChoice::Bepfe {
+                port,
+                relays,
+                start_light,
+            } => ControllerFile::Bepfe {
+                port: port.clone(),
+                relays: *relays,
+                start_light: *start_light,
             },
         }
     }
@@ -976,5 +1098,78 @@ mod tests {
         let mut chaos_17 = wide;
         chaos_17["buttons"][0]["input"] = json!(17);
         assert!(invalid(track(chaos_17)));
+    }
+
+    /// `wired_track_json` with its sensors and relays on a
+    /// Bepfe-Impulselektronik connected as `connection`.
+    fn bepfe_json(connection: Value) -> Value {
+        let mut value = wired_track_json();
+        value["devices"][0]["connection"] = connection;
+        value.as_object_mut().unwrap().remove("buttons");
+        value
+    }
+
+    #[test]
+    fn a_bepfe_box_has_a_port_its_relays_and_perhaps_a_start_light() {
+        let plain = json!({"kind": "bepfe", "port": "/dev/ttyUSB0"});
+        let mut spaced = plain.clone();
+        spaced["port"] = json!(" /dev/ttyUSB0 ");
+        spaced["relays"] = json!("standard");
+        let profile = track(bepfe_json(spaced)).unwrap();
+        let connection = &profile.main_device().connection;
+        assert_eq!(
+            *connection,
+            ControllerChoice::Bepfe {
+                port: "/dev/ttyUSB0".into(),
+                relays: BepfeRelays::Standard,
+                start_light: None,
+            }
+        );
+        assert!(connection.is_hardware() && connection.has_clock() && connection.wires_lanes());
+        assert_eq!(connection.own_start_light(), None);
+        // What is the default is not written.
+        let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+        assert_eq!(written["devices"][0]["connection"], plain);
+
+        for (name, light) in [
+            ("five_reds", BepfeLight::FiveReds),
+            ("four_reds_green", BepfeLight::FourRedsGreen),
+            ("red_green", BepfeLight::RedGreen),
+        ] {
+            let full =
+                json!({"kind": "bepfe", "port": "COM3", "relays": "classic", "start_light": name});
+            let profile = track(bepfe_json(full.clone())).unwrap();
+            let connection = &profile.main_device().connection;
+            assert_eq!(connection.own_start_light(), Some(light));
+            assert_eq!(serde_json::to_value(connection.kind()).unwrap(), "bepfe");
+            let written: Value = serde_json::from_str(&profile.to_json()).unwrap();
+            assert_eq!(written["devices"][0]["connection"], full);
+        }
+        for wrong in [
+            json!({"kind": "bepfe"}),
+            json!({"kind": "bepfe", "port": " "}),
+            json!({"kind": "bepfe", "port": "COM3", "relays": "other"}),
+            json!({"kind": "bepfe", "port": "COM3", "start_light": "drag_tree"}),
+            json!({"kind": "bepfe", "port": "COM3", "start_light": null}),
+            json!({"kind": "bepfe", "port": "COM3", "baud": 9600}),
+        ] {
+            assert!(track(bepfe_json(wrong.clone())).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_bepfe_box_needs_every_sensor_and_has_eight_inputs_and_outputs() {
+        let connection = json!({"kind": "bepfe", "port": "COM3"});
+        let mut unwired = no_sensor_json();
+        unwired.as_object_mut().unwrap().remove("buttons");
+        unwired["devices"][0]["connection"] = connection.clone();
+        assert!(invalid(track(unwired)));
+        for (field, number) in [("sensor", "input"), ("power", "output")] {
+            let mut value = bepfe_json(connection.clone());
+            value["lanes"][0][field][number] = json!(BEPFE_MAX_PINS);
+            assert!(track(value.clone()).is_ok());
+            value["lanes"][0][field][number] = json!(BEPFE_MAX_PINS + 1);
+            assert!(invalid(track(value)));
+        }
     }
 }

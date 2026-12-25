@@ -24,6 +24,7 @@ use std::time::{Duration, SystemTime};
 use slotpilot_cc::{
     ClockSample, Controller, ControllerInfo, Drive, Interruption, Io, Lights, TrackEvent,
 };
+use slotpilot_cc_bepfe::Notice;
 use slotpilot_cc_wiring::{InputEvent, Traffic};
 use slotpilot_core::{LockExt, Timestamp};
 use slotpilot_store::utc_timestamp;
@@ -239,6 +240,24 @@ impl ControllerLog {
                 log.disconnected(connection);
                 let reason = ended().unwrap_or_else(|| "no reason given".to_owned());
                 log.note(&format!("connection ended: {reason}"));
+            });
+        if let Err(error) = spawned {
+            tracing::error!("cannot start writing the controller log: {error}");
+        }
+    }
+
+    /// Writes what a Bepfe-Impulselektronik says besides on `notices`, on a
+    /// thread of its own until they end.
+    pub fn watch_notices(&self, notices: Receiver<Notice>) {
+        let log = self.clone();
+        let spawned = thread::Builder::new()
+            .name("controller-log-notices".into())
+            .spawn(move || {
+                for notice in notices {
+                    if log.is_on() {
+                        log.note(&notice_text(&notice));
+                    }
+                }
             });
         if let Err(error) = spawned {
             tracing::error!("cannot start writing the controller log: {error}");
@@ -463,6 +482,23 @@ impl Controller for LoggedController {
 
     fn interruption(&self) -> Option<Interruption> {
         self.inner.interruption()
+    }
+
+    fn power_bypassed(&self) -> bool {
+        self.inner.power_bypassed()
+    }
+}
+
+/// What a Bepfe-Impulselektronik said besides, its bytes escaped.
+fn notice_text(notice: &Notice) -> String {
+    match notice {
+        Notice::Unknown(text) => format!("unknown message \"{}\"", text.escape_ascii()),
+        Notice::Refused(sent) => {
+            format!("command refused, sent last \"{}\"", sent.escape_ascii())
+        }
+        Notice::Chaos { from, to } => format!("chaos button: from {from} to {to}, not evaluated"),
+        Notice::Bridged(true) => "its bridge is on: the track power cannot be switched off".into(),
+        Notice::Bridged(false) => "its bridge is off".into(),
     }
 }
 

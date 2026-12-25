@@ -56,6 +56,7 @@ fn limits() -> Vec<(&'static str, Value)> {
             "carrera_cu_timing_points",
             json!(profile::CARRERA_CU_TIMING_POINTS),
         ),
+        ("bepfe_pins", json!(profile::BEPFE_MAX_PINS)),
         ("rpi_gpio_first", json!(profile::RPI_GPIO_PINS.start())),
         ("rpi_gpio_last", json!(profile::RPI_GPIO_PINS.end())),
         ("devices", json!(profile::MAX_DEVICES)),

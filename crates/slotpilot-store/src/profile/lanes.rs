@@ -33,6 +33,28 @@ pub struct LaneProfile {
     pub speed_trap: Option<SpeedTrap>,
 }
 
+impl LaneProfile {
+    /// Every input the lane names, to change it.
+    pub(super) fn inputs_mut(&mut self) -> impl Iterator<Item = &mut InputPin> {
+        let refuel = match &mut self.refuel {
+            LaneRefuel::StartFinish | LaneRefuel::Nowhere => [None, None],
+            LaneRefuel::Sensor { sensor } => [sensor.as_mut(), None],
+            LaneRefuel::Zone { entry, exit } => [entry.as_mut(), exit.as_mut()],
+        };
+        let trap = match &mut self.speed_trap {
+            Some(SpeedTrap::Sensors { entry, exit, .. }) => [entry.as_mut(), exit.as_mut()],
+            Some(SpeedTrap::Sector { .. }) | None => [None, None],
+        };
+        let points = self.timing_points.iter_mut().map(|point| &mut point.sensor);
+        std::iter::once(&mut self.sensor)
+            .chain(points)
+            .map(Option::as_mut)
+            .chain(refuel)
+            .chain(trap)
+            .flatten()
+    }
+}
+
 /// The most timing points a lane may have.
 pub const MAX_TIMING_POINTS: usize = 8;
 

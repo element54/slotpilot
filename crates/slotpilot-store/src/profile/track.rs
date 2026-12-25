@@ -8,7 +8,7 @@ use super::lanes::{
     TimingPointFile, check_timing,
 };
 use super::wiring::{
-    ButtonAction, ButtonEntry, ButtonFile, ChaosInput, ControllerKey, InputPin, KeyButton,
+    ButtonAction, ButtonEntry, ButtonFile, ChaosInput, ControllerKey, InputPin, KeyButton, Level,
     OutputPin, TrackButton, check_wiring, relay_power, same_relay,
 };
 use super::{ProfileError, color, invalid, positive_seconds, present, read, required_name, write};
@@ -134,6 +134,10 @@ impl TrackProfile {
             .collect::<Result<Vec<LaneProfile>, ProfileError>>()?;
         let (buttons, keys) = buttons(&file)?;
         let devices = check_devices(file.devices)?;
+        let lanes: Vec<LaneProfile> = lanes
+            .into_iter()
+            .map(|lane| without_levels(lane, &devices))
+            .collect();
         check_wiring(&lanes, &buttons, &keys, &devices)?;
         let start_button_hold = match file.start_button_hold_s {
             None => DEFAULT_START_BUTTON_HOLD,
@@ -317,7 +321,7 @@ impl TrackProfile {
         used.extend(self.keys.iter().map(|key| key.device));
         self.devices
             .iter()
-            .filter(|device| !device.start_lights.is_empty() || used.contains(&device.id))
+            .filter(|device| device.start_light_count() > 0 || used.contains(&device.id))
             .map(|device| device.id)
             .collect()
     }
@@ -382,6 +386,27 @@ impl TrackProfile {
                 .collect(),
         }
     }
+}
+
+/// `lane` with `high` for every pin on a device whose pins have no levels
+/// (a Bepfe-Impulselektronik), so that nothing depends on what the file
+/// says there.
+fn without_levels(mut lane: LaneProfile, devices: &[DeviceProfile]) -> LaneProfile {
+    let has_none = |id: DeviceId| {
+        let mut on = devices.iter().filter(|device| device.id == id);
+        on.any(|device| device.connection.is_bepfe())
+    };
+    for pin in lane.inputs_mut() {
+        if has_none(pin.device) {
+            pin.active = Level::High;
+        }
+    }
+    if let Some(power) = &mut lane.power
+        && has_none(power.device)
+    {
+        power.on = Level::High;
+    }
+    lane
 }
 
 #[derive(Serialize, Deserialize)]

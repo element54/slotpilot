@@ -16,7 +16,8 @@ use slotpilot_cc::{Controller, Drive, Features, Lights, TrackEvent};
 use slotpilot_core::Timestamp;
 pub use slotpilot_store::DeviceId;
 use slotpilot_store::{
-    DeviceProfile, LaneRefuel, OutputPin, SpeedTrap, StartLight, TrackProfile, relay_power,
+    BepfeLight, DeviceProfile, LaneRefuel, OutputPin, SpeedTrap, StartLight, TrackProfile,
+    relay_power,
 };
 
 use crate::clock_sync::{Added, ClockSync, SyncState};
@@ -151,7 +152,12 @@ fn unlinked(device: &DeviceProfile) -> DeviceDto {
         timing_inputs: false,
         accuracy_ms: None,
         found_config: None,
-        start_lights: device.start_lights.iter().map(start_light).collect(),
+        start_lights: device
+            .start_lights
+            .iter()
+            .map(start_light)
+            .chain(device.connection.own_start_light().map(own_start_light))
+            .collect(),
         control_unit: None,
     }
 }
@@ -195,6 +201,18 @@ fn start_light(light: &StartLight) -> DeviceStartLightDto {
     DeviceStartLightDto {
         light_type: light.light_type().into(),
         lamps,
+    }
+}
+
+/// The start light plugged into a Bepfe-Impulselektronik, listed as
+/// [`start_light`] does.
+fn own_start_light(light: BepfeLight) -> DeviceStartLightDto {
+    let reds = LampDto::REDS.into_iter().take(light.reds());
+    DeviceStartLightDto {
+        light_type: light.light_type().into(),
+        lamps: reds
+            .chain(light.has_green().then_some(LampDto::Green))
+            .collect(),
     }
 }
 
@@ -1380,6 +1398,35 @@ mod tests {
             listed[0].start_lights[0].lamps,
             [LampDto::Red1, LampDto::Red3, LampDto::Yellow]
         );
+    }
+
+    #[test]
+    fn the_start_light_of_a_bepfe_box_is_listed_with_its_lamps() {
+        for (light, listed) in [
+            (None, serde_json::json!([])),
+            (
+                Some(BepfeLight::FiveReds),
+                serde_json::json!([{"type": "f1", "lamps": ["red_1", "red_2", "red_3", "red_4", "red_5"]}]),
+            ),
+            (
+                Some(BepfeLight::FourRedsGreen),
+                serde_json::json!([{"type": "f1", "lamps": ["red_1", "red_2", "red_3", "red_4", "green"]}]),
+            ),
+            (
+                Some(BepfeLight::RedGreen),
+                serde_json::json!([{"type": "traffic_light", "lamps": ["red_1", "green"]}]),
+            ),
+        ] {
+            let mut track = crate::connector::tests::bepfe_track();
+            track.devices[0].connection = slotpilot_store::ControllerChoice::Bepfe {
+                port: "COM9".into(),
+                relays: slotpilot_store::BepfeRelays::Standard,
+                start_light: light,
+            };
+            let group = DeviceGroup::single(main_id(), Fake::at(0));
+            let device = &device_list(&track, &[], &group)[0];
+            assert_eq!(serde_json::to_value(&device.start_lights).unwrap(), listed);
+        }
     }
 
     #[test]

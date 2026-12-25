@@ -44,6 +44,8 @@ const KINDS = {
   adalight: true,
   carrera_cu_serial: true,
   carrera_cu_ble: true,
+  // Not offered until its fields for the relays and the start light exist.
+  bepfe: false,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** The kinds offered, in their order. */
@@ -95,6 +97,7 @@ const MAKERS = {
   adalight: null,
   carrera_cu_serial: 'profiles.maker.carrera',
   carrera_cu_ble: 'profiles.maker.carrera',
+  bepfe: 'profiles.maker.bepfe',
 } satisfies Record<ConnectionKind, MessageKey | null>;
 
 /** The maker the notice of independence names for the kind, as
@@ -126,7 +129,8 @@ export function hasPort(kind: ConnectionKind): boolean {
     kind === 'cockpitxp_arduino_due' ||
     kind === 'osrp_serial' ||
     kind === 'adalight' ||
-    kind === 'carrera_cu_serial'
+    kind === 'carrera_cu_serial' ||
+    kind === 'bepfe'
   );
 }
 
@@ -162,7 +166,8 @@ export function connectionValid(form: ConnectionForm): boolean {
 
 /** The controller as a track profile names it (its `controller`), from
  * the fields of the chosen kind; without what only a track profile sets
- * (what the simulator plays, the speed of an LED light). */
+ * (what the simulator plays, the speed of an LED light, the relays and the
+ * start light of a Bepfe-Impulselektronik). */
 export function controllerFile(form: ConnectionForm): TrackController {
   switch (form.kind) {
     case 'simulator':
@@ -181,6 +186,8 @@ export function controllerFile(form: ConnectionForm): TrackController {
       return { kind: 'adalight', port: form.port.trim() };
     case 'carrera_cu_serial':
       return { kind: 'carrera_cu_serial', port: form.port.trim() };
+    case 'bepfe':
+      return { kind: 'bepfe', port: form.port.trim() };
     case 'carrera_cu_ble': {
       const address = form.address.trim();
       return { kind: 'carrera_cu_ble', ...(address === '' ? {} : { address }) };

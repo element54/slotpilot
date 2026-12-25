@@ -42,6 +42,16 @@
       "connection": { "kind": "osrp_tcp", "host": "192.168.1.20", "port": 7350 }
     },
     {
+      "id": "box",
+      "name": "Second straight",
+      "connection": {
+        "kind": "bepfe",
+        "port": "/dev/ttyUSB1",
+        "relays": "classic",
+        "start_light": "four_reds_green"
+      }
+    },
+    {
       "id": "led-bar",
       "name": "LED bar",
       "on_failure": "warn",
@@ -102,7 +112,7 @@
       "sensor": { "device": "due", "input": 2, "active": "low" },
       "power": { "device": "relays", "output": 2, "on": "high" },
       "refuel": { "kind": "sensor", "sensor": { "device": "due", "input": 11, "active": "low" } },
-      "timing_points": [{ "sensor": { "device": "due", "input": 7, "active": "low" } }],
+      "timing_points": [{ "sensor": { "device": "box", "input": 1, "active": "high" } }],
       "speed_trap": {
         "kind": "sensors",
         "entry": { "device": "due", "input": 12, "active": "low" },

@@ -2922,6 +2922,47 @@ fn schema_and_parser_agree_on_control_units() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_a_bepfe_box() {
+    let kind = track();
+    let mut base = wired_sample();
+    base.as_object_mut().unwrap().remove("buttons");
+    let base = set(
+        &base,
+        "devices/0/connection",
+        json!({"kind": "bepfe", "port": "COM3"}),
+    );
+    let on = |connection: Value| set(&base, "devices/0/connection", connection);
+    for valid in [
+        base.clone(),
+        on(json!({"kind": "bepfe", "port": "COM3", "relays": "standard"})),
+        on(json!({"kind": "bepfe", "port": "COM3", "relays": "classic"})),
+        on(json!({"kind": "bepfe", "port": "COM3", "start_light": "five_reds"})),
+        on(json!({"kind": "bepfe", "port": "COM3", "start_light": "four_reds_green"})),
+        on(json!({"kind": "bepfe", "port": "COM3", "start_light": "red_green"})),
+        set(&base, "devices/0/start_lights", json!([])),
+    ] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        on(json!({"kind": "bepfe"})),
+        on(json!({"kind": "bepfe", "port": " "})),
+        on(json!({"kind": "bepfe", "port": "COM3", "relays": null})),
+        on(json!({"kind": "bepfe", "port": "COM3", "relays": "other"})),
+        on(json!({"kind": "bepfe", "port": "COM3", "start_light": null})),
+        on(json!({"kind": "bepfe", "port": "COM3", "start_light": "drag_tree"})),
+        on(json!({"kind": "bepfe", "port": "COM3", "baud": 9600})),
+        without(&base, "lanes/0/sensor"),
+        set(
+            &base,
+            "devices/0/start_lights",
+            json!([{"kind": "outputs", "green": {"output": 8, "on": "high"}}]),
+        ),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_led_lights() {
     let kind = track();
     let mut base = wired_sample();

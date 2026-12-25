@@ -59,6 +59,8 @@ export function pinLimits(controller: ControllerFile['kind']): { input: number; 
       return { input: COCKPITXP_MAX_INPUT, output: COCKPITXP_MAX_OUTPUT };
     case 'rpi_gpio':
       return { input: RPI_GPIO_LAST, output: RPI_GPIO_LAST };
+    case 'bepfe':
+      return { input: limits.bepfe_pins, output: limits.bepfe_pins };
     case 'adalight':
     case 'carrera_cu_serial':
     case 'carrera_cu_ble':
@@ -100,6 +102,12 @@ export interface LampForm {
   level: Level;
 }
 
+type BepfeConnection = Extract<ControllerFile, { kind: 'bepfe' }>;
+/** How a Bepfe-Impulselektronik switches its relays. */
+export type BepfeRelays = NonNullable<BepfeConnection['relays']>;
+/** The start lights a Bepfe-Impulselektronik may have. */
+export type BepfeLight = NonNullable<BepfeConnection['start_light']>;
+
 /** A device as the form edits it: the connection's fields (of every
  * kind, those of kinds not chosen kept for switching back), what only a
  * track profile sets, and the start lights on its outputs. */
@@ -121,6 +129,10 @@ export interface DeviceForm extends ConnectionForm {
    * it on connecting. */
   baud: LedBaud;
   switchWled: boolean;
+  /** How a Bepfe-Impulselektronik's relays are switched, and the start light
+   * plugged into it (`null`: none). */
+  bepfeRelays: BepfeRelays;
+  bepfeLight: BepfeLight | null;
   /** The start lights on its outputs; an LED light has none of them but
    * `ledLight`, which counts for that kind only. */
   startLights: StartLightForm[];
@@ -223,6 +235,8 @@ export function newDeviceForm(id: string, name: string, kind: ConnectionKind): D
     simOwnLights: false,
     baud: LED_BAUDS[0],
     switchWled: false,
+    bepfeRelays: 'standard',
+    bepfeLight: null,
     startLights: [],
     ledLight: newLedLight(),
   };
@@ -249,6 +263,12 @@ export function deviceForm(file: DeviceFile): DeviceForm {
     simOwnLights: connection.kind === 'simulator' && connection.own_start_lights === true,
     ...(connection.kind === 'adalight'
       ? { baud: connection.baud ?? LED_BAUDS[0], switchWled: connection.switch_wled === true }
+      : {}),
+    ...(connection.kind === 'bepfe'
+      ? {
+          bepfeRelays: connection.relays ?? 'standard',
+          bepfeLight: connection.start_light ?? null,
+        }
       : {}),
     startLights: (file.start_lights ?? []).flatMap((light) =>
       light.kind === 'outputs' ? [startLightForm(light)] : [],
@@ -327,7 +347,8 @@ function tcpForm(
 }
 
 /** A device's connection, with what only a track profile sets: the
- * simulator's options and an LED light's speed unless the usual. */
+ * simulator's options, an LED light's speed unless the usual, and how a
+ * Bepfe-Impulselektronik's relays are switched, with its start light. */
 export function connectionFile(device: DeviceForm): ControllerFile {
   if (device.kind === 'simulator') {
     return {
@@ -342,6 +363,13 @@ export function connectionFile(device: DeviceForm): ControllerFile {
       ...controller,
       ...(device.baud === LED_BAUDS[0] ? {} : { baud: device.baud }),
       ...(device.switchWled ? { switch_wled: true } : {}),
+    };
+  }
+  if (controller.kind === 'bepfe') {
+    return {
+      ...controller,
+      ...(device.bepfeRelays === 'standard' ? {} : { relays: device.bepfeRelays }),
+      ...(device.bepfeLight === null ? {} : { start_light: device.bepfeLight }),
     };
   }
   return controller;
@@ -410,6 +438,7 @@ const CLOCKS = {
   adalight: false,
   carrera_cu_serial: true,
   carrera_cu_ble: true,
+  bepfe: true,
 } satisfies Record<ConnectionKind, boolean>;
 
 /** What a device id must look like, as the track schema states. */

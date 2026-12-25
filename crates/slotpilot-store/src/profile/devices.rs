@@ -114,7 +114,9 @@ pub struct DeviceProfile {
     pub on_failure: OnFailure,
     /// How the service connects to it.
     pub connection: ControllerChoice,
-    /// The start lights on its outputs.
+    /// The start lights on its outputs. A Bepfe-Impulselektronik has none
+    /// here: its connection names the one plugged into it
+    /// ([`ControllerChoice::own_start_light`]).
     pub start_lights: Vec<StartLight>,
 }
 
@@ -130,6 +132,12 @@ impl DeviceProfile {
             connection,
             start_lights: Vec::new(),
         }
+    }
+
+    /// How many start lights it has: those listed and the one its
+    /// connection names.
+    pub fn start_light_count(&self) -> usize {
+        self.start_lights.len() + usize::from(self.connection.own_start_light().is_some())
     }
 }
 
@@ -216,6 +224,12 @@ pub(super) fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>
                 "device \"{id}\": an LED light has exactly one start light, of LEDs"
             )));
         }
+        if connection.is_bepfe() && !start_lights.is_empty() {
+            return Err(invalid(format!(
+                "device \"{id}\": a Bepfe-Impulselektronik has no start lights on its relays; \
+                 the one plugged into it is start_light of its connection"
+            )));
+        }
         for (index, light) in start_lights.iter().enumerate() {
             let number = index + 1;
             let (light_type, red, yellow, ambers) = match light {
@@ -299,7 +313,7 @@ pub(super) fn check_devices(files: Vec<DeviceFile>) -> Result<Vec<DeviceProfile>
             )));
         }
     }
-    let lights: usize = devices.iter().map(|device| device.start_lights.len()).sum();
+    let lights: usize = devices.iter().map(DeviceProfile::start_light_count).sum();
     if lights > MAX_START_LIGHTS {
         return Err(invalid(format!(
             "all devices together have at most {MAX_START_LIGHTS} start lights, not {lights}"
@@ -321,7 +335,8 @@ fn same_connection(a: &ControllerChoice, b: &ControllerChoice) -> bool {
             CockpitXpDue { port }
             | OsrpSerial { port, .. }
             | Adalight { port, .. }
-            | CarreraCuSerial { port } => Some(port),
+            | CarreraCuSerial { port }
+            | Bepfe { port, .. } => Some(port),
             _ => None,
         }
     }
@@ -725,5 +740,58 @@ mod tests {
                 "all devices together have at most {MAX_START_LIGHTS} start lights, not 17"
             )))
         );
+    }
+
+    /// `track_json` with a Bepfe-Impulselektronik, `box`, beside the
+    /// simulator, with the start light `start_light`.
+    fn beside_a_bepfe_box(start_light: Option<&str>) -> Value {
+        let mut connection = json!({"kind": "bepfe", "port": "COM3"});
+        if let Some(light) = start_light {
+            connection["start_light"] = json!(light);
+        }
+        let mut value = track_json();
+        add_device(
+            &mut value,
+            json!({"id": "box", "name": "Box", "connection": connection}),
+        );
+        value
+    }
+
+    #[test]
+    fn a_bepfe_boxs_start_light_is_in_its_connection_only() {
+        let light =
+            |output: u8| json!({"kind": "outputs", "green": {"output": output, "on": "high"}});
+        let with = track(beside_a_bepfe_box(Some("red_green"))).unwrap();
+        assert_eq!(with.devices[1].start_light_count(), 1);
+        assert_eq!(with.devices_in_use(), [with.devices[1].id]);
+        let without = track(beside_a_bepfe_box(None)).unwrap();
+        assert_eq!(without.devices[1].start_light_count(), 0);
+        assert_eq!(without.devices_in_use(), []);
+        let mut on_relays = beside_a_bepfe_box(None);
+        on_relays["devices"][1]["start_lights"] = json!([light(1)]);
+        assert!(invalid(track(on_relays)));
+        // It counts among all start lights.
+        let mut many = beside_a_bepfe_box(Some("five_reds"));
+        many["devices"][0]["start_lights"] = (1..=MAX_START_LIGHTS as u8).map(light).collect();
+        assert!(invalid(track(many.clone())));
+        many["devices"][1]["connection"] = json!({"kind": "bepfe", "port": "COM3"});
+        assert!(track(many).is_ok());
+    }
+
+    #[test]
+    fn a_bepfe_box_shares_its_port_with_no_other_device() {
+        for (kind, port, fits) in [
+            ("bepfe", r"\\.\com3", false),
+            ("cockpitxp_arduino_due", "COM3", false),
+            ("osrp_serial", "COM3", false),
+            ("osrp_serial", "COM4", true),
+        ] {
+            let mut value = beside_a_bepfe_box(None);
+            add_device(
+                &mut value,
+                json!({"id": "other", "name": "Other", "connection": {"kind": kind, "port": port}}),
+            );
+            assert_eq!(track(value).is_ok(), fits, "{kind} {port}");
+        }
     }
 }

@@ -770,7 +770,8 @@ export type ControllerKind =
   | 'rpi_gpio'
   | 'adalight'
   | 'carrera_cu_serial'
-  | 'carrera_cu_ble';
+  | 'carrera_cu_ble'
+  | 'bepfe';
 
 /**
  * @description A correction of a lane's laps; laps count from 1 as the corrected laps

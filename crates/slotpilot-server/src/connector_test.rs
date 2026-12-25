@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use slotpilot_cc::{Connection, Controller, ControllerInfo, TrackEvent};
+use slotpilot_cc_bepfe::{Bepfe, BepfeController};
 use slotpilot_cc_carrera_cu::CuController;
 use slotpilot_cc_cockpitxp::{
     due::{CockpitXpDue, CockpitXpDueController},
@@ -96,7 +97,8 @@ impl TestSpec {
                     Device::CockpitXpDue(port)
                     | Device::Osrp(port)
                     | Device::Adalight(port)
-                    | Device::CarreraCu(port),
+                    | Device::CarreraCu(port)
+                    | Device::Bepfe { port, .. },
                 ..
             } => (Some(port.clone()), None),
             TestSpec::Hardware {
@@ -431,6 +433,9 @@ pub enum Hardware {
     RpiGpio(Arc<RpiGpioController>),
     /// A Carrera Control Unit: no pins, its events and bytes logged.
     ControlUnit(Arc<CuController>),
+    /// A Bepfe-Impulselektronik: an input is active for a moment at each
+    /// pass.
+    Bepfe(Arc<BepfeController>),
 }
 
 impl Hardware {
@@ -440,6 +445,7 @@ impl Hardware {
             Hardware::CockpitXpUsbBox(usb_box) => usb_box.identity().kind.inputs(),
             Hardware::Osrp(device) => pin_count(device.info().inputs),
             Hardware::RpiGpio(gpio) => pin_count(gpio.info().inputs),
+            Hardware::Bepfe(device) => bepfe_count(device.info().inputs),
             Hardware::ControlUnit(_) => 0,
         }
     }
@@ -451,6 +457,7 @@ impl Hardware {
             // As its `io` gives them: up to the highest output pin.
             Hardware::Osrp(device) => pin_count(device.info().outputs),
             Hardware::RpiGpio(gpio) => pin_count(gpio.info().outputs),
+            Hardware::Bepfe(device) => bepfe_count(device.info().outputs),
             Hardware::ControlUnit(_) => 0,
         }
     }
@@ -461,7 +468,7 @@ impl Hardware {
             Hardware::CockpitXpUsbBox(usb_box) => Inputs::from(usb_box.inputs()),
             Hardware::Osrp(device) => device.inputs(),
             Hardware::RpiGpio(gpio) => gpio.inputs(),
-            Hardware::ControlUnit(_) => 0,
+            Hardware::ControlUnit(_) | Hardware::Bepfe(_) => 0,
         }
     }
 
@@ -473,6 +480,7 @@ impl Hardware {
             Hardware::Osrp(device) => device.ended(),
             Hardware::RpiGpio(gpio) => gpio.ended(),
             Hardware::ControlUnit(cu) => cu.ended(),
+            Hardware::Bepfe(device) => device.ended(),
         }
         .map(|ended| ended.to_string())
     }
@@ -494,6 +502,7 @@ impl Hardware {
         match self {
             Hardware::CockpitXpDue(due) => due.set_outputs(mask()),
             Hardware::CockpitXpUsbBox(usb_box) => usb_box.set_outputs(mask()),
+            Hardware::Bepfe(device) => device.set_outputs(mask()),
             Hardware::Osrp(device) => {
                 let levels = outputs.map(|outputs| pin_levels(device.setup(), outputs));
                 device.set_outputs(levels.transpose()?);
@@ -509,13 +518,14 @@ impl Hardware {
         Ok(())
     }
 
-    /// What each pin is set up as; `None` for the Cockpit-XP controllers, whose
-    /// pins are what they are.
+    /// What each pin is set up as; `None` for the Cockpit-XP controllers and
+    /// the Bepfe-Impulselektronik, whose pins are what they are.
     fn setup(&self) -> Option<&BTreeMap<u8, PinMode>> {
         match self {
-            Hardware::CockpitXpDue(_) | Hardware::CockpitXpUsbBox(_) | Hardware::ControlUnit(_) => {
-                None
-            }
+            Hardware::CockpitXpDue(_)
+            | Hardware::CockpitXpUsbBox(_)
+            | Hardware::ControlUnit(_)
+            | Hardware::Bepfe(_) => None,
             Hardware::Osrp(device) => Some(device.setup()),
             Hardware::RpiGpio(gpio) => Some(gpio.setup()),
         }
@@ -557,7 +567,8 @@ impl Hardware {
             Hardware::CockpitXpDue(_)
             | Hardware::Osrp(_)
             | Hardware::RpiGpio(_)
-            | Hardware::ControlUnit(_) => None,
+            | Hardware::ControlUnit(_)
+            | Hardware::Bepfe(_) => None,
             Hardware::CockpitXpUsbBox(usb_box) => Some(usb_box.identity().box_number.unwrap_or(1)),
         }
     }
@@ -569,6 +580,7 @@ impl Hardware {
             Hardware::Osrp(device) => device.clone(),
             Hardware::RpiGpio(gpio) => gpio.clone(),
             Hardware::ControlUnit(cu) => cu.clone(),
+            Hardware::Bepfe(device) => device.clone(),
         }
     }
 }
@@ -596,6 +608,12 @@ fn pin_levels(
 /// A pin count as the controller info gives it, at most 128.
 fn pin_count(count: Option<usize>) -> u8 {
     count.map_or(0, |count| u8::try_from(count.min(128)).unwrap_or(128))
+}
+
+/// A pin count of a Bepfe-Impulselektronik; one that does not say has the
+/// most there are, as its connector takes it.
+fn bepfe_count(count: Option<usize>) -> u8 {
+    count.map_or(slotpilot_cc_bepfe::MAX_PINS, |count| pin_count(Some(count)))
 }
 
 impl From<Osrp> for Opened {
@@ -644,6 +662,16 @@ impl From<slotpilot_cc_carrera_cu::Cu> for Opened {
             connection: cu.connection,
             hardware: Hardware::ControlUnit(cu.controller),
             inputs: std::sync::mpsc::channel().1,
+        }
+    }
+}
+
+impl From<Bepfe> for Opened {
+    fn from(device: Bepfe) -> Opened {
+        Opened {
+            connection: device.connection,
+            hardware: Hardware::Bepfe(device.controller),
+            inputs: device.inputs,
         }
     }
 }
@@ -725,6 +753,17 @@ pub fn hardware_test_opener(
         // The radio's frames are not tapped: Bluetooth LE carries them
         // whole, and its link is shared with the race.
         Device::CarreraCuBle(address) => cu_bluetooth.open(address.as_deref()).map(Opened::from),
+        Device::Bepfe {
+            port: path,
+            relays,
+            start_light,
+        } => slotpilot_cc_bepfe::open_port(path)
+            .and_then(|port| {
+                let options = crate::connector::bepfe_options(*relays, *start_light);
+                slotpilot_cc_bepfe::start_at(path, Tap::new(port, sink), config, options)
+            })
+            .map(Opened::from)
+            .map_err(Failure::from),
         // `start` refuses it.
         Device::Adalight(_) => Err(Failure {
             error: crate::protocol::ControllerError::Wiring,
@@ -877,7 +916,9 @@ impl ConnectorTest {
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
             TestSpec::Hardware { device, .. } => match device {
-                Device::CockpitXpDue(port) | Device::Osrp(port) => !port.trim().is_empty(),
+                Device::CockpitXpDue(port) | Device::Osrp(port) | Device::Bepfe { port, .. } => {
+                    !port.trim().is_empty()
+                }
                 Device::OsrpTcp(_)
                 | Device::Adalight(_)
                 | Device::CarreraCu(_)
@@ -1612,6 +1653,7 @@ pub(crate) mod tests {
                         .map_err(Failure::from);
                 }
                 Device::Adalight(_) => unreachable!("an LED light has no test"),
+                Device::Bepfe { .. } => unreachable!("a Bepfe-Impulselektronik has its own test"),
                 Device::CarreraCu(_) | Device::CarreraCuBle(_) => {
                     unreachable!("a Control Unit has its own test")
                 }
@@ -2283,6 +2325,107 @@ pub(crate) mod tests {
         ));
         assert_eq!(test.status(later.next).entries, []);
         test.stop().unwrap();
+    }
+
+    type BepfeBox = Arc<Mutex<slotpilot_cc_bepfe::fake::FakeState>>;
+
+    /// A connector test on fake Bepfe-Impulselektroniks, whose states come
+    /// out of the channel, each prepared by `prepare`.
+    fn bepfe_fixture(
+        prepare: impl Fn(&mut slotpilot_cc_bepfe::fake::FakeState) + Send + Sync + 'static,
+    ) -> (ConnectorTest, Links, std::sync::mpsc::Receiver<BepfeBox>) {
+        let (sender, boxes) = std::sync::mpsc::channel();
+        let sender = Mutex::new(sender);
+        let opener: TestOpener = Arc::new(move |device, config, sink| {
+            let Device::Bepfe {
+                port,
+                relays,
+                start_light,
+            } = device
+            else {
+                panic!("{device:?}");
+            };
+            let (fake, state) = slotpilot_cc_bepfe::fake::FakeBox::new();
+            prepare(&mut state.lock().unwrap());
+            let options = crate::connector::bepfe_options(*relays, *start_light);
+            let opened = slotpilot_cc_bepfe::start_at(port, Tap::new(fake, sink), config, options)?;
+            let _ = sender.lock().unwrap().send(state);
+            Ok(Opened::from(opened))
+        });
+        let links = Links::default();
+        links.want(&crate::connector::tests::bepfe_track());
+        let test = ConnectorTest::new(links.clone(), opener, TestTiming::default());
+        (test, links, boxes)
+    }
+
+    fn bepfe_spec(relays: slotpilot_store::BepfeRelays) -> TestSpec {
+        TestSpec::Hardware {
+            device: Device::Bepfe {
+                port: "COM9".into(),
+                relays,
+                start_light: Some(slotpilot_store::BepfeLight::RedGreen),
+            },
+        }
+    }
+
+    #[test]
+    fn a_bepfe_box_shows_passes_and_switches_single_relays() {
+        use slotpilot_cc_bepfe::RelayVariant;
+        use slotpilot_store::BepfeRelays;
+        for (relays, variant) in [
+            (BepfeRelays::Standard, RelayVariant::Standard),
+            (BepfeRelays::Classic, RelayVariant::Classic),
+        ] {
+            let (test, links, boxes) = bepfe_fixture(move |state| {
+                state.variant = variant;
+                state.inputs = 4;
+                state.relays = 6;
+            });
+            test.start(bepfe_spec(relays), true, None).unwrap();
+            let state = boxes.recv_timeout(WAIT).unwrap();
+            let status = wait_for(&test, |s| s.state == TestState::Connected);
+            assert_eq!(testing(&links), ["box"]);
+            assert_eq!(status.kind, Some(ControllerKind::Bepfe));
+            assert_eq!(status.port.as_deref(), Some("COM9"));
+            let io = status.io.as_ref().unwrap();
+            assert_eq!((io.inputs.len(), io.outputs.len()), (4, 6));
+            assert!(status.pin_setup.is_empty());
+
+            state.lock().unwrap().pass(3);
+            for high in [true, false] {
+                wait_for(&test, |s| {
+                    has(s, |item| {
+                        matches!(item, LogItem::Inputs { changed, .. }
+                                 if *changed == [PinLevel { input: 3, high }])
+                    })
+                });
+            }
+            let mut outputs = vec![false; 6];
+            outputs[4] = true;
+            test.set_outputs(Some(outputs)).unwrap();
+            wait_for(&test, |_| state.lock().unwrap().relays_on == 0b01_0000);
+            test.set_outputs(None).unwrap();
+            wait_for(&test, |_| state.lock().unwrap().relays_on == 0);
+            assert_eq!(
+                test.set_outputs(Some(vec![true; 8])),
+                Err(TestError::Unsupported)
+            );
+            test.stop().unwrap();
+            assert!(testing(&links).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_bepfe_box_needs_a_port_to_be_tested() {
+        let (test, _links, _boxes) = bepfe_fixture(|_| {});
+        let spec = TestSpec::Hardware {
+            device: Device::Bepfe {
+                port: " ".into(),
+                relays: slotpilot_store::BepfeRelays::Standard,
+                start_light: None,
+            },
+        };
+        assert_eq!(test.start(spec, false, None), Err(TestError::Invalid));
     }
 }
 

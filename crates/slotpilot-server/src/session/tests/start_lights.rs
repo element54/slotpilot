@@ -1,6 +1,7 @@
 //! Tests of the start lights, their countdown and false starts.
 
 use super::*;
+use slotpilot_store::StartLight;
 
 /// The green of `mode` after the start.
 fn green_of(mode: StartModeDto) -> Option<StartLightsDto> {

@@ -190,7 +190,7 @@
           "$ref": "#/$defs/controller"
         },
         "start_lights": {
-          "description": "Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
+          "description": "Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind, and a Bepfe-Impulselektronik (connection kind bepfe) has none here, as its connection names the one plugged into it. All devices together have at most 16, such a one included (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.",
           "type": "array",
           "default": [],
           "maxItems": 16,
@@ -221,7 +221,22 @@
         "properties": {
           "start_lights": { "items": { "$ref": "#/$defs/startLightOutputs" } }
         }
-      }
+      },
+      "allOf": [
+        {
+          "description": "A Bepfe-Impulselektronik has no start lights on its relays.",
+          "if": {
+            "required": ["connection"],
+            "properties": {
+              "connection": {
+                "required": ["kind"],
+                "properties": { "kind": { "const": "bepfe" } }
+              }
+            }
+          },
+          "then": { "properties": { "start_lights": { "maxItems": 0 } } }
+        }
+      ]
     },
     "startLight": {
       "description": "A start light, told apart by kind.",
@@ -385,7 +400,7 @@
       }
     },
     "controller": {
-      "description": "How the service connects to a device: the simulator (passes from the keyboard), the Cockpit-XP Arduino Due on a serial port, the Cockpit-XP USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port.",
+      "description": "How the service connects to a device: the simulator (passes from the keyboard), the Cockpit-XP Arduino Due on a serial port, the Cockpit-XP USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, a start light of addressable LEDs that speaks the Adalight protocol on a serial port, a Carrera Digital Control Unit, or a Bepfe-Impulselektronik on a serial port.",
       "oneOf": [
         {
           "type": "object",
@@ -597,6 +612,29 @@
               "pattern": "^\\s*\\S*\\s*$"
             }
           }
+        },
+        {
+          "description": "A Bepfe-Impulselektronik on a serial port, with a light sensor and a track power relay per lane. Its inputs and outputs are 1 to 8 (checked by the service); their levels (active, on) have no meaning, are read as high whatever they say and written so. It reports each car passing an input, not how long it stays: no input is a refuel sensor or a button (checked by the service); start/finish, timing points, a speed trap and the two ends of a refuel zone are possible.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "bepfe" },
+            "port": {
+              "description": "The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank.",
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "relays": {
+              "description": "How its relays are switched: standard, or classic for a box whose relays do not follow with standard. Missing: standard.",
+              "enum": ["standard", "classic"],
+              "default": "standard"
+            },
+            "start_light": {
+              "description": "The start light plugged into the box, switched in step with the start lights on screen: five reds, four reds and a green (the fourth red stays on for the fifth), or one red and one green. The first two show the five-light start, the third the traffic light start. Missing: none.",
+              "enum": ["five_reds", "four_reds_green", "red_green"]
+            }
+          }
         }
       ]
     },
@@ -739,7 +777,7 @@
           "maximum": 128
         },
         "active": {
-          "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it.",
+          "description": "The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it. Without meaning on a Bepfe-Impulselektronik.",
           "$ref": "#/$defs/level"
         }
       }
@@ -908,7 +946,8 @@
                         "osrp_serial",
                         "osrp_tcp",
                         "osrp_ble",
-                        "rpi_gpio"
+                        "rpi_gpio",
+                        "bepfe"
                       ]
                     }
                   }

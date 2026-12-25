@@ -17,14 +17,14 @@ use std::ops::Range;
 /// would spoil the log.
 const LOG_WORDS: &str = "\
     a about accepted address admin after again all already an and announcement api app arduino are \
-    arm as asked assign at auto back backup be before best big bit ble block bluetooth board boot \
-    box browser but button by bye byte cable cannot car carrera caps cfg change changed chaos \
-    check class clock close closed cockpit cockpitxp code color com command computer config connect \
+    arm as asked assign at auto back backup be before bepfe best big bit ble block bluetooth board boot \
+    box bridge bridged browser but button by bye byte cable cannot car carrera caps cfg change changed chaos \
+    check class classic clock close closed cockpit cockpitxp code color com command computer config connect \
     connected connecting connection connector console control controller core correct count cpu create created cu data \
     database db debug default delete deleted detail device diagnostics directory discard display \
-    dns done down driver drivers due end ended ends entrants entry err error esp esp32 ethernet evening \
+    dns done down driver drivers due end ended ends entrants entry err error esp esp32 ethernet evaluated evening \
     event events exit failed false fan file files final finish finished firmware flag folder for \
-    found from fuel gone got gpio green group guest has heat hello home host http https id idle in \
+    found from fuel gone got gpio green group guest has heat hello home host http https id idle impulselektronik in \
     info input inputs install is it json key kind lan lane lanes lap laps layout led legacy length \
     level light lights line linux list listening live local lock log logged login logs lost low \
     main manual measure memory message mini mode name needs net network new next no node none not \
@@ -34,7 +34,7 @@ const LOG_WORDS: &str = "\
     rain raspberry raspberrypi ready recover red refuel refused relay relays remove removed \
     replay request restart result results resume role round rows run running rust save saved script \
     section sensor serial series server service session set setting settings setup show \
-    signup sim simulator slot slotpilot socket some spare speech speed standings start started \
+    signup sim simulator slot slotpilot socket some spare speech speed standard standings start started \
     status stop stopped store sync system table target task tcp team teams test text the theme \
     thread time timer to token tower trace track tray trial true type uid unknown up update usb \
     user users value version view voice wait warn warning was weather websocket wifi windows \

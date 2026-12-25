@@ -382,7 +382,8 @@ pub struct OutputPin {
 /// that only devices that pause the race when they fail switch lane power.
 /// A Control Unit as the main device times its lanes itself (its cars, at
 /// most six, see [`check_control_unit`]); keys are a Control Unit's own,
-/// each listed once.
+/// each listed once. A Bepfe-Impulselektronik has no refuel sensors and no
+/// buttons.
 pub(super) fn check_wiring(
     lanes: &[LaneProfile],
     buttons: &[TrackButton],
@@ -480,8 +481,22 @@ pub(super) fn check_wiring(
         outputs.push((id, output));
         Ok(())
     };
+    // It reports passes only, not how long a car stands or a button is held.
+    let only_passes = |pin: InputPin, what: &str| {
+        if device(pin.device, what)?.connection.is_bepfe() {
+            return Err(invalid(format!(
+                "{what}: device \"{}\" is a Bepfe-Impulselektronik, which only reports passes: \
+                 it has no refuel sensors (a refuel zone works) and no buttons",
+                pin.device
+            )));
+        }
+        Ok(())
+    };
     for (index, lane) in lanes.iter().enumerate() {
         let number = index + 1;
+        if let LaneRefuel::Sensor { sensor: Some(pin) } = lane.refuel {
+            only_passes(pin, &format!("lane {number}: refuel sensor"))?;
+        }
         if lane.sensor.is_none() && real {
             return Err(invalid(format!(
                 "lane {number}: needs a sensor, as the main device is not the simulator"
@@ -543,7 +558,9 @@ pub(super) fn check_wiring(
         }
     }
     for (index, button) in buttons.iter().enumerate() {
-        use_input(button.pin(), &format!("button {}", index + 1))?;
+        let what = format!("button {}", index + 1);
+        only_passes(button.pin(), &what)?;
+        use_input(button.pin(), &what)?;
     }
     for device in devices {
         for light in &device.start_lights {
@@ -1423,5 +1440,78 @@ mod tests {
         with_relays["devices"][0]["main"] = json!(false);
         with_relays["devices"][1]["main"] = json!(true);
         assert!(track(with_relays).is_ok());
+    }
+
+    /// `two_devices_json` with a Bepfe-Impulselektronik, `box`, that times
+    /// and switches both lanes.
+    fn bepfe_track() -> serde_json::Value {
+        let mut value = two_devices_json();
+        add_device(
+            &mut value,
+            json!({"id": "box", "name": "Box", "connection": {"kind": "bepfe", "port": "COM3"}}),
+        );
+        for lane in 0..2 {
+            value["lanes"][lane]["sensor"]["device"] = json!("box");
+            value["lanes"][lane]["power"]["device"] = json!("box");
+        }
+        value
+    }
+
+    #[test]
+    fn a_bepfe_box_times_lanes_but_has_no_refuel_sensors_and_buttons() {
+        let pin = |input: u8| json!({"device": "box", "input": input, "active": "low"});
+        let mut value = bepfe_track();
+        value["lanes"][0]["timing_points"] = json!([{"sensor": pin(3)}]);
+        value["lanes"][0]["speed_trap"] =
+            json!({"kind": "sensors", "entry": pin(4), "exit": pin(5), "distance_cm": 10});
+        value["lanes"][0]["refuel"] = json!({"kind": "zone", "entry": pin(6), "exit": pin(7)});
+        assert!(track(value.clone()).is_ok());
+        let refused = |value: serde_json::Value| {
+            let Err(crate::profile::ProfileError::Invalid(why)) = track(value) else {
+                panic!("it was taken");
+            };
+            assert!(why.contains("Bepfe-Impulselektronik"), "{why}");
+        };
+        let mut sensor = value.clone();
+        sensor["lanes"][1]["refuel"] = json!({"kind": "sensor", "sensor": pin(8)});
+        refused(sensor);
+        for button in [
+            json!({"action": "chaos"}),
+            json!({"action": "chaos", "lane": 1}),
+            json!({"action": "chaos", "kind": "switch"}),
+            json!({"action": "start"}),
+            json!({"action": "ready", "lane": 1}),
+        ] {
+            let mut wired = pin(8);
+            wired
+                .as_object_mut()
+                .unwrap()
+                .extend(button.as_object().unwrap().clone());
+            let mut value = value.clone();
+            add_button(&mut value, wired);
+            refused(value);
+        }
+    }
+
+    #[test]
+    fn levels_on_a_bepfe_box_have_no_meaning() {
+        let mut value = bepfe_track();
+        // Both lanes on one relay, at different levels in the file.
+        value["lanes"][1]["power"] = json!({"device": "box", "output": 1, "on": "low"});
+        value["lanes"][0]["timing_points"] =
+            json!([{"sensor": {"device": "box", "input": 3, "active": "low"}}]);
+        let profile = track(value).unwrap();
+        for lane in &profile.lanes {
+            assert_eq!(lane.sensor.unwrap().active, Level::High);
+            assert_eq!(lane.power.unwrap().on, Level::High);
+        }
+        let point = profile.lanes[0].timing_points[0].sensor.unwrap();
+        assert_eq!(point.active, Level::High);
+        // Those on other devices stay.
+        assert_eq!(profile.buttons[0].active, Level::Low);
+        assert_eq!(
+            TrackProfile::from_json("home", &profile.to_json()),
+            Ok(profile)
+        );
     }
 }

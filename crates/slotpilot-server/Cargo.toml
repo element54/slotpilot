@@ -18,6 +18,7 @@ slotpilot-cc-wiring.workspace = true
 slotpilot-cc-sim.workspace = true
 slotpilot-cc-cockpitxp.workspace = true
 slotpilot-cc-adalight.workspace = true
+slotpilot-cc-bepfe.workspace = true
 slotpilot-cc-carrera-cu.workspace = true
 slotpilot-cc-osrp = { workspace = true, features = ["openapi"] }
 slotpilot-cc-rpigpio.workspace = true
@@ -63,6 +64,7 @@ rusqlite.workspace = true
 slotpilot-cc-cockpitxp = { workspace = true, features = ["fake"] }
 slotpilot-import = { workspace = true, features = ["fake"] }
 slotpilot-cc-adalight = { workspace = true, features = ["fake"] }
+slotpilot-cc-bepfe = { workspace = true, features = ["fake"] }
 slotpilot-cc-carrera-cu = { workspace = true, features = ["fake"] }
 slotpilot-cc-osrp = { workspace = true, features = ["fake"] }
 slotpilot-cc-rpigpio = { workspace = true, features = ["fake"] }

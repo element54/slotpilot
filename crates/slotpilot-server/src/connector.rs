@@ -1,8 +1,9 @@
 //! The connections to the devices the chosen track profile names: the
 //! simulator, the Cockpit-XP controller on a serial port, the Cockpit-XP USB box, an
 //! OSRP device on a serial port, on the network or over Bluetooth LE, the
-//! GPIO pins of the Raspberry Pi the service runs on, or an LED start light
-//! on a serial port.
+//! GPIO pins of the Raspberry Pi the service runs on, an LED start light on
+//! a serial port, a Carrera Digital Control Unit, or a
+//! Bepfe-Impulselektronik on a serial port.
 //!
 //! Each device has a [`Link`] of its own, kept in [`Links`], and a thread
 //! ([`run`]) that opens its controller, hands its events to the service and
@@ -16,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use slotpilot_cc::{Connection, Controller, Interruption, TrackEvent};
 use slotpilot_cc_adalight as adalight;
+use slotpilot_cc_bepfe as bepfe;
 use slotpilot_cc_carrera_cu as carrera_cu;
 use slotpilot_cc_cockpitxp::{due, usbbox};
 use slotpilot_cc_osrp as osrp;
@@ -33,8 +35,8 @@ use slotpilot_cc_wiring::{
     StartLightOutputs, Tap, WiringConfig,
 };
 use slotpilot_store::{
-    ButtonKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel, MAX_RED_LIGHTS, SpeedTrap,
-    StartLight, TrackProfile,
+    BepfeLight, BepfeRelays, ButtonKind, ControllerChoice, DeviceProfile, InputPin, LaneRefuel,
+    MAX_RED_LIGHTS, SpeedTrap, StartLight, TrackProfile,
 };
 
 use crate::controller_log::ControllerLog;
@@ -77,6 +79,14 @@ pub enum Device {
     /// A Carrera Digital Control Unit over Bluetooth LE at this address,
     /// else the first one found.
     CarreraCuBle(Option<String>),
+    /// A Bepfe-Impulselektronik on the serial port `port`, with how its
+    /// relays are switched and the start light plugged into it: changing
+    /// one connects it anew.
+    Bepfe {
+        port: String,
+        relays: BepfeRelays,
+        start_light: Option<BepfeLight>,
+    },
 }
 
 impl Device {
@@ -92,6 +102,7 @@ impl Device {
             Device::Adalight(_) => ControllerKind::Adalight,
             Device::CarreraCu(_) => ControllerKind::CarreraCuSerial,
             Device::CarreraCuBle(_) => ControllerKind::CarreraCuBle,
+            Device::Bepfe { .. } => ControllerKind::Bepfe,
         }
     }
 
@@ -101,7 +112,8 @@ impl Device {
             Device::CockpitXpDue(port)
             | Device::Osrp(port)
             | Device::Adalight(port)
-            | Device::CarreraCu(port) => Some(port),
+            | Device::CarreraCu(port)
+            | Device::Bepfe { port, .. } => Some(port),
             Device::CockpitXpUsbBox(_)
             | Device::OsrpTcp(_)
             | Device::OsrpBle(_)
@@ -251,6 +263,15 @@ impl Attach {
             ControllerChoice::Adalight { port, .. } => Device::Adalight(port.clone()),
             ControllerChoice::CarreraCuSerial { port } => Device::CarreraCu(port.clone()),
             ControllerChoice::CarreraCuBle { address } => Device::CarreraCuBle(address.clone()),
+            ControllerChoice::Bepfe {
+                port,
+                relays,
+                start_light,
+            } => Device::Bepfe {
+                port: port.clone(),
+                relays: *relays,
+                start_light: *start_light,
+            },
         };
         Attach::Device(device)
     }
@@ -581,6 +602,43 @@ impl From<adalight::OpenError> for Failure {
             error: code,
             detail: Some(error.to_string()),
         }
+    }
+}
+
+impl From<bepfe::OpenError> for Failure {
+    fn from(error: bepfe::OpenError) -> Failure {
+        use bepfe::OpenError;
+        let code = match &error {
+            OpenError::Port(e) => port_failure(e),
+            OpenError::Io(_) => ControllerError::Io,
+            OpenError::NoAnswer => ControllerError::NoAnswer,
+            OpenError::Config(_) | OpenError::Unsupported(_) => ControllerError::Wiring,
+        };
+        Failure {
+            error: code,
+            detail: Some(error.to_string()),
+        }
+    }
+}
+
+/// How the connector is to treat a Bepfe-Impulselektronik that a track
+/// profile says to have `relays` and `start_light`.
+pub(crate) fn bepfe_options(
+    relays: BepfeRelays,
+    start_light: Option<BepfeLight>,
+) -> bepfe::Options {
+    bepfe::Options {
+        relays: match relays {
+            BepfeRelays::Standard => bepfe::RelayVariant::Standard,
+            BepfeRelays::Classic => bepfe::RelayVariant::Classic,
+        },
+        start_light: match start_light {
+            None => bepfe::StartLight::None,
+            Some(BepfeLight::FiveReds) => bepfe::StartLight::FiveReds,
+            Some(BepfeLight::FourRedsGreen) => bepfe::StartLight::FourRedsGreen,
+            Some(BepfeLight::RedGreen) => bepfe::StartLight::RedGreen,
+        },
+        timing: bepfe::Timing::default(),
     }
 }
 
@@ -1362,6 +1420,23 @@ impl From<due::CockpitXpDue> for Opened {
     }
 }
 
+impl From<bepfe::Bepfe> for Opened {
+    fn from(device: bepfe::Bepfe) -> Opened {
+        let controller = device.controller;
+        let closed = controller.clone();
+        Opened {
+            connection: device.connection,
+            box_number: None,
+            address: None,
+            ended: Box::new(move || controller.ended().map(|ended| ended.to_string())),
+            close: Box::new(move || closed.close()),
+            osrp: None,
+            leds: None,
+            cu: None,
+        }
+    }
+}
+
 impl From<usbbox::CockpitXpUsbBox> for Opened {
     fn from(usb_box: usbbox::CockpitXpUsbBox) -> Opened {
         let controller = usb_box.controller;
@@ -1588,12 +1663,50 @@ pub fn hardware_opener(
             Device::CarreraCuBle(address) => cu_bluetooth
                 .open(address.as_deref())
                 .map(|cu| logged_carrera_cu(cu, &log)),
+            Device::Bepfe {
+                port: path,
+                relays,
+                start_light,
+            } => bepfe::open_port(path)
+                .and_then(|port| {
+                    let port = Tap::new(port, log.sink());
+                    bepfe::start_at(path, port, config, bepfe_options(*relays, *start_light))
+                })
+                .map(|device| logged_bepfe(device, &log))
+                .map_err(Failure::from),
         };
         if let Err(failure) = &opened {
             let detail = failure.detail.as_deref().unwrap_or("");
             log.note(&format!("cannot connect: {:?} {detail}", failure.error));
         }
         opened
+    })
+}
+
+/// A Bepfe-Impulselektronik whose events, and what else it says, go to
+/// `log`.
+fn logged_bepfe(device: bepfe::Bepfe, log: &ControllerLog) -> Opened {
+    let info = device.controller.info();
+    let count = |count: Option<usize>| count.map_or("unknown".to_owned(), |n| n.to_string());
+    log.connected(&format!(
+        "{} inputs, {} relays",
+        count(info.inputs),
+        count(info.outputs)
+    ));
+    let controller = device.controller.clone();
+    log.watch(device.inputs, move || {
+        controller.ended().map(|ended| ended.to_string())
+    });
+    log.watch_notices(device.notices);
+    let connection = Connection {
+        events: log.relay(device.connection.events),
+        controller: log.controller(device.connection.controller),
+    };
+    Opened::from(bepfe::Bepfe {
+        connection,
+        controller: device.controller,
+        inputs: std::sync::mpsc::channel().1,
+        notices: std::sync::mpsc::channel().1,
     })
 }
 
@@ -2289,6 +2402,136 @@ pub(crate) mod tests {
                 .unwrap(),
         );
         assert_eq!(failure.error, ControllerError::NoAnswer);
+    }
+
+    /// A Bepfe-Impulselektronik on `port`.
+    fn bepfe_at(port: &str) -> Device {
+        Device::Bepfe {
+            port: port.into(),
+            relays: BepfeRelays::Classic,
+            start_light: None,
+        }
+    }
+
+    /// A track of two lanes on a Bepfe-Impulselektronik at `COM9`.
+    pub(crate) fn bepfe_track() -> TrackProfile {
+        TrackProfile::from_json(
+            "bepfe",
+            r##"{
+                "format": "slotpilot.track", "version": 2, "name": "Bepfe",
+                "grid": "past_line",
+                "devices": [{"id": "box", "name": "Box", "main": true,
+                             "connection": {"kind": "bepfe", "port": "COM9", "relays": "classic",
+                                            "start_light": "four_reds_green"}}],
+                "lanes": [
+                    {"color": "#3b82f6", "min_lap_s": 0.05,
+                     "sensor": {"device": "box", "input": 1, "active": "low"},
+                     "power": {"device": "box", "output": 1, "on": "low"}},
+                    {"color": "#ef4444", "min_lap_s": 0.05,
+                     "sensor": {"device": "box", "input": 2, "active": "high"},
+                     "power": {"device": "box", "output": 2, "on": "high"}}
+                ]
+            }"##,
+        )
+        .unwrap()
+    }
+
+    pub(crate) type BepfeBox = Arc<Mutex<bepfe::fake::FakeState>>;
+
+    /// Opens a fake Bepfe-Impulselektronik on any port, wired and switched
+    /// as the track profile says, and sends its state on `boxes`.
+    pub(crate) fn fake_bepfe_opener(boxes: mpsc::Sender<BepfeBox>) -> Opener {
+        Box::new(move |device, config| {
+            let Device::Bepfe {
+                port,
+                relays,
+                start_light,
+            } = device
+            else {
+                panic!("{device:?}");
+            };
+            let options = bepfe_options(*relays, *start_light);
+            let (fake, state) = bepfe::fake::FakeBox::new();
+            state.lock().unwrap().variant = options.relays;
+            let opened = bepfe::start_at(port, fake, config, options)?;
+            let _ = boxes.send(state);
+            Ok(logged_bepfe(opened, &ControllerLog::default()))
+        })
+    }
+
+    #[test]
+    fn track_profiles_on_a_bepfe_box_have_its_pins_and_start_lights() {
+        // The store cannot depend on the connector, so it keeps its own.
+        assert_eq!(slotpilot_store::BEPFE_MAX_PINS, bepfe::MAX_PINS);
+        assert_eq!(
+            bepfe_options(BepfeRelays::default(), None),
+            bepfe::Options::default()
+        );
+        for light in [
+            BepfeLight::FiveReds,
+            BepfeLight::FourRedsGreen,
+            BepfeLight::RedGreen,
+        ] {
+            let of_the_box = bepfe_options(BepfeRelays::Classic, Some(light)).start_light;
+            assert_eq!(of_the_box.light_type(), Some(light.light_type()));
+            assert_eq!(usize::from(of_the_box.reds()), light.reds());
+        }
+    }
+
+    #[test]
+    fn a_bepfe_box_is_wanted_with_its_wiring_which_the_connector_takes() {
+        let track = bepfe_track();
+        let wanted = wanted(&track);
+        let (device, config) = hardware(&wanted);
+        assert_eq!(
+            device,
+            &Device::Bepfe {
+                port: "COM9".into(),
+                relays: BepfeRelays::Classic,
+                start_light: Some(BepfeLight::FourRedsGreen),
+            }
+        );
+        assert_eq!(device.kind(), ControllerKind::Bepfe);
+        assert_eq!(device.port(), Some("COM9"));
+        assert!(bepfe::host::wiring(config.clone()).is_ok());
+        // The levels in the file have no meaning.
+        for lane in &config.lanes {
+            assert_eq!(lane.sensor.unwrap().active, Level::High);
+            assert_eq!(lane.power.unwrap().on, Level::High);
+        }
+    }
+
+    #[test]
+    fn says_why_a_bepfe_box_cannot_be_opened() {
+        let mut open = hardware_opener(
+            ControllerLog::default(),
+            OsrpNetwork::default(),
+            no_bluetooth(),
+            CuBluetooth::default(),
+        );
+        let config = WiringConfig::new(vec![]);
+        let missing = bepfe_at("/dev/no-such-box");
+        let failure = open(&missing, config.clone()).err().unwrap();
+        assert_eq!(failure.error, ControllerError::Port);
+
+        let mut options = bepfe_options(BepfeRelays::Standard, None);
+        options.timing.answer = Duration::from_millis(20);
+        let start = |inputs: u8, silent: bool, config: WiringConfig| {
+            let (fake, state) = bepfe::fake::FakeBox::new();
+            state.lock().unwrap().inputs = inputs;
+            state.lock().unwrap().silent = silent;
+            let failed = bepfe::start_at("COM9", fake, config, options).err();
+            Failure::from(failed.unwrap()).error
+        };
+        assert_eq!(start(8, true, config.clone()), ControllerError::NoAnswer);
+        let two_lanes = hardware(&wanted(&bepfe_track())).1.clone();
+        assert_eq!(start(1, false, two_lanes), ControllerError::Wiring);
+        let mut buttons = config;
+        buttons.start_buttons = vec![Input {
+            number: 1,
+            active: Level::Low,
+        }];
+        assert_eq!(start(8, false, buttons), ControllerError::Wiring);
     }
 
     /// What the connection thread reported, in order.
@@ -3544,7 +3787,9 @@ pub(crate) mod tests {
             {"id": "ble", "name": "Ble", "on_failure": "warn",
              "connection": {"kind": "osrp_ble", "uid": "BEEF"}},
             {"id": "gpio", "name": "Gpio", "on_failure": "warn",
-             "connection": {"kind": "rpi_gpio"}}
+             "connection": {"kind": "rpi_gpio"}},
+            {"id": "bepfe", "name": "Bepfe", "on_failure": "warn",
+             "connection": {"kind": "bepfe", "port": "COM7", "start_light": "red_green"}}
         ],
         "lanes": [
             {"color": "#3b82f6", "min_lap_s": 0.05,
@@ -3581,6 +3826,10 @@ pub(crate) mod tests {
             (Device::CockpitXpDue("/dev/ttyACM1".into()), vec!["serial"]),
             (Device::Osrp("/dev/ttyACM0".into()), vec!["due"]),
             (Device::CockpitXpDue("/dev/ttyACM9".into()), vec![]),
+            (Device::Osrp("COM7".into()), vec!["bepfe"]),
+            // Whatever its relays and its start light are said to be.
+            (bepfe_at("com7"), vec!["bepfe"]),
+            (bepfe_at("/dev/ttyACM0"), vec!["due"]),
             (Device::CockpitXpUsbBox(Some(2)), vec!["box"]),
             (Device::CockpitXpUsbBox(Some(3)), vec![]),
             // Without a number, any box may answer.

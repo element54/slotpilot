@@ -15,6 +15,7 @@ use crate::protocol::DeviceState;
 use slotpilot_store::ControllerKind;
 
 mod backup;
+mod bepfe;
 mod commands;
 mod control_unit;
 mod data_import;

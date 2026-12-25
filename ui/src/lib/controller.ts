@@ -64,6 +64,8 @@ export function controllerKindKey(kind: ControllerStatus['kind']): MessageKey {
       return 'wiring.kind.carrera_cu_serial';
     case 'carrera_cu_ble':
       return 'wiring.kind.carrera_cu_ble';
+    case 'bepfe':
+      return 'wiring.kind.bepfe';
   }
 }
 

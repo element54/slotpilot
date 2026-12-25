@@ -1423,6 +1423,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.controller.adalight': 'LED start light (Adalight, WLED)',
   'profiles.controller.carrera_cu_serial': 'Carrera Digital Control Unit (cable)',
   'profiles.controller.carrera_cu_ble': 'Carrera Digital Control Unit (Bluetooth LE)',
+  'profiles.controller.bepfe': 'Bepfe-Impulselektronik',
   'profiles.tcp_by': 'Find the device',
   'profiles.tcp_by.uid': 'On the network by its uid (recommended)',
   'profiles.tcp_by.address': 'At a fixed address',
@@ -1442,6 +1443,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.independent':
     'SlotPilot is an independent project, not affiliated with or endorsed by {maker}.',
   'profiles.maker.carrera': 'Carrera',
+  'profiles.maker.bepfe': 'Bepfe',
   'profiles.maker.cockpitxp': 'the makers of Cockpit-XP',
   'profiles.carrera_cu.lights_note':
     'The chosen track runs on a Carrera Control Unit: its own start lights count down before every start and after every pause. Start modes, resuming without start lights and the Le Mans start have no effect there; the settings are kept for other tracks. A false start calls the countdown off and starts it again, without a penalty.',
@@ -3544,6 +3546,7 @@ const en: Record<keyof typeof de, Message> = {
   'wiring.kind.adalight': 'LED start light',
   'wiring.kind.carrera_cu_serial': 'Carrera Control Unit (cable)',
   'wiring.kind.carrera_cu_ble': 'Carrera Control Unit (Bluetooth LE)',
+  'wiring.kind.bepfe': 'Bepfe-Impulselektronik',
   'wiring.device_kind': 'Kind',
   'wiring.level': 'Level',
   'wiring.state': 'Connection',

@@ -7514,7 +7514,8 @@ export interface components {
       | 'rpi_gpio'
       | 'adalight'
       | 'carrera_cu_serial'
-      | 'carrera_cu_ble';
+      | 'carrera_cu_ble'
+      | 'bepfe';
     /** @description The name to give the OSRP device. */
     ControllerName: {
       /**
@@ -15337,7 +15338,7 @@ export interface components {
        */
       kind?: 'button' | 'switch';
     };
-    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Cockpit-XP Arduino Due on a serial port, the Cockpit-XP USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, or a start light of addressable LEDs that speaks the Adalight protocol on a serial port. */
+    /** @description How the service connects to a device: the simulator (passes from the keyboard), the Cockpit-XP Arduino Due on a serial port, the Cockpit-XP USB-Box, or a device that speaks OSRP over a serial port, over TCP (at an address or found by mDNS) or over Bluetooth LE, a start light of addressable LEDs that speaks the Adalight protocol on a serial port, a Carrera Digital Control Unit, or a Bepfe-Impulselektronik on a serial port. */
     TrackProfileController:
       | {
           /** @description Plays a controller that stops all cars at once, as a digital system does, instead of switching a relay per lane. Missing: false. */
@@ -15442,6 +15443,23 @@ export interface components {
           address?: string | null;
           /** @constant */
           kind: 'carrera_cu_ble';
+        }
+      | {
+          /** @constant */
+          kind: 'bepfe';
+          /** @description The serial port, e.g. /dev/ttyUSB0 or COM3. Must not be blank. */
+          port: string;
+          /**
+           * @description How its relays are switched: standard, or classic for a box whose relays do not follow with standard. Missing: standard.
+           * @default standard
+           * @enum {unknown}
+           */
+          relays?: 'standard' | 'classic';
+          /**
+           * @description The start light plugged into the box, switched in step with the start lights on screen: five reds, four reds and a green (the fourth red stays on for the fifth), or one red and one green. The first two show the five-light start, the third the traffic light start. Missing: none.
+           * @enum {unknown}
+           */
+          start_light?: 'five_reds' | 'four_reds_green' | 'red_green';
         };
     /** @description A device the track is wired to: how the service connects to it, and the start lights on its outputs. */
     TrackProfileDevice: {
@@ -15463,11 +15481,11 @@ export interface components {
        */
       on_failure?: 'pause' | 'warn';
       /**
-       * @description Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind. All devices together have at most 16 (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.
+       * @description Start lights on this device, switched in step with the start lights on screen. An LED light (connection kind adalight) has exactly one, of kind leds; other devices have none of that kind, and a Bepfe-Impulselektronik (connection kind bepfe) has none here, as its connection names the one plugged into it. All devices together have at most 16, such a one included (checked by the service). Missing or empty: none on this device; without any, the start lights show on screen only.
        * @default []
        */
       start_lights?: components['schemas']['TrackProfileStartLight'][];
-    };
+    } & unknown;
     /** @description A device's id: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. Made from the name when the device is added and not changed afterwards; pins refer to the device by it. */
     TrackProfileDeviceId: string;
     /** @description A track profile file to import under the id it had. */
@@ -15483,7 +15501,7 @@ export interface components {
       replace?: boolean;
     };
     TrackProfileInput: {
-      /** @description The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it. */
+      /** @description The level at which the input counts as active, e.g. low for a sensor that pulls it to ground while a car is over it. Without meaning on a Bepfe-Impulselektronik. */
       active: components['schemas']['TrackProfileLevel'];
       /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
       device: components['schemas']['TrackProfileDeviceId'];
