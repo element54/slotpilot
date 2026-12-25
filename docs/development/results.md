@@ -255,7 +255,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
 
 ### The results page
 
-`ui/src/ResultsPage.svelte` is the results page (`/results`; its editor actions `view` and `certificates` give `/results/<id>/view` and `/results/<id>/certificates`), with its helpers in `ui/src/lib/results.ts`.
+`ui/src/ResultsPage.svelte` is the results page (`/results`; its editor actions `view` and `certificates` give `/results/<id>/view` and `/results/<id>/certificates`), with its helpers in `ui/src/lib/results.ts`. In a race or a heat it notes "(not finished)" after a driver who did not reach the finish (`missedFinish`), but not in a knock-out race nor for an entry with a metre lap, as those have no finish to cross.
 
 - **The list.** A `DataTable` of `api.results()` with the columns when, run (`resultTitle` with the run's name), track, race profile, winner and entries, the results of a run kept together (`groupRuns`). A click on a row opens the result (`rowOpen` of `DataTable.svelte`); each row has buttons for its certificates and, for race control, delete (`delete_results`).
 - **The buttons of a result.** **Back to the list**, **Print / PDF**, **Certificates**, the exports **JSON**, **CSV** and **Sectors as CSV** (with timing only), **Analysis** and **Event log** (not for the overall result of a race in heats), the replay ([Replays in the UI](#replays-in-the-ui)) and **Delete** (`delete_results`).

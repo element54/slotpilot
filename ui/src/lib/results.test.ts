@@ -14,6 +14,7 @@ import {
   hasReactions,
   formatStartGap,
   hasStartGaps,
+  missedFinish,
 } from './results';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
@@ -38,6 +39,21 @@ function summary(id: number, run: string, extra: Partial<ResultSummary> = {}): R
 }
 
 describe('results', () => {
+  it('mark who did not reach the finish of a race', () => {
+    const of = (entry: object, result: object = {}) =>
+      missedFinish({ kind: 'race', ...result }, { finished: false, disqualified: false, ...entry });
+    expect(of({})).toBe(true);
+    expect(of({}, { kind: 'heat' })).toBe(true);
+    expect(of({ finished: true })).toBe(false);
+    expect(of({ disqualified: true })).toBe(false);
+    // Nobody crosses a finish in practice or a knock-out race, nor in a race
+    // that ended with the metre lap, whichever mark the car stopped at.
+    expect(of({}, { kind: 'practice' })).toBe(false);
+    expect(of({}, { ranking: 'knockout' })).toBe(false);
+    expect(of({ metre_lap: 47 })).toBe(false);
+    expect(of({ metre_lap: 0 }, { kind: 'heat' })).toBe(false);
+  });
+
   it('names a result by its kind and heat', () => {
     expect(resultTitle(summary(1, 'a'), t)).toBe('Race');
     expect(resultTitle(summary(1, 'a', { kind: 'practice' }), t)).toBe('Practice');

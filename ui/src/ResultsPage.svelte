@@ -44,6 +44,7 @@
     hasReactions,
     hasStartGaps,
     markedLapTimes,
+    missedFinish,
     resultLength,
     resultTitle,
     raceProfileName,
@@ -744,7 +745,7 @@
                   {entryLabel(entry, t)}
                   {#if entry.disqualified}
                     <span class="muted">({t('penalty.badge.disqualified')})</span>
-                  {:else if !knockout && !entry.finished && (result.kind === 'race' || result.kind === 'heat')}
+                  {:else if missedFinish(result, entry)}
                     <span class="muted">({t('results.not_finished')})</span>
                   {/if}
                   {#if entry.team}

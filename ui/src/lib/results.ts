@@ -1,6 +1,6 @@
 // Logic of the results page: titles, lengths, times and grouping.
 
-import type { EntryConsistency, ResultEntry, ResultLength, ResultSummary } from './api';
+import type { EntryConsistency, RaceResult, ResultEntry, ResultLength, ResultSummary } from './api';
 import { formatClock, formatSeconds } from './format';
 import type { Translate } from './i18n';
 
@@ -49,6 +49,23 @@ function namedPart(result: Pick<ResultSummary, 'kind' | 'heat' | 'mini'>, t: Tra
  * `title` alone without a name. */
 export function withName(name: string | null | undefined, title: string, t: Translate): string {
   return name ? t('results.title_named', { name, title }) : title;
+}
+
+/** Whether `entry` gets the note that the driver did not reach the finish:
+ * in a race or a heat with a finish to cross. A knock-out race has none,
+ * nor has a race that ended with the metre lap, where the cars stop
+ * wherever they are when the time is up. */
+export function missedFinish(
+  result: Pick<RaceResult, 'kind' | 'ranking'>,
+  entry: Pick<ResultEntry, 'finished' | 'disqualified' | 'metre_lap'>,
+): boolean {
+  return (
+    (result.kind === 'race' || result.kind === 'heat') &&
+    result.ranking !== 'knockout' &&
+    entry.metre_lap == null &&
+    !entry.finished &&
+    !entry.disqualified
+  );
 }
 
 /** The race profile a result was driven under; a mini race has none. */
