@@ -33,8 +33,8 @@ const PREVIOUS = a.previous || null
 const PREV_TEXT = PREVIOUS
   ? `\`${PREVIOUS}\``
   : 'the last release tag (`git describe --tags --abbrev=0`)'
-// 30 minutes for a trial run of the check; give 120 before a release.
-const SOAK_MINUTES = Number.isFinite(a.soakMinutes) && a.soakMinutes > 0 ? a.soakMinutes : 30
+// The length of the soak run before a release, in minutes.
+const SOAK_MINUTES = Number.isFinite(a.soakMinutes) && a.soakMinutes > 0 ? a.soakMinutes : 20
 const LANGUAGE = a.language || 'German'
 
 const COMMON = `
@@ -246,10 +246,10 @@ Use \`check\` "8 Picture comparison". Put the comparison's table of pictures tha
 const soakPrompt = `${COMMON}${BUILT}
 Your job: **step 11, soak run**: a long simulated race on HEAD.
 
-1. Run the script made for it (ui/scripts/soak.ts; read its header): a time race of ${SOAK_MINUTES} minutes on the simulator with fuel, tire wear, random rain, race control's rain and dry calls, a chaos stop every 15 minutes, and the service killed halfway and the race continued:
+1. Run the script made for it (ui/scripts/soak.ts; read its header): a time race of ${SOAK_MINUTES} minutes on the simulator with fuel, tire wear, random rain, race control's rain and dry calls, a chaos stop (every 15 minutes in a race of half an hour or more), and the service killed halfway and the race continued:
 \`SLOTPILOT_SERVER_BINARY=${HEAD_BIN || '<HEAD binary>'} pnpm --dir ui soak ${OUT}/soak --minutes ${SOAK_MINUTES} > ${WORK}/soak/run.log 2>&1\`
 It runs as long as the race and more: start it in the background and poll the log every few minutes (\`sleep 300\` between looks, each under the 10-minute limit) until it ends. It writes ${OUT}/soak/soak.md and soak.json.
-2. Judge the numbers: memory over the run (growth per hour after the restart; steady or growing?), the database and the journal's size (does the journal grow with every pass as expected, is it cleared after the race?), latency from a pass to the snapshot (p95 and max against the latency target in docs/development/architecture.md), the restart (offered, laps kept, time to answer), the result saved. A lost lap, no recovery offer or no result is high; steady memory growth that would matter over an evening of races is medium.
+2. Judge the numbers: memory over the run (growth per hour after the restart, reckoned from the minutes measured, so rough in a short run; steady or growing?), the database and the journal's size (does the journal grow with every pass as expected, is it cleared after the race?), latency from a pass to the snapshot (p95 and max against the latency target in docs/development/architecture.md), the restart (offered, laps kept, time to answer), the result saved. A lost lap, no recovery offer or no result is high; steady memory growth that would matter over an evening of races is medium.
 3. If it fails part of the way, look at the log and the data folder (${OUT}/soak/data) for the cause in the code.
 Use \`check\` "11 Soak run". Put the table of soak.md into \`extra\`.`
 

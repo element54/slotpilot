@@ -12,10 +12,10 @@ import {
 } from './soak-lib.ts';
 
 describe('the arguments of the soak run', () => {
-  it('default to half an hour with a crash halfway', () => {
+  it('default to 20 minutes, as before a release, with a crash halfway', () => {
     expect(parseArgs(['out'])).toEqual({
       out: 'out',
-      minutes: 30,
+      minutes: 20,
       restartAt: 0.5,
       restart: 'kill',
       sampleS: 30,

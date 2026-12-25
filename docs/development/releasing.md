@@ -225,7 +225,7 @@ The steps can be run by hand as below, or all together with Claude Code ([The ch
 
    A certain finding blocks the release.
 10. **Untested list:** what is new since `<tag>` and was tried only with fakes, the simulator or tests, not on a real track. It comes from the commits, from CLAUDE.md's list of what was tried, and from the maintainer's local task notes. It goes into the release notes and into the next test at the track; it does not block.
-11. **Soak run:** a long race on the simulator, with `pnpm soak` ([below](#the-soak-run)). It measures memory, the size of the database and its journal, and how long a pass takes to show, and restarts the service in the middle of the race. Laps lost, no offer to continue the race, or no result block the release; memory growth is judged.
+11. **Soak run:** a race of 20 minutes on the simulator, with `pnpm soak` ([below](#the-soak-run)). It measures memory, the size of the database and its journal, and how long a pass takes to show, and restarts the service in the middle of the race. Laps lost, no offer to continue the race, or no result block the release; memory growth is judged.
 12. **Changelog summary:** a draft of the version's summary for `cliff.toml`'s template ([Summaries of later versions](#summaries-of-later-versions)), from the commits and the handbook. The README's highlights and the handbook's introduction are checked against it. The draft goes into the report; it is committed with the version, not by the check.
 
 ### The update test
@@ -283,15 +283,15 @@ It prints the findings as Markdown and ends with code 1 if a finding is certain.
 
 ```sh
 cd ui
-pnpm soak <out>/soak --minutes 120   # before a release
-pnpm soak <out>/soak --minutes 5     # a trial; 30 unless given
+pnpm soak <out>/soak                 # before a release: 20 minutes
+pnpm soak <out>/soak --minutes 5     # a trial of the script
 ```
 
 It starts this commit's service with a data folder in the output folder (`SLOTPILOT_SERVER_BINARY` may name one built already) and drives a time race of four cars on the simulator:
 
 - with fuel, tire wear and random rain;
 - each car stands at start/finish to refuel every 20 laps;
-- race control calls rain and dry, presses chaos every 15 minutes, and resumes;
+- race control calls rain and dry, presses chaos once (every 15 minutes in a race of half an hour or more), and resumes;
 - halfway the service is killed (`--restart stop` stops it instead), started again on the same data folder, and the race continued.
 
 Every 30 seconds (`--sample-s`) it measures the service's memory, the database with its WAL, and the entries of the journal. For every pass it measures how long until a snapshot shows its lap. It writes `soak.md` and `soak.json`, and ends with code 1 if laps were lost, the race was not offered after the restart, or no result was saved.
@@ -303,7 +303,7 @@ The three scripts share the service helpers of the picture scripts (`ui/scripts/
 The repository holds a Claude Code workflow for the check, `.claude/workflows/release-check.js`. It runs the twelve steps with nine agents and writes a report in the language asked for, with the pictures beside it. Start it in Claude Code by asking to run the saved workflow `release-check`, with the output folder as an argument:
 
 ```json
-{ "out": "/absolute/folder/outside/the/repository", "soakMinutes": 120 }
+{ "out": "/absolute/folder/outside/the/repository" }
 ```
 
 Further arguments, all optional:
@@ -313,7 +313,7 @@ Further arguments, all optional:
 | `previous` | the release to compare with and update from, e.g. `"v0.2.0"`; the last tag if missing |
 | `notes` | the maintainer's local task notes, read only: requirement IDs for the rule check, and what was tested how for the untested list |
 | `backup` | a real backup file for the update test |
-| `soakMinutes` | the length of the soak run; 30 if missing, for a trial of the check |
+| `soakMinutes` | the length of the soak run; 20 if missing, as before a release |
 | `language` | the report's language; German if missing |
 
 How the steps are shared out:

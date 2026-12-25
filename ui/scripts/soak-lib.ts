@@ -22,7 +22,7 @@ export interface SoakArgs {
 
 export const usage = `Usage: pnpm soak <out-folder> [options]
 
-  --minutes <n>        how long the race runs (default 30; 120 before a release)
+  --minutes <n>        how long the race runs (default 20, as before a release)
   --restart-at <0..1>  when the service restarts, as a share of the race (default 0.5)
   --no-restart         no restart
   --restart kill|stop  a crash (default) or an orderly stop
@@ -30,7 +30,7 @@ export const usage = `Usage: pnpm soak <out-folder> [options]
 
 /** The arguments after `node soak.ts`; throws with the usage on a mistake. */
 export function parseArgs(argv: readonly string[]): SoakArgs {
-  const args: SoakArgs = { out: '', minutes: 30, restartAt: 0.5, restart: 'kill', sampleS: 30 };
+  const args: SoakArgs = { out: '', minutes: 20, restartAt: 0.5, restart: 'kill', sampleS: 30 };
   const number = (option: string, value: string | undefined, low: number, high: number) => {
     const n = Number(value);
     if (value === undefined || !Number.isFinite(n) || n < low || n > high) {

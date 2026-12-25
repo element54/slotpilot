@@ -3,17 +3,17 @@
 // simulator, as an endurance race at the club would go. Run by hand, never
 // in CI:
 //
-//   pnpm soak <out-folder> [--minutes 30] [--restart-at 0.5 | --no-restart]
+//   pnpm soak <out-folder> [--minutes 20] [--restart-at 0.5 | --no-restart]
 //                          [--restart kill|stop] [--sample-s 30]
 //
 // It builds the service (or takes `SLOTPILOT_SERVER_BINARY`), starts it on
 // a free port with a data folder in <out-folder>, and drives four cars in a
 // time race with fuel, tire wear and random rain: each car stands at
 // start/finish to refuel every 20 laps, race control calls rain and dry
-// weather, presses chaos every 15 minutes and resumes, and halfway the
-// service is killed (or stopped) and started again on the same data folder,
-// the interrupted race continued. Meanwhile it measures, every
-// `--sample-s` seconds, the service's memory (Linux: `/proc/<pid>/status`,
+// weather, presses chaos once (every 15 minutes in a race of half an hour
+// or more) and resumes, and halfway the service is killed (or stopped) and
+// started again on the same data folder, the interrupted race continued.
+// Meanwhile it measures, every `--sample-s` seconds, the service's memory (Linux: `/proc/<pid>/status`,
 // elsewhere `ps`), the size of the database with its WAL and the entries in
 // the journal, and for every pass how long until a snapshot shows its lap.
 //
