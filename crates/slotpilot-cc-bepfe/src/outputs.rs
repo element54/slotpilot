@@ -58,6 +58,12 @@ impl StartLight {
         let red = lights.of(self.light_type()?).red;
         Some((red.count_ones() as u8).min(self.reds()))
     }
+
+    /// Whether it has a green that `lights` wants on.
+    fn green(self, lights: Lights) -> bool {
+        let has_green = matches!(self, StartLight::FourRedsGreen | StartLight::RedGreen);
+        has_green && self.light_type().is_some_and(|kind| lights.of(kind).green)
+    }
 }
 
 /// What the outputs should be.
@@ -86,6 +92,8 @@ pub struct Outputs {
     sent_before: Kinds,
     /// What the box may have refused, to be sent again.
     refused: Kinds,
+    /// Whether the green of the start light was to be on.
+    green: bool,
     /// Whether the light is the next to be sent again, not the relays.
     light_next: bool,
     /// The relays that are on are switched on again.
@@ -143,6 +151,7 @@ impl Outputs {
             sent: Kinds::default(),
             sent_before: Kinds::default(),
             refused: Kinds::default(),
+            green: false,
             light_next: false,
             on_again: false,
         }
@@ -200,8 +209,14 @@ impl Outputs {
         let lit = wanted
             .lights
             .and_then(|lights| self.start_light.lit(lights));
+        // The box switches a green itself when the reds go out. A start
+        // without reds before it says so again, as it may show it then.
+        let green = wanted
+            .lights
+            .is_some_and(|lights| self.start_light.green(lights));
+        let green_on = !std::mem::replace(&mut self.green, green) && green;
         if let Some(lit) = lit
-            && self.lit != Some(lit)
+            && (self.lit != Some(lit) || green_on)
         {
             commands.push(Command::Light(lit));
             self.lit = Some(lit);
@@ -397,6 +412,20 @@ mod tests {
         assert_eq!(lit(&mut four, Lights::f1(4, false, false)), "A4;");
         assert_eq!(lit(&mut four, Lights::f1(5, false, false)), "");
         assert_eq!(lit(&mut four, Lights::f1(0, true, false)), "A0;");
+    }
+
+    #[test]
+    fn a_green_without_reds_before_it_says_again_that_no_red_is_lit() {
+        let mut four = Outputs::new(RelayVariant::Standard, StartLight::FourRedsGreen, 0);
+        assert_eq!(lit(&mut four, Lights::default()), "A0;");
+        assert_eq!(lit(&mut four, Lights::f1(0, true, false)), "A0;");
+        assert_eq!(lit(&mut four, Lights::f1(0, true, false)), "");
+        assert_eq!(lit(&mut four, Lights::default()), "");
+        assert_eq!(lit(&mut four, Lights::f1(0, true, false)), "A0;");
+        // One without a green is told of none.
+        let mut five = Outputs::new(RelayVariant::Standard, StartLight::FiveReds, 0);
+        assert_eq!(lit(&mut five, Lights::default()), "A0;");
+        assert_eq!(lit(&mut five, Lights::f1(0, true, false)), "");
     }
 
     #[test]
