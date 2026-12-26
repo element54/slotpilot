@@ -7,7 +7,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -32,21 +32,46 @@ pub struct Job {
 /// Runs engine programs; replaced in tests.
 pub trait Runner: Send + Sync {
     /// Runs `job` to its end, or until `stop` is set: then the program is
-    /// ended, which is an error. Returns only once the program is gone.
+    /// ended with the programs it started, which is an error. Returns only
+    /// once the program is gone.
     fn run(&self, job: &Job, stop: &Stop) -> io::Result<()>;
 }
 
-/// Runs the program as a child process, without a shell.
+/// Runs the program as a child process, without a shell. It is stopped with
+/// all it started, as it may be a script that starts the engine; on Windows
+/// only the program itself is.
 pub struct ProcessRunner;
+
+/// Has the programs `command` starts end with it ([`end`]).
+fn with_its_own_group(command: &mut Command) -> &mut Command {
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(command, 0);
+    command
+}
+
+/// Ends a `child` not waited for yet, and on Unix its process group.
+fn end(child: &mut Child) {
+    // Not waited for, the child keeps its number, which is also that of its
+    // group, so no other can have it.
+    #[cfg(unix)]
+    if let Some(group) = i32::try_from(child.id())
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+    {
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+    }
+    let _ = child.kill();
+}
 
 impl Runner for ProcessRunner {
     fn run(&self, job: &Job, stop: &Stop) -> io::Result<()> {
-        let mut child = Command::new(&job.program)
+        let mut command = Command::new(&job.program);
+        command
             .args(&job.args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        let mut child = with_its_own_group(&mut command).spawn()?;
         if let Some(mut stdin) = child.stdin.take() {
             // A program that exits early closes the pipe; its exit status
             // tells what went wrong.
@@ -76,7 +101,7 @@ impl Runner for ProcessRunner {
         };
         // Waiting for its end leaves no zombie, and closes the output file,
         // which Windows would not let go before.
-        let _ = child.kill();
+        end(&mut child);
         let _ = child.wait();
         Err(error)
     }
@@ -381,6 +406,38 @@ mod tests {
         // Returns at all, long before the program would.
         let error = ProcessRunner.run(&job, &stop).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    }
+
+    /// A script that starts the engine and waits for it: both write their
+    /// number, both are gone after the stop.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_is_stopped_with_those_it_started() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = folder.path().join("pids");
+        let script = "sleep 600 & echo \"$$ $!\" > \"$0\"; wait";
+        let job = Job {
+            program: "/bin/sh".into(),
+            args: vec!["-c".into(), script.into(), output.clone().into()],
+            stdin: String::new(),
+            output: output.clone(),
+        };
+        let stop = Arc::new(Stop::default());
+        let run = {
+            let stop = stop.clone();
+            std::thread::spawn(move || ProcessRunner.run(&job, &stop))
+        };
+        let pids = || fs::read_to_string(&output).unwrap_or_default();
+        until(|| pids().ends_with('\n'));
+        let state = |pid: &str| fs::read_to_string(format!("/proc/{pid}/stat")).ok();
+        let written = pids();
+        let (script, engine) = written.trim().split_once(' ').unwrap();
+        assert!(state(engine).is_some());
+        stop.set();
+        assert!(run.join().unwrap().is_err());
+        assert!(state(script).is_none());
+        // Init may take a moment to wait for it: a zombie has ended too.
+        until(|| state(engine).is_none_or(|stat| stat.contains(") Z ")));
     }
 
     /// A process that ended but was not waited for is still in `/proc`.

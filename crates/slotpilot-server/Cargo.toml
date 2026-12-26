@@ -55,7 +55,7 @@ utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 zip.workspace = true
 
-# The computer's name.
+# The computer's name, and ending a speech program with its children.
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
 

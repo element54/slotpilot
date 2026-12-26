@@ -69,7 +69,7 @@ The installer brings neither Piper nor eSpeak NG. You have three choices, which 
 
 - **The browser** needs nothing installed on the service's computer. How it sounds, and whether it needs the internet, depends on the browser of each display.
 - **eSpeak NG**: install it with its own installer. SlotPilot finds it in the folder `eSpeak NG` below `Program Files` or as `espeak-ng.exe` on the `PATH`; otherwise set `SLOTPILOT_ESPEAK` to the program with its full path.
-- **Piper**: there is no Piper for Windows from SlotPilot, and the **Piper voices** tab installs voices only, not the program. If you have a Piper program of your own, SlotPilot uses it as `piper.exe` on the `PATH`, or as the program `SLOTPILOT_PIPER` names with its full path. It must take the options `--model` and `--output_file` and read the text from its standard input.
+- **Piper**: there is no Piper for Windows from SlotPilot, and the **Piper voices** tab installs voices only, not the program. If you have a Piper program of your own, SlotPilot uses it as `piper.exe` on the `PATH`, or as the program `SLOTPILOT_PIPER` names with its full path. It must take the options `--model` and `--output_file` and read the text from its standard input. Name the program itself, not a script or another program that starts it: on Windows SlotPilot can stop only the program it started, so a Piper that is too slow would run on in the background.
 
 After installing a program or setting a variable, choose **Quit** in the tray's menu and start **SlotPilot** again. The **Status** column then says whether the program was found, and the button **Listen** in its row plays a sample.
 

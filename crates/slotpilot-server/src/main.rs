@@ -209,6 +209,9 @@ const EXPIRE_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// How long a shutdown waits for the answers under way and for the
 /// controller to close.
 const SHUTDOWN_WAIT: Duration = Duration::from_secs(5);
+/// How long a shutdown waits for a speech program it stops, which takes
+/// some milliseconds.
+const SPEECH_STOP_WAIT: Duration = Duration::from_secs(1);
 
 /// How long a stop or restart waits, once the server and the controllers
 /// are done, for jobs still running on threads for blocking work (a backup
@@ -827,7 +830,7 @@ async fn run(
         }))
         .merge(voice_api::router(VoiceState {
             auth: auth.clone(),
-            installer: VoiceInstaller::detect(speech),
+            installer: VoiceInstaller::detect(speech.clone()),
             preparer: preparer.clone(),
         }))
         .merge(speech_api::router(speech_table))
@@ -1020,6 +1023,8 @@ async fn run(
     // Each device is closed (an OSRP device gets `BYE`) by the thread
     // that keeps its connection, once its link is stopped.
     app.links().stop();
+    // A speech program at work would outlive the service.
+    speech.close(SPEECH_STOP_WAIT);
     let finished = || {
         controller_threads
             .lock_or_recover()

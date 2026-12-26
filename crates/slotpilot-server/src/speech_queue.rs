@@ -367,6 +367,25 @@ impl Queue {
         hold
     }
 
+    /// Stops the run under way and lets none begin any more; waits for its
+    /// end until `until`.
+    pub fn close(&self, until: Instant) {
+        let mut state = self.state.lock_or_recover();
+        state.holds += 1;
+        while let Some(running) = state.running {
+            state.run(running).stop.set();
+            let now = Instant::now();
+            if now >= until {
+                return;
+            }
+            state = self
+                .changed
+                .wait_timeout(state, until - now)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+
     /// Has `order` made and waits for it. Refused as busy when
     /// `max_announcements` wait already; preparations are not counted. Ends
     /// early once `caller` has gone.
@@ -978,6 +997,26 @@ mod tests {
             steps.next().succeed();
             asked.join().unwrap().unwrap();
         }
+    }
+
+    #[test]
+    fn closing_stops_every_engine_and_lets_none_begin() {
+        let (speech, steps, _folder) = both();
+        let running: Vec<_> = [PIPER, ESPEAK_VOICE]
+            .map(|voice| {
+                let asked = asking(&speech, voice, "one", Keep::Cache, long());
+                (asked, steps.next())
+            })
+            .into();
+        speech.close(LONG);
+        for (asked, step) in running {
+            assert!(step.stop.is_set());
+            step.wait_until_stopped();
+            assert!(asked.join().unwrap().is_err());
+        }
+        let after = ask(&speech, PIPER, "two", Keep::Cache, soon());
+        assert_eq!(failure(after).reason, FailureReason::Timeout);
+        assert!(steps.none_left());
     }
 
     #[test]

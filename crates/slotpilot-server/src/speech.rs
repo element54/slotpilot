@@ -42,7 +42,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -413,6 +413,15 @@ impl Speech {
         self.inner.voices_revision.fetch_add(1, Ordering::SeqCst);
     }
 
+    /// Stops the engines at work for good, waiting for their end at most
+    /// `limit`: the service ends, and what they run would go on without it.
+    pub fn close(&self, limit: Duration) {
+        let until = Instant::now() + limit;
+        for slot in &self.inner.engines {
+            slot.queue.close(until);
+        }
+    }
+
     /// Changes whenever a voice was installed or removed, and when the cache
     /// was cleared otherwise ([`forget_cache`](Self::forget_cache)).
     pub fn voices_revision(&self) -> u64 {
@@ -665,7 +674,6 @@ pub(crate) fn prune(dir: &Path, limit: usize) {
 #[cfg(test)]
 pub mod tests {
     use std::sync::mpsc;
-    use std::time::Instant;
 
     use tempfile::TempDir;
 
