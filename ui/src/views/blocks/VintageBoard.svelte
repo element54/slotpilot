@@ -105,8 +105,14 @@
       {@const fuel = entry?.fuel ?? null}
       {@const speeds = lapSpeeds(snapshot, lane, entry, speed)}
       {@const tires = entry?.tires}
+      {@const digits = lapDigits(entry?.laps ?? 0, target)}
       <div class="slot">
-        <section class="lane-panel" style:--lane-color={info?.color}>
+        <section
+          class="lane-panel"
+          style:--lane-color={info?.color}
+          style:--meters={fuel ? 2 : 1}
+          style:--digits={digits.length}
+        >
           {#if entry && raceMark(entry)}
             <div class="finish">
               <FinishMark
@@ -194,7 +200,7 @@
             <div class="counter">
               <div class="small">{t('vintage.laps')}</div>
               <div class="digits">
-                {#each lapDigits(entry?.laps ?? 0, target) as digit, index (index)}
+                {#each digits as digit, index (index)}
                   <span class="digit mono">{digit}</span>
                 {/each}
               </div>
@@ -206,8 +212,10 @@
               {#if speeds}
                 <div class="best">
                   {t('vintage.speed')}
-                  <span class="mono">{formatSpeed(speeds.last)}</span>
-                  {t('view.kmh')}
+                  <span class="value">
+                    <span class="mono">{formatSpeed(speeds.last)}</span>
+                    {t('view.kmh')}
+                  </span>
                 </div>
               {/if}
             </div>
@@ -307,6 +315,16 @@
   .lane-panel {
     /* One pixel of a lane panel in the draft: 1176 × 363. */
     --u: min(100cqw / 1176, 100cqh / 363);
+    --who: 200;
+    /* What the driver and the meters leave of the panel's width for the
+       laps: beside them are the padding, the border and the gaps. */
+    --left: calc(100cqw - (60 + var(--who) + 358 * var(--meters)) * var(--u));
+    /* A flip digit: as wide as in the draft, else as wide as the count has
+       room, with a little of the gaps beside it. */
+    --digit: min(
+      64 * var(--u),
+      (var(--left) + (18 - 6 * (var(--digits) - 1)) * var(--u)) / var(--digits)
+    );
     position: relative;
     height: 100%;
     box-sizing: border-box;
@@ -332,7 +350,7 @@
 
   .who {
     flex: none;
-    width: calc(200 * var(--u));
+    width: calc(var(--who) * var(--u));
     display: flex;
     flex-direction: column;
     gap: calc(8 * var(--u));
@@ -481,12 +499,12 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: calc(64 * var(--u));
-    height: calc(92 * var(--u));
+    width: var(--digit);
+    height: min(92 * var(--u), var(--digit) * 1.4375);
     border-radius: calc(6 * var(--u));
     background: var(--vintage-digit);
     color: var(--vintage-digit-fg);
-    font-size: calc(62 * var(--u));
+    font-size: min(62 * var(--u), var(--digit) * 0.96875);
     font-weight: 800;
     /* The split of a flip card. */
     background-image: linear-gradient(
@@ -497,13 +515,20 @@
     );
   }
 
+  /* Wraps before the value where the line has no room. */
   .best {
+    max-width: calc(var(--left) + 30 * var(--u));
     font-size: calc(18 * var(--u));
     color: var(--vintage-muted);
+    text-align: center;
+  }
+
+  .value {
+    color: inherit;
     white-space: nowrap;
   }
 
-  .best span {
+  .best .mono {
     color: var(--vintage-ink);
   }
 
@@ -515,10 +540,12 @@
     /* Room for a tank meter and three digits too. */
     .lane-panel {
       --u: min(100cqw / 1780, 100cqh / 363);
-    }
-
-    .who {
-      width: calc(320 * var(--u));
+      --who: 320;
+      /* The times stand beside the digits. */
+      --digit: min(
+        120 * var(--u),
+        (var(--left) - (225 + 6 * (var(--digits) - 1)) * var(--u)) / var(--digits)
+      );
     }
 
     .name {
@@ -540,14 +567,14 @@
     }
 
     .digit {
-      width: calc(120 * var(--u));
-      height: calc(176 * var(--u));
+      height: min(176 * var(--u), var(--digit) * 1.46667);
       border-radius: calc(8 * var(--u));
-      font-size: calc(116 * var(--u));
+      font-size: min(116 * var(--u), var(--digit) * 0.96667);
     }
 
     .best {
       font-size: calc(28 * var(--u));
+      text-align: start;
     }
   }
 </style>
