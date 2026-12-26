@@ -10,6 +10,7 @@ import {
   lightsLabel,
   lightsTone,
   lightsSize,
+  startUnderWay,
   StartTones,
   type LaneCountdownSource,
 } from './startLights';
@@ -106,6 +107,22 @@ describe('lightsSize', () => {
 
   it('keeps yellow during a pause small, so the standings stay readable', () => {
     expect(lightsSize(yellow)).toBe('compact');
+  });
+});
+
+describe('startUnderWay', () => {
+  it('is from the countdown until the green is off', () => {
+    expect(startUnderWay(red(3))).toBe(true);
+    // Still dark, before the first red.
+    expect(startUnderWay({ ...red(0), counting: true })).toBe(true);
+    expect(startUnderWay(green)).toBe(true);
+  });
+
+  it('is not in a pause, with dark lights or without any', () => {
+    expect(startUnderWay(yellow)).toBe(false);
+    expect(startUnderWay({ ...red(0), counting: false })).toBe(false);
+    expect(startUnderWay(null)).toBe(false);
+    expect(startUnderWay(undefined)).toBe(false);
   });
 });
 

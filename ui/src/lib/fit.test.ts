@@ -74,6 +74,12 @@ describe('fitting cards into a height', () => {
     expect(cards.fit).toBeGreaterThan(0.45);
   });
 
+  it('corrects the share until much that does not shrink fits as well', () => {
+    const cards = box(150, 300, 50);
+    fitHeight([cards]);
+    expect(cards.scrollHeight).toBeLessThanOrEqual(150);
+  });
+
   it('measures at full size again, so cards that fit once more grow back', () => {
     const fewer = box(500, 300);
     fewer.style.setProperty('--fit', '0.5');

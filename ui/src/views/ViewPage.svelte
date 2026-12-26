@@ -76,7 +76,7 @@
     unlockBrowserSpeech,
   } from '../lib/speech';
   import { EntrySpeaker } from '../lib/speechEntries';
-  import { lampsShown, lightsSize, StartTones } from '../lib/startLights';
+  import { lampsShown, lightsSize, startUnderWay, StartTones } from '../lib/startLights';
   import { alertTone, lightsBeep, toneClip, unlockAudio } from '../lib/tones';
   import {
     ALARM_VIBRATION,
@@ -110,13 +110,14 @@
   import { stepDesign, swipesFrom } from '../lib/views/switch';
   import { layoutDraftEntry, type ViewId } from '../lib/views/directory';
   import {
-    commandsRoom,
     heardLog,
     laneChoiceOf,
     shownDesign,
     shownEntry,
     shownScreen,
+    viewRoom,
     viewSource,
+    type ViewRoom,
   } from '../lib/views/host';
   import { ViewContext } from '../lib/views/viewContext.svelte';
   import { usesKey } from '../lib/shortcuts';
@@ -500,18 +501,43 @@
     };
   });
   let overlayHeight = $state(0);
-  /** The phone view leaves that much free at its end, within the window
-   * where it can (PhoneView.svelte); the other views built in end above the
-   * buttons (`--commands-room`, layoutRoots.css). */
+  /** The start lights the frame shows over the view; `null`: none, or a
+   * block of the layout shows them. */
+  const frameLights = $derived.by(() => {
+    const lights = snapshot?.start_lights;
+    if (!lights || !lampsShown(lights) || !settings.startLights || settings.pending) return null;
+    return !choosing && withLanes && entry.startLights === 'frame' && lanes.length > 0
+      ? lights
+      : null;
+  });
+  let lightsPanel = $state<HTMLElement | null>(null);
+  let lightsHeight = $state(0);
+  /** What the view leaves free for the lamps and the buttons, as set last. */
+  let room: ViewRoom = { top: 0, bottom: 0 };
+  /** The phone view leaves the buttons' height free at its end, within the
+   * window where it can (PhoneView.svelte); the other views built in end
+   * above the buttons and begin below the lamps of a pause
+   * (`--commands-room`, `--lamps-room`, layoutRoots.css). */
   $effect(() => {
     const height = shown.overlay ? overlayHeight : 0;
+    const small = frameLights !== null && lightsSize(frameLights) === 'compact';
+    // Followed, but read anew below: when the lamps have just become small,
+    // this is still the large ones' height.
+    void lightsHeight;
+    room = viewRoom(room, {
+      lampsEnd: small && lightsPanel ? lightsPanel.offsetTop + lightsPanel.offsetHeight : 0,
+      commands: height,
+      starting: startUnderWay(snapshot?.start_lights),
+    });
     const { style } = document.body;
     style.setProperty('--commands-height', `${height}px`);
-    style.setProperty('--commands-room', `${commandsRoom(height)}px`);
-    return () => {
-      style.removeProperty('--commands-height');
-      style.removeProperty('--commands-room');
-    };
+    style.setProperty('--commands-room', `${room.bottom}px`);
+    style.setProperty('--lamps-room', `${room.top}px`);
+  });
+  $effect(() => () => {
+    for (const name of ['--commands-height', '--commands-room', '--lamps-room']) {
+      document.body.style.removeProperty(name);
+    }
   });
 
   /** Whether the snapshot shown came over the connection as it is now: the
@@ -977,10 +1003,16 @@
   </div>
 {/if}
 
-{#if snapshot?.start_lights && lampsShown(snapshot.start_lights) && settings.startLights && !choosing && withLanes && entry.startLights === 'frame' && !settings.pending && lanes.length > 0}
-  {@const size = lightsSize(snapshot.start_lights)}
-  <div class="start-lights" class:big={size === 'large'} class:slim={entry.shape === 'phone'}>
-    <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
+{#if frameLights}
+  {@const size = lightsSize(frameLights)}
+  <div
+    class="start-lights"
+    class:big={size === 'large'}
+    class:slim={entry.shape === 'phone'}
+    bind:this={lightsPanel}
+    bind:offsetHeight={lightsHeight}
+  >
+    <StartLightsPanel lights={frameLights} {t} {size} />
   </div>
 {/if}
 
@@ -1080,6 +1112,22 @@
     }
 
     .start-lights:not(.big) :global(.lights:not(.f1) .pod) {
+      flex-direction: row;
+    }
+  }
+
+  /* In a low window the lamps of a pause take one row at the edge, so that
+     the view keeps its room. */
+  @media (max-height: 800px) {
+    .start-lights:not(.big) {
+      top: 6px;
+    }
+
+    .start-lights:not(.big, .slim) :global(.lights) {
+      --lamp: min(18px, 3vw);
+    }
+
+    .start-lights:not(.big, .slim) :global(.pod) {
       flex-direction: row;
     }
   }

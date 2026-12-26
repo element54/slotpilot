@@ -203,9 +203,11 @@ Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a p
 Where race control's commands show:
 
 - over the view and over the message about the lanes (`overlay`) for views whose `controls` are `overlay` or `phone`;
-  - A view must not have values under them. The frame measures the buttons and sets `--commands-height` (their height, for the phone) and `--commands-room` (`commandsRoom` in `host.ts`: their height, their distance from the window's bottom and a gap; 0 while they do not show) on the page's body.
-  - Every root in `layoutRoots.css` has it as its least `padding-bottom`, so that the eight views made of blocks end above the buttons and their parts shrink into the room left; without the buttons they are as before. `host.test.ts` holds the roots to it.
-  - A layout or a plugin's view out of a package keeps the whole window: the buttons lie over its bottom.
+  - A view must not have values under them, nor under the small lamps of a pause (`.start-lights`), which the frame shows at the top. It measures both and sets on the page's body `--commands-height` (the buttons' height, for the phone), `--commands-room` and `--lamps-room` (`viewRoom` in `host.ts`: what they take from the window's edge and a gap; 0 while they do not show).
+  - Every root in `layoutRoots.css` has them as its least `padding-bottom` and `padding-top`, so that the eight views made of blocks lie between the lamps and the buttons and their parts shrink into the room left; without them they are as before. `host.test.ts` holds the roots to it. One rule for all: whether a view's head is free in the middle depends on the logo, the title and the weather.
+  - **A start moves nothing.** From the countdown until the green is off (`startUnderWay` in `lib/startLights.ts`), when the lights lie large over the view, the view keeps the room it had, also where the buttons go at green and after a pause; then the room goes. The room comes and goes in a quarter of a second (a transition of the two properties on the body), at once with reduced motion.
+  - In a window up to 800 px high the lamps are smaller and stand in one row.
+  - A layout or a plugin's view out of a package keeps the whole window: the buttons lie over its bottom, the lamps over its top (a block `start-lights` in every variant shows them instead).
 - in the footer of the result screens and the slide show, and in the bracket's own;
 - in place of the chaos button's button;
 - for a layout with a block of commands (`block`), in that block, never over it.

@@ -114,13 +114,17 @@ function setFit(boxes: readonly FitBox[], share: number) {
   for (const box of boxes) box.style.setProperty('--fit', String(share));
 }
 
+/** How often `fitHeight` corrects the share it found first. */
+const CORRECTIONS = 4;
+
 /** Fits the content of each of `boxes` into its height, all at one share
  * of the full size, so that they line up: sets `--fit` on them to the
  * share the fullest fits in at, at least `min`; 1 if all fit as they are.
  * Gives the share. The content must scale with `--fit` (its design pixel
  * multiplied by it). Measured at the full size first, so that content that
- * fits again grows back, then once more at the share found, as lines and
- * borders of whole pixels do not shrink with it. Then sets `--fit-height`
+ * fits again grows back, then again at the share found until all fit (a few
+ * times at most), as lines and borders of whole pixels do not shrink with
+ * it. Then sets `--fit-height`
  * on them to the height of the highest content, for boxes that take their
  * content's height (`flex-basis: var(--fit-height, auto)`) to be equally
  * high; `auto` while measuring. */
@@ -130,8 +134,9 @@ export function fitHeight(boxes: readonly FitBox[], min = 0.3): number {
   let share = worstFit(boxes, min);
   if (share < 1) {
     setFit(boxes, share);
-    const left = worstFit(boxes, 0);
-    if (left < 1) {
+    for (let again = 0; again < CORRECTIONS && share > min; again++) {
+      const left = worstFit(boxes, 0);
+      if (left >= 1) break;
       share = Math.max(min, share * left);
       setFit(boxes, share);
     }

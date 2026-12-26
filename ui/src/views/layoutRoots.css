@@ -3,10 +3,32 @@
    element with its old styles, as global rules of its class, so that the
    page has the same elements and styles as when the view was one
    component. LayoutView.svelte loads them. While race control's buttons lie
-   over the view, each root ends above them (`--commands-room`, set by
-   ViewPage.svelte), so that they cover no value; without them nothing
-   changes. See docs/development/views.md, "Drawing a layout" and "What the
-   frame keeps". */
+   over the view, each root ends above them (`--commands-room`), and while
+   the lamps of a pause do, it begins below them (`--lamps-room`), both set by
+   ViewPage.svelte; without them nothing changes. See
+   docs/development/views.md, "Drawing a layout" and "What the frame keeps". */
+
+/* The room for the lamps and the buttons comes and goes softly, and only
+   that: a window that changes its size does not. */
+@property --lamps-room {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@property --commands-room {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body {
+    transition:
+      --lamps-room 0.25s ease-out,
+      --commands-room 0.25s ease-out;
+  }
+}
 
 /* The TV big screen: the whole window as a column of its head, its lane
    cards (which take the room left) and its foot. */
@@ -17,6 +39,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(32 * var(--v)) calc(40 * var(--v));
+  padding-top: max(calc(32 * var(--v)), var(--lamps-room, 0px));
   padding-bottom: max(calc(32 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
@@ -33,6 +56,7 @@
   width: 100vw;
   height: 100vh;
   padding: min(2vw, 2vh);
+  padding-top: max(min(2vw, 2vh), var(--lamps-room, 0px));
   padding-bottom: max(min(2vw, 2vh), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
@@ -49,6 +73,7 @@
   width: 100vw;
   height: 100vh;
   padding: min(1.5vw, 2vh);
+  padding-top: max(min(1.5vw, 2vh), var(--lamps-room, 0px));
   padding-bottom: max(min(1.5vw, 2vh), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
@@ -67,6 +92,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(28 * var(--v)) calc(40 * var(--v));
+  padding-top: max(calc(28 * var(--v)), var(--lamps-room, 0px));
   padding-bottom: max(calc(28 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
@@ -85,6 +111,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(24 * var(--v)) calc(40 * var(--v));
+  padding-top: max(calc(24 * var(--v)), var(--lamps-room, 0px));
   padding-bottom: max(calc(24 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
@@ -104,6 +131,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(28 * var(--v));
+  padding-top: max(calc(28 * var(--v)), var(--lamps-room, 0px));
   padding-bottom: max(calc(28 * var(--v)), var(--commands-room, 0px));
   display: flex;
   gap: calc(24 * var(--v));
@@ -123,6 +151,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(28 * var(--v)) calc(40 * var(--v));
+  padding-top: max(calc(28 * var(--v)), var(--lamps-room, 0px));
   padding-bottom: max(calc(28 * var(--v)), var(--commands-room, 0px));
   display: flex;
   gap: calc(24 * var(--v));
@@ -145,6 +174,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(15 * var(--v));
+  padding-top: max(calc(15 * var(--v)), var(--lamps-room, 0px));
   padding-bottom: max(calc(15 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;

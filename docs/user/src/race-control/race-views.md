@@ -232,7 +232,7 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 ## Start lights on the displays
 
-When the start lights count down, every race view shows them big over the whole screen, then the green; during a pause they show small and yellow at the top. They show the light of the start mode: five-light start lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)).
+When the start lights count down, every race view shows them big over the whole screen, then the green; during a pause they show small and yellow at the top. The views built in make room for them there while they show; a layout of your own shows them over its top edge, unless it has a block for them. They show the light of the start mode: five-light start lights, a traffic light, a drag tree, one lamp for a start by race control, and **Ready** before a Le Mans start (see [On the screens](start-lights.md#on-the-screens)).
 
 Displays with sound play the **Start light tones**: the beeps, the loud horn of a Le Mans start and, in a pursuit race, a beep at 3, 2 and 1 s before each shown lane's own green and the start beep at it.
 

@@ -38,6 +38,13 @@ export function lightsSize(lights: StartLights): 'large' | 'compact' {
   return lights.yellow ? 'compact' : 'large';
 }
 
+/** Whether a start or resume is under way for a race view: the lights lie
+ * large over it, from the countdown until the green is off, also on a display
+ * that does not show them. */
+export function startUnderWay(lights: StartLights | null | undefined): boolean {
+  return lights != null && lampsShown(lights) !== null && lightsSize(lights) === 'large';
+}
+
 /** A lamp on the screen: lit in a colour, or `pause` for the yellow of a
  * pause, which flashes. */
 export type Lamp = 'off' | 'red' | 'yellow' | 'green' | 'pause';

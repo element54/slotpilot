@@ -99,15 +99,46 @@ function screenOf(input: ScreenInput): FrameScreen {
 
 /** How far race control's buttons over a view stand from the window's
  * bottom (`.commands-overlay` in ViewPage.svelte), and the gap a view
- * leaves above them, in CSS pixels. */
+ * leaves to them and to the lamps of a pause, in CSS pixels. */
 const COMMANDS_BELOW = 16;
-const COMMANDS_GAP = 8;
+const GAP = 8;
 
 /** What a view leaves free at the window's bottom for race control's
  * buttons over it, `height` CSS pixels high; nothing while they do not show
  * (`height` 0), so that the view is then as without them. */
 export function commandsRoom(height: number): number {
-  return height > 0 ? COMMANDS_BELOW + height + COMMANDS_GAP : 0;
+  return height > 0 ? COMMANDS_BELOW + height + GAP : 0;
+}
+
+/** What a view leaves free of the window for what the frame lays over it,
+ * in CSS pixels. */
+export interface ViewRoom {
+  /** At the top for the lamps of a pause. */
+  top: number;
+  /** At the bottom for race control's buttons. */
+  bottom: number;
+}
+
+/** What the frame lays over a view now. */
+export interface OverView {
+  /** Where the small lamps of a pause end, from the window's top; 0: none
+   * show. */
+  lampsEnd: number;
+  /** How high race control's buttons are; 0: none show. */
+  commands: number;
+  /** Whether a start is under way: the lights count down or are green. */
+  starting: boolean;
+}
+
+/** The room a view leaves, `before` the room it left until now. While a
+ * start is under way the view stands still, also where the lamps of the
+ * pause are gone and the buttons go at green: it keeps the room it has
+ * until the lights are off. A view opened in the countdown takes the
+ * buttons' as soon as they are measured. */
+export function viewRoom(before: ViewRoom, over: OverView): ViewRoom {
+  const bottom = commandsRoom(over.commands);
+  if (over.starting) return { top: before.top, bottom: before.bottom || bottom };
+  return { top: over.lampsEnd > 0 ? over.lampsEnd + GAP : 0, bottom };
 }
 
 /** The lanes a view shows and the frame's choice of them. */

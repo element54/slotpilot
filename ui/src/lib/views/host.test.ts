@@ -18,6 +18,7 @@ import {
   shownEntry,
   shownScreen,
   viewSource,
+  viewRoom,
   ViewHosting,
   type FrameScreen,
   type ResultShown,
@@ -564,13 +565,54 @@ describe('commandsRoom', () => {
     expect(commandsRoom(98)).toBe(122);
   });
 
-  it('is left free by every view built in that is a stack of blocks under the buttons', () => {
-    const css = readFileSync(new URL('../../views/layoutRoots.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../views/layoutRoots.css', import.meta.url), 'utf8');
+
+  it('is left free by every view built in that is a stack of blocks, as the room for the lamps', () => {
     for (const name of builtinViewNames) {
       const root = builtinLayout(name)?.root;
-      if (root === undefined || viewEntry(builtinViewId(name))?.controls !== 'overlay') continue;
+      if (root === undefined) continue;
       const rule = css.slice(css.indexOf(`\n.${root} {`)).split('}')[0];
+      expect(rule, name).toMatch(/padding-top: max\(.+, var\(--lamps-room, 0px\)\);/);
       expect(rule, name).toMatch(/padding-bottom: max\(.+, var\(--commands-room, 0px\)\);/);
     }
+  });
+});
+
+describe('viewRoom', () => {
+  const none = { top: 0, bottom: 0 };
+  const over = { lampsEnd: 0, commands: 0, starting: false };
+
+  it('is nothing with nothing over the view', () => {
+    expect(viewRoom({ top: 96, bottom: 122 }, over)).toEqual(none);
+  });
+
+  it('is left for the lamps of a pause and for the buttons, together where both show', () => {
+    expect(viewRoom(none, { ...over, lampsEnd: 88 })).toEqual({ top: 96, bottom: 0 });
+    expect(viewRoom(none, { ...over, lampsEnd: 88, commands: 98 })).toEqual({
+      top: 96,
+      bottom: 122,
+    });
+  });
+
+  it('stays as it is from the countdown until the lights are off', () => {
+    // From setup with race control's buttons, which go at green.
+    const setup = viewRoom(none, { ...over, commands: 98 });
+    const counting = viewRoom(setup, { ...over, commands: 100, starting: true });
+    expect(counting).toEqual(setup);
+    expect(viewRoom(counting, { ...over, starting: true })).toEqual(setup);
+    expect(viewRoom(counting, over)).toEqual(none);
+    // Out of a pause.
+    const paused = { top: 96, bottom: 0 };
+    expect(viewRoom(paused, { ...over, starting: true })).toEqual(paused);
+  });
+
+  it('never moves a display without buttons at a start', () => {
+    expect(viewRoom(none, { ...over, starting: true })).toEqual(none);
+  });
+
+  it('is taken for the buttons once by a view opened in the countdown', () => {
+    const opened = viewRoom(none, { ...over, commands: 98, starting: true });
+    expect(opened).toEqual({ top: 0, bottom: 122 });
+    expect(viewRoom(opened, { ...over, starting: true })).toEqual(opened);
   });
 });
