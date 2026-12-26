@@ -179,7 +179,7 @@ The buttons in the command bar change with the state of the run:
 
 **End with result**, **Discard**, **Discard heat** and **Restart** ask first, since they cannot be undone.
 
-![The command bar while a race runs: the race clock with the name of the race beside it, and the buttons Pause, End with result, Restart and Discard.](../images/race-control/practice-qualifying-race-commands.png)
+![The command bar while a race runs: the race clock with the name of the race beside it, the buttons Pause, End with result, Restart and Discard, and below them the line with the newest race events.](../images/race-control/practice-qualifying-race-commands.png)
 
 While a race or practice with rain runs or is paused, the bar also has a **Rain** or **Dry** button (see [Fuel and pit stops](fuel-and-pit-stops.md)).
 
