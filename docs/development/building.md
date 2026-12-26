@@ -69,6 +69,8 @@ It builds the UI and the service's debug binary (`cargo build -p slotpilot-serve
 - on the four lanes again: a race in which the cars burn fuel fast and one stops to refuel (the README's sports gauges), a race in heats with six drivers, the first duel of a tournament bracket (discarded), a race with tire wear in which race control calls rain, a short time race ending with the metre lap (race control's entry taken, then discarded), a race evening of practice, qualifying and race, and a driver series of those races with two rounds still ahead;
 - a track profile with an OSRP device on USB and an LED matrix as start light, never chosen, so nothing connects, and two posters it draws itself for the slide show.
 
+Short notices that would float over a page are hidden in the pictures; those in race control's command bar stay, as they have a line of their own there.
+
 A whole run takes about ten minutes. It then opens the pages and takes the pictures, stops the service and deletes the folder, so a real installation is never touched.
 
 At the end it says how many shots it took and how many of them the pages already show (a picture `![…](…images/<file>)` counts as covered, also when its marker is gone), and lists the markers still open; the comment at the top of the script says why those are missing. A marker whose text changes no longer matches its shot, which the script warns about; keep the shot's text in the script in step with the page.

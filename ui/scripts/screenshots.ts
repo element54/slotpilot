@@ -88,6 +88,9 @@ const handbookDir = join(repoDir, 'docs', 'user', 'src');
 const imagesDir = join(handbookDir, 'images');
 const readmeImagesDir = join(repoDir, 'assets', 'screenshots');
 const viewport = { width: 1280, height: 800 };
+/** Hides the notices that pop up over whatever is below them; those in race
+ * control's bar have a line of their own there and stay. */
+const hideNotices = '.notices:not(.in-bar) { display: none !important; }';
 /** Wide enough for the race page's two columns beside the side menu. */
 const raceWidth = 1440;
 /** The window of the pictures of the race view designs. */
@@ -368,7 +371,7 @@ class Camera {
     await context.addInitScript("localStorage.setItem('menu', 'closed')");
     const page = await context.newPage();
     await open(page, from.url());
-    await page.addStyleTag({ content: '.notices { display: none !important; }' });
+    await page.addStyleTag({ content: hideNotices });
     await page.evaluate('document.fonts.ready');
     await sleep(500);
     const clip = await cardShape(page, crop.around, crop.pad ?? 16);
@@ -398,7 +401,7 @@ class Camera {
   /** Pictures of `pages` taken at the same moment, as PNG data. */
   async together(pages: Page[]): Promise<Buffer[]> {
     for (const page of pages) {
-      await page.addStyleTag({ content: '.notices { display: none !important; }' });
+      await page.addStyleTag({ content: hideNotices });
       await page.evaluate('document.fonts.ready');
     }
     return Promise.all(pages.map((page) => page.screenshot()));
@@ -425,8 +428,7 @@ class Camera {
 
   async #take(page: Page, path: string, options: ShotOptions) {
     mkdirSync(dirname(path), { recursive: true });
-    // Race control's notices pop up over whatever is below them.
-    await page.addStyleTag({ content: '.notices { display: none !important; }' });
+    await page.addStyleTag({ content: hideNotices });
     const size = page.viewportSize() ?? viewport;
     const resize = options.height !== undefined || options.width !== undefined;
     if (resize) {
@@ -1319,7 +1321,7 @@ async function heatsAndBracket(
         page,
         'race-control/heats-between.png',
         'Race page between two heats, with the heat plan, the last heat and the overall standings',
-        { width: raceWidth, height: 960 },
+        { width: raceWidth, height: 1020 },
       );
     }
     await command(api, { type: 'start' });
@@ -3058,11 +3060,12 @@ async function speechSettings(camera: Camera, api: APIRequestContext, page: Page
     page,
     'race-control/speech-settings.png',
     'Admin → Settings → Speech output, General tab',
-    { height: 960 },
+    { height: 1060 },
   );
   await camera.intro(page, 'speech', {
-    // Wide enough for every column of the table.
-    window: { width: 920, height: 1000 },
+    // Wide enough for every column of the table; wider, the cut would end
+    // in the heading below it.
+    window: { width: 900, height: 1000 },
     around: ['[role=tablist]', '.data-table'],
     pad: 12,
   });
