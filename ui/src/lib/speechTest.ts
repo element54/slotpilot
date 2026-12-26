@@ -79,7 +79,7 @@ export function displayTable(saved: SavedSpeech, voices: Voice[]): SpeechTable {
       id: entry.id,
       kind: entry.kind,
       language: entry.language,
-      speaks: speaksOf(entry, voices),
+      speaks: speaksOf(entry, saved.entries, voices),
     }));
   return { ...saved, entries };
 }
@@ -156,10 +156,11 @@ export function testRows(
   });
 }
 
-/** How it went with the entry of `row`, in words; for one without a voice
- * as the table's status says it. */
+/** How it went with the entry of `row` of the table `entries`, in words; for
+ * one without a voice of its own as the table's status says it. */
 export function resultText(
   { entry, result }: TestRow,
+  entries: readonly SpeechEntry[],
   spoken: Language,
   installed: SpeechInstalled,
   t: Translate,
@@ -172,7 +173,7 @@ export function resultText(
   }
   if (result === 'unavailable') {
     const inLanguage = { ...entry, language: spoken };
-    const status = entryStatus(inLanguage, installed, [], []);
+    const status = entryStatus(inLanguage, entries, installed, [], []);
     // The list of voices may be older than the answer.
     if (status.kind !== 'ready') return statusText(status, inLanguage, t, language);
   }

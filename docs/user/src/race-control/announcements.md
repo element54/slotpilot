@@ -47,6 +47,7 @@ The column **Status** says how each entry does:
 |---|---|
 | ready | It can speak. |
 | ready for German, no voice for English | An entry for all languages has a Piper voice for some of them only. |
+| skipped: same voice as place 1 | The entry at that place is on and speaks with the same voice. If it fails, asking the same voice again would only take time. The entry is used once the other one is off or its voice is missing. For an entry for all languages the status names the languages. |
 | Piper not found, eSpeak NG not found | The program is not installed on the service's computer, or not found. |
 | voice missing | The voice chosen was deleted. The entry speaks again once the voice is back. |
 | no voice installed | No Piper voice of the language is installed. |
@@ -126,7 +127,7 @@ Then it says who spoke. The list below shows each entry of the table: how long i
 | too slow, broken off | It was not done within the time of **Next entry speaks after (seconds)**, or 15 seconds as the last entry that can speak. |
 | failed | The program ended with an error, or the browser failed or did not begin in time. |
 | paused after errors, skipped | It failed or took too long three times in a row, and is skipped for a minute. |
-| Piper not found, voice missing, no voice installed | As in the column **Status** on the **General** tab. |
+| Piper not found, voice missing, no voice installed, skipped: same voice as place 1 | As in the column **Status** on the **General** tab. |
 | only for German, switched off | It is not for the language chosen, or not on. |
 | not asked | An entry before it spoke, or the test ended before its turn. |
 

@@ -2042,6 +2042,11 @@ const de = {
     'Nicht gespeichert: Der Eintrag unter der Tabelle ist noch offen. Bitte übernehmen oder abbrechen.',
   'speech_settings.status.ready': 'bereit',
   'speech_settings.status.partly': 'bereit für {ready}, keine Stimme für {missing}',
+  'speech_settings.status.same_voice': 'übersprungen: dieselbe Stimme wie Platz {place}',
+  'speech_settings.status.same_voice_in':
+    'für {languages} übersprungen: dieselbe Stimme wie Platz {place}',
+  'speech_settings.status.ready_in': 'bereit für {languages}',
+  'speech_settings.status.missing_in': 'keine Stimme für {languages}',
   'speech_settings.status.no_engine': '{engine} nicht gefunden',
   'speech_settings.status.voice_missing': 'Stimme fehlt',
   'speech_settings.status.no_voice': 'keine Stimme installiert',

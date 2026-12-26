@@ -53,6 +53,22 @@ describe('statusText', () => {
     expect(text({ kind: 'no_engine' })).toBe('Piper nicht gefunden');
   });
 
+  it('says calmly that an entry is skipped for one with the same voice', () => {
+    const german = { language: 'de', place: 1 };
+    const of = (more: Partial<Extract<EntryStatus, { kind: 'same_voice' }>>) =>
+      text({ kind: 'same_voice', same: [german], ready: [], missing: [], ...more });
+    expect(of({})).toBe('übersprungen: dieselbe Stimme wie Platz 1');
+    expect(of({ same: [german, { language: 'en', place: 1 }] })).toBe(
+      'übersprungen: dieselbe Stimme wie Platz 1',
+    );
+    expect(of({ ready: ['en'] })).toBe(
+      'bereit für Englisch; für Deutsch übersprungen: dieselbe Stimme wie Platz 1',
+    );
+    expect(of({ missing: ['en'] })).toBe(
+      'für Deutsch übersprungen: dieselbe Stimme wie Platz 1; keine Stimme für Englisch',
+    );
+  });
+
   it('names the language of a pause where the entry has several', () => {
     const pauses = [
       { language: 'de', seconds: 42 },

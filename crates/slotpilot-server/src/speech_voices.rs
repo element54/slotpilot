@@ -33,6 +33,24 @@ pub fn entry_voice<'a>(
     })
 }
 
+/// The voice that `entry` of the table `entries` adds in `language`:
+/// [`entry_voice`], unless an entry before it that is on speaks with the very
+/// same one. Whoever comes to `entry` has just seen that voice fail, and
+/// would wait for it a second time.
+pub fn own_voice<'a>(
+    entry: &SpeechEntry,
+    entries: &[SpeechEntry],
+    language: &str,
+    voices: &'a [Voice],
+) -> Option<&'a Voice> {
+    let voice = entry_voice(entry, language, voices)?;
+    let taken = entries
+        .iter()
+        .take_while(|other| other.id != entry.id)
+        .any(|other| other.on && entry_voice(other, language, voices) == Some(voice));
+    (!taken).then_some(voice)
+}
+
 /// The languages worth looking at for `entries`: those a display can have
 /// and those that an entry or a voice is for. An engine that speaks every
 /// language has no list of its own.
@@ -47,8 +65,9 @@ pub fn known_languages(entries: &[SpeechEntry], voices: &[Voice]) -> BTreeSet<St
         .collect()
 }
 
-/// The [`known_languages`] that `entry` of the table `entries` has a voice
-/// for, sorted; `None` for the browser, as only the display knows.
+/// The [`known_languages`] that `entry` of the table `entries` has a voice of
+/// its own for ([`own_voice`]), sorted; `None` for the browser, as only the
+/// display knows.
 pub fn speaks(
     entry: &SpeechEntry,
     entries: &[SpeechEntry],
@@ -58,7 +77,7 @@ pub fn speaks(
         return None;
     }
     let languages = known_languages(entries, voices).into_iter();
-    let speaks = |language: &String| entry_voice(entry, language, voices).is_some();
+    let speaks = |language: &String| own_voice(entry, entries, language, voices).is_some();
     Some(languages.filter(speaks).collect())
 }
 
@@ -123,8 +142,34 @@ mod tests {
         assert_eq!(spoken[1], list(&[]));
         assert_eq!(spoken[2], list(&["de", "fr"]));
         assert_eq!(spoken[3], list(&["de", "en", "fr", "it"]));
+        // eSpeak NG speaks Italian already.
+        assert_eq!(spoken[4], list(&[]));
         assert_eq!(spoken[5], None);
         assert_eq!(all(&table, &[])[3], list(&[]));
+    }
+
+    #[test]
+    fn a_voice_counts_for_the_first_entry_that_is_on_only() {
+        // As an installation with one voice chosen is updated.
+        let mut table = [
+            piper("piper-de", Some("de"), Some("a")),
+            piper("piper", None, None),
+        ];
+        let voices = [
+            voice("a", Some("de")),
+            voice("b", Some("de")),
+            voice("c", Some("en")),
+        ];
+        assert_eq!(all(&table, &voices), [list(&["de"]), list(&["en"])]);
+        // Without the voice chosen the other entry has another one.
+        assert_eq!(all(&table, &voices[1..]), [list(&[]), list(&["de", "en"])]);
+        table[0].on = false;
+        assert_eq!(all(&table, &voices)[1], list(&["de", "en"]));
+        table[0] = piper("piper-de", Some("de"), Some("b"));
+        assert_eq!(all(&table, &voices), [list(&["de"]), list(&["de", "en"])]);
+        table.swap(0, 1);
+        table[1] = piper("piper-de", Some("de"), Some("a"));
+        assert_eq!(all(&table, &voices), [list(&["de", "en"]), list(&[])]);
     }
 
     #[test]

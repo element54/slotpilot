@@ -172,11 +172,39 @@ export function entryVoice(entry: SpeechEntry, language: string, voices: Voice[]
   return voicesFor(voices, language).find((voice) => voice.engine === entry.kind) ?? null;
 }
 
-/** The languages of the displays that `entry` has a voice for, as the status
- * tells them (`speaks`); `null` for the browser. */
-export function speaksOf(entry: SpeechEntry, voices: Voice[]): string[] | null {
+/** The place (from 1) of the first entry of the table `entries` before
+ * `entry` that is on and speaks `language` with the very same voice; `null`
+ * if there is none. Displays skip `entry` in that language, as it would only
+ * fail once more. */
+export function sameVoiceAt(
+  entry: SpeechEntry,
+  entries: readonly SpeechEntry[],
+  language: string,
+  voices: Voice[],
+): number | null {
+  const voice = entryVoice(entry, language, voices);
+  if (voice === null) return null;
+  const own = entries.findIndex((other) => other.id === entry.id);
+  const index = entries
+    .slice(0, Math.max(own, 0))
+    .findIndex((other) => other.on && entryVoice(other, language, voices)?.id === voice.id);
+  return index === -1 ? null : index + 1;
+}
+
+/** The languages of the displays that `entry` of the table `entries` has a
+ * voice of its own for, as the status tells them (`speaks`); `null` for the
+ * browser. */
+export function speaksOf(
+  entry: SpeechEntry,
+  entries: readonly SpeechEntry[],
+  voices: Voice[],
+): string[] | null {
   if (entry.kind === 'browser') return null;
-  return languages.filter((language) => entryVoice(entry, language, voices) !== null);
+  return languages.filter(
+    (language) =>
+      entryVoice(entry, language, voices) !== null &&
+      sameVoiceAt(entry, entries, language, voices) === null,
+  );
 }
 
 /** What a new entry begins as in its form: Piper in the UI's `language`,
@@ -253,6 +281,14 @@ export type EntryStatus =
   | { kind: 'ready' }
   /** Piper for every language, with voices for some of them. */
   | { kind: 'partly'; ready: string[]; missing: string[] }
+  /** An entry before it, at `place`, speaks some or all of its languages
+   * with the same voice, so it is skipped there. */
+  | {
+      kind: 'same_voice';
+      same: { language: string; place: number }[];
+      ready: string[];
+      missing: string[];
+    }
   /** The program was not found. */
   | { kind: 'no_engine' }
   /** The voice chosen is not installed (any more). */
@@ -267,11 +303,13 @@ export type EntryStatus =
 const engineFound = (kind: SpeechKind, engines: SpeechInstalled['engines']) =>
   kind === 'browser' || (kind === 'piper' ? engines.piper : engines.espeak);
 
-/** How `entry` does, saved or not. An entry for every language is judged by
- * the languages a display can have. `paused` is what the service says of
- * the entries `saved`, so it does not hold for one changed since. */
+/** How `entry` of the table `entries` does, saved or not. An entry for every
+ * language is judged by the languages a display can have. `paused` is what
+ * the service says of the entries `saved`, so it does not hold for one
+ * changed since. */
 export function entryStatus(
   entry: SpeechEntry,
+  entries: readonly SpeechEntry[],
   { engines, voices }: SpeechInstalled,
   paused: readonly PausedEntry[],
   saved: readonly SpeechEntry[],
@@ -287,13 +325,22 @@ export function entryStatus(
       ? { kind: 'voice_missing', voice: entry.voice }
       : { kind: 'no_voice' };
   }
+  const same = ready.flatMap((language) => {
+    const place = sameVoiceAt(entry, entries, language, voices);
+    return place === null ? [] : [{ language, place }];
+  });
   const asSaved = saved.some(
     (other) => other.id === entry.id && isSame(draftOf(other), draftOf(entry)),
   );
   const pauses = paused
     .filter((pause) => asSaved && pause.entry === entry.id && speaks(pause.language))
+    .filter(({ language }) => sameVoiceAt(entry, entries, language, voices) === null)
     .map(({ language, seconds }) => ({ language, seconds }));
   if (pauses.length > 0) return { kind: 'paused', pauses };
+  if (same.length > 0) {
+    const own = ready.filter((language) => !same.some((other) => other.language === language));
+    return { kind: 'same_voice', same, ready: own, missing };
+  }
   return missing.length > 0 ? { kind: 'partly', ready, missing } : { kind: 'ready' };
 }
 

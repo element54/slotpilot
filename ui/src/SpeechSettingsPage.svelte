@@ -463,7 +463,13 @@
                 <span class="mono voice">{entry.voice}</span>
               {/if}
             {:else if column.id === 'status'}
-              {@const status = entryStatus(entry, installed, paused, saved?.entries ?? [])}
+              {@const status = entryStatus(
+                entry,
+                choice?.entries ?? [],
+                installed,
+                paused,
+                saved?.entries ?? [],
+              )}
               {@const speaks = entry.on && choice?.speak}
               <span
                 class={{

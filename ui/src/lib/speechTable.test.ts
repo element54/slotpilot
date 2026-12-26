@@ -240,16 +240,29 @@ describe('entryVoice', () => {
 describe('speaksOf', () => {
   it('has the languages of the displays with a voice', () => {
     const voices = [eva, siwis, ng];
-    expect(speaksOf(piper('a', null), voices)).toEqual(['de']);
-    expect(speaksOf(piper('a', 'de', 'gone'), voices)).toEqual([]);
-    expect(speaksOf(espeak('a'), voices)).toEqual(['de', 'en']);
-    expect(speaksOf(browser(), voices)).toBeNull();
+    const speaks = (entry: SpeechEntry) => speaksOf(entry, [entry], voices);
+    expect(speaks(piper('a', null))).toEqual(['de']);
+    expect(speaks(piper('a', 'de', 'gone'))).toEqual([]);
+    expect(speaks(espeak('a'))).toEqual(['de', 'en']);
+    expect(speaks(browser())).toBeNull();
+  });
+
+  // The cases of `speech_voices.rs`.
+  it('leaves out what an entry before it, that is on, speaks with the same voice', () => {
+    const voices = [eva, kerstin, amy];
+    const all = (...entries: SpeechEntry[]) =>
+      entries.map((entry) => speaksOf(entry, entries, voices));
+    const any = piper('any', null);
+    expect(all(piper('a', 'de', 'eva'), any)).toEqual([['de'], ['en']]);
+    expect(all(off(piper('a', 'de', 'eva')), any)[1]).toEqual(['de', 'en']);
+    expect(all(piper('a', 'de', 'kerstin'), any)).toEqual([['de'], ['de', 'en']]);
+    expect(all(any, piper('a', 'de', 'eva'))).toEqual([['de', 'en'], []]);
   });
 });
 
 describe('entryStatus', () => {
   const status = (entry: SpeechEntry, there: SpeechInstalled, paused: PausedEntry[] = []) =>
-    entryStatus(entry, there, paused, [entry]);
+    entryStatus(entry, [entry], there, paused, [entry]);
 
   it('is ready with a voice for its language, or for each of the displays', () => {
     expect(status(piper('a', 'de'), installed(eva))).toEqual({ kind: 'ready' });
@@ -298,11 +311,26 @@ describe('entryStatus', () => {
     expect(status(piper('a', 'de', 'gone'), there, paused).kind).toBe('voice_missing');
   });
 
+  it('says where an entry before it has the same voice', () => {
+    const first = piper('a', 'de', 'eva');
+    const any = piper('any', null);
+    const entries = [browser(), first, any];
+    const paused = [{ entry: 'any', language: 'de', seconds: 41 }];
+    const now = (...voices: Voice[]) =>
+      entryStatus(any, entries, installed(...voices), paused, entries);
+    const same = [{ language: 'de', place: 2 }];
+    expect(now(eva, amy)).toEqual({ kind: 'same_voice', same, ready: ['en'], missing: [] });
+    expect(now(eva)).toEqual({ kind: 'same_voice', same, ready: [], missing: ['en'] });
+    expect(entryStatus(first, entries, installed(eva), [], entries)).toEqual({ kind: 'ready' });
+    // Without the voice chosen the entry is needed, and its pause counts.
+    expect(now(kerstin, amy).kind).toBe('paused');
+  });
+
   it('is not paused once changed, as the pause was that of the saved entry', () => {
     const paused = [{ entry: 'a', language: 'de', seconds: 41 }];
     const saved = [piper('a', 'de', 'eva')];
     const there = installed(eva, kerstin);
-    const now = (entry: SpeechEntry) => entryStatus(entry, there, paused, saved).kind;
+    const now = (entry: SpeechEntry) => entryStatus(entry, [entry], there, paused, saved).kind;
     expect(now(piper('a', 'de', 'eva'))).toBe('paused');
     expect(now(piper('a', 'de', 'kerstin'))).toBe('ready');
   });

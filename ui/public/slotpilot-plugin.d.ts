@@ -2069,7 +2069,8 @@ export type SpeechEntryNotice = {
   /** @description The only language it speaks; `null`: every one it can. */
   language: string | null;
   /**
-   * @description The languages it has a voice for now, by their codes; a display need
+   * @description The languages it has a voice for now, by their codes, without those
+   *     that an entry before it speaks with the very same voice; a display need
    *     not ask it for another of the languages displays have. `null` for the
    *     browser: only the display knows.
    */

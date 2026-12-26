@@ -154,6 +154,7 @@ describe('resultText', () => {
   const text = (entry: SpeechEntry, result: TestResult, found = true) =>
     resultText(
       { entry, place: 1, result },
+      [entry],
       'de',
       { engines: { piper: found, espeak: true }, voices: [] },
       t,
@@ -169,6 +170,29 @@ describe('resultText', () => {
     expect(text(piper, 'unavailable')).toBe('no voice installed');
     expect(text(piper, 'unavailable', false)).toBe('Piper not found');
     expect(text({ ...piper, language: 'de', voice: 'gone' }, 'unavailable')).toBe('voice missing');
+  });
+});
+
+describe('a test where two entries have the same voice', () => {
+  const chosen: SpeechEntry = {
+    id: 'piper-de',
+    on: true,
+    language: 'de',
+    kind: 'piper',
+    voice: german.id,
+  };
+
+  it('asks that voice once and says why not again', async () => {
+    const settings = saved(chosen, piper, espeak);
+    const slow = new ApiError('speech_failed', undefined, { reason: 'timeout' });
+    const { asked, rows, results } = await run(settings, { 'piper-de': slow });
+    expect(asked).toEqual(['piper-de once', 'espeak-ng once']);
+    expect(results).toEqual(['timeout', 'unavailable', 'spoken']);
+    const installed = { engines: { piper: true, espeak: true }, voices: [german, every] };
+    expect(resultText(rows[1], settings.entries, 'de', installed, t, 'en')).toBe(
+      'skipped: same voice as place 1',
+    );
+    expect(tookMs(rows[1])).toBeNull();
   });
 });
 

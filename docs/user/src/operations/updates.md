@@ -274,6 +274,8 @@ Who speaks the announcements is now a table: the first entry that can speak a di
 
 A chosen voice that is no longer installed keeps its entry, with the status **voice missing**. The next entry speaks, as the first voice installed did before.
 
+Where the entry **Piper** for all languages finds the voice of an entry above it, its status says **skipped: same voice as place 1**. Leave it in the table: it speaks if that voice is ever missing.
+
 The muted events, the short forms, the pronunciations and **Prepare announcements ahead** stay as they were. The tab **Piper** is gone, since each entry has its voice; **Install voices** is now called **Piper voices**.
 
 What may sound different:

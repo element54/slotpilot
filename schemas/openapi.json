@@ -22102,7 +22102,7 @@
             ]
           },
           "speaks": {
-            "description": "The languages it has a voice for now, by their codes; a display need\nnot ask it for another of the languages displays have. `null` for the\nbrowser: only the display knows.",
+            "description": "The languages it has a voice for now, by their codes, without those\nthat an entry before it speaks with the very same voice; a display need\nnot ask it for another of the languages displays have. `null` for the\nbrowser: only the display knows.",
             "items": {
               "type": "string"
             },
@@ -53974,7 +53974,7 @@
                 }
               }
             },
-            "description": "Nobody speaks the language, or the entry does not (`speech_unavailable`), too many announcements wait (`speech_busy`), or it was not spoken: too late, an error or the entry is paused (`speech_failed` with `reason` `timeout`, `error` or `paused`)"
+            "description": "Nobody speaks the language, or the entry does not, or only with the voice of one before it (`speech_unavailable`), too many announcements wait (`speech_busy`), or it was not spoken: too late, an error or the entry is paused (`speech_failed` with `reason` `timeout`, `error` or `paused`)"
           }
         },
         "summary": "Speak a text",

@@ -506,7 +506,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### speech_unavailable
 
-**503 Service Unavailable.** The service has no speech engine or no voice for the language; with `entry`, that entry of the speech table has none.
+**503 Service Unavailable.** The service has no speech engine or no voice for the language; with `entry`, that entry of the speech table has none, or only the voice of an entry before it.
 
 ### test_not_running
 

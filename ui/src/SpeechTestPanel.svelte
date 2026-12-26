@@ -203,7 +203,7 @@
           {/if}
         {:else}
           {@const took = tookMs(row)}
-          {resultText(row, by.spoken, installed, t, language)}
+          {resultText(row, by.saved.entries, by.spoken, installed, t, language)}
           {#if took !== null}
             <small class="cell-detail">
               {t('speech_test.after', { time: spokenSeconds(took, language) })}

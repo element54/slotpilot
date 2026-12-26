@@ -134,7 +134,8 @@ fn internal(error: tokio::task::JoinError) -> ApiError {
         (status = NOT_FOUND, description = "No such entry of the service that is on \
                                             (`unknown_speech_entry`)"),
         (status = SERVICE_UNAVAILABLE, description = "Nobody speaks the language, or the \
-                                                      entry does not \
+                                                      entry does not, or only with the \
+                                                      voice of one before it \
                                                       (`speech_unavailable`), too many \
                                                       announcements wait (`speech_busy`), or \
                                                       it was not spoken: too late, an error \

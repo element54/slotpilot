@@ -14493,7 +14493,8 @@ export interface components {
       /** @description The only language it speaks; `null`: every one it can. */
       language: string | null;
       /**
-       * @description The languages it has a voice for now, by their codes; a display need
+       * @description The languages it has a voice for now, by their codes, without those
+       *     that an entry before it speaks with the very same voice; a display need
        *     not ask it for another of the languages displays have. `null` for the
        *     browser: only the display knows.
        */
@@ -31155,7 +31156,7 @@ export interface operations {
           };
         };
       };
-      /** @description Nobody speaks the language, or the entry does not (`speech_unavailable`), too many announcements wait (`speech_busy`), or it was not spoken: too late, an error or the entry is paused (`speech_failed` with `reason` `timeout`, `error` or `paused`) */
+      /** @description Nobody speaks the language, or the entry does not, or only with the voice of one before it (`speech_unavailable`), too many announcements wait (`speech_busy`), or it was not spoken: too late, an error or the entry is paused (`speech_failed` with `reason` `timeout`, `error` or `paused`) */
       503: {
         headers: {
           [name: string]: unknown;

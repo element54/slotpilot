@@ -94,6 +94,39 @@ export function entryName(
   return `${t(`speech_settings.kind.${entry.kind}`)}, ${speaks}`;
 }
 
+/** What to say of an entry with the voice of one before it: first the
+ * languages it has a voice of its own for. */
+function sameVoiceText(
+  { same, ready, missing }: Extract<EntryStatus, { kind: 'same_voice' }>,
+  t: Translate,
+  language: Language,
+): string {
+  const places = [...new Set(same.map(({ place }) => place))];
+  if (places.length === 1 && ready.length === 0 && missing.length === 0) {
+    return t('speech_settings.status.same_voice', { place: places[0] });
+  }
+  const parts = places.map((place) =>
+    t('speech_settings.status.same_voice_in', {
+      languages: languageNames(
+        same.filter((other) => other.place === place).map((other) => other.language),
+        language,
+      ),
+      place,
+    }),
+  );
+  if (ready.length > 0) {
+    parts.unshift(
+      t('speech_settings.status.ready_in', { languages: languageNames(ready, language) }),
+    );
+  }
+  if (missing.length > 0) {
+    parts.push(
+      t('speech_settings.status.missing_in', { languages: languageNames(missing, language) }),
+    );
+  }
+  return parts.join('; ');
+}
+
 /** How an entry `of` this kind does, in words. */
 export function statusText(
   status: EntryStatus,
@@ -107,6 +140,8 @@ export function statusText(
         ready: languageNames(status.ready, language),
         missing: languageNames(status.missing, language),
       });
+    case 'same_voice':
+      return sameVoiceText(status, t, language);
     case 'no_engine':
       return t('speech_settings.status.no_engine', {
         engine: t(`speech_settings.kind.${of.kind}`),

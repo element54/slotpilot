@@ -108,7 +108,7 @@ The display goes through the table ([below](#what-a-display-speaks)), as only it
 
 | Answer | Why |
 |---|---|
-| `speech_unavailable` | the engine or the voice is missing, or the entry is for another language |
+| `speech_unavailable` | the engine or the voice is missing, the entry is for another language, or an entry before it has the same voice |
 | `speech_failed`, `reason` `timeout` | not done `fallback_after_s` after the request came in, waiting behind others included |
 | `speech_failed`, `reason` `error` | the engine failed |
 | `speech_failed`, `reason` `paused` | it failed too often lately and was not asked |
@@ -116,6 +116,7 @@ The display goes through the table ([below](#what-a-display-speaks)), as only it
 | `unknown_speech_entry` | no entry of the service with that id is on; the table may just have changed |
 
 - A voice that is missing is not replaced by another of the same entry: that is what the next entry is for.
+- An entry whose voice for a language is that of an entry before it that is on does not count for that language (`own_voice` in `speech_voices.rs`): it is left out of `speaks` and answers `speech_unavailable`. A table made of former settings often has such a pair, "German: voice A" and "all languages, automatic", and a display would wait for the same voice twice. The entry stays in the table, as it is needed once voice A is missing.
 - A display with nobody to ask after an entry says so with `last=1`. The entry then has 15 s and is asked even if it is paused.
 - The service counts the failures (`speech_health.rs`), by entry and language and for all displays together: the third run in a row that fails or takes too long pauses the entry for a minute. After it one text tries it. Success ends the count. Time lost behind others, requests without `entry` and speech prepared ahead count for nothing. A paused entry still gives out what is in the cache.
 - Laps shorter than `fallback_after_s` break off every request before its time is up, so an engine that hangs would never fail. Therefore the time an entry worked for texts broken off adds up, by language, until it speaks; whenever that makes up the entry's limit (`fallback_after_s`, or 15 s with `last=1`), it is one failure and the sum starts again, as it does with a pause. Waiting behind others and work for speech prepared ahead do not add up, and displays that all leave the same text count its time once. A try after a pause that is broken off passes to the next text: all tries together have the limit once, then the next minute begins.
@@ -128,7 +129,7 @@ The general tab edits the table: a `DataTable` without search or sorting, `Speec
 
 - `entriesProblem` and `draftProblem` check by the rules of `check_entries` in `speech_entries.rs`. Change both together; their tests have the same cases.
 - `addEntry` and `changeEntry` edit it. An entry gets its id once (`newEntryId`: `piper`, `piper-2` …) and keeps it.
-- `entryStatus` says how an entry does, from the engines and voices found, so for unsaved rows too. Only the pauses come from the service, asked again every 3 s with the cache's size, and they count only for an entry as it was saved.
+- `entryStatus` says how an entry does, from the engines and voices found, so for unsaved rows too. Only the pauses come from the service, asked again every 3 s with the cache's size, and they count only for an entry as it was saved. `sameVoiceAt` finds the entry before it with the same voice by the rule of `own_voice`; change both together.
 - `tableWarnings` says what is wrong as a whole, e.g. a language of the displays that only their browser speaks. It does not know `speak`, so the page asks it only while announcements are spoken. `tableNotes` makes warnings only of what leaves a display silent; a computer without Piper, usual on Windows, is a `.hint`.
 - `trialOf` says in which language and voice **Listen** tries an entry, saved or not. It asks `/api/speech` with `voice`, so it counts for no pause.
 

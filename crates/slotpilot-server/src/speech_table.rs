@@ -20,7 +20,7 @@ use crate::speech_engine::Voice;
 use crate::speech_health::{Change, Health, Paused, Verdict};
 use crate::speech_late::{Late, LateText};
 use crate::speech_queue::{Caller, Patience};
-use crate::speech_voices::entry_voice;
+use crate::speech_voices::{entry_voice, own_voice};
 
 /// How long the last entry a display can ask may take, in seconds: nobody
 /// would speak in its place.
@@ -163,7 +163,8 @@ impl SpeechTable {
             .find(|entry| entry.id == request.entry)
             .filter(|entry| entry.on && entry.kind != SpeechEntryKind::Browser)
             .ok_or(SpeechError::UnknownEntry)?;
-        let voice = entry_voice(entry, language, &self.speech().voices())
+        let entries = &basis.settings.entries;
+        let voice = own_voice(entry, entries, language, &self.speech().voices())
             .cloned()
             .ok_or(SpeechError::Unavailable)?;
         if let Some(path) = self.speech().finished(&voice, language, text, keep)? {
@@ -459,6 +460,22 @@ pub mod tests {
         let answer = f.table.speak(&request("any", "Deutsch", "Start"));
         assert!(matches!(answer, Err(SpeechError::BadLanguage)));
         assert!(f.steps.none_left());
+    }
+
+    #[test]
+    fn an_entry_with_the_voice_of_one_before_it_is_not_asked_for_it() {
+        let f = fixture();
+        let chosen = entry("piper-de", Some("de"), piper(Some("de_DE-a")));
+        f.settings.lock_or_recover().entries = vec![chosen, entry("piper", None, piper(None))];
+        let answer = f.table.speak(&request("piper", "de", "Start"));
+        assert!(matches!(answer, Err(SpeechError::Unavailable)));
+        assert!(f.steps.none_left());
+        assert!(run_of(&f, "piper-de", "de").contains("de_DE-a.onnx"));
+        assert!(run_of(&f, "piper", "en").contains("en_GB-a.onnx"));
+        // Once the voice chosen is missing, the other entry is needed.
+        let voices = f.folder.path().join("voices/de");
+        fs::remove_file(voices.join("de_DE-a.onnx")).unwrap();
+        assert!(run_of(&f, "piper", "de").contains("de_DE-b.onnx"));
     }
 
     #[test]
