@@ -4644,8 +4644,10 @@ export interface paths {
      * @description The text spoken by the service (Piper or eSpeak NG) as WAV, for the
      *     displays. With `entry` one entry of the speech table speaks, in the time
      *     the speech settings give it, or the answer says why not and the display
-     *     asks the next one. An entry that failed three times in a row in a language
-     *     is paused there for a minute: it gives out only what it spoke before.
+     *     asks the next one. After an entry failed three times in a row in a
+     *     language, the service has it say a short text of its own. If that fails
+     *     too, the entry is paused there and gives out only what it spoke before,
+     *     until such a text, tried once a minute, goes well.
      *
      *     Role: none.
      */
@@ -11368,7 +11370,8 @@ export interface components {
       language: string;
       /**
        * Format: int64
-       * @description How long it still is, rounded up.
+       * @description How long until the service tries it again, rounded up; 0 while it
+       *     does.
        */
       seconds: number;
     };

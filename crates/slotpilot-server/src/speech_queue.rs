@@ -10,6 +10,8 @@
 //! - Announcements come before speech prepared ahead: they stop a
 //!   preparation under way, unless it makes the very text they need. The
 //!   preparation is told ([`SpeechError::Interrupted`]) and tries again.
+//! - A probe ([`Keep::Probe`]) gives way like a preparation, unless it is
+//!   firm: then it comes next and is not stopped by others.
 //!
 //! The engine works on a thread of the queue's own, which lives while there
 //! is work. It also waits for the end of what was stopped and removes what
@@ -35,6 +37,8 @@ pub enum Patience {
     Engine(Duration),
     /// So long in all since it was asked, waiting behind others included.
     InAll { asked: Instant, limit: Duration },
+    /// So long for its turn, then so long for the engine.
+    Turn { wait: Duration, limit: Duration },
 }
 
 impl Patience {
@@ -42,7 +46,7 @@ impl Patience {
     /// judged by how the run goes.
     fn judges(self) -> bool {
         match self {
-            Patience::InAll { .. } => true,
+            Patience::InAll { .. } | Patience::Turn { .. } => true,
             Patience::Engine(_) => false,
         }
     }
@@ -131,15 +135,20 @@ pub struct Order {
 }
 
 impl Order {
-    /// The finished speech, if it is there already.
+    /// The finished speech, if it is there already; a probe is to run the
+    /// engine and has none.
     pub fn finished(&self) -> Option<PathBuf> {
+        if self.keep.is_probe() {
+            return None;
+        }
         [&self.path, &self.prepared]
             .into_iter()
             .find(|path| path.is_file())
             .cloned()
     }
 
-    /// Runs the engine; leaves the whole file or none.
+    /// Runs the engine; leaves the whole file or none, and of a probe
+    /// nothing.
     fn make(&self, stop: &Stop) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
@@ -149,6 +158,7 @@ impl Order {
         let result = catch_unwind(AssertUnwindSafe(|| self.utterance.speak(part, stop)))
             .unwrap_or_else(|_| Err(io::Error::other("the engine panicked")))
             .and_then(|()| match fs::metadata(part) {
+                Ok(meta) if meta.len() > 0 && self.keep.is_probe() => fs::remove_file(part),
                 Ok(meta) if meta.len() > 0 => fs::rename(part, &self.path),
                 _ => Err(io::Error::other("the engine wrote no audio")),
             });
@@ -166,7 +176,8 @@ impl Order {
 enum Outcome {
     /// It was there when its turn came.
     Found(PathBuf),
-    Made(PathBuf),
+    /// Made now, with how long the engine took.
+    Made(PathBuf, Duration),
     Failed(String),
     /// Stopped for an announcement.
     Interrupted,
@@ -180,14 +191,14 @@ struct Run {
     started: Option<Instant>,
     /// Since when announcements for an entry have waited for it.
     needed: Option<Instant>,
-    /// Other announcements were before it when it was asked for.
+    /// Others were before it when it was asked for, or came before it since.
     behind: bool,
     /// The announcements waiting for it.
     announcements: usize,
     /// Those of them that are for an entry of the speech table
     /// ([`Patience::judges`]).
     judging: usize,
-    /// The preparations waiting for it.
+    /// The preparations and probes waiting for it.
     preparations: usize,
     outcome: Option<Outcome>,
     /// Somebody was told how it went ([`Spoken::reports`]).
@@ -205,7 +216,7 @@ impl Run {
 
     /// Whether a request is one to learn how the entry does.
     fn judged_by(keep: Keep, patience: Patience) -> bool {
-        keep.is_announcement() && patience.judges()
+        (keep.is_announcement() || keep.is_probe()) && patience.judges()
     }
 
     fn deserted(&self) -> bool {
@@ -215,6 +226,11 @@ impl Run {
     /// An announcement waits for it.
     fn urgent(&self) -> bool {
         self.outcome.is_none() && self.announcements > 0
+    }
+
+    /// A probe that waits no longer for the announcements.
+    fn firm(&self) -> bool {
+        self.outcome.is_none() && self.order.keep == (Keep::Probe { firm: true })
     }
 
     /// How long the engine has worked for the entry whose announcements wait
@@ -235,8 +251,8 @@ impl Run {
         same && self.outcome.is_none() && !self.stop.is_set()
     }
 
-    /// Whether to tell this request how the run went: the first
-    /// announcement for an entry that learns it. Others would keep it to
+    /// Whether to tell this request how the run went: the first for an entry
+    /// that learns it. Others would keep it to
     /// themselves.
     fn report(&mut self, judges: bool) -> bool {
         judges && !std::mem::replace(&mut self.reported, true)
@@ -275,13 +291,19 @@ impl State {
             Some(run) => run.id,
             None => {
                 self.next_id += 1;
+                let firm = order.keep == (Keep::Probe { firm: true });
+                if firm {
+                    // It comes before them.
+                    let waiting = self.runs.iter_mut().filter(|run| run.started.is_none());
+                    waiting.for_each(|run| run.behind = true);
+                }
                 self.runs.push(Run {
                     id: self.next_id,
                     order,
                     stop: Arc::default(),
                     started: None,
                     needed: None,
-                    behind: self.runs.iter().any(Run::urgent),
+                    behind: !firm && self.runs.iter().any(|run| run.urgent() || run.firm()),
                     announcements: 0,
                     judging: 0,
                     preparations: 0,
@@ -319,7 +341,8 @@ impl State {
         self.give_way();
     }
 
-    /// Stops a preparation under way if an announcement waits behind it.
+    /// Stops a preparation under way if an announcement or a firm probe
+    /// waits behind it.
     fn give_way(&mut self) {
         let Some(running) = self.running else {
             return;
@@ -327,21 +350,22 @@ impl State {
         if self
             .runs
             .iter()
-            .any(|run| run.id != running && run.urgent())
+            .any(|run| run.id != running && (run.urgent() || run.firm()))
         {
             let run = self.run(running);
-            if run.announcements == 0 {
+            if run.announcements == 0 && !run.firm() {
                 run.stop.set();
             }
         }
     }
 
-    /// The run whose turn it is: announcements first.
+    /// The run whose turn it is: a firm probe, then announcements.
     fn next(&mut self) -> Option<&mut Run> {
         let index = self
             .runs
             .iter()
-            .position(Run::urgent)
+            .position(Run::firm)
+            .or_else(|| self.runs.iter().position(Run::urgent))
             .or_else(|| self.runs.iter().position(|run| run.outcome.is_none()))?;
         Some(&mut self.runs[index])
     }
@@ -379,6 +403,23 @@ impl Queue {
     /// The announcements waiting for speech, the one being made included.
     pub fn announcements(&self) -> usize {
         self.state.lock_or_recover().announcements()
+    }
+
+    /// How many of the runs not begun yet had others before them.
+    #[cfg(test)]
+    pub fn behind(&self) -> usize {
+        let state = self.state.lock_or_recover();
+        let runs = state.runs.iter();
+        runs.filter(|run| run.started.is_none() && run.behind)
+            .count()
+    }
+
+    /// The runs not done yet.
+    #[cfg(test)]
+    pub fn waiting(&self) -> usize {
+        let state = self.state.lock_or_recover();
+        let runs = state.runs.iter();
+        runs.filter(|run| run.outcome.is_none()).count()
     }
 
     #[cfg(test)]
@@ -471,12 +512,10 @@ impl Queue {
             // The outcome before the time: this thread may wake up late.
             if let Some(outcome) = run.outcome.clone() {
                 let result = match outcome {
-                    Outcome::Found(path) => Ok(Spoken {
+                    Outcome::Found(path) => Ok(Spoken::there(path)),
+                    Outcome::Made(path, took) => Ok(Spoken {
                         path,
-                        reports: false,
-                    }),
-                    Outcome::Made(path) => Ok(Spoken {
-                        path,
+                        took,
                         reports: run.report(judges),
                     }),
                     Outcome::Failed(message) => Err(SpeechError::Failed(Failure {
@@ -492,6 +531,10 @@ impl Queue {
             let deadline = match patience {
                 Patience::Engine(limit) => run.started.map(|started| started.max(asked) + limit),
                 Patience::InAll { asked, limit } => Some(asked + limit),
+                Patience::Turn { wait, limit } => Some(match run.started {
+                    Some(started) => started + limit,
+                    None => asked + wait,
+                }),
             };
             let now = Instant::now();
             state = match deadline {
@@ -506,6 +549,7 @@ impl Queue {
                     // The engine is to blame only if it had all the time.
                     let had_all = match patience {
                         Patience::Engine(_) => true,
+                        Patience::Turn { .. } => run.started.is_some(),
                         Patience::InAll { limit, .. } => {
                             !run.behind || run.started.is_some_and(|started| now >= started + limit)
                         }
@@ -539,7 +583,8 @@ impl Queue {
                 state.working = false;
                 return;
             };
-            run.started = Some(Instant::now());
+            let begun = Instant::now();
+            run.started = Some(begun);
             let (id, order, stop) = (run.id, run.order.clone(), run.stop.clone());
             state.running = Some(id);
             drop(state);
@@ -549,7 +594,7 @@ impl Queue {
                 // Made since it was asked for.
                 Some(path) => Outcome::Found(path),
                 None => match order.make(&stop) {
-                    Ok(()) => Outcome::Made(order.path),
+                    Ok(()) => Outcome::Made(order.path, begun.elapsed()),
                     // Whoever still waits for a stopped run is a
                     // preparation.
                     Err(_) if stop.is_set() => Outcome::Interrupted,
@@ -929,6 +974,131 @@ mod tests {
         step.succeed();
         let path = now.join().unwrap().unwrap().path;
         assert_eq!(files(&folder.path().join(CACHE_FOLDER)), [path]);
+    }
+
+    /// Probes Piper on a thread of its own, waiting for its turn as long as
+    /// it takes.
+    fn probing(speech: &Speech, firm: bool) -> JoinHandle<Answer> {
+        let patience = Patience::Turn {
+            wait: LONG,
+            limit: LONG,
+        };
+        asking(speech, PIPER, "probe", Keep::Probe { firm }, patience)
+    }
+
+    #[test]
+    fn a_probe_runs_the_engine_each_time_and_leaves_no_file() {
+        let (speech, steps, folder) = both();
+        for firm in [false, true, false] {
+            let probe = probing(&speech, firm);
+            steps.next().succeed();
+            assert!(probe.join().unwrap().unwrap().reports);
+        }
+        assert!(files(&folder.path().join(CACHE_FOLDER)).is_empty());
+        assert!(speech.idle());
+    }
+
+    #[test]
+    fn a_probe_gives_way_to_announcements_unless_it_is_firm() {
+        let (speech, steps, _folder) = both();
+        let probe = probing(&speech, false);
+        let running = steps.next();
+        let first = asking(&speech, PIPER, "first", Keep::Once, long());
+        running.wait_until_stopped();
+        assert!(matches!(
+            probe.join().unwrap(),
+            Err(SpeechError::Interrupted)
+        ));
+        let running = steps.next();
+        assert_eq!(running.job.stdin, "first");
+        let second = asking(&speech, PIPER, "second", Keep::Once, long());
+        until(|| speech.announcements(Engine::Piper) == 2);
+        // It does not stop an announcement, but comes before the next one.
+        let probe = probing(&speech, true);
+        until(|| speech.waiting(Engine::Piper) == 3);
+        assert!(!running.stop.is_set());
+        running.succeed();
+        first.join().unwrap().unwrap();
+        let running = steps.next();
+        assert_eq!(running.job.stdin, "probe");
+        let third = asking(&speech, PIPER, "third", Keep::Once, long());
+        until(|| speech.announcements(Engine::Piper) == 2);
+        assert!(!running.stop.is_set());
+        running.succeed();
+        assert!(probe.join().unwrap().unwrap().reports);
+        for (asked, text) in [(second, "second"), (third, "third")] {
+            let step = steps.next();
+            assert_eq!(step.job.stdin, text);
+            step.succeed();
+            asked.join().unwrap().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_firm_probe_stops_a_preparation() {
+        let (speech, steps, _folder) = both();
+        let ahead = asking(&speech, PIPER, "ahead", Keep::Prepared, long());
+        let preparing = steps.next();
+        let probe = probing(&speech, true);
+        preparing.wait_until_stopped();
+        assert!(matches!(
+            ahead.join().unwrap(),
+            Err(SpeechError::Interrupted)
+        ));
+        steps.next().succeed();
+        probe.join().unwrap().unwrap();
+    }
+
+    #[test]
+    fn a_probe_counts_the_time_of_the_engine_only() {
+        let (speech, steps, _folder) = both();
+        let short = Duration::from_millis(50);
+        let first = asking(&speech, PIPER, "first", Keep::Once, long());
+        let running = steps.next();
+        // It had no turn, so it says nothing of the engine.
+        let patience = Patience::Turn {
+            wait: short,
+            limit: LONG,
+        };
+        let answer = ask(
+            &speech,
+            PIPER,
+            "probe",
+            Keep::Probe { firm: false },
+            patience,
+        );
+        assert!(!failure(answer).reports);
+        let patience = Patience::Turn {
+            wait: LONG,
+            limit: short,
+        };
+        let probe = asking(
+            &speech,
+            PIPER,
+            "probe",
+            Keep::Probe { firm: true },
+            patience,
+        );
+        until(|| speech.waiting(Engine::Piper) == 2);
+        std::thread::sleep(2 * short);
+        assert!(!probe.is_finished());
+        running.succeed();
+        first.join().unwrap().unwrap();
+        // The engine hangs.
+        steps.next().wait_until_stopped();
+        let failure = failure(probe.join().unwrap());
+        assert_eq!(failure.reason, FailureReason::Timeout);
+        assert!(failure.reports);
+    }
+
+    #[test]
+    fn time_lost_to_a_probe_does_not_count_against_the_engine() {
+        let (speech, steps, _folder) = both();
+        let probe = probing(&speech, true);
+        let probed = steps.next();
+        assert!(!failure(ask(&speech, PIPER, "while", Keep::Once, soon())).reports);
+        probed.succeed();
+        probe.join().unwrap().unwrap();
     }
 
     #[test]

@@ -48,6 +48,7 @@ Each engine has a queue of its own (`speech_queue.rs`), so a slow or hanging one
 - A display that breaks off its request, e.g. because a newer announcement makes it needless, gives up at once: axum drops the handler when the connection closes, and with it `Connected` (`speech_api.rs`), which tells the queue that the `Caller` has gone. So the next text begins, unless others wait for the same one. Such a request (`SpeechError::Gone`) is no failure by itself, though the time the engine worked for it adds up ([below](#speech-table)), and it is not noted as too late. Behind a proxy that keeps its connection to the service open, the request runs on until its time is up.
 - Announcements stop a preparation under way in the same engine, unless it is making the text they need; that they wait for.
 - Of all the announcements that share a run, one is told to report how it went (`reports` of `Spoken` and `Failure`), so a run counts once. It is always one for an entry (`InAll`): a request that names none would keep the report to itself. Speech from the cache, and time that ran out behind others, is not reported.
+- A probe of the service ([below](#speech-table)) gives way to announcements as a preparation does, once. The second try is firm: it comes next after the run under way, and announcements wait for it. Time they lose to it is time lost behind others.
 - `Speech::forget_cache` waits for every engine and lets none begin until the cache is cleared.
 
 Speech is cached in `<data dir>/speech-cache/`:
@@ -118,8 +119,14 @@ The display goes through the table ([below](#what-a-display-speaks)), as only it
 - A voice that is missing is not replaced by another of the same entry: that is what the next entry is for.
 - An entry whose voice for a language is that of an entry before it that is on does not count for that language (`own_voice` in `speech_voices.rs`): it is left out of `speaks` and answers `speech_unavailable`. A table made of former settings often has such a pair, "German: voice A" and "all languages, automatic", and a display would wait for the same voice twice. The entry stays in the table, as it is needed once voice A is missing.
 - A display with nobody to ask after an entry says so with `last=1`. The entry then has 15 s and is asked even if it is paused.
-- The service counts the failures (`speech_health.rs`), by entry and language and for all displays together: the third run in a row that fails or takes too long pauses the entry for a minute. After it one text tries it. Success ends the count. Time lost behind others, requests without `entry` and speech prepared ahead count for nothing. A paused entry still gives out what is in the cache.
-- Laps shorter than `fallback_after_s` break off every request before its time is up, so an engine that hangs would never fail. Therefore the time an entry worked for texts broken off adds up, by language, until it speaks; whenever that makes up the entry's limit (`fallback_after_s`, or 15 s with `last=1`), it is one failure and the sum starts again, as it does with a pause. Waiting behind others and work for speech prepared ahead do not add up, and displays that all leave the same text count its time once. A try after a pause that is broken off passes to the next text: all tries together have the limit once, then the next minute begins.
+- The service counts the failures (`speech_health.rs`), by entry and language and for all displays together. A run that fails or takes too long is one; a run that speaks within `fallback_after_s` ends the count. Time lost behind others, requests without `entry`, speech prepared ahead and languages that no display, entry or voice has count for nothing.
+- Failures alone never pause an entry, since anyone on the network may ask for texts that no engine speaks in time. After three in a row the service finds out by itself, with a **probe** (`Speech::probe`): the engine says a short fixed text (`PROBE_TEXT`) with the entry's voice, always anew and never into the cache.
+  - The probe has `fallback_after_s` of the engine's time; waiting for its turn does not count. It waits that long for a moment without announcements and gives way to one, but then takes its turn before them, as laps may leave no such moment.
+  - If it fails, the entry is paused for a minute. Then the next probe decides, not an announcement, so none is lost for trying. Only a probe ends a pause.
+  - If it goes well, the count starts again and the entry is not probed for a minute, so requests cannot keep the service probing.
+  - One thread makes the probes, one at a time for the whole table (`SpeechTable::probe_while_due`). It ends when no entry is suspect or paused.
+- A paused entry still gives out what is in the cache, and is asked with `last=1`.
+- Laps shorter than `fallback_after_s` break off every request before its time is up, so an engine that hangs would never fail. Therefore the time an entry worked for texts broken off adds up, by language, until it speaks; whenever that makes up the entry's limit (`fallback_after_s`, or 15 s with `last=1`), it is one failure and the sum starts again. Waiting behind others and work for speech prepared ahead do not add up, and displays that all leave the same text count its time once.
 - Other settings, other voices or a cleared cache end every pause.
 - The log says when an entry is paused and when it speaks again, never the text.
 
@@ -265,7 +272,7 @@ Only the announcement playing and the next one are loaded, the next one once the
 The page's last tab (`test`, `ui/src/SpeechTestPanel.svelte`, logic in `ui/src/lib/speechTest.ts`) says a sample announcement with sample drivers, or a text of one's own, in this browser and in one of the UI's languages.
 
 - It goes through the saved table with the `EntrySpeaker` of the displays (`testClip`), a new one for each test: what a test found, e.g. an entry without a voice or a browser that fails, is not remembered for the next one.
-- The service cannot tell it from a display, so its failures count for the pause of an entry. **Listen** on the general tab names a voice instead and counts for nothing.
+- The service cannot tell it from a display, so its failures count and may call for a probe. **Listen** on the general tab names a voice instead and counts for nothing.
 - The report has a row for each entry of the table, also those that are off or for another language (`testRows`, from the `EntryStep`s so far). While the test runs it shows whose turn it is. `tookTooLong` marks an entry that spoke after more than `fallback_after_s`, which only the last one that can speak may.
 - Unsaved changes do not count, short forms and pronunciations included; the page tells the panel that there are some (`unsaved`).
 

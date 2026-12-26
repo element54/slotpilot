@@ -460,7 +460,7 @@ mod tests {
     }
 
     use crate::app::tests::{app, status as live_status};
-    use crate::speech::tests::{add_voice, speech, step_speech};
+    use crate::speech::tests::{add_voice, speech, step_speech, until};
     use crate::speech_table::tests::request;
 
     struct Fixture {
@@ -717,6 +717,9 @@ mod tests {
             steps.next().fail();
             assert!(asked.join().unwrap().is_err());
         }
+        // The probe that follows.
+        steps.next().fail();
+        until(|| !f.table.paused().is_empty());
         let (_, body) = f.call(Method::GET, admin, None).await;
         let paused = body["paused"].as_array().unwrap();
         assert_eq!(paused.len(), 1, "{paused:?}");

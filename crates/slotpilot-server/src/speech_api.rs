@@ -115,8 +115,10 @@ fn internal(error: tokio::task::JoinError) -> ApiError {
 /// The text spoken by the service (Piper or eSpeak NG) as WAV, for the
 /// displays. With `entry` one entry of the speech table speaks, in the time
 /// the speech settings give it, or the answer says why not and the display
-/// asks the next one. An entry that failed three times in a row in a language
-/// is paused there for a minute: it gives out only what it spoke before.
+/// asks the next one. After an entry failed three times in a row in a
+/// language, the service has it say a short text of its own. If that fails
+/// too, the entry is paused there and gives out only what it spoke before,
+/// until such a text, tried once a minute, goes well.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -376,6 +378,14 @@ mod tests {
         };
         let espeak = Some("/usr/bin/espeak-ng".into());
         let service = router(Speech::new(None, espeak, folder.path(), Box::new(runner)));
+        let reason = async |query: &str| {
+            let uri = format!("/api/speech?lang=de&text=x{query}");
+            let (status, _, body) = get(&service, &uri).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            let body = json_of(&body);
+            assert_eq!(test_support::code_of(&body), "speech_failed");
+            body["reason"].as_str().unwrap().to_owned()
+        };
         let mut reasons = Vec::new();
         // Without an entry it fails as well, but counts for none.
         for query in [
@@ -384,22 +394,17 @@ mod tests {
             "&entry=espeak-ng",
             "",
             "&entry=espeak-ng",
-            "&entry=espeak-ng",
-            "&entry=espeak-ng&last=1",
         ] {
-            let uri = format!("/api/speech?lang=de&text=x{query}");
-            let (status, _, body) = get(&service, &uri).await;
-            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-            let body = json_of(&body);
-            assert_eq!(test_support::code_of(&body), "speech_failed");
-            reasons.push(body["reason"].as_str().unwrap().to_owned());
+            reasons.push(reason(query).await);
         }
-        assert_eq!(
-            reasons,
-            [
-                "error", "error", "error", "error", "error", "paused", "error"
-            ]
-        );
+        assert_eq!(reasons, ["error"; 5]);
+        // The service now finds out by itself that it does not speak.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while reason("&entry=espeak-ng").await != "paused" {
+            assert!(Instant::now() < deadline, "never paused");
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        assert_eq!(reason("&entry=espeak-ng&last=1").await, "error");
     }
 
     /// Asks eSpeak NG for `text` over a connection of its own.

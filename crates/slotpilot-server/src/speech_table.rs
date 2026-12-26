@@ -3,24 +3,25 @@
 //!
 //! A display goes through the table itself, as only it knows whether its
 //! browser speaks, and asks for one entry at a time ([`SpeechTable::speak`]).
-//! The service counts how the entries do, for all displays together
-//! (`speech_health.rs`): one that is paused still gives out what was spoken
-//! before, but makes nothing new. What came too late is made in the
+//! The service counts how the entries do, for all displays together, and
+//! probes those that keep failing (`speech_health.rs`): one that is paused
+//! still gives out what was spoken before, but makes nothing new. What came
+//! too late is made in the
 //! background for the next time (`speech_late.rs`).
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use slotpilot_core::LockExt;
 use slotpilot_store::{SpeechEntryKind, SpeechSettings};
 
-use crate::speech::{Failure, FailureReason, Keep, Speech, SpeechError, checked};
+use crate::speech::{Failure, FailureReason, Keep, Probed, Speech, SpeechError, checked};
 use crate::speech_engine::Voice;
-use crate::speech_health::{Change, Health, Paused, Verdict};
+use crate::speech_health::{Change, Health, PAUSE, Paused, Verdict};
 use crate::speech_late::{Late, LateText};
 use crate::speech_queue::{Caller, Patience};
-use crate::speech_voices::{entry_voice, own_voice};
+use crate::speech_voices::{entry_voice, known_languages, own_voice};
 
 /// How long the last entry a display can ask may take, in seconds: nobody
 /// would speak in its place.
@@ -52,6 +53,10 @@ struct Inner {
     speech: Speech,
     settings: Box<dyn Fn() -> SpeechSettings + Send + Sync>,
     record: Mutex<Record>,
+    /// Another probe is due.
+    probe_due: Condvar,
+    /// How long an entry is paused.
+    pause: Duration,
     /// Told when a text came too late.
     on_late: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
@@ -61,14 +66,17 @@ struct Record {
     basis: Basis,
     health: Health,
     late: Late,
+    /// The thread that probes is there ([`SpeechTable::probe_while_due`]).
+    probing: bool,
 }
 
 impl Record {
-    fn new(basis: Basis) -> Self {
+    fn new(basis: Basis, pause: Duration) -> Self {
         Record {
             basis,
-            health: Health::default(),
+            health: Health::new(pause),
             late: Late::default(),
+            probing: false,
         }
     }
 }
@@ -95,10 +103,20 @@ impl SpeechTable {
             inner: Arc::new(Inner {
                 speech,
                 settings: Box::new(settings),
-                record: Mutex::new(Record::new(basis)),
+                record: Mutex::new(Record::new(basis, PAUSE)),
+                probe_due: Condvar::new(),
+                pause: PAUSE,
                 on_late: OnceLock::new(),
             }),
         }
+    }
+
+    #[cfg(test)]
+    pub fn with_pause(mut self, pause: Duration) -> Self {
+        let inner = Arc::get_mut(&mut self.inner).expect("not in use yet");
+        inner.pause = pause;
+        inner.record.get_mut().unwrap().health = Health::new(pause);
+        self
     }
 
     pub fn speech(&self) -> &Speech {
@@ -121,7 +139,10 @@ impl SpeechTable {
         let mut record = self.inner.record.lock_or_recover();
         let basis = self.basis();
         if record.basis != basis {
-            *record = Record::new(basis);
+            *record = Record {
+                probing: record.probing,
+                ..Record::new(basis, self.inner.pause)
+            };
         }
         record
     }
@@ -164,18 +185,14 @@ impl SpeechTable {
             .filter(|entry| entry.on && entry.kind != SpeechEntryKind::Browser)
             .ok_or(SpeechError::UnknownEntry)?;
         let entries = &basis.settings.entries;
-        let voice = own_voice(entry, entries, language, &self.speech().voices())
+        let voices = self.speech().voices();
+        let voice = own_voice(entry, entries, language, &voices)
             .cloned()
             .ok_or(SpeechError::Unavailable)?;
         if let Some(path) = self.speech().finished(&voice, language, text, keep)? {
             return Ok(path);
         }
-        let admitted = last
-            || self
-                .record()
-                .health
-                .admit(&entry.id, language, text, Instant::now());
-        if !admitted {
+        if !last && self.record().health.is_paused(&entry.id, language) {
             return Err(SpeechError::Failed(Failure {
                 reason: FailureReason::Paused,
                 message: "paused after errors".to_owned(),
@@ -194,9 +211,13 @@ impl SpeechTable {
         let result = self
             .speech()
             .synthesize_voice(&voice, language, text, keep, patience, caller);
+        let in_time = Duration::from_secs(basis.settings.fallback_after_s.into());
         let verdict = match &result {
-            Ok(spoken) if spoken.reports => Verdict::Spoke,
+            // The last one may have taken longer than another has.
+            Ok(spoken) if spoken.reports && spoken.took <= in_time => Verdict::Spoke,
             Err(SpeechError::Failed(failure)) if failure.reports => Verdict::Failed,
+            // Those who still wait will tell.
+            Err(SpeechError::Gone { others: true, .. }) => Verdict::Unknown,
             Err(SpeechError::Gone { worked, .. }) => Verdict::BrokenOff {
                 worked: *worked,
                 limit,
@@ -212,13 +233,11 @@ impl SpeechTable {
         let mut record = self.record();
         // How it did under other settings says nothing about these.
         if record.basis == basis {
-            let change = match &result {
-                // Those who still wait will tell.
-                Err(SpeechError::Gone { others: true, .. }) => Change::None,
-                _ => record
-                    .health
-                    .note(&entry.id, language, text, verdict, Instant::now()),
-            };
+            // Anyone may ask in any language: only those that somebody may
+            // hear are kept count of.
+            if known_languages(entries, &voices).contains(language) {
+                record.health.note(&entry.id, language, verdict);
+            }
             if make_later {
                 record.late.add(LateText {
                     voice: voice.clone(),
@@ -226,22 +245,89 @@ impl SpeechTable {
                     text: text.clone(),
                 });
             }
-            drop(record);
+            self.probe_if_due(record);
             if make_later && let Some(listener) = self.inner.on_late.get() {
                 listener();
             }
-            // Never the text, which names drivers.
-            match (change, &result) {
-                (Change::Paused, Err(error)) => {
-                    tracing::warn!("speech entry {} ({language}) paused: {error}", entry.id);
-                }
-                (Change::SpeaksAgain, _) => {
-                    tracing::info!("speech entry {} ({language}) speaks again", entry.id);
-                }
-                _ => {}
-            }
         }
         result.map(|spoken| spoken.path)
+    }
+
+    /// Has the thread that probes look at `record`, if a probe is due now or
+    /// later.
+    fn probe_if_due(&self, mut record: MutexGuard<Record>) {
+        if record.health.next_probe().is_none() {
+            return;
+        }
+        if record.probing {
+            self.inner.probe_due.notify_all();
+            return;
+        }
+        let table = self.clone();
+        let thread = std::thread::Builder::new().name("speech probe".into());
+        match thread.spawn(move || table.probe_while_due()) {
+            Ok(_) => record.probing = true,
+            Err(error) => tracing::warn!("cannot probe the speech entries: {error}"),
+        }
+    }
+
+    /// Makes one probe after the other when it is due, until none is.
+    fn probe_while_due(&self) {
+        let mut record = self.record();
+        loop {
+            let Some(due) = record.health.next_probe() else {
+                record.probing = false;
+                return;
+            };
+            let wait = due
+                .at
+                .map(|at| at.saturating_duration_since(Instant::now()))
+                .unwrap_or_default();
+            if !wait.is_zero() {
+                let waited = self.inner.probe_due.wait_timeout(record, wait);
+                drop(waited.unwrap_or_else(PoisonError::into_inner));
+                // The settings may have changed.
+                record = self.record();
+                continue;
+            }
+            let basis = record.basis.clone();
+            drop(record);
+            let found = self.probe(&basis.settings, &due.entry, &due.language);
+            record = self.record();
+            // What it found under other settings says nothing about these.
+            if record.basis != basis {
+                continue;
+            }
+            let (entry, language) = (&due.entry, &due.language);
+            let change = record
+                .health
+                .probed(entry, language, &found, Instant::now());
+            match (change, found) {
+                (Change::Paused, Probed::Fails(why)) => {
+                    tracing::warn!("speech entry {entry} ({language}) paused: {why}");
+                }
+                (Change::SpeaksAgain, _) => {
+                    tracing::info!("speech entry {entry} ({language}) speaks again");
+                }
+                (_, found) => tracing::debug!("speech entry {entry} ({language}): {found:?}"),
+            }
+        }
+    }
+
+    /// Finds out whether the entry with this `id` speaks `language` in its
+    /// time.
+    fn probe(&self, settings: &SpeechSettings, id: &str, language: &str) -> Probed {
+        let entries = &settings.entries;
+        let voices = self.speech().voices();
+        let voice = entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .and_then(|entry| own_voice(entry, entries, language, &voices));
+        let limit = Duration::from_secs(settings.fallback_after_s.into());
+        match voice {
+            Some(voice) => self.speech().probe(voice, language, limit),
+            None => Probed::Unknown,
+        }
     }
 
     /// The WAV file that says `text` for one who names no entry: in the
@@ -314,7 +400,8 @@ pub mod tests {
     use slotpilot_store::speech_entries::default_entries;
 
     use super::*;
-    use crate::speech::tests::{Steps, add_voice, step_speech, until};
+    use crate::speech::PROBE_TEXT;
+    use crate::speech::tests::{Step, Steps, add_voice, step_speech, until};
     use crate::speech_engine::Engine;
 
     /// A table on settings that the test changes. Its entries have a minute,
@@ -351,15 +438,21 @@ pub mod tests {
         folder: tempfile::TempDir,
     }
 
-    /// Two German voices and an English one of Piper, and eSpeak NG.
+    /// Two German voices and an English one of Piper, and eSpeak NG. No
+    /// pause ends during a test.
     fn fixture() -> Fixture {
+        fixture_with(Duration::from_secs(3600))
+    }
+
+    /// [`fixture`] with pauses this long.
+    fn fixture_with(pause: Duration) -> Fixture {
         let (speech, steps, folder) = step_speech(true, true);
         add_voice(folder.path(), "de", "de_DE-a");
         add_voice(folder.path(), "de", "de_DE-b");
         add_voice(folder.path(), "en", "en_GB-a");
         let (table, settings) = table(&speech);
         Fixture {
-            table,
+            table: table.with_pause(pause),
             settings,
             steps,
             folder,
@@ -411,12 +504,38 @@ pub mod tests {
             paused.map(|p| (p.entry, p.language)).collect()
         }
 
-        /// Pauses `piper` in German.
-        fn pause(&self) {
+        /// The next run, which is a probe of `piper`.
+        fn probe(&self) -> Step {
+            let step = self.steps.next();
+            assert_eq!(step.job.stdin, PROBE_TEXT);
+            step
+        }
+
+        /// Whether a probe is to be made now.
+        fn is_due(&self) -> bool {
+            let due = self.table.record().health.next_probe();
+            due.is_some_and(|due| due.at.is_none_or(|at| at <= Instant::now()))
+        }
+
+        /// Whether the last probe is done and no other due.
+        fn rests(&self) -> bool {
+            self.table.record().health.next_probe().is_none()
+        }
+
+        /// Has `piper` fail in German until a probe is due, which begins.
+        fn fail_until_probed(&self) {
             for text in ["one", "two", "three"] {
                 assert_eq!(self.paused(), []);
+                assert!(!self.is_due());
                 self.fail("de", text);
             }
+        }
+
+        /// Pauses `piper` in German.
+        fn pause(&self) {
+            self.fail_until_probed();
+            self.probe().fail();
+            until(|| !self.paused().is_empty());
             assert_eq!(self.paused(), [("piper".to_owned(), "de".to_owned())]);
         }
     }
@@ -504,7 +623,8 @@ pub mod tests {
             last: true,
             ..request("piper", "de", "new")
         });
-        assert_eq!(f.paused(), []);
+        // Only a probe ends the pause: this one had more time than others.
+        assert_eq!(f.paused().len(), 1);
     }
 
     #[test]
@@ -518,7 +638,7 @@ pub mod tests {
             f.fail("de", text);
         }
         f.fail("en", "one");
-        assert_eq!(f.paused(), []);
+        assert!(!f.is_due());
     }
 
     #[test]
@@ -532,11 +652,10 @@ pub mod tests {
         for asked in asked {
             assert_eq!(reason(asked.join().unwrap()), FailureReason::Error);
         }
-        assert_eq!(f.paused(), []);
         f.fail("de", "two");
-        assert_eq!(f.paused(), []);
+        assert!(!f.is_due());
         f.fail("de", "three");
-        assert_eq!(f.paused().len(), 1);
+        f.probe();
     }
 
     /// `request` as if it had come in so many seconds ago.
@@ -587,7 +706,7 @@ pub mod tests {
             let answer = f.table.speak(&ago(2, request("piper", "de", text)));
             assert_eq!(reason(answer), FailureReason::Timeout);
         }
-        assert_eq!(f.paused(), []);
+        assert!(!f.is_due());
         running.succeed();
         first.join().unwrap().unwrap();
     }
@@ -626,30 +745,20 @@ pub mod tests {
             f.fail("de", text);
         }
         go(&f, "gone");
-        assert_eq!(f.paused(), [], "no failure");
+        assert!(!f.is_due(), "no failure");
         assert_eq!(f.table.late_text(), None, "not late");
         f.fail("de", "three");
-        assert_eq!(f.paused().len(), 1, "no success");
+        // No success either.
+        f.probe();
     }
 
-    /// Notes a pause of `piper` in German that has just ended.
-    fn pause_is_over(f: &Fixture) {
-        let past = Instant::now().checked_sub(Duration::from_secs(61));
-        let past = past.expect("the computer runs longer than that");
-        for _ in 0..3 {
-            let mut record = f.table.record();
-            let health = &mut record.health;
-            health.note("piper", "de", "x", Verdict::Failed, past);
-        }
-        assert_eq!(f.paused(), []);
-    }
-
-    /// Breaks off one text after the other, each before its time is up,
-    /// until `piper` is paused in German.
-    fn break_off_until_paused(f: &Fixture) {
+    /// Asks for one lap time after the other, each broken off long before the
+    /// second it has, while the engine hangs, until `enough`.
+    fn break_off_laps(f: &Fixture, enough: impl Fn() -> bool) {
         let begun = Instant::now();
-        while f.paused().is_empty() {
-            assert!(begun.elapsed() < Duration::from_secs(60), "never paused");
+        let mut hanging = Vec::new();
+        while !enough() {
+            assert!(begun.elapsed() < Duration::from_secs(60), "never enough");
             let caller = Arc::new(Caller::default());
             let (table, asking) = (f.table.clone(), caller.clone());
             let answer = spawn(move || {
@@ -660,32 +769,134 @@ pub mod tests {
                     ..request("piper", "de", "lap")
                 })
             });
-            let step = f.steps.next();
             std::thread::sleep(Duration::from_millis(50));
             caller.leave();
-            assert_gone(answer);
-            step.wait_until_stopped();
+            answer.join().unwrap().unwrap_err();
+            // A run whose step is dropped would fail instead of hang.
+            hanging.extend(std::iter::from_fn(|| f.steps.begun()));
         }
-        assert!(begun.elapsed() >= Duration::from_secs(1), "paused too soon");
-        // The next one is told at once.
-        let next = f.table.speak(&request("piper", "de", "next"));
-        assert_eq!(reason(next), FailureReason::Paused);
-        assert!(f.steps.none_left());
     }
 
     #[test]
     fn an_engine_that_hangs_is_paused_though_every_request_is_broken_off() {
         let f = fixture();
         f.settings.lock_or_recover().fallback_after_s = 1;
-        break_off_until_paused(&f);
+        let begun = Instant::now();
+        break_off_laps(&f, || !f.paused().is_empty());
+        assert!(begun.elapsed() >= Duration::from_secs(1), "paused too soon");
+        // The next one is told at once.
+        let next = f.table.speak(&request("piper", "de", "next"));
+        assert_eq!(reason(next), FailureReason::Paused);
     }
 
     #[test]
-    fn tries_broken_off_after_a_pause_lead_to_the_next_one() {
+    fn requests_that_fail_do_not_pause_an_entry_that_speaks() {
+        let f = fixture();
+        for text in ["long one", "long two", "long three"] {
+            f.fail("de", text);
+        }
+        let probe = f.probe();
+        // It does not hold up the announcements: it gives way to them, once.
+        let lap = f.asking(request("piper", "de", "lap"));
+        probe.wait_until_stopped();
+        let step = f.steps.next();
+        assert_eq!(step.job.stdin, "lap");
+        step.succeed();
+        lap.join().unwrap().unwrap();
+        f.probe().succeed();
+        until(|| f.rests());
+        for text in ["four", "five", "six", "seven"] {
+            f.fail("de", text);
+        }
+        // No other probe follows so soon, and nothing is paused.
+        assert!(!f.is_due());
+        assert!(f.steps.none_left());
+        assert_eq!(f.paused(), []);
+        f.speak(request("piper", "de", "next lap"));
+    }
+
+    #[test]
+    fn a_probe_leaves_nothing_in_the_cache_and_runs_each_time() {
+        let f = fixture_with(Duration::from_millis(1));
+        let files = f.table.speech().cache_size().files;
+        for _ in 0..3 {
+            for text in ["one", "two", "three"] {
+                f.fail("de", text);
+            }
+            f.probe().succeed();
+            until(|| f.table.speech().idle());
+            until(|| f.rests());
+        }
+        assert_eq!(f.table.speech().cache_size().files, files);
+    }
+
+    #[test]
+    fn after_a_pause_probes_try_until_one_speaks() {
+        let f = fixture_with(Duration::from_millis(1));
+        f.fail_until_probed();
+        for _ in 0..3 {
+            f.probe().fail();
+            // Paused until a probe speaks, however long that takes: no
+            // announcement is lost for trying.
+            until(|| !f.paused().is_empty());
+        }
+        let probe = f.probe();
+        assert_eq!(f.table.paused()[0].seconds, 0);
+        let lap = f.table.speak(&request("piper", "de", "lap"));
+        assert_eq!(reason(lap), FailureReason::Paused);
+        probe.succeed();
+        until(|| f.paused().is_empty());
+        f.speak(request("piper", "de", "lap"));
+        assert!(f.steps.none_left());
+    }
+
+    #[test]
+    fn an_entry_too_slow_for_its_time_is_paused_though_it_speaks_as_the_last() {
         let f = fixture();
         f.settings.lock_or_recover().fallback_after_s = 1;
-        pause_is_over(&f);
-        break_off_until_paused(&f);
+        let failed = |text| {
+            let asked = f.asking(request("piper", "de", text));
+            f.steps.next().wait_until_stopped();
+            assert_eq!(reason(asked.join().unwrap()), FailureReason::Timeout);
+        };
+        failed("one");
+        failed("two");
+        // Longer than others have, so it is no success.
+        let last = f.asking(Request {
+            last: true,
+            ..request("piper", "de", "last")
+        });
+        let step = f.steps.next();
+        std::thread::sleep(Duration::from_millis(1100));
+        step.succeed();
+        last.join().unwrap().unwrap();
+        failed("three");
+        f.probe().wait_until_stopped();
+        until(|| f.paused().len() == 1);
+    }
+
+    #[test]
+    fn a_language_nobody_hears_is_not_kept_count_of() {
+        let f = fixture();
+        for text in ["one", "two", "three"] {
+            let asked = f.asking(request("espeak-ng", "xx", text));
+            f.steps.next().fail();
+            asked.join().unwrap().unwrap_err();
+        }
+        assert!(!f.is_due());
+    }
+
+    #[test]
+    fn what_a_probe_finds_under_other_settings_does_not_count() {
+        let f = fixture();
+        f.fail_until_probed();
+        let probe = f.probe();
+        f.settings.lock_or_recover().fallback_after_s = 50;
+        assert_eq!(f.paused(), []);
+        probe.fail();
+        until(|| !f.table.record().probing);
+        assert_eq!(f.paused(), []);
+        f.pause();
     }
 
     #[test]
@@ -699,29 +910,9 @@ pub mod tests {
             for _ in 0..5 {
                 go(&f, "lap");
             }
-            assert_eq!(f.paused(), []);
+            assert!(!f.is_due());
             f.speak(request("piper", "de", text));
         }
-    }
-
-    #[test]
-    fn a_caller_who_goes_leaves_the_try_after_a_pause_to_the_next() {
-        let f = fixture();
-        pause_is_over(&f);
-        go(&f, "one");
-        // The next text tries, for two displays; one of them goes.
-        let (caller, answer) = calling(&f, "two");
-        let step = f.steps.next();
-        let stays = f.asking(request("piper", "de", "two"));
-        until(|| f.table.speech().announcements(Engine::Piper) == 2);
-        caller.leave();
-        assert_gone(answer);
-        let other = f.table.speak(&request("piper", "de", "three"));
-        assert_eq!(reason(other), FailureReason::Paused);
-        step.succeed();
-        stays.join().unwrap().unwrap();
-        assert_eq!(f.paused(), []);
-        f.speak(request("piper", "de", "three"));
     }
 
     #[test]
@@ -756,7 +947,7 @@ pub mod tests {
         asked.join().unwrap().unwrap_err();
         f.fail("de", "one");
         f.fail("de", "two");
-        assert_eq!(f.paused(), []);
+        assert!(!f.is_due());
     }
 
     #[test]
@@ -792,7 +983,7 @@ pub mod tests {
             step.fail();
             assert_eq!(reason(asked.join().unwrap()), FailureReason::Error);
         }
-        assert_eq!(f.paused(), []);
+        assert!(!f.is_due());
     }
 
     #[test]

@@ -2053,6 +2053,9 @@ const de = {
   'speech_settings.status.display': 'je nach Anzeige',
   'speech_settings.status.paused': 'pausiert nach Fehlern, noch {seconds} s',
   'speech_settings.status.paused_in': 'für {language} pausiert nach Fehlern, noch {seconds} s',
+  'speech_settings.status.trying': 'pausiert nach Fehlern, wird gerade erneut versucht',
+  'speech_settings.status.trying_in':
+    'für {language} pausiert nach Fehlern, wird gerade erneut versucht',
   'speech_settings.warning.empty': 'Kein Eintrag: Keine Anzeige spricht.',
   'speech_settings.warning.all_off': 'Alle Einträge sind ausgeschaltet: Keine Anzeige spricht.',
   'speech_settings.warning.no_piper':

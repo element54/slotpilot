@@ -80,6 +80,14 @@ describe('statusText', () => {
     expect(text({ kind: 'paused', pauses })).toBe(
       'für Deutsch pausiert nach Fehlern, noch 42 s; für Englisch pausiert nach Fehlern, noch 7 s',
     );
+    // The service is trying it.
+    const trying = [{ language: 'de', seconds: 0 }];
+    expect(text({ kind: 'paused', pauses: trying }, 'de')).toBe(
+      'pausiert nach Fehlern, wird gerade erneut versucht',
+    );
+    expect(text({ kind: 'paused', pauses: trying })).toBe(
+      'für Deutsch pausiert nach Fehlern, wird gerade erneut versucht',
+    );
   });
 });
 

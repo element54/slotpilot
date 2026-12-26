@@ -291,7 +291,7 @@ Reload the displays that were open during the update. Until then they go on spea
 
 Programs that talk to SlotPilot's [API](../reference/api.md) may need changes if they deal with speech:
 
-- **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors.
+- **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors; its `seconds` are 0 while the service tries an entry again.
 - **Deleting a voice** no longer changes the speech settings: an entry that names it stays.
 - **`GET /api/speech`** takes `entry`, the entry of the table that is to speak. If the speech program fails or takes too long, the error is [`speech_failed`](../reference/errors.md#speech_failed) (503) instead of `internal` (500).
 - **The status** has `speak`, `entries` and `fallback_after_s` in `speech`. `speaks` of an entry lists the languages it has a voice for. `output` and `voices` are still there for pages opened before the update, but deprecated: `output` is only what comes closest to the table, and `voices` is always empty.

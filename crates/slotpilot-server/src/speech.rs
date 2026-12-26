@@ -68,6 +68,14 @@ const MAX_CACHE_FILES: usize = 2_000;
 const MAX_ONCE_FILES: usize = 50;
 /// The folder of speech said once, in the cache folder.
 const ONCE_FOLDER: &str = "once";
+/// The folder a probe is written to, in the cache folder.
+const PROBE_FOLDER: &str = "probe";
+/// What a probe says, about as long as a lap time with a name. Digits are
+/// read in every language.
+pub const PROBE_TEXT: &str = "SlotPilot: 1, 2, 3, 4, 5";
+/// How long a firm probe waits for its turn: longer than the run before it
+/// can take.
+const PROBE_TURN: Duration = Duration::from_secs(60);
 /// The folder of speech prepared ahead, in the cache folder.
 pub const PREPARED_FOLDER: &str = "prepared";
 /// The folder of the Piper voices in the data folder.
@@ -88,6 +96,10 @@ pub enum Keep {
     /// In the cache like [`Keep::Cache`], but made in the background: it
     /// came too late, and may be said again.
     Later,
+    /// Not at all: the service finds out whether the engine speaks
+    /// ([`Speech::probe`]). A `firm` one no longer gives way to
+    /// announcements.
+    Probe { firm: bool },
 }
 
 impl Keep {
@@ -95,8 +107,12 @@ impl Keep {
     pub fn is_announcement(self) -> bool {
         match self {
             Keep::Cache | Keep::Once => true,
-            Keep::Prepared | Keep::Later => false,
+            Keep::Prepared | Keep::Later | Keep::Probe { .. } => false,
         }
+    }
+
+    pub fn is_probe(self) -> bool {
+        matches!(self, Keep::Probe { .. })
     }
 }
 
@@ -142,10 +158,34 @@ pub enum SpeechError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spoken {
     pub path: PathBuf,
+    /// How long the engine took; nothing for speech that was there already.
+    pub took: Duration,
     /// Whether this request is the one to tell how the engine did: of all
     /// the announcements for an entry that share a run of the engine, the
     /// first to learn how it went. Never for speech that was there already.
     pub reports: bool,
+}
+
+impl Spoken {
+    /// Speech that was there already.
+    pub fn there(path: PathBuf) -> Self {
+        Spoken {
+            path,
+            took: Duration::ZERO,
+            reports: false,
+        }
+    }
+}
+
+/// What a probe found out ([`Speech::probe`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Probed {
+    /// The engine spoke within its time.
+    Speaks,
+    /// It failed or took too long, as the message says.
+    Fails(String),
+    /// It could not be tried.
+    Unknown,
 }
 
 /// Why an engine did not speak.
@@ -532,16 +572,37 @@ impl Speech {
         caller: Option<&Caller>,
     ) -> Result<Spoken, SpeechError> {
         if let Some(path) = self.finished(voice, language, text, keep)? {
-            return Ok(Spoken {
-                path,
-                reports: false,
-            });
+            return Ok(Spoken::there(path));
         }
         let order = self.order(voice, language, text, keep)?;
         self.slot(voice.engine)
             .ok_or(SpeechError::Unavailable)?
             .queue
             .make(order, patience, caller, self.inner.max_pending)
+    }
+
+    /// Finds out whether `voice` speaks `language` within `limit`, by having
+    /// the engine say [`PROBE_TEXT`]. Only the time of the engine counts.
+    ///
+    /// It first waits up to `limit` for a moment without announcements, and
+    /// gives way to one that comes meanwhile. After that it takes its turn
+    /// before those that wait and is not stopped by them: laps may follow
+    /// each other so fast that there never is such a moment.
+    pub fn probe(&self, voice: &Voice, language: &str, limit: Duration) -> Probed {
+        for firm in [false, true] {
+            let wait = if firm { PROBE_TURN } else { limit };
+            let patience = Patience::Turn { wait, limit };
+            let keep = Keep::Probe { firm };
+            match self.synthesize_voice(voice, language, PROBE_TEXT, keep, patience, None) {
+                Ok(_) => return Probed::Speaks,
+                Err(SpeechError::Failed(failure)) if failure.reports => {
+                    return Probed::Fails(failure.message);
+                }
+                Err(SpeechError::Failed(_) | SpeechError::Interrupted) => {}
+                Err(_) => return Probed::Unknown,
+            }
+        }
+        Probed::Unknown
     }
 
     /// The speech if it is there already; then it is kept longer.
@@ -581,6 +642,7 @@ impl Speech {
                 Some(inner.max_once_files),
             ),
             Keep::Prepared => (self.prepared_dir(), None),
+            Keep::Probe { .. } => (inner.cache_dir.join(PROBE_FOLDER), None),
         };
         Ok(Order {
             engine: voice.engine,
@@ -635,6 +697,12 @@ impl Speech {
     #[cfg(test)]
     pub fn announcements(&self, engine: Engine) -> usize {
         self.slot(engine).unwrap().queue.announcements()
+    }
+
+    /// The runs `engine` has not done yet, of any kind.
+    #[cfg(test)]
+    pub fn waiting(&self, engine: Engine) -> usize {
+        self.slot(engine).unwrap().queue.waiting()
     }
 
     /// Whether `engine` is kept from beginning anything.
@@ -767,6 +835,11 @@ pub mod tests {
             self.0
                 .recv_timeout(Duration::from_secs(60))
                 .expect("an engine runs")
+        }
+
+        /// The next run if one has begun already.
+        pub fn begun(&self) -> Option<Step> {
+            self.0.try_recv().ok()
         }
 
         /// Whether every run that began was taken.
@@ -1280,5 +1353,31 @@ pub mod tests {
         let speech = Speech::new(Some(piper), None, data, Box::new(ProcessRunner));
         let path = speech.synthesize("de", None, "Start!").unwrap();
         assert_eq!(&fs::read(path).unwrap()[..4], b"RIFF");
+    }
+
+    #[test]
+    fn a_firm_probe_puts_those_that_wait_behind_it() {
+        let (speech, steps, folder) = step_speech(true, false);
+        add_voice(folder.path(), "de", "de_DE-a");
+        let voice = speech.voices().remove(0);
+        let asking = |text: &'static str, keep| {
+            let (speech, voice) = (speech.clone(), voice.clone());
+            std::thread::spawn(move || speech.synthesize_as(&voice, "de", text, keep))
+        };
+        let queue = &speech.slot(Engine::Piper).unwrap().queue;
+        let held = queue.hold();
+        let lap = asking("lap", Keep::Once);
+        until(|| queue.waiting() == 1);
+        assert_eq!(queue.behind(), 0);
+        let probe = asking("probe", Keep::Probe { firm: true });
+        until(|| queue.waiting() == 2);
+        assert_eq!(queue.behind(), 1);
+        drop(held);
+        for (asked, text) in [(probe, "probe"), (lap, "lap")] {
+            let step = steps.next();
+            assert_eq!(step.job.stdin, text);
+            step.succeed();
+            asked.join().unwrap().unwrap();
+        }
     }
 }

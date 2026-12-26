@@ -2024,6 +2024,8 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.status.display': 'depends on the display',
   'speech_settings.status.paused': 'paused after errors, {seconds} s left',
   'speech_settings.status.paused_in': 'paused for {language} after errors, {seconds} s left',
+  'speech_settings.status.trying': 'paused after errors, being tried again now',
+  'speech_settings.status.trying_in': 'paused for {language} after errors, being tried again now',
   'speech_settings.warning.empty': 'No entry: no display speaks.',
   'speech_settings.warning.all_off': 'Every entry is off: no display speaks.',
   'speech_settings.warning.no_piper':

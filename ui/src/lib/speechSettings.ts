@@ -148,14 +148,17 @@ export function statusText(
       });
     case 'paused':
       return status.pauses
-        .map((pause) =>
-          of.language === null
-            ? t('speech_settings.status.paused_in', {
+        .map((pause) => {
+          // Its time is up, and the service finds out whether it speaks.
+          const key = pause.seconds > 0 ? 'paused' : 'trying';
+          const { seconds } = pause;
+          return of.language === null
+            ? t(`speech_settings.status.${key}_in`, {
                 language: languageName(pause.language, language),
-                seconds: pause.seconds,
+                seconds,
               })
-            : t('speech_settings.status.paused', { seconds: pause.seconds }),
-        )
+            : t(`speech_settings.status.${key}`, { seconds });
+        })
         .join('; ');
     default:
       return t(`speech_settings.status.${status.kind}`);

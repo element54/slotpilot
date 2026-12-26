@@ -502,7 +502,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### speech_failed
 
-**503 Service Unavailable.** The text was not spoken; `reason` says why: `timeout` (not done in time), `error` (the speech engine failed) or `paused` (the entry of the speech table failed several times lately and is skipped for a minute).
+**503 Service Unavailable.** The text was not spoken; `reason` says why: `timeout` (not done in time), `error` (the speech engine failed) or `paused` (the entry of the speech table failed several times and is skipped until a check by the service, made every minute, goes well).
 
 ### speech_unavailable
 

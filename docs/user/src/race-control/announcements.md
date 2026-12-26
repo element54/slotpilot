@@ -51,7 +51,7 @@ The column **Status** says how each entry does:
 | Piper not found, eSpeak NG not found | The program is not installed on the service's computer, or not found. |
 | voice missing | The voice chosen was deleted. The entry speaks again once the voice is back. |
 | no voice installed | No Piper voice of the language is installed. |
-| paused after errors | It failed or took too long three times in a row, and is skipped for a minute. What it spoke before and is still kept comes all the same. |
+| paused after errors | It failed or took too long three times in a row, and also when SlotPilot then had it say a short text to check. It is skipped until such a check goes well; SlotPilot repeats it every minute. What the entry spoke before and is still kept comes all the same. |
 | depends on the display | Only the display knows whether its browser can speak. |
 
 **Next entry speaks after (seconds)** is how long an entry may take, 1 to 15 seconds, 3 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.
@@ -126,7 +126,7 @@ Then it says who spoke. The list below shows each entry of the table: how long i
 | spoke | This entry spoke. |
 | too slow, broken off | It was not done within the time of **Next entry speaks after (seconds)**, or 15 seconds as the last entry that can speak. |
 | failed | The program ended with an error, or the browser failed or did not begin in time. |
-| paused after errors, skipped | It failed or took too long three times in a row, and is skipped for a minute. |
+| paused after errors, skipped | It failed or took too long several times in a row, and is skipped until it speaks again. SlotPilot checks that every minute. |
 | Piper not found, voice missing, no voice installed, skipped: same voice as place 1 | As in the column **Status** on the **General** tab. |
 | only for German, switched off | It is not for the language chosen, or not on. |
 | not asked | An entry before it spoke, or the test ended before its turn. |
@@ -135,7 +135,7 @@ If the last entry that can speak took longer than **Next entry speaks after (sec
 
 Changes on the other tabs count only once saved; the tab says so while there are any. To hear a single entry before saving, use the listen button in its row on the **General** tab.
 
-> **Note:** Texts spoken before come from the cache at once, so choose another announcement or type a new text to see how long an entry takes. Errors of Piper and eSpeak NG count as in a race: after three in a row the entry is paused on the displays too.
+> **Note:** Texts spoken before come from the cache at once, so choose another announcement or type a new text to see how long an entry takes. Errors of Piper and eSpeak NG count as in a race: after three in a row SlotPilot checks the entry with a short text of its own, and pauses it on the displays too if that fails.
 
 ## Signal tones
 

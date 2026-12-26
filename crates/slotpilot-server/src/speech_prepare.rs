@@ -315,7 +315,7 @@ mod tests {
 
     use super::*;
     use crate::speech::tests::{FakeRunner, add_voice, say, speech, step_speech, until};
-    use crate::speech::{FailureReason, Speech};
+    use crate::speech::{FailureReason, PROBE_TEXT, Speech};
     use crate::speech_programs::Job;
     use crate::speech_table::Request;
     use crate::speech_table::tests::{ago, reason, request, table};
@@ -538,9 +538,11 @@ mod tests {
         assert_eq!(reason(answer), FailureReason::Timeout);
     }
 
+    /// The texts spoken; three too late in a row also call for a probe.
     fn spoken(jobs: &Mutex<Vec<Job>>) -> Vec<String> {
         let jobs = jobs.lock().unwrap();
-        jobs.iter().map(|job| job.stdin.clone()).collect()
+        let texts = jobs.iter().map(|job| job.stdin.clone());
+        texts.filter(|text| text != PROBE_TEXT).collect()
     }
 
     #[test]
@@ -616,13 +618,19 @@ mod tests {
 
     #[test]
     fn a_paused_entry_gives_out_what_was_made_up_for() {
-        let (speech, _, folder) = speech(false, true);
+        let (speech, steps, folder) = step_speech(false, true);
         let (table, _) = table(&speech);
         for text in ["one", "two", "three"] {
             too_late(&table, text, Keep::Cache);
         }
-        assert_eq!(table.paused().len(), 1);
-        Preparer::new(table.clone(), folder.path()).pass();
+        steps.next().fail();
+        until(|| !table.paused().is_empty());
+        let preparer = Preparer::new(table.clone(), folder.path());
+        let pass = std::thread::spawn(move || preparer.pass());
+        for _ in 0..3 {
+            steps.next().succeed();
+        }
+        pass.join().unwrap();
         table.speak(&request("espeak-ng", "de", "one")).unwrap();
         // That it was made in the background does not end the pause.
         let new = table.speak(&request("espeak-ng", "de", "new"));
@@ -643,7 +651,7 @@ mod tests {
         for text in ["one", "two", "three"] {
             too_late(&table, text, Keep::Cache);
         }
-        assert_eq!(table.paused().len(), 1);
+        until(|| !table.paused().is_empty());
         let preparer = Preparer::new(table, folder.path());
         preparer.pass();
         preparer.pass();

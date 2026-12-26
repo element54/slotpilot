@@ -14340,7 +14340,7 @@
             "type": "string"
           },
           "seconds": {
-            "description": "How long it still is, rounded up.",
+            "description": "How long until the service tries it again, rounded up; 0 while it\ndoes.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -53833,7 +53833,7 @@
     },
     "/api/speech": {
       "get": {
-        "description": "The text spoken by the service (Piper or eSpeak NG) as WAV, for the\ndisplays. With `entry` one entry of the speech table speaks, in the time\nthe speech settings give it, or the answer says why not and the display\nasks the next one. An entry that failed three times in a row in a language\nis paused there for a minute: it gives out only what it spoke before.\n\nRole: none.",
+        "description": "The text spoken by the service (Piper or eSpeak NG) as WAV, for the\ndisplays. With `entry` one entry of the speech table speaks, in the time\nthe speech settings give it, or the answer says why not and the display\nasks the next one. After an entry failed three times in a row in a\nlanguage, the service has it say a short text of its own. If that fails\ntoo, the entry is paused there and gives out only what it spoke before,\nuntil such a text, tried once a minute, goes well.\n\nRole: none.",
         "operationId": "speak",
         "parameters": [
           {
