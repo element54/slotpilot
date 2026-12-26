@@ -254,3 +254,43 @@ Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
 - **Drivers files** have version 4; version 3 is still taken.
 - **Importing a result into a series** is refused with [`ambiguous_driver`](../reference/errors.md#ambiguous_driver) when a name may be several drivers and the request does not say which.
 - **Race evenings**: the `key` of a team put together for a race is made of its drivers' ids instead of its name.
+
+## Updating from 0.3.0 to 0.4.0
+
+Updating to 0.4.0 needs nothing from you either. From 0.1.0 and 0.2.0 you can update directly; the sections before this one then hold for you too.
+
+This update leaves the database's format of 0.3.0 as it is, so coming from 0.3.0 there is no [backup before the update](#the-backup-before-an-update). Make one yourself.
+
+### Speech output
+
+Who speaks the announcements is now a table: the first entry that can speak a display's language does, and if it fails or takes too long, the next one (see [Who speaks](../race-control/announcements.md#who-speaks)). SlotPilot makes the table from your settings:
+
+| **Who speaks the announcements?** before | The table now, from the top |
+|---|---|
+| **Automatic** | An entry for each language you had chosen a voice for, with that voice or eSpeak NG. Then Piper, eSpeak NG and the browser, each for all languages. |
+| **Service** | The same without the browser. |
+| **Browser** | The browser for all languages. Below it the entries of the service, switched off. |
+| **Off** | The same as for **Automatic**, with **Speak announcements** switched off. |
+
+A chosen voice that is no longer installed keeps its entry, with the status **voice missing**. The next entry speaks, as the first voice installed did before.
+
+The muted events, the short forms, the pronunciations and **Prepare announcements ahead** stay as they were. The tab **Piper** is gone, since each entry has its voice; **Install voices** is now called **Piper voices**.
+
+What may sound different:
+
+- **On a slow computer**, such as a Raspberry Pi, the next entry may speak lap times in another voice. An entry now has 3 seconds; before, a display waited up to 15 seconds and nobody else spoke. If that happens often, raise **Next entry speaks after (seconds)**. Announcements prepared ahead are not affected.
+- **When Piper or eSpeak NG fails**, the next entry speaks. Before, the display stayed silent.
+- **A voice you install** speaks on open displays within a minute. Before, they had to be loaded again.
+- **After Off**: 0.3.0 did not keep who had spoken before. Once you switch **Speak announcements** on, the whole table speaks, the browser last. Switch off the entries you do not want.
+
+Reload the displays that were open during the update. Until then they go on speaking, but never turn to the next entry.
+
+### Programs that use the API
+
+Programs that talk to SlotPilot's [API](../reference/api.md) may need changes if they deal with speech:
+
+- **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors.
+- **Deleting a voice** no longer changes the speech settings: an entry that names it stays.
+- **`GET /api/speech`** takes `entry`, the entry of the table that is to speak. If the speech program fails or takes too long, the error is [`speech_failed`](../reference/errors.md#speech_failed) (503) instead of `internal` (500).
+- **The status** has `speak`, `entries` and `fallback_after_s` in `speech`. `output` and `voices` are still there for pages opened before the update, but deprecated: `output` is only what comes closest to the table, and `voices` is always empty.
+- **`PUT /api/speech/prepare`** still takes a `voice` for each text, but no longer goes by it.

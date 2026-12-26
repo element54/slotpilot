@@ -2,7 +2,7 @@
 
 This page helps you set up what the displays say and play: who speaks, which events, the voices and their pronunciation.
 
-- [Speech output settings](#speech-output-settings): [who speaks](#who-speaks) and [which events](#which-events)
+- [Speech output settings](#speech-output-settings): [who speaks](#who-speaks), [speech on Windows](#speech-on-windows) and [which events](#which-events)
 - [Installing voices](#installing-voices), [pronunciation](#pronunciation) and [testing](#testing)
 - [Signal tones](#signal-tones)
 
@@ -10,7 +10,7 @@ A display with sound speaks race events, e.g. "fastest lap", a lead change, the 
 
 Announcements call drivers by their spoken name, else by their first name (see [Drivers, cars and teams](drivers-cars-teams.md)).
 
-The voices are made offline by the service with Piper or eSpeak NG, or by the display's browser. When several announcements wait, a newer one drops those it makes needless, such as an older best lap.
+The service makes the voices offline with Piper or eSpeak NG, or the display's browser speaks. When several announcements wait, a newer one drops those it makes needless, such as an older best lap.
 
 ## Speech output settings
 
@@ -34,12 +34,12 @@ A new installation has three entries, each for all languages: Piper, then eSpeak
 
 To change the table:
 
-- **Add an entry**: choose the kind and the language (**All languages** or a certain one), for Piper also the voice, then click **Apply**. **Automatic** takes the first Piper voice installed for the language. A certain voice needs a certain language.
+- **Add an entry**: choose the kind and the language (**All languages** or a certain one), for Piper also the voice, then click **Apply**. **Automatic** takes the first Piper voice installed for the language, by file name. A certain voice needs a certain language.
 - The arrows move an entry up or down.
 - The box in the column **On** switches an entry off without deleting it.
 - The buttons at the end of a row let you listen to a sample in this browser, edit the entry or delete it.
 
-Nothing applies to the displays until you click **Save**.
+Nothing applies to the displays until you click **Save**. Apply or cancel an entry you are editing first.
 
 The column **Status** says how each entry does:
 
@@ -50,7 +50,7 @@ The column **Status** says how each entry does:
 | Piper not found, eSpeak NG not found | The program is not installed on the service's computer, or not found. |
 | voice missing | The voice chosen was deleted. The entry speaks again once the voice is back. |
 | no voice installed | No Piper voice of the language is installed. |
-| paused after errors | It failed or took too long three times in a row, and is skipped for a minute. |
+| paused after errors | It failed or took too long three times in a row, and is skipped for a minute. What it spoke before and is still kept comes all the same. |
 | depends on the display | Only the display knows whether its browser can speak. |
 
 **Next entry speaks after (seconds)** is how long an entry may take, 1 to 15 seconds, 3 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.
@@ -60,7 +60,18 @@ The column **Status** says how each entry does:
 Also on the **General** tab:
 
 - **Prepare announcements ahead** (on by default): in the background, the service prepares every announcement without a lap time for the drivers on the lanes, so announcements rarely wait during a run. One that was still not ready in time is made afterwards, for the next time it is said. Announcements with lap times are not kept.
+  They are prepared in the voice of the first entry that can speak the language. Where the browser comes first, there is nothing to prepare.
 - How many announcements are kept, how far the preparation is, and **Clear the cache**.
+
+### Speech on Windows
+
+The installer brings neither Piper nor eSpeak NG. You have three choices, which you can also combine in the table:
+
+- **The browser** needs nothing installed on the service's computer. How it sounds, and whether it needs the internet, depends on the browser of each display.
+- **eSpeak NG**: install it with its own installer. SlotPilot finds it in the folder `eSpeak NG` below `Program Files` or as `espeak-ng.exe` on the `PATH`; otherwise set `SLOTPILOT_ESPEAK` to the program with its full path.
+- **Piper**: there is no Piper for Windows from SlotPilot, and the **Piper voices** tab installs voices only, not the program. If you have a Piper program of your own, SlotPilot uses it as `piper.exe` on the `PATH`, or as the program `SLOTPILOT_PIPER` names with its full path. It must take the options `--model` and `--output_file` and read the text from its standard input.
+
+After installing a program or setting a variable, choose **Quit** in the tray's menu and start **SlotPilot** again. The **Status** column then says whether the program was found, and the button **Listen** in its row plays a sample.
 
 ### Which events
 
@@ -72,7 +83,7 @@ On the **Events** tab:
 
 ## Installing voices
 
-Piper voices are installed on the **Piper voices** tab, and take effect at once:
+Piper voices are installed on the **Piper voices** tab. There is nothing to save; an open display uses a new voice within a minute:
 
 - **From the internet**: click **Load the voice list**, then **Download** beside a voice.
   - The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that.

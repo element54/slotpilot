@@ -127,7 +127,7 @@ If the theme a display has chosen is deleted or has a problem, the display shows
 
 ### Sound on a display
 
-Each display plays its own announcements and tones on its own speakers. Under **Sound**:
+Each display plays its own announcements and tones on its own speakers. Who speaks is set for all displays together, in the [speech output](announcements.md#who-speaks). Under **Sound**:
 
 - **Play announcements and tones on the display**: off by default. A display without it stays silent.
 - **Own sounds**: plays a driver's or team's own winner melody instead of the fanfare (at most 15 s). On by default. Melodies are set for [drivers and teams](drivers-cars-teams.md).
@@ -136,7 +136,7 @@ Each display plays its own announcements and tones on its own speakers. Under **
 
 By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights and the horn of a Le Mans start, and in a pursuit race the beeps of each lane's own countdown.
 
-A line below says when the display does not speak (nobody set up in the [speech output](announcements.md#speech-output-settings) can speak its language, this browser cannot speak, or the speech output is off), or when its browser speaks only because the service has no voice for the language.
+A line below says when the display does not speak (the speech output is off, nobody in it can speak the display's language, or only the browser is to speak and this one cannot). It also says when the browser speaks only because those before it in the speech output have no voice for the language.
 
 A browser plays sound only after a click on the page. So a display with sound asks first:
 

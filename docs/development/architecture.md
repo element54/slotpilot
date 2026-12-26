@@ -198,17 +198,19 @@ Lap times use the hardware timestamps (1 ms resolution), never host or browser c
 
 The service serves the UI and its fonts itself; no CDNs and no web fonts from other sites.
 
-Speech output uses local TTS (Piper or eSpeak NG) or pre-rendered clips (Piper voices may be downloaded once, when an administrator asks). The one exception is the browser's own speech, which administrators may choose (or `auto` falls back to without a voice in the service) and which may use online voices.
+Speech output uses local TTS (Piper or eSpeak NG); Piper voices may be downloaded once, when an administrator asks. The one exception is the browser's own speech, which may use online voices. It is an entry of the [speech table](ui.md#speech-table), the last one unless administrators move it, switch it off or delete it.
 
 ### Audio plays only in the browser, per display
 
 There is no audio output on the service machine; the central display (e.g. TV) has its own speaker.
 
 - The server synthesizes announcements (offline TTS) and serves them as audio files.
+- Who speaks is a table of entries in order of preference, the same for every display: Piper, eSpeak NG or the browser. The display goes through it, as only it knows whether its browser speaks, and asks the service for one entry at a time. If an entry has no voice, fails or takes too long, the display takes the next one.
+- The service keeps the time an entry has, counts its failures for all displays together and caches what was spoken. Its engines share one interface, `SpeechEngine` ([Adding a speech engine](ui.md#adding-a-speech-engine)).
 - Each display plays only the events for its selected lanes plus general race events.
 - Browsers block audio until a user gesture, so each display needs an explicit "sound on" step.
 
-Administrators install Piper voices, several per language if they like, and choose one per language for every display (an entry of the speech table, [ui.md](ui.md#speech-table)). Keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it.
+Administrators install Piper voices, several per language if they like. An entry of the table names one of them for its language, or takes the first one installed. Keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it.
 
 ### Race views are a view plus a lane selection
 

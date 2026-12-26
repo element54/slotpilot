@@ -32,12 +32,12 @@ Announcements call a driver by the spoken name, else by the first name, never by
 
 ### Synthesis and cache
 
-`speech.rs` synthesises:
+`speech.rs` synthesises with the engines found when the service starts; which of them speaks is up to the [speech table](#speech-table):
 
-- with Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`);
-- or else eSpeak NG (`SLOTPILOT_ESPEAK` or PATH).
+- Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`);
+- eSpeak NG (`SLOTPILOT_ESPEAK` or PATH).
 
-Every engine implements `SpeechEngine` (`speech_engine.rs`): whether it is ready, which voices it has, and `utterance`, which gets the text as it is shown and gives back how the engine writes it (`written`) and the work that speaks it into a WAV file until told to stop. The two at hand are programs, run by a `Runner` (`speech_programs.rs`). One that asks a server or keeps a process running needs none; nothing outside the engine knows how it works. The cache key is made of engine, voice, language and `written`, so speech written otherwise is made anew.
+Every engine implements `SpeechEngine` (`speech_engine.rs`): whether it is ready, which voices it has, and `utterance`, which gets the text as it is shown and gives back how the engine writes it (`written`) and the work that speaks it into a WAV file until told to stop. The two at hand are programs, run by a `Runner` (`speech_programs.rs`). One that asks a server or keeps a process running needs none; nothing outside the engine knows how it works. The cache key is made of engine, voice, language and `written`, so speech written otherwise is made anew. How to add one: [Adding a speech engine](#adding-a-speech-engine).
 
 Each engine has a queue of its own (`speech_queue.rs`), so a slow or hanging one does not hold up the other:
 
@@ -192,6 +192,53 @@ A name that exists is refused (`voice_exists`), never overwritten.
 - `DELETE voices/{id}`. Entries of the speech table that name the voice stay, so it has its place again once it is back; the question before deleting names them (`placesOfVoice`).
 
 The UI offers only the catalogue's voices of the UI languages (`uiCatalog`). Nothing reaches the internet unless an administrator asks.
+
+### Adding a speech engine
+
+An engine of the service says whether it is ready, which voices it has and how it speaks a text. The table, the time an entry has, the pause after failures, the queue, the cache and the preparation work for every engine without a change. The browser is no engine: the displays speak with it themselves.
+
+**The engine**, in the service:
+
+1. Add a value to `Engine` (`speech_engine.rs`). Its `name` is a part of the cache keys and never changes. Its JSON name must be the same as that of the entry's kind (step 5), as the UI matches the two.
+2. Implement `SpeechEngine` in a file of its own:
+   - `ready`: whether it can be used at all.
+   - `voices`: the voices that can speak now, the default of each language first. It is called for every announcement, so it must not ask a server; keep a list.
+   - `utterance`: takes the text as it is shown and gives an `Utterance`, or `None` if the engine cannot speak now. It must be quick too.
+   - `describe`: a few words for the start-up log.
+3. The work is the closure given to `Utterance::new`. It runs on the queue's thread and may block:
+   - It writes a whole WAV file to the path it gets. An empty file or an error counts as a failure.
+   - It looks at `Stop` every few milliseconds. Once that is set it returns an error and leaves nothing at work: no process, no request, no open file.
+   - It keeps no time limit of its own; the queue sets `Stop` when the time is up.
+   - An engine that is a program uses `Runner` and `locate` (`speech_programs.rs`) and gives the text on standard input, never as an argument.
+4. Add it to the list in `Speech::new` (`speech.rs`). The order there counts only for a request that names no entry and that no entry of the table can speak.
+
+**The text** is the engine's own affair. If it reads something wrong, such as numbers or a name, its `utterance` writes that differently, as `Piper` does with the pronunciations. What it made of the text goes into `written`, which is a part of the cache key beside the engine, the voice's id and the language. So `written` must hold everything else that changes the sound, for example a speed that can be set. What is missing there keeps playing from the cache after a change.
+
+**The entry**, in the store and the service:
+
+5. Add a variant with its settings to `SpeechEntryKind` (`speech_entries.rs`). If the settings need rules, add them to `check_entries` and to `entriesProblem` in `ui/src/lib/speechTable.ts`, with the same test cases. A new kind changes no stored table. An older version leaves such an entry out and logs it.
+6. `SpeechTable::voice` (`speech_table.rs`) says which engine and voice speak for the entry.
+7. `SpeechKind` and `SpeechDto` (`protocol/status.rs`) tell the displays the kind, and nothing else of the entry: they need no login.
+8. `speech_settings_api.rs`: `Engines`, filled by `Speech::engines`, says whether the engine was found. `voices_known` checks the voice an entry names.
+9. Make the API types and the type file for plugins anew ([Types in the UI](users-and-api.md#types-in-the-ui)).
+
+The compiler finds the places in steps 1, 6 and 7, not those in steps 4 and 8.
+
+**The UI.** The displays need no change: every kind but `browser` is asked of the service. The settings page does, and the type check does not find all of it:
+
+- `ui/src/lib/speechTable.ts`: `speechKinds` (what the form offers), `engineFound`, which takes every kind but Piper and the browser for eSpeak NG, and for a kind with voices or settings also `draftOf`, `withKind`, `entryOf`, `malformed`, `isSame` and `entryVoice`;
+- `ui/src/SpeechEntryForm.svelte`: the fields of the kind, and the column **Voice** in `SpeechSettingsPage.svelte`;
+- `voiceLabel` in `ui/src/lib/speechSettings.ts`;
+- the texts `speech_settings.kind.*` and `speech_settings.kind_hint.*` in every language.
+
+**Keys and passwords** never go into the entry. The table is in the database, the database is in every backup, and `GET /api/settings/speech` gives the table out. They do not belong in the status, the log or an error message either. There is no place for them yet: an engine that needs one has to bring a place that no backup holds, such as an environment variable of the service.
+
+An engine that asks a server on the internet raises two more questions:
+
+- SlotPilot works [fully offline](architecture.md#fully-offline), so such an engine may speak only if an administrator adds it to the table. It never belongs in `default_entries`.
+- `GET /api/speech` needs no login. Anyone on the network can have it speak any text, which costs money with a paid service. Protect it first.
+
+**Tests** need no real engine: `speech.rs` has one made for a test (`Speech::with_engines`), and `step_speech` gives programs that run on command. Then describe the kind in the handbook ([Who speaks](../user/src/race-control/announcements.md#who-speaks)).
 
 ### Speech queue
 
