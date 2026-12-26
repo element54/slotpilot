@@ -91,10 +91,10 @@ The speech setting `prepare` (default on) switches both. The preparer reads it a
 
 ### Speech output settings
 
-Administrators set the speech output for every display on the speech output page (`ui/src/SpeechSettingsPage.svelte`, `ui/src/lib/speechSettings.ts`; tabs `general` (who speaks), `events`, `voices` (**Piper**), `pronunciation`, `install` and `test`, the last two described below).
+Administrators set the speech output for every display on the speech output page (`ui/src/SpeechSettingsPage.svelte`, `ui/src/lib/speechSettings.ts`; tabs `general` (the [speech table](#speech-table)), `events`, `pronunciation`, `install` (**Piper voices**) and `test`, the last three described below).
 
 - Storage: `SpeechSettings` in the store's `settings.rs` (setting `speech`: `speak`, `entries` and `fallback_after_s` of the [speech table](#speech-table), `muted` event kinds, `short` event kinds spoken in their short form, `prepare`, `pronunciations`).
-- API: `speech_settings_api.rs` serves `GET`/`PUT /api/settings/speech` (administrators; also says which engines were found; `unknown_voice` for a voice that does not speak its language).
+- API: `speech_settings_api.rs` serves `GET`/`PUT /api/settings/speech` (administrators): the settings as stored, with `GET` also the `engines` found and the entries `paused` after errors. The table is checked by `check_entries` (`bad_request`). A Piper voice must speak its entry's language now (`unknown_voice`), unless the stored table has that voice for that language already: a voice that is missing must not keep the other settings from being saved.
 - It is sent in the status's `speech` (`SpeechDto`): the entries that are on, without their voices.
 
 #### Speech table
@@ -121,14 +121,13 @@ The display goes through the table ([below](#what-a-display-speaks)), as only it
 
 Settings kept by 0.1.0 to 0.3.0 had one choice of who speaks (`output`) and a voice per language (`voices`) instead. They are read as the table that speaks as they did (`from_former`) and written as a table with the next change; the database's schema stays. An entry of an unknown kind, from a later version, is left out with a line in the log.
 
-The settings API and page still use the former terms (`FormerSettings`). Saving there leaves the table as it is as long as it says the same in these terms, and `off` only switches it off. Another choice or another voice makes the table anew, and what these terms cannot say is lost (the order, entries of one's own, those switched off).
-
-The logic of a page that edits the table itself is ready in `ui/src/lib/speechTable.ts`; no page uses it yet:
+The general tab edits the table: a `DataTable` without search or sorting, `SpeechEntryForm.svelte` below it for the fields of one entry, saved with the page's Save. Save is refused while the fields of an entry are open and not applied. The logic is in `ui/src/lib/speechTable.ts`, its words in `speechSettings.ts` (`entryName`, `statusText`, `tableNotes`):
 
 - `entriesProblem` and `draftProblem` check by the rules of `check_entries` in `speech_entries.rs`. Change both together; their tests have the same cases.
 - `addEntry` and `changeEntry` edit it. An entry gets its id once (`newEntryId`: `piper`, `piper-2` …) and keeps it.
-- `entryStatus` says how an entry does, from the engines and voices found, so for unsaved rows too. Only the pauses come from the service, and they count only for an entry as it was saved.
-- `tableWarnings` says what is wrong as a whole, e.g. a language of the displays that only their browser speaks.
+- `entryStatus` says how an entry does, from the engines and voices found, so for unsaved rows too. Only the pauses come from the service, asked again every 3 s with the cache's size, and they count only for an entry as it was saved.
+- `tableWarnings` says what is wrong as a whole, e.g. a language of the displays that only their browser speaks. It does not know `speak`, so the page asks it only while announcements are spoken. `tableNotes` makes warnings only of what leaves a display silent; a computer without Piper, usual on Windows, is a `.hint`.
+- `trialOf` says in which language and voice **Listen** tries an entry, saved or not. It asks `/api/speech` with `voice`, so it counts for no pause.
 
 Rows are moved with arrows by `ui/src/lib/reorder.ts` (`moveChoice`, as for the slide show); `arrowAfterMove` says which arrow then has the focus.
 
@@ -141,7 +140,7 @@ Rows are moved with arrows by `ui/src/lib/reorder.ts` (`moveChoice`, as for the 
 - Piper applies it itself (`Piper::utterance`), so it is in the cache key and changes need no cleared cache; `Speech::pronounce_by` gives it the current settings.
 - It changes only what Piper gets, not eSpeak NG, the browser or any text shown, and is not in the status.
 
-The German defaults (`default_pronunciations` in the store) apply until the settings are first saved with a list. Check new announcement words with `espeak-ng -q --ipa -v de`, whose phonemes Piper's voices speak. The tab is `ui/src/PronunciationPanel.svelte` (`ui/src/lib/pronunciations.ts`).
+The German defaults (`default_pronunciations` in the store) apply until the settings are first saved with a list. Check new announcement words with `espeak-ng -q --ipa -v de`, whose phonemes Piper's voices speak. The tab is `ui/src/PronunciationPanel.svelte` (`ui/src/lib/pronunciations.ts`); it speaks a word in the voice of the first Piper entry for its language (`piperVoice`).
 
 ### What a display speaks
 
@@ -190,7 +189,7 @@ A name that exists is refused (`voice_exists`), never overwritten.
 - `GET installed` (with the download's progress, polled by the page);
 - `POST voices/{id}/download`;
 - `POST voices/upload` (multipart `model` and `config`);
-- `DELETE voices/{id}` (also unchooses it, `App::forget_voice`).
+- `DELETE voices/{id}`. Entries of the speech table that name the voice stay, so it has its place again once it is back; the question before deleting names them (`placesOfVoice`).
 
 The UI offers only the catalogue's voices of the UI languages (`uiCatalog`). Nothing reaches the internet unless an administrator asks.
 
@@ -212,7 +211,7 @@ Only the announcement playing and the next one are loaded, the next one once the
 
 The page's last tab (`test`, `ui/src/SpeechTestPanel.svelte`, samples in `ui/src/lib/speechTest.ts`) speaks sample announcements with sample drivers or a text of one's own in this browser.
 
-It speaks by the service (`Api.speak` fetches `/api/speech` and says how long it took) or the browser, with the choices as they stand, saved or not (pronunciations only once saved).
+It speaks by the service (`Api.speak` fetches `/api/speech` and says how long it took), in the voice of the first entry that speaks the language (`serviceVoice`) unless another is picked, or by the browser, with the table as it stands, saved or not (pronunciations only once saved).
 
 ### Signal tones
 
@@ -834,7 +833,7 @@ List pages, forms, editors, settings pages, notices and dialogs each have one co
 
 ### Tables
 
-List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
+List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the entries, events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
 
 - columns as `Column`s (sort value, search text, numeric);
 - a search over all columns and headings that sort, with the logic in `ui/src/lib/table.ts`;

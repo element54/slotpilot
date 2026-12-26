@@ -1,66 +1,24 @@
-// The speech settings page: who speaks, which race events none speaks, the
-// voice of each language (a Piper model or eSpeak NG), and installing and
-// removing Piper voices.
+// The speech settings page: its tabs, which race events none speaks, how it
+// names languages and voices and says how the entries of the speech table
+// do (lib/speechTable.ts), and installing and removing Piper voices.
 
-import {
-  voicesFor,
-  type CatalogVoice,
-  type SpeechChoice,
-  type Voice,
-  type VoiceDownload,
-} from './api';
-import { languages, type Translate } from './i18n';
+import type { CatalogVoice, Voice, VoiceDownload } from './api';
+import { languages, type Language, type Translate } from './i18n';
+import type { EntryStatus, SpeechKind, TableWarning } from './speechTable';
 import { sayKinds } from './views/say';
 
 /** The tabs of the page, in order. */
-export const speechTabs = [
-  'general',
-  'events',
-  'voices',
-  'pronunciation',
-  'install',
-  'test',
-] as const;
+export const speechTabs = ['general', 'events', 'pronunciation', 'install', 'test'] as const;
 export type SpeechTab = (typeof speechTabs)[number];
 
-/** The languages to choose a voice for: those of the UI, then any other
- * that has Piper voices. */
+/** The languages an entry of the table may be for: those of the UI, then
+ * any other that has Piper voices. */
 export function voiceLanguages(voices: readonly Voice[]): string[] {
   const more = voices
     .map((voice) => voice.language)
     .filter((language): language is string => language !== null)
     .filter((language) => !(languages as readonly string[]).includes(language));
   return [...languages, ...[...new Set(more)].sort()];
-}
-
-/** The voice that speaks `language` when none is chosen: its first Piper
- * voice, else eSpeak NG. */
-export function defaultVoice(voices: Voice[], language: string): Voice | null {
-  return voicesFor(voices, language)[0] ?? null;
-}
-
-/** `choice` with `language` spoken by `voice`; `null`: the default. */
-export function withVoice(
-  choice: SpeechChoice,
-  language: string,
-  voice: string | null,
-): SpeechChoice {
-  const voices = { ...choice.voices };
-  if (voice === null) delete voices[language];
-  else voices[language] = voice;
-  return { ...choice, voices };
-}
-
-/** The voice chosen for `language` if it cannot speak it any more, e.g.
- * its model was removed; `null` if it can or none is chosen. */
-export function missingVoice(
-  chosen: Record<string, string>,
-  voices: Voice[],
-  language: string,
-): string | null {
-  const id = chosen[language];
-  if (id === undefined) return null;
-  return voicesFor(voices, language).some((voice) => voice.id === id) ? null : id;
 }
 
 /** A list of event kinds (muted or short) with `kind` switched, in the order
@@ -106,13 +64,98 @@ export function uploadPair(files: readonly File[]): { model: File; config: File 
   return config.name === `${model.name}.json` ? { model, config } : null;
 }
 
-/** A language as the page names it: the languages of the UI by name,
- * others by their code. */
-export function languageName(code: string, t: Translate): string {
-  return code === 'de' || code === 'en' ? t(`language.${code}`) : code;
+/** The language of `code` as the page names it, in the language of the UI;
+ * the code itself if it has no name. */
+export function languageName(code: string, language: Language): string {
+  return new Intl.DisplayNames(language, { type: 'language' }).of(code) ?? code;
+}
+
+/** Several languages in one sentence, e.g. "German and English". */
+function languageNames(codes: readonly string[], language: Language): string {
+  const names = codes.map((code) => languageName(code, language));
+  return new Intl.ListFormat(language).format(names);
 }
 
 /** A voice as the page names it: a Piper voice by its id. */
 export function voiceLabel(voice: Voice): string {
   return voice.engine === 'espeak-ng' ? 'eSpeak NG' : voice.id;
+}
+
+/** An entry of the speech table in a few words, e.g. "Piper, German". */
+export function entryName(
+  entry: { kind: SpeechKind; language: string | null },
+  t: Translate,
+  language: Language,
+): string {
+  const speaks =
+    entry.language === null
+      ? t('speech_settings.all_languages')
+      : languageName(entry.language, language);
+  return `${t(`speech_settings.kind.${entry.kind}`)}, ${speaks}`;
+}
+
+/** How an entry `of` this kind does, in words. */
+export function statusText(
+  status: EntryStatus,
+  of: { kind: SpeechKind; language: string | null },
+  t: Translate,
+  language: Language,
+): string {
+  switch (status.kind) {
+    case 'partly':
+      return t('speech_settings.status.partly', {
+        ready: languageNames(status.ready, language),
+        missing: languageNames(status.missing, language),
+      });
+    case 'no_engine':
+      return t('speech_settings.status.no_engine', {
+        engine: t(`speech_settings.kind.${of.kind}`),
+      });
+    case 'paused':
+      return status.pauses
+        .map((pause) =>
+          of.language === null
+            ? t('speech_settings.status.paused_in', {
+                language: languageName(pause.language, language),
+                seconds: pause.seconds,
+              })
+            : t('speech_settings.status.paused', { seconds: pause.seconds }),
+        )
+        .join('; ');
+    default:
+      return t(`speech_settings.status.${status.kind}`);
+  }
+}
+
+/** What the page says of the table as a whole: `hints` of what is fine but
+ * good to know, e.g. a computer without Piper, and `warnings` where a
+ * display stays silent. An empty table says so itself. */
+export function tableNotes(
+  found: readonly TableWarning[],
+  t: Translate,
+  language: Language,
+): { hints: string[]; warnings: string[] } {
+  const hints: string[] = [];
+  const warnings: string[] = [];
+  const languagesOf = (kind: 'nobody' | 'only_browser') =>
+    found.flatMap((warning) => (warning.kind === kind ? [warning.language] : []));
+  const nobody = languagesOf('nobody');
+  const onlyBrowser = languagesOf('only_browser');
+  if (found.some((warning) => warning.kind === 'all_off')) {
+    warnings.push(t('speech_settings.warning.all_off'));
+  }
+  if (nobody.length > 0) {
+    const names = languageNames(nobody, language);
+    warnings.push(t('speech_settings.warning.nobody', { languages: names }));
+  }
+  if (found.some((warning) => warning.kind === 'no_piper')) {
+    // With a language that nobody speaks, no next entry speaks it.
+    const key = nobody.length > 0 ? 'no_piper_alone' : 'no_piper';
+    hints.push(t(`speech_settings.warning.${key}`));
+  }
+  if (onlyBrowser.length > 0) {
+    const names = languageNames(onlyBrowser, language);
+    hints.push(t('speech_settings.warning.only_browser', { languages: names }));
+  }
+  return { hints, warnings };
 }

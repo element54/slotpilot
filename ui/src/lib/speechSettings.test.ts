@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogVoice, Voice } from './api';
 import {
-  defaultVoice,
   downloadPercent,
   downloadStep,
+  entryName,
   languageName,
-  missingVoice,
+  statusText,
+  tableNotes,
   toggleKindIn,
   uiCatalog,
   uploadPair,
   voiceLabel,
   voiceLanguages,
-  withVoice,
 } from './speechSettings';
+import type { EntryStatus, TableWarning } from './speechTable';
 import { translate, type MessageKey, type Params } from './i18n';
 
 const voices: Voice[] = [
@@ -22,11 +23,79 @@ const voices: Voice[] = [
   { id: 'espeak-ng', language: null, engine: 'espeak-ng' },
 ];
 
+const de = (key: MessageKey, params?: Params) => translate('de', key, params);
+
 describe('languageName', () => {
-  it('names the languages of the UI, else gives the code', () => {
-    const t = (key: MessageKey, params?: Params) => translate('en', key, params);
-    expect(languageName('de', t)).toBe(translate('en', 'language.de'));
-    expect(languageName('fr', t)).toBe('fr');
+  it('names a language in the language of the UI, else gives the code', () => {
+    expect(languageName('en', 'de')).toBe('Englisch');
+    expect(languageName('en', 'en')).toBe('English');
+    expect(languageName('fr', 'de')).toBe('Französisch');
+    expect(languageName('qqq', 'de')).toBe('qqq');
+  });
+});
+
+describe('entryName', () => {
+  it('says what speaks and which language', () => {
+    expect(entryName({ kind: 'espeak-ng', language: 'en' }, de, 'de')).toBe('eSpeak NG, Englisch');
+    expect(entryName({ kind: 'browser', language: null }, de, 'de')).toBe('Browser, Alle Sprachen');
+  });
+});
+
+describe('statusText', () => {
+  const text = (status: EntryStatus, language: string | null = null) =>
+    statusText(status, { kind: 'piper', language }, de, 'de');
+
+  it('says how an entry does', () => {
+    expect(text({ kind: 'ready' })).toBe('bereit');
+    expect(text({ kind: 'partly', ready: ['de'], missing: ['en'] })).toBe(
+      'bereit für Deutsch, keine Stimme für Englisch',
+    );
+    expect(text({ kind: 'no_engine' })).toBe('Piper nicht gefunden');
+  });
+
+  it('names the language of a pause where the entry has several', () => {
+    const pauses = [
+      { language: 'de', seconds: 42 },
+      { language: 'en', seconds: 7 },
+    ];
+    expect(text({ kind: 'paused', pauses: pauses.slice(0, 1) }, 'de')).toBe(
+      'pausiert nach Fehlern, noch 42 s',
+    );
+    expect(text({ kind: 'paused', pauses })).toBe(
+      'für Deutsch pausiert nach Fehlern, noch 42 s; für Englisch pausiert nach Fehlern, noch 7 s',
+    );
+  });
+});
+
+describe('tableNotes', () => {
+  const notes = (...found: TableWarning[]) => tableNotes(found, de, 'de');
+
+  it('warns only where a display stays silent', () => {
+    expect(notes()).toEqual({ hints: [], warnings: [] });
+    expect(notes({ kind: 'all_off' }).warnings).toHaveLength(1);
+    expect(notes({ kind: 'nobody', language: 'en' }).warnings).toEqual([
+      'Für Englisch spricht niemand.',
+    ]);
+    // The table itself says that it is empty.
+    expect(notes({ kind: 'empty' })).toEqual({ hints: [], warnings: [] });
+  });
+
+  it('only hints at a computer without Piper, in one line for all languages', () => {
+    const { hints, warnings } = notes(
+      { kind: 'no_piper' },
+      { kind: 'only_browser', language: 'de' },
+      { kind: 'only_browser', language: 'en' },
+    );
+    expect(warnings).toEqual([]);
+    expect(hints).toHaveLength(2);
+    expect(hints[0]).toContain('der nächste Eintrag');
+    expect(hints[1]).toContain('Deutsch und Englisch');
+  });
+
+  it('promises no next entry where nobody speaks', () => {
+    const { hints } = notes({ kind: 'no_piper' }, { kind: 'nobody', language: 'de' });
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).not.toContain('nächste');
   });
 });
 
@@ -41,43 +110,6 @@ describe('voiceLanguages', () => {
   it('lists the languages of the UI, then those with Piper voices', () => {
     expect(voiceLanguages(voices)).toEqual(['de', 'en', 'fr']);
     expect(voiceLanguages([])).toEqual(['de', 'en']);
-  });
-});
-
-describe('defaultVoice', () => {
-  it('is the first Piper voice of the language, else eSpeak NG', () => {
-    expect(defaultVoice(voices, 'de')?.id).toBe('de_DE-kerstin-low');
-    expect(defaultVoice(voices, 'en')?.id).toBe('espeak-ng');
-    expect(defaultVoice([], 'en')).toBeNull();
-  });
-});
-
-describe('withVoice', () => {
-  const choice = {
-    output: 'auto' as const,
-    muted: [],
-    short: [],
-    prepare: true,
-    pronunciations: {},
-    voices: { de: 'espeak-ng' },
-  };
-
-  it("sets a language's voice or leaves it to the default", () => {
-    expect(withVoice(choice, 'en', 'espeak-ng').voices).toEqual({
-      de: 'espeak-ng',
-      en: 'espeak-ng',
-    });
-    expect(withVoice(choice, 'de', null).voices).toEqual({});
-    expect(choice.voices).toEqual({ de: 'espeak-ng' });
-  });
-});
-
-describe('missingVoice', () => {
-  it('names a chosen voice that no longer speaks the language', () => {
-    expect(missingVoice({ de: 'gone' }, voices, 'de')).toBe('gone');
-    expect(missingVoice({ de: 'fr_FR-siwis-medium' }, voices, 'de')).toBe('fr_FR-siwis-medium');
-    expect(missingVoice({ de: 'espeak-ng' }, voices, 'de')).toBeNull();
-    expect(missingVoice({}, voices, 'de')).toBeNull();
   });
 });
 

@@ -12,8 +12,8 @@
 //! - `POST voices/upload`: installs a voice uploaded as `multipart/form-data`
 //!   with the fields `model` (the `.onnx` file, named as it is) and
 //!   `config` (its `.onnx.json`).
-//! - `DELETE voices/{id}`: removes a voice; where it was chosen, its
-//!   language gets the default voice again.
+//! - `DELETE voices/{id}`: removes a voice; the entries of the speech table
+//!   that name it stay and are skipped.
 
 use std::io::Write;
 
@@ -31,7 +31,6 @@ use utoipa_axum::routes;
 use crate::api::{
     ApiError, ApiResult, ErrorCode, credential, large_bodies, login_check, same_origin_only,
 };
-use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 use crate::speech_prepare::Preparer;
@@ -43,7 +42,6 @@ use crate::voice_install::{
 #[derive(Clone)]
 pub struct VoiceState {
     pub auth: Auth,
-    pub app: App,
     pub installer: VoiceInstaller,
     /// Prepares announcements again once voices changed.
     pub preparer: Preparer,
@@ -323,7 +321,8 @@ async fn upload(
 
 /// Remove a voice
 ///
-/// Where it was chosen, its language gets the default voice again.
+/// The entries of the speech table that name it stay: the next entry speaks
+/// until the voice is installed again.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -346,7 +345,6 @@ async fn remove(
 ) -> ApiResult<StatusCode> {
     as_admin(&state, &headers, move |state| {
         state.installer.delete(&id).map_err(install_error)?;
-        state.app.forget_voice(&id).map_err(internal)?;
         state.preparer.wake();
         Ok(StatusCode::NO_CONTENT)
     })
@@ -363,7 +361,7 @@ mod tests {
 
     use axum::http::{Method, header};
     use serde_json::{Value, json};
-    use slotpilot_store::{Database, SpeechOutput, SpeechSettings, speech_entries};
+    use slotpilot_store::{Database, SpeechEntry, SpeechEntryKind, SpeechSettings};
     use tempfile::TempDir;
 
     use super::*;
@@ -374,6 +372,7 @@ mod tests {
         super::router(state).split_for_parts().0
     }
 
+    use crate::app::App;
     use crate::app::tests::app;
     use crate::speech::tests::{add_voice, speech};
     use crate::speech_table::tests::table;
@@ -404,7 +403,6 @@ mod tests {
         Fixture {
             service: router(VoiceState {
                 auth,
-                app: app.clone(),
                 installer,
                 preparer,
             }),
@@ -586,23 +584,27 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_removed_voice_is_no_longer_chosen() {
+    async fn a_removed_voice_leaves_its_entry_in_the_table() {
         let f = fixture();
         add_voice(f.voices_dir.path(), "de", "de_DE-a");
-        let settings = SpeechSettings {
-            entries: speech_entries::from_former(
-                SpeechOutput::Auto,
-                &[("de".to_owned(), "de_DE-a".to_owned())].into(),
-            )
-            .1,
-            ..SpeechSettings::default()
-        };
-        f.app.set_speech_settings(settings).unwrap();
+        let mut settings = SpeechSettings::default();
+        settings.entries.insert(
+            0,
+            SpeechEntry {
+                id: "piper-de".to_owned(),
+                on: true,
+                language: Some("de".to_owned()),
+                kind: SpeechEntryKind::Piper {
+                    voice: Some("de_DE-a".to_owned()),
+                },
+            },
+        );
+        f.app.set_speech_settings(settings.clone()).unwrap();
         let admin = Some(f.admin.as_str());
         let uri = "/api/settings/speech/voices/de_DE-a";
         let (status, _) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(f.app.speech_settings(), SpeechSettings::default());
+        assert_eq!(f.app.speech_settings(), settings);
         let (status, body) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, test_support::problem_named("unknown_voice"));

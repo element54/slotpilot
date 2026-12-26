@@ -1,15 +1,15 @@
 <script lang="ts">
   // Tries the speech output in this browser: typical announcements with
-  // sample drivers, or a text of one's own, spoken by the service (in a
-  // voice of the language, as chosen on the voices tab unless picked here)
-  // or by the browser. Says how long the service took, since a slow
+  // sample drivers, or a text of one's own, spoken by the service (in the
+  // voice of the first entry of the speech table that speaks the language,
+  // unless another is picked here) or by the browser. Says how long the service took, since a slow
   // machine is a reason to let the browsers speak.
   import { untrack } from 'svelte';
   import { voicesFor, type Api, type Voice, failureText } from './lib/api';
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
-  import type { SpeechOutput } from './lib/protocol';
   import { blobClip, browserClip, browserSynth, MAX_TEXT_CHARS, type Clip } from './lib/speech';
-  import { defaultVoice, voiceLabel } from './lib/speechSettings';
+  import { languageName, voiceLabel } from './lib/speechSettings';
+  import { serviceVoice, type SpeechEntry } from './lib/speechTable';
   import { sampleTexts, spokenSeconds } from './lib/speechTest';
   import IconButton from './IconButton.svelte';
   import Play from '@lucide/svelte/icons/play';
@@ -25,38 +25,37 @@
     language: Language;
     /** The voices of the service. */
     voices: Voice[];
-    /** The voice chosen for each language on the voices tab. */
-    chosen: Record<string, string>;
-    output: SpeechOutput;
+    /** The speech table as it stands. */
+    entries: SpeechEntry[];
     /** The race events spoken in their short form. */
     short: string[];
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
   }
 
-  let { api, t, language, voices, chosen, output, short, onloginchange }: Props = $props();
+  let { api, t, language, voices, entries, short, onloginchange }: Props = $props();
 
   const synth = browserSynth();
 
   /** The language spoken; the UI's at first. */
   let spoken = $state<Language>(untrack(() => language));
   let who = $state<'server' | 'browser'>(
-    untrack(() => (output === 'browser' && synth !== null ? 'browser' : 'server')),
+    untrack(() => {
+      const first = entries.find((entry) => entry.on);
+      return first?.kind === 'browser' && synth !== null ? 'browser' : 'server';
+    }),
   );
-  /** The service's voice picked here; `undefined`: as chosen on the voices tab. */
-  let picked = $state<string | null | undefined>(undefined);
+  /** The service's voice picked here; `null`: that of the table. */
+  let picked = $state<string | null>(null);
   let own = $state('');
   let busy = $state(false);
   let message = $state<Outcome | null>(null);
 
   const samples = $derived(sampleTexts(spoken, short));
   const languageVoices = $derived(voicesFor(voices, spoken));
-  const voice = $derived(picked === undefined ? (chosen[spoken] ?? null) : picked);
-
-  const defaultLabel = $derived.by(() => {
-    const voice = defaultVoice(voices, spoken);
-    return t('speech_settings.default', { voice: voice === null ? '–' : voiceLabel(voice) });
-  });
+  const voice = $derived(
+    picked ?? (serviceVoice(entries, spoken, voices) ?? languageVoices.at(0))?.id ?? null,
+  );
 
   /** What plays now, to stop it. */
   let playing: Clip | null = null;
@@ -111,9 +110,9 @@
 <div class="settings">
   <label>
     <span>{t('speech_settings.language')}</span>
-    <select bind:value={spoken} onchange={() => (picked = undefined)}>
+    <select bind:value={spoken} onchange={() => (picked = null)}>
       {#each languages as code (code)}
-        <option value={code}>{t(`language.${code}`)}</option>
+        <option value={code}>{languageName(code, language)}</option>
       {/each}
     </select>
   </label>
@@ -121,7 +120,7 @@
     <legend>{t('speech_test.who')}</legend>
     <label class="check">
       <input type="radio" name="test-who" value="server" bind:group={who} />
-      {t('speech_settings.output.server')}
+      {t('speech_test.server')}
     </label>
     <label class="check">
       <input
@@ -131,7 +130,7 @@
         bind:group={who}
         disabled={synth === null}
       />
-      {t('speech_settings.output.browser')}
+      {t('speech_settings.kind.browser')}
     </label>
   </fieldset>
   {#if who === 'server'}
@@ -139,10 +138,9 @@
       <span>{t('speech_settings.voice')}</span>
       <select
         value={voice ?? ''}
-        onchange={(event) => (picked = event.currentTarget.value || null)}
+        onchange={(event) => (picked = event.currentTarget.value)}
         disabled={languageVoices.length === 0}
       >
-        <option value="">{defaultLabel}</option>
         {#each languageVoices as option (option.id)}
           <option value={option.id}>{voiceLabel(option)}</option>
         {/each}

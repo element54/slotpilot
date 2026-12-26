@@ -1,11 +1,14 @@
 <script lang="ts">
   // The words Piper reads wrong, each with how to write it so that it
-  // sounds right; a button speaks it in the voice chosen for its language.
+  // sounds right; a button speaks it in the voice of the first Piper entry
+  // of the speech table for its language.
   // Saved with the other speech settings.
-  import { failureText, type Api } from './lib/api';
+  import { failureText, type Api, type Voice } from './lib/api';
   import { languages, type Language, type MessageKey, type Params } from './lib/i18n';
   import { MAX_WORD_CHARS, withNewRow, wordProblem, type WordRow } from './lib/pronunciations';
   import { blobClip, type Clip } from './lib/speech';
+  import { languageName } from './lib/speechSettings';
+  import { piperVoice, type SpeechEntry } from './lib/speechTable';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import Play from '@lucide/svelte/icons/play';
@@ -17,13 +20,15 @@
     /** The language of the UI, proposed for a new word. */
     language: Language;
     rows: WordRow[];
-    /** The voice chosen for each language on the voices tab. */
-    chosen: Record<string, string>;
+    /** The speech table as it stands. */
+    entries: SpeechEntry[];
+    /** The voices of the service. */
+    voices: Voice[];
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
   }
 
-  let { api, t, language, rows = $bindable(), chosen, onloginchange }: Props = $props();
+  let { api, t, language, rows = $bindable(), entries, voices, onloginchange }: Props = $props();
 
   let busy = $state(false);
   let error = $state<string | null>(null);
@@ -34,15 +39,13 @@
   /** The languages offered: those of the UI and any other in use. */
   const offered = $derived([...new Set([...languages, ...rows.map((row) => row.language)])]);
 
-  const languageLabel = (code: string) =>
-    (languages as readonly string[]).includes(code) ? t(`language.${code as Language}`) : code;
-
   async function say(row: WordRow) {
     playing?.stop();
     error = null;
     busy = true;
     try {
-      const blob = await api.speak(row.language, chosen[row.language] ?? null, row.spoken.trim());
+      const voice = piperVoice(entries, row.language, voices)?.id ?? null;
+      const blob = await api.speak(row.language, voice, row.spoken.trim());
       playing = blobClip(blob);
       void playing.play();
     } catch (problem) {
@@ -74,7 +77,7 @@
             <td>
               <select bind:value={row.language} aria-label={t('speech_settings.language')}>
                 {#each offered as code (code)}
-                  <option value={code}>{languageLabel(code)}</option>
+                  <option value={code}>{languageName(code, language)}</option>
                 {/each}
               </select>
             </td>

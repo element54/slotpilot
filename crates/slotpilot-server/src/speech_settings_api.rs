@@ -1,16 +1,15 @@
 //! The speech settings of every display, for administrators:
-//! `GET` and `PUT /api/settings/speech`, in the terms of the versions before
-//! the speech table (`FormerSettings`). Who speaks (`output`: `auto`, the
-//! service if it can, else the browser; `server`; `browser`; or `off`),
-//! which race events none speaks (signal tones stay as each display has
-//! them), the voice of each language, a Piper model or eSpeak NG, and how
-//! Piper pronounces words it reads wrong (only the service needs these). The
-//! service keeps them in the database and sends them to every browser in
-//! the snapshot (`speech`); the displays follow them. `GET` also says which
-//! engines were found. `GET /api/settings/speech/cache` says how many
-//! spoken texts the cache holds and how large they are, `DELETE` clears
-//! it. `Api` in `ui/src/lib/api/client.ts` calls it (types in
-//! `ui/src/lib/api/speech.ts`).
+//! `GET` and `PUT /api/settings/speech`: whether announcements are spoken,
+//! the table of who speaks them (`entries`, `speech_entries.rs` in the
+//! store) with the seconds an entry has, which race events none speaks
+//! (signal tones stay as each display has them), and how Piper pronounces
+//! words it reads wrong (only the service needs these). The service keeps
+//! them in the database and sends what the displays need of them to every
+//! browser in the snapshot (`speech`). `GET` also says which engines were
+//! found and which entries are paused after errors.
+//! `GET /api/settings/speech/cache` says how many spoken texts the cache
+//! holds and how large they are, `DELETE` clears it. `Api` in
+//! `ui/src/lib/api/client.ts` calls it (types in `ui/src/lib/api/speech.ts`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,10 +19,8 @@ use axum::extract::rejection::JsonRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
-use slotpilot_store::speech_entries::{
-    former_output, former_voices, from_former, is_speech_language,
-};
-use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
+use slotpilot_store::speech_entries::{check_entries, is_speech_language};
+use slotpilot_store::{Role, SpeechEntry, SpeechEntryKind, SpeechSettings};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -33,7 +30,10 @@ use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 use crate::speech::{CacheSize, MAX_TEXT_CHARS, Speech};
+use crate::speech_engine::Engine;
+use crate::speech_health::Paused;
 use crate::speech_prepare::{MAX_PREPARED, PrepareItem, PrepareStatus, Preparer};
+use crate::speech_table::SpeechTable;
 
 /// The most race events that may be muted or short, and the longest name
 /// of one.
@@ -48,7 +48,7 @@ pub(crate) const MAX_WORD_CHARS: usize = 60;
 pub struct SpeechSettingsState {
     pub auth: Auth,
     pub app: App,
-    pub speech: Speech,
+    pub table: SpeechTable,
     pub preparer: Preparer,
 }
 
@@ -74,14 +74,21 @@ struct Engines {
     espeak: bool,
 }
 
-/// The speech settings as they were before the speech table: one choice of
-/// who speaks and a voice per language.
+/// The speech settings as administrators change them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = SpeechSettingsInput)]
-struct FormerSettings {
-    /// Who speaks announcements, if anyone; signal tones do not depend on
-    /// it.
-    output: SpeechOutput,
+struct SettingsBody {
+    /// Whether announcements are spoken at all; signal tones do not depend
+    /// on it.
+    speak: bool,
+    /// Who speaks them, in the order of preference: a display takes the
+    /// first entry that is on and can speak its language, and the next one
+    /// if that fails or takes too long.
+    #[schema(max_items = 32)]
+    entries: Vec<SpeechEntry>,
+    /// After how many seconds the next entry speaks instead.
+    #[schema(minimum = 1, maximum = 15)]
+    fallback_after_s: u32,
     /// The kinds of race event no display speaks, e.g. `fastest_lap`.
     muted: BTreeSet<String>,
     /// The kinds of race event spoken in their short form: the drivers'
@@ -90,10 +97,6 @@ struct FormerSettings {
     /// Whether announcements without times are prepared ahead for the
     /// drivers on the track.
     prepare: bool,
-    /// The voice of the service that speaks each language, by language
-    /// code (a Piper voice's id or `espeak-ng`); a language left out gets
-    /// the default voice.
-    voices: BTreeMap<String, String>,
     /// How Piper is told to pronounce words it reads wrong: by language
     /// code, each word or phrase with how to write it so that it sounds
     /// right, e.g. `Chaos` as `Kaos`. Whole words, in any case; the texts
@@ -101,11 +104,12 @@ struct FormerSettings {
     pronunciations: BTreeMap<String, BTreeMap<String, String>>,
 }
 
-impl From<SpeechSettings> for FormerSettings {
+impl From<SpeechSettings> for SettingsBody {
     fn from(settings: SpeechSettings) -> Self {
-        FormerSettings {
-            output: former_output(settings.speak, &settings.entries),
-            voices: former_voices(&settings.entries),
+        SettingsBody {
+            speak: settings.speak,
+            entries: settings.entries,
+            fallback_after_s: settings.fallback_after_s,
             muted: settings.muted,
             short: settings.short,
             prepare: settings.prepare,
@@ -114,49 +118,38 @@ impl From<SpeechSettings> for FormerSettings {
     }
 }
 
-impl FormerSettings {
-    /// These settings in place of `current`. The table stays as long as it
-    /// says the same in these terms, and off only switches it off; another
-    /// choice or voice makes it anew, which loses what these terms cannot
-    /// say. The seconds an entry has always stay.
-    fn over(self, current: SpeechSettings) -> SpeechSettings {
-        let (speak, entries) = (current.speak, current.entries);
-        let says = |speak| former_output(speak, &entries) == self.output;
-        let (speak, entries) = if former_voices(&entries) != self.voices {
-            from_former(self.output, &self.voices)
-        } else if says(speak) {
-            (speak, entries)
-        } else if self.output == SpeechOutput::Off || says(true) {
-            (self.output != SpeechOutput::Off, entries)
-        } else {
-            from_former(self.output, &self.voices)
-        };
+impl From<SettingsBody> for SpeechSettings {
+    fn from(body: SettingsBody) -> Self {
         SpeechSettings {
-            speak,
-            entries,
-            fallback_after_s: current.fallback_after_s,
-            muted: self.muted,
-            short: self.short,
-            prepare: self.prepare,
-            pronunciations: self.pronunciations,
+            speak: body.speak,
+            entries: body.entries,
+            fallback_after_s: body.fallback_after_s,
+            muted: body.muted,
+            short: body.short,
+            prepare: body.prepare,
+            pronunciations: body.pronunciations,
         }
     }
 }
 
-/// The speech output of every display, and the engines found.
+/// The speech output of every display, the engines found and the entries
+/// paused.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = SpeechSettings)]
 struct SettingsDto {
     #[serde(flatten)]
-    settings: FormerSettings,
+    settings: SettingsBody,
     engines: Engines,
+    /// The entries skipped after errors now, by language.
+    paused: Vec<Paused>,
 }
 
-fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
-    let (piper, espeak) = speech.engines();
+fn dto(settings: SpeechSettings, table: &SpeechTable) -> SettingsDto {
+    let (piper, espeak) = table.speech().engines();
     SettingsDto {
         settings: settings.into(),
         engines: Engines { piper, espeak },
+        paused: table.paused(),
     }
 }
 
@@ -185,35 +178,53 @@ fn are_words(words: &BTreeMap<String, String>) -> bool {
             .all(|(word, spoken)| is_text(word) && is_text(spoken))
 }
 
-/// Checks `body`: event kinds, languages and pronunciations well formed, and every voice
-/// one that speaks its language now.
-fn checked(body: FormerSettings, speech: &Speech) -> Result<FormerSettings, ApiError> {
-    if body.muted.len() > MAX_MUTED
-        || body.short.len() > MAX_MUTED
-        || !body
-            .muted
+/// Whether each voice chosen in `entries` speaks its language now, or was
+/// chosen for it in the `current` table already: a voice may be missing for
+/// a while, which must not keep the other settings from being changed.
+fn voices_known(entries: &[SpeechEntry], current: &[SpeechEntry], speech: &Speech) -> bool {
+    let voices = speech.voices();
+    entries.iter().all(|entry| {
+        let (SpeechEntryKind::Piper { voice: Some(id) }, Some(language)) =
+            (&entry.kind, &entry.language)
+        else {
+            return true;
+        };
+        voices
             .iter()
-            .chain(&body.short)
-            .all(|kind| is_kind(kind))
-        || !body
-            .voices
+            .any(|voice| voice.engine == Engine::Piper && &voice.id == id && voice.speaks(language))
+            || current
+                .iter()
+                .any(|other| other.kind == entry.kind && other.language == entry.language)
+    })
+}
+
+/// The settings `body` asks for in place of `current`, if they are well
+/// formed: the table, event kinds, languages and pronunciations.
+fn checked(
+    body: SettingsBody,
+    current: &SpeechSettings,
+    speech: &Speech,
+) -> Result<SpeechSettings, ApiError> {
+    let kinds_fit = |kinds: &BTreeSet<String>| {
+        kinds.len() <= MAX_MUTED && kinds.iter().all(|kind| is_kind(kind))
+    };
+    let words_fit = |words: &BTreeMap<_, BTreeMap<_, _>>| {
+        words
             .keys()
-            .chain(body.pronunciations.keys())
-            .all(|language| is_speech_language(language))
-        || !body.pronunciations.values().all(are_words)
+            .all(|language: &String| is_speech_language(language))
+            && words.values().all(are_words)
+    };
+    if !kinds_fit(&body.muted)
+        || !kinds_fit(&body.short)
+        || !words_fit(&body.pronunciations)
+        || check_entries(&body.entries, body.fallback_after_s).is_err()
     {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     }
-    let voices = speech.voices();
-    for (language, id) in &body.voices {
-        let speaks = voices.iter().any(|voice| {
-            &voice.id == id && voice.language.as_deref().is_none_or(|l| l == language)
-        });
-        if !speaks {
-            return Err(ApiError::Code(ErrorCode::UnknownVoice));
-        }
+    if !voices_known(&body.entries, &current.entries, speech) {
+        return Err(ApiError::Code(ErrorCode::UnknownVoice));
     }
-    Ok(body)
+    Ok(body.into())
 }
 
 /// Runs `work` where it may block, for `role` and above only.
@@ -238,8 +249,9 @@ async fn as_role<T: Send + 'static>(
 
 /// Read the speech output settings
 ///
-/// Who speaks, which race events none speaks or speaks short, the voice of
-/// each language, how Piper pronounces words, and which engines were found.
+/// Whether announcements are spoken and by whom, which race events none
+/// speaks or speaks short, how Piper pronounces words, which engines were
+/// found and which entries are paused after errors.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -255,14 +267,18 @@ async fn settings(
     headers: HeaderMap,
 ) -> ApiResult<Json<SettingsDto>> {
     as_role(&state, &headers, Role::Admin, |state| {
-        Ok(Json(dto(state.app.speech_settings(), &state.speech)))
+        Ok(Json(dto(state.app.speech_settings(), &state.table)))
     })
     .await
 }
 
 /// Change the speech output settings
 ///
-/// Every display follows them at once. At most 64 event kinds each in
+/// Every display follows them at once. At most 32 `entries`, none twice
+/// with the same kind, language and voice, each `id` unique, of 1 to 40
+/// lower-case letters, digits and `-`; a `voice` needs a `language`. A voice
+/// not installed is taken only where the table had it for that language
+/// already. At most 64 event kinds each in
 /// `muted` and `short`, and at most 200 words per language in
 /// `pronunciations`, each at most 60 characters long.
 ///
@@ -273,13 +289,13 @@ async fn settings(
     tag = "settings",
     operation_id = "setSpeechSettings",
     extensions(("x-stability" = json!("experimental"))),
-    request_body = FormerSettings,
+    request_body = SettingsBody,
     responses(
         (status = OK, description = "The settings as saved", body = SettingsDto),
-        (status = BAD_REQUEST, description = "Not the expected JSON, too many or malformed \
-                                              event kinds or pronunciations, or no \
-                                              language code \
-                                              (`bad_request`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or entries, seconds, \
+                                              event kinds, pronunciations or language \
+                                              codes that are malformed, twice or too \
+                                              many (`bad_request`)"),
         (status = NOT_FOUND, description = "A voice that does not speak its language \
                                             (`unknown_voice`)"),
         NeedsLogin,
@@ -288,11 +304,11 @@ async fn settings(
 async fn set_settings(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
-    body: Result<Json<FormerSettings>, JsonRejection>,
+    body: Result<Json<SettingsBody>, JsonRejection>,
 ) -> ApiResult<Json<SettingsDto>> {
     let Json(body) = body?;
     as_role(&state, &headers, Role::Admin, move |state| {
-        let settings = checked(body, &state.speech)?.over(state.app.speech_settings());
+        let settings = checked(body, &state.app.speech_settings(), state.table.speech())?;
         state
             .app
             .set_speech_settings(settings.clone())
@@ -302,7 +318,7 @@ async fn set_settings(
             })?;
         // Other entries or pronunciations need other files.
         state.preparer.wake();
-        Ok(Json(dto(settings, &state.speech)))
+        Ok(Json(dto(settings, &state.table)))
     })
     .await
 }
@@ -337,7 +353,7 @@ async fn cache(
 ) -> ApiResult<Json<CacheDto>> {
     as_role(&state, &headers, Role::Admin, |state| {
         Ok(Json(CacheDto {
-            size: state.speech.cache_size(),
+            size: state.table.speech().cache_size(),
             prepared: state.preparer.status(),
         }))
     })
@@ -362,7 +378,7 @@ async fn clear_cache(
     headers: HeaderMap,
 ) -> ApiResult<StatusCode> {
     as_role(&state, &headers, Role::Admin, |state| {
-        state.speech.forget_cache();
+        state.table.speech().forget_cache();
         state.preparer.wake();
         tracing::info!("speech cache cleared");
         Ok(StatusCode::NO_CONTENT)
@@ -432,7 +448,7 @@ mod tests {
 
     use axum::http::Method;
     use serde_json::{Value, json};
-    use slotpilot_store::{Database, SpeechEntry, SpeechEntryKind};
+    use slotpilot_store::Database;
     use tempfile::TempDir;
 
     use super::*;
@@ -444,12 +460,12 @@ mod tests {
     }
 
     use crate::app::tests::{app, status as live_status};
-    use crate::speech::tests::{add_voice, speech};
-    use crate::speech_table::SpeechTable;
+    use crate::speech::tests::{add_voice, speech, step_speech};
+    use crate::speech_table::tests::request;
 
     struct Fixture {
         service: Router,
-        speech: Speech,
+        table: SpeechTable,
         preparer: Preparer,
         app: App,
         admin: String,
@@ -459,11 +475,16 @@ mod tests {
 
     /// With Piper (a German and an English voice) and eSpeak NG.
     fn fixture() -> Fixture {
+        let (speech, _jobs, folder) = speech(true, true);
+        fixture_with(speech, folder)
+    }
+
+    /// `speech` with its data in `speech_folder`, which gets the voices.
+    fn fixture_with(speech: Speech, speech_folder: TempDir) -> Fixture {
         let (app, _events, app_folder) = app();
-        let (speech, _jobs, speech_folder) = speech(true, true);
         let settings = app.clone();
-        let table = SpeechTable::new(speech.clone(), move || settings.speech_settings());
-        let preparer = Preparer::new(table, speech_folder.path());
+        let table = SpeechTable::new(speech, move || settings.speech_settings());
+        let preparer = Preparer::new(table.clone(), speech_folder.path());
         add_voice(speech_folder.path(), "de", "de_DE-thorsten-medium");
         add_voice(speech_folder.path(), "de", "de_DE-kerstin-low");
         add_voice(speech_folder.path(), "en", "en_GB-alan-medium");
@@ -479,11 +500,11 @@ mod tests {
             service: router(SpeechSettingsState {
                 auth,
                 app: app.clone(),
-                speech: speech.clone(),
+                table: table.clone(),
                 preparer: preparer.clone(),
             }),
             preparer,
-            speech,
+            table,
             app,
             admin,
             race_control,
@@ -513,126 +534,204 @@ mod tests {
         }
     }
 
+    /// Settings to save: the table `entries` and otherwise the defaults,
+    /// without pronunciations.
+    fn with_entries(entries: Value) -> Value {
+        json!({"speak": true, "entries": entries, "fallback_after_s": 3, "muted": [],
+               "short": [], "prepare": true, "pronunciations": {}})
+    }
+
+    fn piper(id: &str, language: Option<&str>, voice: Option<&str>) -> Value {
+        json!({"id": id, "on": true, "language": language, "kind": "piper", "voice": voice})
+    }
+
+    fn other(id: &str, kind: &str) -> Value {
+        json!({"id": id, "on": true, "language": null, "kind": kind})
+    }
+
     #[tokio::test]
-    async fn admins_switch_speech_events_and_voices() {
+    async fn admins_change_who_speaks_and_what() {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let (status, body) = f.call(Method::GET, admin, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             body,
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": SpeechSettings::default().pronunciations,
-                   "engines": {"piper": true, "espeak": true}})
+            json!({"speak": true,
+                   "entries": [piper("piper", None, None), other("espeak-ng", "espeak-ng"),
+                               other("browser", "browser")],
+                   "fallback_after_s": 3, "muted": [], "short": [], "prepare": true,
+                   "pronunciations": SpeechSettings::default().pronunciations,
+                   "engines": {"piper": true, "espeak": true}, "paused": []})
         );
 
-        let changed = json!({
-            "output": "browser",
-            "muted": ["lap_completed", "fastest_lap"],
-            "short": ["finished"],
-            "prepare": false,
-            "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"}, "pronunciations": {},
-        });
-        let (status, body) = f.call(Method::PUT, admin, Some(changed)).await;
+        let mut off = other("espeak-ng", "espeak-ng");
+        off["on"] = json!(false);
+        let entries = json!([
+            other("browser", "browser"),
+            piper("piper-2", Some("de"), Some("de_DE-kerstin-low")),
+            off,
+        ]);
+        let mut changed = with_entries(entries.clone());
+        changed["fallback_after_s"] = json!(8);
+        changed["muted"] = json!(["lap_completed", "fastest_lap"]);
+        changed["short"] = json!(["finished"]);
+        changed["prepare"] = json!(false);
+        let (status, saved) = f.call(Method::PUT, admin, Some(changed)).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(body["muted"], json!(["fastest_lap", "lap_completed"]));
-        assert_eq!(body["short"], json!(["finished"]));
+        assert_eq!(saved["entries"], entries);
+        assert_eq!(saved["fallback_after_s"], 8);
+        assert_eq!(saved["muted"], json!(["fastest_lap", "lap_completed"]));
+        assert_eq!(saved["short"], json!(["finished"]));
         let (_, body) = f.call(Method::GET, admin, None).await;
-        assert_eq!(body["output"], "browser");
-        assert_eq!(
-            body["voices"],
-            json!({"de": "de_DE-kerstin-low", "en": "espeak-ng"})
-        );
-        // Every browser follows them.
+        assert_eq!(body, saved);
+        // Every browser follows them, by the entries that are on.
         let speech = &live_status(&f.app)["speech"];
-        assert_eq!(speech["output"], "browser");
+        assert_eq!(speech["fallback_after_s"], 8);
         assert_eq!(speech["short"], json!(["finished"]));
-        let entries = speech["entries"].as_array().unwrap();
-        assert_eq!(entries.len(), 1, "the browser alone: {entries:?}");
-        assert_eq!(entries[0]["kind"], "browser");
+        let ids = speech["entries"].as_array().unwrap().iter();
+        let ids: Vec<_> = ids.map(|entry| entry["id"].clone()).collect();
+        assert_eq!(ids, ["browser", "piper-2"]);
+
+        // Nobody speaks, and the table stays.
+        let mut silent = with_entries(entries.clone());
+        silent["speak"] = json!(false);
+        let (_, saved) = f.call(Method::PUT, admin, Some(silent)).await;
+        assert_eq!(saved["speak"], false);
+        assert_eq!(saved["entries"], entries);
+        assert_eq!(live_status(&f.app)["speech"]["speak"], false);
+        let (status, _) = f
+            .call(Method::PUT, admin, Some(with_entries(json!([]))))
+            .await;
+        assert_eq!(status, StatusCode::OK, "an empty table is fine");
     }
 
-    #[test]
-    fn the_former_terms_leave_the_table_as_far_as_they_can() {
-        let entry = |id: &str, language: Option<&str>, kind| SpeechEntry {
-            id: id.to_owned(),
-            on: true,
-            language: language.map(str::to_owned),
-            kind,
+    #[tokio::test]
+    async fn malformed_settings_change_nothing() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (_, before) = f.call(Method::GET, admin, None).await;
+        let with = |field: &str, value: Value| {
+            let mut body = with_entries(json!([other("browser", "browser")]));
+            body[field] = value;
+            body
         };
-        // Nothing the former terms could say: the browser between.
-        let current = SpeechSettings {
-            entries: vec![
-                entry("mine", Some("de"), SpeechEntryKind::EspeakNg),
-                entry("tv", Some("en"), SpeechEntryKind::Browser),
-                entry("rest", None, SpeechEntryKind::EspeakNg),
-            ],
-            fallback_after_s: 8,
-            ..SpeechSettings::default()
+        let without = |field: &str| {
+            let mut body = with_entries(json!([]));
+            body.as_object_mut().unwrap().remove(field);
+            body
         };
-        let former = FormerSettings::from(current.clone());
-        assert_eq!(former.output, SpeechOutput::Auto);
-        assert_eq!(former.voices, [("de".into(), "espeak-ng".into())].into());
-        assert_eq!(former.clone().over(current.clone()), current);
+        let many: Vec<_> = (0..33)
+            .map(|n| {
+                let language =
+                    format!("{}{}", char::from(b'a' + n / 26), char::from(b'a' + n % 26));
+                piper(&format!("piper-{n}"), Some(&language), None)
+            })
+            .collect();
+        for wrong in [
+            // As versions up to 0.3.0 took them.
+            json!({"output": "off", "muted": [], "short": [], "prepare": true, "voices": {},
+                   "pronunciations": {}}),
+            without("speak"),
+            without("entries"),
+            without("fallback_after_s"),
+            without("prepare"),
+            without("pronunciations"),
+            with("muted", json!(["Fastest Lap"])),
+            with("short", json!(["Finished!"])),
+            with("fallback_after_s", json!(0)),
+            with("fallback_after_s", json!(16)),
+            with("fallback_after_s", json!(2.5)),
+            with("entries", json!([other("a", "parrot")])),
+            with("entries", json!([other("A", "browser")])),
+            with(
+                "entries",
+                json!([other("a", "browser"), other("a", "espeak-ng")]),
+            ),
+            with(
+                "entries",
+                json!([other("a", "browser"), other("b", "browser")]),
+            ),
+            with("entries", json!([piper("a", Some("Deutsch"), None)])),
+            with(
+                "entries",
+                json!([piper("a", None, Some("de_DE-kerstin-low"))]),
+            ),
+            with("entries", json!(many)),
+        ] {
+            let (status, reply) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+            assert_eq!(test_support::code_of(&reply), "bad_request", "{wrong}");
+        }
+        let (_, after) = f.call(Method::GET, admin, None).await;
+        assert_eq!(after, before);
+    }
 
-        // Another setting leaves the table alone.
-        let mut changed = former.clone();
-        changed.prepare = false;
-        let saved = changed.over(current.clone());
-        assert_eq!(saved.entries, current.entries);
-        assert!(!saved.prepare);
+    #[tokio::test]
+    async fn a_voice_must_speak_its_language_unless_the_table_had_it() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        for (language, voice) in [
+            ("de", "en_GB-alan-medium"),
+            ("de", "gone"),
+            ("fr", "de_DE-thorsten-medium"),
+            ("de", "espeak-ng"),
+        ] {
+            let body = with_entries(json!([piper("a", Some(language), Some(voice))]));
+            let (status, reply) = f.call(Method::PUT, admin, Some(body)).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{language} {voice}");
+            assert_eq!(reply, test_support::problem_named("unknown_voice"));
+        }
 
-        // Off and on again.
-        let mut off = former.clone();
-        off.output = SpeechOutput::Off;
-        let saved = off.over(current.clone());
-        assert_eq!((saved.speak, &saved.entries), (false, &current.entries));
-        assert_eq!(former.clone().over(saved), current);
-
-        // Another choice or voice makes it anew.
-        let mut server = former.clone();
-        server.output = SpeechOutput::Server;
-        let mut voice = former.clone();
-        voice.voices.insert("en".into(), "espeak-ng".into());
-        for changed in [server, voice] {
-            let saved = changed.clone().over(current.clone());
-            assert_eq!(FormerSettings::from(saved.clone()), changed);
-            assert_ne!(saved.entries, current.entries);
-            assert_eq!(saved.fallback_after_s, 8);
+        // A voice that was removed since keeps its place.
+        let gone = piper("a", Some("de"), Some("gone"));
+        f.app
+            .set_speech_settings(SpeechSettings {
+                entries: vec![serde_json::from_value(gone.clone()).unwrap()],
+                ..SpeechSettings::default()
+            })
+            .unwrap();
+        let mut off = gone;
+        off["on"] = json!(false);
+        let entries = json!([other("browser", "browser"), off]);
+        let (status, saved) = f
+            .call(Method::PUT, admin, Some(with_entries(entries.clone())))
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(saved["entries"], entries);
+        for (language, voice) in [("en", "gone"), ("de", "gone-too")] {
+            let body = with_entries(json!([piper("a", Some(language), Some(voice))]));
+            let (status, _) = f.call(Method::PUT, admin, Some(body)).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{language} {voice}");
         }
     }
 
     #[tokio::test]
-    async fn a_voice_must_speak_its_language() {
-        let f = fixture();
+    async fn admins_see_the_entries_paused_after_errors() {
+        let (speech, steps, folder) = step_speech(true, true);
+        let f = fixture_with(speech, folder);
         let admin = Some(f.admin.as_str());
-        let base = json!({"output": "auto", "muted": [], "short": [], "prepare": true,
-                          "pronunciations": {}});
-        for voices in [
-            json!({"de": "en_GB-alan-medium"}),
-            json!({"de": "gone"}),
-            json!({"fr": "de_DE-thorsten-medium"}),
-        ] {
-            let mut body = base.clone();
-            body["voices"] = voices.clone();
-            let (status, reply) = f.call(Method::PUT, admin, Some(body)).await;
-            assert_eq!(status, StatusCode::NOT_FOUND, "{voices}");
-            assert_eq!(reply, test_support::problem_named("unknown_voice"));
-        }
-        for wrong in [
-            json!({"output": "auto", "muted": ["Fastest Lap"], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),
-            json!({"output": "auto", "muted": [], "short": ["Finished!"], "prepare": true, "voices": {}, "pronunciations": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {"Deutsch": "espeak-ng"}, "pronunciations": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "voices": {}, "pronunciations": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "pronunciations": {}}),
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}}),
-            json!({"output": "loud", "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),
-            json!({"enabled": true, "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": {}}),
-        ] {
-            let (status, _) = f.call(Method::PUT, admin, Some(wrong.clone())).await;
-            assert_eq!(status, StatusCode::BAD_REQUEST, "{wrong}");
+        for text in ["one", "two", "three"] {
+            let table = f.table.clone();
+            let asked = std::thread::spawn(move || table.speak(&request("piper", "de", text)));
+            steps.next().fail();
+            assert!(asked.join().unwrap().is_err());
         }
         let (_, body) = f.call(Method::GET, admin, None).await;
-        assert_eq!(body["voices"], json!({}));
+        let paused = body["paused"].as_array().unwrap();
+        assert_eq!(paused.len(), 1, "{paused:?}");
+        assert_eq!(paused[0]["entry"], "piper");
+        assert_eq!(paused[0]["language"], "de");
+        let seconds = paused[0]["seconds"].as_u64().unwrap();
+        assert!((1..=60).contains(&seconds), "{seconds}");
+        crate::openapi::assert_matches(
+            json!({"$ref": "#/components/schemas/SpeechSettings"}),
+            &body,
+        );
+        // Another table gives every entry a new chance.
+        let changed = with_entries(json!([piper("piper", None, None)]));
+        let (_, saved) = f.call(Method::PUT, admin, Some(changed)).await;
+        assert_eq!(saved["paused"], json!([]));
     }
 
     #[tokio::test]
@@ -640,8 +739,9 @@ mod tests {
         let f = fixture();
         let admin = Some(f.admin.as_str());
         let body = |pronunciations: Value| {
-            json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {},
-                   "pronunciations": pronunciations})
+            let mut body = with_entries(json!([]));
+            body["pronunciations"] = pronunciations;
+            body
         };
         let list = json!({"de": {"Chaos": "Kaos"}});
         let (status, reply) = f.call(Method::PUT, admin, Some(body(list.clone()))).await;
@@ -676,7 +776,7 @@ mod tests {
     #[tokio::test]
     async fn only_administrators_see_and_change_them() {
         let f = fixture();
-        let body = json!({"output": "off", "muted": [], "short": [], "prepare": true, "voices": {}, "pronunciations": {}});
+        let body = with_entries(json!([]));
         let (status, _) = f.call(Method::GET, None, None).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let race_control = Some(f.race_control.as_str());
@@ -684,13 +784,13 @@ mod tests {
         assert_eq!(status, StatusCode::FORBIDDEN);
         let (status, _) = f.call(Method::PUT, race_control, Some(body)).await;
         assert_eq!(status, StatusCode::FORBIDDEN);
-        assert_eq!(live_status(&f.app)["speech"]["output"], "auto");
+        assert_eq!(f.app.speech_settings(), SpeechSettings::default());
     }
 
     #[tokio::test]
     async fn admins_see_and_clear_the_cache() {
         let f = fixture();
-        f.speech.synthesize("de", None, "Start!").unwrap();
+        f.table.speech().synthesize("de", None, "Start!").unwrap();
         let uri = "/api/settings/speech/cache";
         let race_control = Some(f.race_control.as_str());
         let (status, _) = f.call_at(uri, Method::GET, race_control, None).await;
@@ -743,7 +843,8 @@ mod tests {
 
         // Switched off, the settings say so and nothing more is prepared.
         let admin = Some(f.admin.as_str());
-        let off = json!({"output": "auto", "muted": [], "short": [], "prepare": false, "voices": {}, "pronunciations": {}});
+        let mut off = with_entries(json!([]));
+        off["prepare"] = json!(false);
         f.call(Method::PUT, admin, Some(off)).await;
         assert!(!f.preparer.status().enabled);
         let (_, body) = f
@@ -765,6 +866,7 @@ mod tests {
         );
         let mut input = settings.clone();
         input.as_object_mut().unwrap().remove("engines");
+        input.as_object_mut().unwrap().remove("paused");
         assert_matches(
             json!({"$ref": "#/components/schemas/SpeechSettingsInput"}),
             &input,

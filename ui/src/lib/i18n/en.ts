@@ -1886,7 +1886,6 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.tabs': 'Parts of the speech output',
   'speech_settings.tab.general': 'General',
   'speech_settings.tab.events': 'Events',
-  'speech_settings.tab.voices': 'Piper',
   'speech_settings.tab.pronunciation': 'Pronunciation',
   'pronunciation.hint':
     'Words Piper reads wrong, written so that they sound right, e.g. “Chaos” as “Kaos” in German. This applies to whole words in every announcement, names too, in upper or lower case. Texts shown stay as they are; eSpeak NG and the browser speak the original text.',
@@ -1904,6 +1903,7 @@ const en: Record<keyof typeof de, Message> = {
   'speech_test.hint':
     'Speaks in this browser, with the choices as they stand (saved or not; only changes to the pronunciation apply once saved). For the service it then says how long it took; texts spoken before come from the cache at once.',
   'speech_test.who': 'Who speaks',
+  'speech_test.server': 'Service',
   'speech_test.samples': 'Samples',
   'speech_test.own': 'Your own text',
   'speech_test.own_placeholder': 'Type a text … (Ctrl+Enter speaks)',
@@ -1911,8 +1911,15 @@ const en: Record<keyof typeof de, Message> = {
   'speech_test.stop': 'Stop',
   'speech_test.server_took': 'The service took {time}.',
   'speech_test.browser_speaks': 'The browser speaks in its default voice for the language.',
-  'speech_settings.tab.install': 'Install voices',
+  'speech_settings.tab.install': 'Piper voices',
   'voice_install.installed': 'Installed Piper voices',
+  'voice_install.folder_hint':
+    'They are in the data folder under voices/<language>/<name>.onnx, each with <name>.onnx.json; new ones are found without a restart.',
+  'voice_install.delete_kept': {
+    one: 'Entry {places} of the table speaks with this voice. It stays and is skipped until the voice is installed again.',
+    other:
+      'Entries {places} of the table speak with this voice. They stay and are skipped until the voice is installed again.',
+  },
   'voice_install.none_installed': 'No Piper voice is installed.',
   'voice_install.size': 'Size',
   'voice_install.quality': 'Quality',
@@ -1943,22 +1950,62 @@ const en: Record<keyof typeof de, Message> = {
   'voice_install.upload_pair': 'Please choose exactly two files: <name>.onnx and <name>.onnx.json.',
   'voice_install.upload_button': 'Upload voice',
   'voice_install.uploaded': '{voice} is installed.',
-  'speech_settings.output': 'Who speaks the announcements?',
-  'speech_settings.output_hint':
+  'speech_settings.speak': 'Speak announcements',
+  'speech_settings.speak_hint':
     "Applies to every display. Text notices, signal tones and the start lights' tones stay as each display has them in any case.",
-  'speech_settings.output.auto': 'Automatic',
-  'speech_settings.output.auto_hint':
-    "The service (Piper or eSpeak NG) if it has a voice for the display's language, else the display's browser.",
-  'speech_settings.output.server': 'Service',
-  'speech_settings.output.server_hint':
-    'Only Piper or eSpeak NG in the service, offline. Without a voice for the language the display stays silent.',
-  'speech_settings.output.browser': 'Browser',
-  'speech_settings.output.browser_hint':
+  'speech_settings.fallback_after': 'Next entry speaks after (seconds)',
+  'speech_settings.table': 'Who speaks, in order',
+  'speech_settings.table_hint':
+    'Each display takes the first entry that speaks its language. If that has no voice, fails or takes longer than {seconds} s, the next one speaks.',
+  'speech_settings.on': 'On',
+  'speech_settings.place': 'Place',
+  'speech_settings.kind': 'Kind',
+  'speech_settings.status': 'Status',
+  'speech_settings.kind.piper': 'Piper',
+  'speech_settings.kind.espeak-ng': 'eSpeak NG',
+  'speech_settings.kind.browser': 'Browser',
+  'speech_settings.kind_hint.piper': "Piper speaks on the service's computer, without internet.",
+  'speech_settings.kind_hint.espeak-ng':
+    "eSpeak NG speaks on the service's computer, without internet and without voices to download. It sounds plainer than Piper.",
+  'speech_settings.kind_hint.browser':
     "Each display's browser speaks itself, in its default voice for the language; depending on the browser also over the internet. Spares a weak service machine.",
-  'speech_settings.output.off': 'Off',
-  'speech_settings.output.off_hint': 'No display speaks.',
-  'speech_settings.voices_browser':
-    'These voices apply to the service only. When the browser speaks, it uses its default voice for the language.',
+  'speech_settings.all_languages': 'All languages',
+  'speech_settings.automatic': 'Automatic',
+  'speech_settings.automatic_voice': 'Automatic ({voice})',
+  'speech_settings.voice_gone': '{voice} (missing)',
+  'speech_settings.get_voices':
+    'No Piper voice is installed for this language. Get voices on the “{tab}” tab.',
+  'speech_settings.entry_on': '{entry}: on',
+  'speech_settings.move_up': 'Move up',
+  'speech_settings.move_down': 'Move down',
+  'speech_settings.moved': '{entry}: now place {place} of {total}',
+  'speech_settings.listen': 'Listen',
+  'speech_settings.edit': 'Edit',
+  'speech_settings.edit_entry': 'Edit the entry',
+  'speech_settings.add': 'Add an entry',
+  'speech_settings.apply': 'Apply',
+  'speech_settings.entry_open':
+    'Not saved: the entry below the table is still open. Please apply or cancel it.',
+  'speech_settings.status.ready': 'ready',
+  'speech_settings.status.partly': 'ready for {ready}, no voice for {missing}',
+  'speech_settings.status.no_engine': '{engine} not found',
+  'speech_settings.status.voice_missing': 'voice missing',
+  'speech_settings.status.no_voice': 'no voice installed',
+  'speech_settings.status.display': 'depends on the display',
+  'speech_settings.status.paused': 'paused after errors, {seconds} s left',
+  'speech_settings.status.paused_in': 'paused for {language} after errors, {seconds} s left',
+  'speech_settings.warning.empty': 'No entry: no display speaks.',
+  'speech_settings.warning.all_off': 'Every entry is off: no display speaks.',
+  'speech_settings.warning.no_piper':
+    "Piper was not found on the service's computer; the next entry speaks instead. Restart SlotPilot after installing Piper.",
+  'speech_settings.warning.no_piper_alone':
+    "Piper was not found on the service's computer. Restart SlotPilot after installing Piper.",
+  'speech_settings.warning.only_browser': "For {languages}, only the display's browser speaks.",
+  'speech_settings.warning.nobody': 'Nobody speaks {languages}.',
+  'speech_settings.problem.entry_twice': 'This entry exists already.',
+  'speech_settings.problem.too_many': 'More than {speech_entries} entries are not possible.',
+  'speech_settings.problem.fallback_after':
+    'Not saved: the next entry can speak after {speech_fallback_s_min} to {speech_fallback_s_max} whole seconds.',
   'speech_settings.cache': 'Cache',
   'speech_settings.prepare': 'Prepare announcements ahead',
   'speech_settings.prepare_hint':
@@ -1970,9 +2017,6 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.cache_confirm':
     'Delete every announcement kept? They are made again when needed; what was prepared comes back in the background.',
   'speech_settings.cache_cleared': 'The cache is empty.',
-  'speech_settings.engines': 'Found by the service',
-  'speech_settings.found': 'found',
-  'speech_settings.not_found': 'not found',
   'speech_settings.events_hint':
     'No display speaks an event switched off here, even if chosen there. Its text notice and signal tone stay. The short form names only the drivers, without times, positions or numbers (e.g. “Max fastest lap”); the text notices stay in full.',
   'speech_settings.events_off': 'Speech output is off; this choice applies once it is on again.',
@@ -1981,20 +2025,10 @@ const en: Record<keyof typeof de, Message> = {
   'speech_settings.all_long': 'All long',
   'speech_settings.all_on': 'All on',
   'speech_settings.all_off': 'All off',
-  'speech_settings.chosen': 'Chosen',
   'speech_settings.language': 'Language',
   'speech_settings.voice': 'Voice',
-  'speech_settings.engine': 'Engine',
   'speech_settings.event': 'Event',
   'speech_settings.spoken': 'Spoken',
-  'speech_settings.voices_hint':
-    'The chosen voice speaks the language on every display. Piper models go in the data folder under voices/<language>/<name>.onnx, each with <name>.onnx.json; new ones are found without a restart.',
-  'speech_settings.no_piper':
-    'Piper was not found (environment variable SLOTPILOT_PIPER or PATH); eSpeak NG speaks, if installed.',
-  'speech_settings.default': 'Default ({voice})',
-  'speech_settings.no_voice': 'No voice is installed for this language.',
-  'speech_settings.missing':
-    'The chosen voice {voice} is no longer installed; the default speaks until another is chosen.',
   'view.chooser_title': 'Set up a display',
   'view.chooser_hint':
     'Choose lanes and a design, then open the link on the display. Displays need no login.',

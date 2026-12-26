@@ -183,9 +183,8 @@ describe('handbook links', () => {
   it("links the speech settings to the open tab's section", () => {
     const place = 'speech_settings';
     expect(speechTabs.map((tab) => handbookUrl(place, { place, tab }))).toEqual([
-      '/docs/race-control/announcements.html#speech-output-settings',
-      '/docs/race-control/announcements.html#speech-output-settings',
-      '/docs/race-control/announcements.html#speech-output-settings',
+      '/docs/race-control/announcements.html#who-speaks',
+      '/docs/race-control/announcements.html#which-events',
       '/docs/race-control/announcements.html#pronunciation',
       '/docs/race-control/announcements.html#installing-voices',
       '/docs/race-control/announcements.html#testing',

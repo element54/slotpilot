@@ -16,6 +16,9 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
+use utoipa::ToSchema;
+
 /// After how many failures in a row an entry is paused.
 const FAILURES: u32 = 3;
 /// How long it is paused.
@@ -38,8 +41,10 @@ struct Trouble {
 }
 
 /// An entry that is paused in a language.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PausedSpeechEntry)]
 pub struct Paused {
+    /// The entry's id.
     pub entry: String,
     pub language: String,
     /// How long it still is, rounded up.

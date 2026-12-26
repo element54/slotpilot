@@ -2,7 +2,7 @@
 // announcements, said as the displays say them, with sample drivers.
 
 import { formatNumber } from './format';
-import { translate, type Language } from './i18n';
+import { languages, translate, type Language } from './i18n';
 import type { Announcement } from './protocol';
 import { spokenText } from './speech';
 
@@ -37,6 +37,13 @@ export function sampleTexts(language: Language, short: readonly string[] = []): 
       short.includes(event.kind),
     ),
   ).filter((text): text is string => text !== null);
+}
+
+/** One sample to hear a voice by, in `code`; in English for a language the
+ * UI does not have. */
+export function trialText(code: string): string {
+  const language = (languages as readonly string[]).includes(code) ? (code as Language) : 'en';
+  return sampleTexts(language)[1];
 }
 
 /** How long the service took to speak, e.g. `1,2 s` in German. */

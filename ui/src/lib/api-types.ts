@@ -4061,15 +4061,20 @@ export interface paths {
     };
     /**
      * Read the speech output settings
-     * @description Who speaks, which race events none speaks or speaks short, the voice of
-     *     each language, how Piper pronounces words, and which engines were found.
+     * @description Whether announcements are spoken and by whom, which race events none
+     *     speaks or speaks short, how Piper pronounces words, which engines were
+     *     found and which entries are paused after errors.
      *
      *     Role: administrator.
      */
     get: operations['getSpeechSettings'];
     /**
      * Change the speech output settings
-     * @description Every display follows them at once. At most 64 event kinds each in
+     * @description Every display follows them at once. At most 32 `entries`, none twice
+     *     with the same kind, language and voice, each `id` unique, of 1 to 40
+     *     lower-case letters, digits and `-`; a `voice` needs a `language`. A voice
+     *     not installed is taken only where the table had it for that language
+     *     already. At most 64 event kinds each in
      *     `muted` and `short`, and at most 200 words per language in
      *     `pronunciations`, each at most 60 characters long.
      *
@@ -4194,7 +4199,8 @@ export interface paths {
     post?: never;
     /**
      * Remove a voice
-     * @description Where it was chosen, its language gets the default voice again.
+     * @description The entries of the speech table that name it stay: the next entry speaks
+     *     until the voice is installed again.
      *
      *     Role: administrator.
      */
@@ -11355,6 +11361,17 @@ export interface components {
     PasswordSet: {
       password: string;
     };
+    /** @description An entry that is paused in a language. */
+    PausedSpeechEntry: {
+      /** @description The entry's id. */
+      entry: string;
+      language: string;
+      /**
+       * Format: int64
+       * @description How long it still is, rounded up.
+       */
+      seconds: number;
+    };
     /** @description A penalty; times in milliseconds. */
     Penalty:
       | {
@@ -14488,22 +14505,30 @@ export interface components {
      * @enum {string}
      */
     SpeechOutput: 'auto' | 'server' | 'browser' | 'off';
-    /** @description The speech output of every display, and the engines found. */
+    /**
+     * @description The speech output of every display, the engines found and the entries
+     *     paused.
+     */
     SpeechSettings: components['schemas']['SpeechSettingsInput'] & {
       engines: components['schemas']['SpeechEngines'];
+      /** @description The entries skipped after errors now, by language. */
+      paused: components['schemas']['PausedSpeechEntry'][];
     };
-    /**
-     * @description The speech settings as they were before the speech table: one choice of
-     *     who speaks and a voice per language.
-     */
+    /** @description The speech settings as administrators change them. */
     SpeechSettingsInput: {
+      /**
+       * @description Who speaks them, in the order of preference: a display takes the
+       *     first entry that is on and can speak its language, and the next one
+       *     if that fails or takes too long.
+       */
+      entries: components['schemas']['SpeechEntry'][];
+      /**
+       * Format: int32
+       * @description After how many seconds the next entry speaks instead.
+       */
+      fallback_after_s: number;
       /** @description The kinds of race event no display speaks, e.g. `fastest_lap`. */
       muted: string[];
-      /**
-       * @description Who speaks announcements, if anyone; signal tones do not depend on
-       *     it.
-       */
-      output: components['schemas']['SpeechOutput'];
       /**
        * @description Whether announcements without times are prepared ahead for the
        *     drivers on the track.
@@ -14526,13 +14551,10 @@ export interface components {
        */
       short: string[];
       /**
-       * @description The voice of the service that speaks each language, by language
-       *     code (a Piper voice's id or `espeak-ng`); a language left out gets
-       *     the default voice.
+       * @description Whether announcements are spoken at all; signal tones do not depend
+       *     on it.
        */
-      voices: {
-        [key: string]: string;
-      };
+      speak: boolean;
     };
     /** @description The announcements to prepare ahead, as race control sends them. */
     SpeechToPrepare: {
@@ -29484,7 +29506,7 @@ export interface operations {
           'application/json': components['schemas']['SpeechSettings'];
         };
       };
-      /** @description Not the expected JSON, too many or malformed event kinds or pronunciations, or no language code (`bad_request`) */
+      /** @description Not the expected JSON, or entries, seconds, event kinds, pronunciations or language codes that are malformed, twice or too many (`bad_request`) */
       400: {
         headers: {
           [name: string]: unknown;

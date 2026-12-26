@@ -12,23 +12,26 @@ describe('Api', () => {
 
   it('reads and saves the speech settings', async () => {
     const saved = {
-      output: 'browser' as const,
+      speak: true,
+      entries: [{ id: 'piper', on: true, language: null, kind: 'piper', voice: null }],
+      fallback_after_s: 3,
       muted: ['fastest_lap'],
       pronunciations: {},
       short: [],
       prepare: true,
-      voices: { de: 'espeak-ng' },
       engines: { piper: true, espeak: true },
+      paused: [{ entry: 'piper', language: 'de', seconds: 42 }],
     };
     const { api, calls } = fakeApi(() => json(200, saved));
     expect(await api.speechSettings()).toEqual(saved);
     const choice = {
-      output: 'browser' as const,
+      speak: true,
+      entries: [{ id: 'browser', on: true, language: null, kind: 'browser' as const }],
+      fallback_after_s: 3,
       muted: ['fastest_lap'],
       pronunciations: {},
       short: [],
       prepare: true,
-      voices: { de: 'espeak-ng' },
     };
     await api.setSpeechSettings(choice);
     expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
@@ -102,12 +105,13 @@ describe('Api', () => {
     const { api } = fakeApi(() => refusal(404, 'unknown_voice'));
     await expect(
       api.setSpeechSettings({
-        output: 'auto',
+        speak: true,
+        entries: [{ id: 'piper', on: true, language: 'de', kind: 'piper', voice: 'gone' }],
+        fallback_after_s: 3,
         muted: [],
         pronunciations: {},
         short: [],
         prepare: true,
-        voices: { de: 'gone' },
       }),
     ).rejects.toMatchObject({ code: 'unknown_voice' });
   });

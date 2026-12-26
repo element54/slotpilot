@@ -4,8 +4,7 @@
 //!
 //! The former settings said it with one choice ([`SpeechOutput`]) and a
 //! voice per language. [`from_former`] gives the table that speaks as they
-//! did, [`former_output`] and [`former_voices`] what a table is in their
-//! terms.
+//! did, [`former_output`] the choice that comes closest to a table.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -217,7 +216,7 @@ pub fn from_former(
 }
 
 /// The former choice that comes closest to a table, `speak` whether
-/// announcements are spoken at all. It gives back what [`from_former`] got.
+/// announcements are spoken at all. It gives back the one [`from_former`] got.
 ///
 /// The former settings knew the browser only alone or after the service, so
 /// a table with the browser first, for every language, is
@@ -240,26 +239,6 @@ pub fn former_output(speak: bool, entries: &[SpeechEntry]) -> SpeechOutput {
     } else {
         SpeechOutput::Server
     }
-}
-
-/// The voice of the service for each language with an entry of its own, as
-/// the former settings held them: that of the language's first entry,
-/// whether on or off. It gives back what [`from_former`] got.
-pub fn former_voices(entries: &[SpeechEntry]) -> BTreeMap<String, String> {
-    let mut voices = BTreeMap::new();
-    for entry in entries {
-        let voice = match &entry.kind {
-            SpeechEntryKind::Piper { voice: Some(voice) } => voice.as_str(),
-            SpeechEntryKind::EspeakNg => FORMER_ESPEAK_VOICE,
-            SpeechEntryKind::Piper { voice: None } | SpeechEntryKind::Browser => continue,
-        };
-        if let Some(language) = &entry.language {
-            voices
-                .entry(language.clone())
-                .or_insert_with(|| voice.to_owned());
-        }
-    }
-    voices
 }
 
 #[cfg(test)]
@@ -509,7 +488,6 @@ mod tests {
                 let (speak, entries) = from_former(output, &voices);
                 assert_eq!(check_entries(&entries, DEFAULT_FALLBACK_AFTER_S), Ok(()));
                 assert_eq!(former_output(speak, &entries), output);
-                assert_eq!(former_voices(&entries), voices, "{output:?}");
             }
         }
     }
@@ -533,18 +511,6 @@ mod tests {
             assert_eq!(former_output(true, &entries), output, "{entries:?}");
             assert_eq!(former_output(false, &entries), SpeechOutput::Off);
         }
-    }
-
-    #[test]
-    fn the_former_voice_of_a_language_is_that_of_its_first_entry() {
-        let entries = [
-            entry("a", Some("de"), SpeechEntryKind::Browser),
-            entry("b", Some("de"), piper(Some("kerstin"))),
-            entry("c", Some("de"), SpeechEntryKind::EspeakNg),
-            entry("d", Some("en"), piper(None)),
-            entry("e", None, SpeechEntryKind::EspeakNg),
-        ];
-        assert_eq!(former_voices(&entries), voices(&[("de", "kerstin")]));
     }
 
     #[test]

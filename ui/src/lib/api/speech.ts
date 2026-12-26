@@ -4,12 +4,11 @@
 import { ApiError, problemCode } from './errors';
 import type { Schemas } from './schemas';
 
-/** What the displays speak (see `SpeechSettings` of the protocol); `voices`:
- * the voice of each language by its code, a language left out has the
- * default voice. */
+/** Who speaks the announcements on the displays, and which. */
 export type SpeechChoice = Schemas['SpeechSettingsInput'];
 
-/** The speech settings as the service has them, with the engines it found. */
+/** The speech settings as the service has them, with the engines it found
+ * and the entries paused after errors. */
 export type SpeechSettingsReply = Schemas['SpeechSettings'];
 
 /** A voice of the service's speech output; `language` `null`: every

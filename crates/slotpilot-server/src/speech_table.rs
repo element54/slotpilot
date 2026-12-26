@@ -310,10 +310,6 @@ impl SpeechTable {
     }
 
     /// The entries paused now.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for the settings page once it shows the table")
-    )]
     pub fn paused(&self) -> Vec<Paused> {
         self.record().health.paused(Instant::now())
     }

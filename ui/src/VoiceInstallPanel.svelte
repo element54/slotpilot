@@ -17,6 +17,7 @@
   } from './lib/api';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { downloadPercent, languageName, uiCatalog, uploadPair } from './lib/speechSettings';
+  import { placesOfVoice, type SpeechEntry } from './lib/speechTable';
   import type { Column } from './lib/table';
   import { poll } from './lib/poll';
   import Download from '@lucide/svelte/icons/download';
@@ -31,13 +32,15 @@
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     language: Language;
+    /** The speech table as it stands, to say which entries a voice is for. */
+    entries: SpeechEntry[];
     /** Called when the login may have changed, e.g. it expired. */
     onloginchange: () => void;
     /** Called when voices were installed or removed. */
     onchange: () => void;
   }
 
-  let { api, t, language, onloginchange, onchange }: Props = $props();
+  let { api, t, language, entries, onloginchange, onchange }: Props = $props();
 
   let installed = $state<InstalledVoice[]>([]);
   let download = $state<VoiceDownload | null>(null);
@@ -99,7 +102,15 @@
   }
 
   async function remove(voice: InstalledVoice) {
-    if (!(await confirmDelete(t, voice.id))) return;
+    const places = placesOfVoice(entries, voice.id);
+    const kept =
+      places.length === 0
+        ? undefined
+        : t('voice_install.delete_kept', {
+            count: places.length,
+            places: new Intl.ListFormat(language).format(places.map(String)),
+          });
+    if (!(await confirmDelete(t, voice.id, kept))) return;
     message = null;
     try {
       await api.deleteVoice(voice.id);
@@ -138,7 +149,7 @@
     {
       id: 'language',
       label: t('speech_settings.language'),
-      sort: (v) => languageName(v.language, t),
+      sort: (v) => languageName(v.language, language),
     },
     { id: 'voice', label: t('speech_settings.voice'), sort: (v) => v.id },
     { id: 'size', label: t('voice_install.size'), sort: (v) => v.size_bytes, numeric: true },
@@ -188,6 +199,7 @@
 <Notice notice={message} />
 
 <h3 class="subhead">{t('voice_install.installed')}</h3>
+<p class="hint">{t('voice_install.folder_hint')}</p>
 <DataTable
   rows={installed}
   columns={installedColumns}
@@ -198,7 +210,7 @@
 >
   {#snippet cell(voice, column)}
     {#if column.id === 'language'}
-      {languageName(voice.language, t)}
+      {languageName(voice.language, language)}
     {:else if column.id === 'voice'}
       <span class="mono">{voice.id}</span>
     {:else if column.id === 'size'}
@@ -230,7 +242,7 @@
   >
     {#snippet cell(voice, column)}
       {#if column.id === 'language'}
-        {languageName(voice.language, t)}{voice.locale ? ` (${voice.locale})` : ''}
+        {languageName(voice.language, language)}{voice.locale ? ` (${voice.locale})` : ''}
       {:else if column.id === 'voice'}
         <span class="mono">{voice.id}</span>
       {:else if column.id === 'quality'}

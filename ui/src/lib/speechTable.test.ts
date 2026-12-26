@@ -10,9 +10,14 @@ import {
   entryStatus,
   entryVoice,
   fallbackValid,
+  newDraft,
   newEntryId,
+  piperVoice,
   piperVoices,
+  placesOfVoice,
+  serviceVoice,
   tableWarnings,
+  trialOf,
   withKind,
   withLanguage,
   type EntryDraft,
@@ -325,5 +330,62 @@ describe('tableWarnings', () => {
     expect(tableWarnings([browser('b', 'de')], installed())).toEqual([
       { kind: 'nobody', language: 'en' },
     ]);
+  });
+});
+
+describe('newDraft', () => {
+  it("begins with Piper in the UI's language, else with what is not there yet", () => {
+    expect(newDraft(table, 'de')).toEqual({ kind: 'piper', language: 'de', voice: null });
+    const german = [...table, piper('piper-2', 'de')];
+    expect(newDraft(german, 'de')).toEqual({ kind: 'espeak-ng', language: 'de', voice: null });
+    expect(draftProblem(german, newDraft(german, 'de'), null)).toBeNull();
+  });
+});
+
+describe('placesOfVoice', () => {
+  it('counts the entries that name a voice from 1', () => {
+    const entries = [piper('a', 'de', 'eva'), ...table, off(piper('b', 'de', 'eva'))];
+    expect(placesOfVoice(entries, 'eva')).toEqual([1, 5]);
+    expect(placesOfVoice(entries, 'amy')).toEqual([]);
+  });
+});
+
+describe('serviceVoice and piperVoice', () => {
+  const voices = [eva, kerstin, amy, ng];
+
+  it('is that of the first entry that is on and can speak', () => {
+    const entries = [
+      browser(),
+      off(piper('a', 'de', 'eva')),
+      piper('b', 'de', 'gone'),
+      espeak('c'),
+      piper('d', 'de', 'kerstin'),
+    ];
+    expect(serviceVoice(entries, 'de', voices)).toBe(ng);
+    expect(piperVoice(entries, 'de', voices)).toBe(kerstin);
+    expect(serviceVoice([browser()], 'de', voices)).toBeNull();
+  });
+
+  it('takes the first Piper voice where no entry has one', () => {
+    expect(piperVoice([espeak('a')], 'de', voices)).toBe(eva);
+    expect(piperVoice(table, 'fr', voices)).toBeNull();
+  });
+});
+
+describe('trialOf', () => {
+  it("speaks the UI's language if the entry can, else another", () => {
+    expect(trialOf(table[0], 'de', [eva, amy], true)).toEqual({ language: 'de', voice: eva });
+    expect(trialOf(table[0], 'de', [amy], true)).toEqual({ language: 'en', voice: amy });
+    expect(trialOf(piper('a', 'fr'), 'de', [eva, siwis], true)).toEqual({
+      language: 'fr',
+      voice: siwis,
+    });
+    expect(trialOf(piper('a', 'de', 'gone'), 'de', [eva], true)).toBeNull();
+  });
+
+  it('leaves the browser its own voice, if it speaks', () => {
+    expect(trialOf(browser(), 'de', [], true)).toEqual({ language: 'de', voice: null });
+    expect(trialOf(browser('b', 'en'), 'de', [], true)).toEqual({ language: 'en', voice: null });
+    expect(trialOf(browser(), 'de', [], false)).toBeNull();
   });
 });

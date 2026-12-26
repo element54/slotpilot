@@ -154,7 +154,7 @@ The service page, its log, the automatic backups and a new API token show the da
 - `http://192.168.1.20:8080` (the address for displays it sets) for its own address in links;
 - `192.168.1.20` for `127.0.0.1` in the log.
 
-The speech settings are taken only with a Piper voice already on the computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`, with `<name>.onnx.json` beside it), which the script uploads as the **Install voices** tab does without internet, and Piper must be on the `PATH`; without it the picture is skipped. It downloads no voice.
+The speech settings are taken only with a Piper voice already on the computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`, with `<name>.onnx.json` beside it), which the script uploads as the **Piper voices** tab does without internet, and Piper must be on the `PATH`; without it the picture is skipped. It downloads no voice.
 
 The OSRP shots, `operations/osrp-*.png` (`pnpm screenshots osrp` takes only those), need the OSC firmware's simulator `osc_sim`, built from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc) (see [testing.md](testing.md#tests-that-only-run-by-hand)); `SLOTPILOT_SCREENSHOT_OSC_SIM` names the program, and without it they are skipped. The script starts it on port 7350 (another one if that is taken) and moves its pins itself:
 

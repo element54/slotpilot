@@ -2,7 +2,7 @@
 
 This page helps you set up what the displays say and play: who speaks, which events, the voices and their pronunciation.
 
-- [Speech output settings](#speech-output-settings): who speaks, which events, which voice
+- [Speech output settings](#speech-output-settings): [who speaks](#who-speaks) and [which events](#which-events)
 - [Installing voices](#installing-voices), [pronunciation](#pronunciation) and [testing](#testing)
 - [Signal tones](#signal-tones)
 
@@ -14,26 +14,55 @@ The voices are made offline by the service with Piper or eSpeak NG, or by the di
 
 ## Speech output settings
 
-Administrators set the speech output for every display under **Admin** → **Appearance & output** → **Speech output**. Its tabs are **General**, **Events**, **Piper**, **Pronunciation**, **Install voices** and **Test**. Click **Save** to keep changes on the first four.
+Administrators set the speech output for every display under **Admin** → **Appearance & output** → **Speech output**. Its tabs are **General**, **Events**, **Pronunciation**, **Piper voices** and **Test**. Click **Save** to keep changes on the first three.
 
-![The General tab of the speech output settings: who speaks the announcements, the cache with the announcements kept and prepared ahead, and Piper and eSpeak NG found by the service.](../images/race-control/speech-settings.png)
+![The General tab of the speech output settings: the switch for announcements, the table of who speaks them in order, and the cache with the announcements kept and prepared ahead.](../images/race-control/speech-settings.png)
 
-On the **General** tab, **Who speaks the announcements?** applies to every display:
+### Who speaks
 
-| Choice | Who speaks |
+On the **General** tab, **Speak announcements** switches the speech of every display on or off. Text notices, signal tones and the start lights' tones stay as each display has them in any case.
+
+The table **Who speaks, in order** lists who may speak. Each display takes the first entry that is on and speaks its language. If that entry has no voice, fails or takes too long, the next one speaks. If none can, the display stays silent.
+
+A new installation has three entries, each for all languages: Piper, then eSpeak NG, then the browser.
+
+| Kind | Who speaks |
 |---|---|
-| **Automatic** (default) | The service (Piper or eSpeak NG) if it has a voice for the display's language, else the display's browser. |
-| **Service** | Only the service, offline. Without a voice for the language the display stays silent. |
+| **Piper** | The service, offline, in a natural voice. Needs Piper and a [voice](#installing-voices) for the language. |
+| **eSpeak NG** | The service, offline. Speaks every language without installing voices, but sounds plainer. |
 | **Browser** | Each display's browser, in its default voice for the language; depending on the browser also over the internet. Spares a weak computer running the service. |
-| **Off** | No display speaks. |
 
-Text notices, signal tones and the start lights' tones stay as each display has them in any case.
+To change the table:
+
+- **Add an entry**: choose the kind and the language (**All languages** or a certain one), for Piper also the voice, then click **Apply**. **Automatic** takes the first Piper voice installed for the language. A certain voice needs a certain language.
+- The arrows move an entry up or down.
+- The box in the column **On** switches an entry off without deleting it.
+- The buttons at the end of a row let you listen to a sample in this browser, edit the entry or delete it.
+
+Nothing applies to the displays until you click **Save**.
+
+The column **Status** says how each entry does:
+
+| Status | Meaning |
+|---|---|
+| ready | It can speak. |
+| ready for German, no voice for English | An entry for all languages has a Piper voice for some of them only. |
+| Piper not found, eSpeak NG not found | The program is not installed on the service's computer, or not found. |
+| voice missing | The voice chosen was deleted. The entry speaks again once the voice is back. |
+| no voice installed | No Piper voice of the language is installed. |
+| paused after errors | It failed or took too long three times in a row, and is skipped for a minute. |
+| depends on the display | Only the display knows whether its browser can speak. |
+
+**Next entry speaks after (seconds)** is how long an entry may take, 1 to 15 seconds, 3 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.
+
+> **Note:** Without Piper on the service's computer, the next entry simply speaks; you need not delete the entry. Restart SlotPilot after installing Piper or eSpeak NG. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
 
 Also on the **General** tab:
 
 - **Prepare announcements ahead** (on by default): in the background, the service prepares every announcement without a lap time for the drivers on the lanes, so announcements rarely wait during a run. One that was still not ready in time is made afterwards, for the next time it is said. Announcements with lap times are not kept.
 - How many announcements are kept, how far the preparation is, and **Clear the cache**.
-- **Found by the service**: whether Piper and eSpeak NG were found. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
+
+### Which events
 
 On the **Events** tab:
 
@@ -41,13 +70,9 @@ On the **Events** tab:
 - **Short form** speaks only the drivers' names, without times, positions or numbers (e.g. "Max fastest lap").
 - **All on**, **All off**, **All short** and **All long** change all at once.
 
-On the **Piper** tab, choose the voice for each language. Without a choice, the first Piper voice of the language speaks, else eSpeak NG.
-
-These voices apply to the service only; the browser uses its own default voice.
-
 ## Installing voices
 
-Piper voices are installed on the **Install voices** tab, and take effect at once:
+Piper voices are installed on the **Piper voices** tab, and take effect at once:
 
 - **From the internet**: click **Load the voice list**, then **Download** beside a voice.
   - The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that.
@@ -58,7 +83,7 @@ Piper voices are installed on the **Install voices** tab, and take effect at onc
   1. Click **Choose files …**.
   2. Choose a voice's model (`<name>.onnx`) and its config (`<name>.onnx.json`) together.
   3. Click **Upload voice**. The language comes from the config.
-- **Installed Piper voices** lists them, each with **Delete**.
+- **Installed Piper voices** lists them, each with **Delete**. An entry of the table that names a deleted voice stays, and is skipped until the voice is installed again.
 
 Voices go into the data folder under `voices/<language>/`; models put there by hand are found without a restart. A voice speaks only once Piper itself is installed.
 
@@ -70,7 +95,7 @@ On the **Pronunciation** tab, give words that Piper reads wrong a spelling that 
 2. Choose the language.
 3. Enter the **Word** and how it is **Written for Piper**.
 
-It applies to whole words in every announcement, names too. The texts on screen stay as they are, and eSpeak NG and the browser speak the original text.
+It applies to whole words in every announcement, names too. The texts on screen stay as they are, and eSpeak NG and the browser speak the original text. The button beside a word speaks it in the voice of the first Piper entry for its language.
 
 German comes with a few words set until you save a list of your own.
 
@@ -78,7 +103,7 @@ German comes with a few words set until you save a list of your own.
 
 On the **Test** tab:
 
-1. Choose **Who speaks**.
+1. Choose the language and **Who speaks**: the service, in the voice of the first entry that speaks the language unless you choose another, or this browser.
 2. Choose a sample from **Samples**, or **Your own text**.
 3. Click **Speak** (**Ctrl** + **Enter** in the text field).
 
@@ -88,4 +113,4 @@ It speaks in this browser with the choices as they stand, saved or not; changes 
 
 Tones are made by each display's browser and need no voice. They are chosen per display, apart from speech, under **Sound** in **Set up a display** (see [Sound on a display](race-views.md#sound-on-a-display)).
 
-> **Note:** Speech output **Off**, or an event muted on the **Events** tab, silences the speech only, never the tones or the start lights' beeps.
+> **Note:** **Speak announcements** switched off, or an event muted on the **Events** tab, silences the speech only, never the tones or the start lights' beeps.

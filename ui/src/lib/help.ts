@@ -95,9 +95,8 @@ export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], st
     restore: 'operations/backup-and-restore.html#restoring-a-backup',
   },
   speech_settings: {
-    general: 'race-control/announcements.html#speech-output-settings',
-    events: 'race-control/announcements.html#speech-output-settings',
-    voices: 'race-control/announcements.html#speech-output-settings',
+    general: 'race-control/announcements.html#who-speaks',
+    events: 'race-control/announcements.html#which-events',
     pronunciation: 'race-control/announcements.html#pronunciation',
     install: 'race-control/announcements.html#installing-voices',
     test: 'race-control/announcements.html#testing',

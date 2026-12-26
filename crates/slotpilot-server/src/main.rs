@@ -822,12 +822,11 @@ async fn run(
         .merge(speech_settings_api::router(SpeechSettingsState {
             auth: auth.clone(),
             app: app.clone(),
-            speech: speech.clone(),
+            table: speech_table.clone(),
             preparer: preparer.clone(),
         }))
         .merge(voice_api::router(VoiceState {
             auth: auth.clone(),
-            app: app.clone(),
             installer: VoiceInstaller::detect(speech),
             preparer: preparer.clone(),
         }))

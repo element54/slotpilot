@@ -172,13 +172,68 @@ export function entryVoice(entry: SpeechEntry, language: string, voices: Voice[]
   return voicesFor(voices, language).find((voice) => voice.engine === entry.kind) ?? null;
 }
 
+/** What a new entry begins as in its form: Piper in the UI's `language`,
+ * else the first the table does not have yet. */
+export function newDraft(entries: readonly SpeechEntry[], language: string): EntryDraft {
+  const drafts = [language, null, ...languages].flatMap((language) =>
+    speechKinds.map((kind): EntryDraft => ({ kind, language, voice: null })),
+  );
+  return drafts.find((draft) => draftProblem(entries, draft, null) === null) ?? drafts[0];
+}
+
+/** The places (from 1) of the entries that name the Piper voice `id`. */
+export function placesOfVoice(entries: readonly SpeechEntry[], id: string): number[] {
+  return entries.flatMap((entry, index) => (draftOf(entry).voice === id ? [index + 1] : []));
+}
+
+/** The voice of the first entry of the service that is on and speaks
+ * `language`; `null` if none does. */
+export function serviceVoice(
+  entries: readonly SpeechEntry[],
+  language: string,
+  voices: Voice[],
+): Voice | null {
+  for (const entry of entries) {
+    const voice = entry.on ? entryVoice(entry, language, voices) : null;
+    if (voice !== null) return voice;
+  }
+  return null;
+}
+
+/** The Piper voice that speaks `language`: that of its first entry, else
+ * the first one installed. */
+export function piperVoice(
+  entries: readonly SpeechEntry[],
+  language: string,
+  voices: Voice[],
+): Voice | null {
+  const own = entries.filter((entry) => entry.kind === 'piper');
+  return serviceVoice(own, language, voices) ?? piperVoices(voices, language)[0] ?? null;
+}
+
+/** How to try `entry` out: the language to speak, that of the UI
+ * (`language`) if the entry can, and the voice of the service, `null` for
+ * the browser. `null` if it cannot speak now. */
+export function trialOf(
+  entry: SpeechEntry,
+  language: string,
+  voices: Voice[],
+  browserSpeaks: boolean,
+): { language: string; voice: Voice | null } | null {
+  if (entry.kind === 'browser') {
+    return browserSpeaks ? { language: entry.language ?? language, voice: null } : null;
+  }
+  const wanted = entry.language === null ? [language, ...languages] : [entry.language];
+  for (const language of wanted) {
+    const voice = entryVoice(entry, language, voices);
+    if (voice !== null) return { language, voice };
+  }
+  return null;
+}
+
 /** An entry the service skips in a language after errors, for so many more
  * seconds. */
-export interface PausedEntry {
-  entry: string;
-  language: string;
-  seconds: number;
-}
+export type PausedEntry = Schemas['PausedSpeechEntry'];
 
 /** What the service says of the engines and voices. */
 export interface SpeechInstalled {
