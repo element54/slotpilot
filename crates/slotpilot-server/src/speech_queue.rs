@@ -110,9 +110,10 @@ struct Run {
 
 impl Run {
     fn waiters(&mut self, keep: Keep) -> &mut usize {
-        match keep {
-            Keep::Prepared => &mut self.preparations,
-            Keep::Cache | Keep::Once => &mut self.announcements,
+        if keep.is_announcement() {
+            &mut self.announcements
+        } else {
+            &mut self.preparations
         }
     }
 
@@ -128,14 +129,14 @@ impl Run {
     /// Whether `order` is served by this run as well.
     fn serves(&self, order: &Order) -> bool {
         let same = self.order.path == order.path
-            || (order.keep != Keep::Prepared && self.order.path == order.prepared);
+            || (order.keep.is_announcement() && self.order.path == order.prepared);
         same && self.outcome.is_none() && !self.stop.is_set()
     }
 
     /// Whether to tell this request how the run went: the first
     /// announcement that learns it.
     fn report(&mut self, keep: Keep) -> bool {
-        keep != Keep::Prepared && !std::mem::replace(&mut self.reported, true)
+        keep.is_announcement() && !std::mem::replace(&mut self.reported, true)
     }
 }
 
@@ -296,7 +297,7 @@ impl Queue {
         let asked = Instant::now();
         let keep = order.keep;
         let mut state = self.state.lock_or_recover();
-        if keep != Keep::Prepared && state.announcements() >= max_announcements {
+        if keep.is_announcement() && state.announcements() >= max_announcements {
             return Err(SpeechError::Busy);
         }
         let id = state.join(order);

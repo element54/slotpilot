@@ -83,6 +83,19 @@ pub enum Keep {
     /// Prepared ahead for the drivers on the track; kept until it is no
     /// longer wanted, apart from the cache's limit.
     Prepared,
+    /// In the cache like [`Keep::Cache`], but made in the background: it
+    /// came too late, and may be said again.
+    Later,
+}
+
+impl Keep {
+    /// Whether somebody waits to hear it. If not, it gives way to those.
+    pub fn is_announcement(self) -> bool {
+        match self {
+            Keep::Cache | Keep::Once => true,
+            Keep::Prepared | Keep::Later => false,
+        }
+    }
 }
 
 /// How much the cache holds, apart from speech said once.
@@ -527,7 +540,7 @@ impl Speech {
             .ok_or(SpeechError::Unavailable)?;
         let inner = &self.inner;
         let (dir, limit) = match keep {
-            Keep::Cache => (inner.cache_dir.clone(), Some(inner.max_cache_files)),
+            Keep::Cache | Keep::Later => (inner.cache_dir.clone(), Some(inner.max_cache_files)),
             Keep::Once => (
                 inner.cache_dir.join(ONCE_FOLDER),
                 Some(inner.max_once_files),

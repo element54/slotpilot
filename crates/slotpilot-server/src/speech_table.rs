@@ -5,10 +5,11 @@
 //! browser speaks, and asks for one entry at a time ([`SpeechTable::speak`]).
 //! The service counts how the entries do, for all displays together
 //! (`speech_health.rs`): one that is paused still gives out what was spoken
-//! before, but makes nothing new.
+//! before, but makes nothing new. What came too late is made in the
+//! background for the next time (`speech_late.rs`).
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use slotpilot_core::LockExt;
@@ -17,6 +18,7 @@ use slotpilot_store::{SpeechEntry, SpeechEntryKind, SpeechSettings};
 use crate::speech::{Failure, FailureReason, Keep, Speech, SpeechError, checked};
 use crate::speech_engine::{Engine, Voice};
 use crate::speech_health::{Change, Health, Paused, Verdict};
+use crate::speech_late::{Late, LateText};
 use crate::speech_queue::Patience;
 
 /// How long the last entry a display can ask may take, in seconds: nobody
@@ -46,11 +48,30 @@ pub struct SpeechTable {
 struct Inner {
     speech: Speech,
     settings: Box<dyn Fn() -> SpeechSettings + Send + Sync>,
-    health: Mutex<(Basis, Health)>,
+    record: Mutex<Record>,
+    /// Told when a text came too late.
+    on_late: OnceLock<Box<dyn Fn() + Send + Sync>>,
 }
 
-/// What the failures counted belong to: with other settings or voices the
-/// count starts again.
+/// How the entries did.
+struct Record {
+    basis: Basis,
+    health: Health,
+    late: Late,
+}
+
+impl Record {
+    fn new(basis: Basis) -> Self {
+        Record {
+            basis,
+            health: Health::default(),
+            late: Late::default(),
+        }
+    }
+}
+
+/// What a [`Record`] belongs to: with other settings or voices it starts
+/// again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Basis {
     settings: SpeechSettings,
@@ -71,7 +92,8 @@ impl SpeechTable {
             inner: Arc::new(Inner {
                 speech,
                 settings: Box::new(settings),
-                health: Mutex::new((basis, Health::default())),
+                record: Mutex::new(Record::new(basis)),
+                on_late: OnceLock::new(),
             }),
         }
     }
@@ -92,13 +114,31 @@ impl SpeechTable {
     }
 
     /// How the entries do under the settings and voices of now.
-    fn health(&self) -> MutexGuard<'_, (Basis, Health)> {
-        let mut health = self.inner.health.lock_or_recover();
+    fn record(&self) -> MutexGuard<'_, Record> {
+        let mut record = self.inner.record.lock_or_recover();
         let basis = self.basis();
-        if health.0 != basis {
-            *health = (basis, Health::default());
+        if record.basis != basis {
+            *record = Record::new(basis);
         }
-        health
+        record
+    }
+
+    /// Calls `listener` from now on when a text came too late and waits to
+    /// be made ([`late_text`](Self::late_text)); only the first listener
+    /// given counts.
+    pub fn on_late(&self, listener: impl Fn() + Send + Sync + 'static) {
+        let _ = self.inner.on_late.set(Box::new(listener));
+    }
+
+    /// The text to make now for the next time, if any; the same one until
+    /// it is [`late_text_done`](Self::late_text_done).
+    pub fn late_text(&self) -> Option<LateText> {
+        self.record().late.next(Instant::now()).cloned()
+    }
+
+    /// Notes that `text` was tried, whether or not it was `made`.
+    pub fn late_text_done(&self, text: &LateText, made: bool) {
+        self.record().late.done(text, made, Instant::now());
     }
 
     /// The voice that speaks for `entry` in `language`; `None` if none can,
@@ -141,8 +181,8 @@ impl SpeechTable {
         }
         let admitted = last
             || self
-                .health()
-                .1
+                .record()
+                .health
                 .admit(&entry.id, language, text, Instant::now());
         if !admitted {
             return Err(SpeechError::Failed(Failure {
@@ -167,13 +207,29 @@ impl SpeechTable {
             Err(SpeechError::Failed(failure)) if failure.reports => Verdict::Failed,
             _ => Verdict::Unknown,
         };
-        let mut health = self.health();
+        let too_late = matches!(
+            &result,
+            Err(SpeechError::Failed(failure)) if failure.reason == FailureReason::Timeout
+        );
+        // Also if only others before it took the time.
+        let make_later = too_late && keep == Keep::Cache && basis.settings.prepare;
+        let mut record = self.record();
         // How it did under other settings says nothing about these.
-        if health.0 == basis {
-            let change = health
-                .1
+        if record.basis == basis {
+            let change = record
+                .health
                 .note(&entry.id, language, text, verdict, Instant::now());
-            drop(health);
+            if make_later {
+                record.late.add(LateText {
+                    voice: voice.clone(),
+                    language: language.to_owned(),
+                    text: text.clone(),
+                });
+            }
+            drop(record);
+            if make_later && let Some(listener) = self.inner.on_late.get() {
+                listener();
+            }
             // Never the text, which names drivers.
             match (change, &result) {
                 (Change::Paused, Err(error)) => {
@@ -235,7 +291,7 @@ impl SpeechTable {
         expect(dead_code, reason = "for the settings page once it shows the table")
     )]
     pub fn paused(&self) -> Vec<Paused> {
-        self.health().1.paused(Instant::now())
+        self.record().health.paused(Instant::now())
     }
 }
 
@@ -300,7 +356,7 @@ pub mod tests {
 
     type Answer = Result<PathBuf, SpeechError>;
 
-    fn request<'a>(entry: &'a str, language: &'a str, text: &'a str) -> Request<'a> {
+    pub fn request<'a>(entry: &'a str, language: &'a str, text: &'a str) -> Request<'a> {
         Request {
             entry,
             language,
@@ -311,7 +367,7 @@ pub mod tests {
         }
     }
 
-    fn reason(answer: Answer) -> FailureReason {
+    pub fn reason(answer: Answer) -> FailureReason {
         match answer {
             Err(SpeechError::Failed(failure)) => failure.reason,
             other => panic!("not failed: {other:?}"),
@@ -455,7 +511,7 @@ pub mod tests {
     }
 
     /// `request` as if it had come in so many seconds ago.
-    fn ago(seconds: u64, request: Request<'static>) -> Request<'static> {
+    pub fn ago(seconds: u64, request: Request<'static>) -> Request<'static> {
         let asked = request.asked.checked_sub(Duration::from_secs(seconds));
         Request {
             asked: asked.expect("the computer runs longer than that"),

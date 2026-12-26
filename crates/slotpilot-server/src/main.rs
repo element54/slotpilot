@@ -110,6 +110,7 @@ mod speech;
 mod speech_api;
 mod speech_engine;
 mod speech_health;
+mod speech_late;
 mod speech_prepare;
 mod speech_programs;
 mod speech_queue;

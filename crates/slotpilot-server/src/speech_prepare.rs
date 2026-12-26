@@ -8,9 +8,16 @@
 //! meanwhile stops the text being made, which is made up for later. Each is
 //! spoken by the first entry of the speech table that a display would ask
 //! for its language; if that is the browser, nothing is prepared in it.
-//! Files no longer needed are deleted. Administrators can switch it off (the speech settings'
-//! `prepare`); then nothing more is prepared or deleted, and what was
-//! prepared is still used.
+//! Files no longer needed are deleted.
+//!
+//! Announcements that came too late in a run (`speech_late.rs`) are made
+//! here too, before the rest of the list. They go to the ordinary cache with
+//! its limit, unless they are on the list: what is not is deleted from
+//! `prepared/`.
+//!
+//! Administrators can switch it all off (the speech settings' `prepare`);
+//! then nothing more is prepared or deleted, and what was prepared is still
+//! used.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -107,7 +114,23 @@ impl Preparer {
     /// With a worker thread that prepares whenever something changed.
     pub fn start(table: SpeechTable, data_dir: &Path) -> Self {
         let preparer = Self::new(table, data_dir);
-        let worker = preparer.clone();
+        preparer.work(RECHECK);
+        preparer
+    }
+
+    /// Starts the worker, which looks every `recheck` for changes nobody
+    /// told it of.
+    fn work(&self, recheck: Duration) {
+        let inner = Arc::downgrade(&self.inner);
+        self.inner.table.on_late(move || {
+            if let Some(inner) = inner.upgrade() {
+                // With the lock, so the worker is either waiting or yet to
+                // look for late texts.
+                let _state = inner.state.lock_or_recover();
+                inner.changed.notify_all();
+            }
+        });
+        let worker = self.clone();
         std::thread::Builder::new()
             .name("speech prepare".into())
             .spawn(move || {
@@ -115,13 +138,12 @@ impl Preparer {
                     let generation = worker.inner.state.lock_or_recover().generation;
                     worker.pass();
                     let state = worker.inner.state.lock_or_recover();
-                    if state.generation == generation {
-                        let _ = worker.inner.changed.wait_timeout(state, RECHECK);
+                    if state.generation == generation && worker.inner.table.late_text().is_none() {
+                        let _ = worker.inner.changed.wait_timeout(state, recheck);
                     }
                 }
             })
             .expect("cannot start the speech preparation");
-        preparer
     }
 
     /// Prepares `items` from now on, in place of the list before; keeps
@@ -161,7 +183,7 @@ impl Preparer {
     }
 
     /// One round: deletes what is no longer wanted and prepares what is
-    /// missing, stopping early if the list or the settings change.
+    /// missing, first of all what came too late, stopping early if the list or the settings change.
     pub fn pass(&self) {
         let settings = self.inner.table.settings();
         let (items, generation) = {
@@ -200,8 +222,10 @@ impl Preparer {
         let total = wanted.len();
         let mut done = wanted.iter().filter(|(_, _, _, exists)| *exists).count();
         self.set_status(generation, total, done);
+        self.make_late_texts(&names, &outdated);
         for (item, voice, _, _) in wanted.iter().filter(|(_, _, _, exists)| !*exists) {
             let result = loop {
+                self.make_late_texts(&names, &outdated);
                 // Announcements of a run come first.
                 while !speech.idle() {
                     if outdated() {
@@ -227,6 +251,37 @@ impl Preparer {
         }
         if total > 0 {
             tracing::debug!("{done} of {total} announcements prepared");
+        }
+    }
+
+    /// Makes the texts that came too late, for the next time; those whose
+    /// file is among the `prepared` ones there. Stops early once `outdated`.
+    fn make_late_texts(&self, prepared: &HashSet<&str>, outdated: &dyn Fn() -> bool) {
+        let table = &self.inner.table;
+        let speech = table.speech();
+        while let Some(late) = table.late_text() {
+            if outdated() {
+                return;
+            }
+            if !speech.idle() {
+                std::thread::sleep(YIELD);
+                continue;
+            }
+            let (voice, language, text) = (&late.voice, &late.language, &late.text);
+            let on_list = speech
+                .prepared_file(voice, language, text)
+                .is_some_and(|(name, _)| prepared.contains(name.as_str()));
+            let keep = if on_list { Keep::Prepared } else { Keep::Later };
+            let result = speech.synthesize_as(voice, language, text, keep);
+            // It gave way to an announcement: once more after that.
+            if matches!(result, Err(SpeechError::Interrupted)) {
+                continue;
+            }
+            if let Err(error) = &result {
+                // Never the text, which names drivers.
+                tracing::debug!("cannot make up for a late announcement: {error}");
+            }
+            table.late_text_done(&late, result.is_ok());
         }
     }
 
@@ -259,8 +314,11 @@ mod tests {
     use slotpilot_store::{SpeechEntry, SpeechEntryKind};
 
     use super::*;
-    use crate::speech::tests::{add_voice, say, speech, step_speech};
-    use crate::speech_table::tests::table;
+    use crate::speech::tests::{FakeRunner, add_voice, say, speech, step_speech, until};
+    use crate::speech::{FailureReason, Speech};
+    use crate::speech_programs::Job;
+    use crate::speech_table::Request;
+    use crate::speech_table::tests::{ago, reason, request, table};
 
     fn item(language: &str, text: &str) -> PrepareItem {
         PrepareItem {
@@ -468,5 +526,167 @@ mod tests {
         pass.join().unwrap();
         assert!(steps.none_left());
         assert!(!preparer.status().enabled);
+    }
+
+    /// Asks eSpeak NG's entry for `text` when its time is up already, so
+    /// its program never runs for this.
+    fn too_late(table: &SpeechTable, text: &'static str, keep: Keep) {
+        let answer = table.speak(&Request {
+            keep,
+            ..ago(120, request("espeak-ng", "de", text))
+        });
+        assert_eq!(reason(answer), FailureReason::Timeout);
+    }
+
+    fn spoken(jobs: &Mutex<Vec<Job>>) -> Vec<String> {
+        let jobs = jobs.lock().unwrap();
+        jobs.iter().map(|job| job.stdin.clone()).collect()
+    }
+
+    #[test]
+    fn a_fixed_text_that_came_too_late_is_there_the_next_time() {
+        let (speech, jobs, folder) = speech(true, true);
+        add_voice(folder.path(), "de", "de_DE-a");
+        let (table, _) = table(&speech);
+        let preparer = Preparer::new(table.clone(), folder.path());
+        too_late(&table, "Max leads", Keep::Cache);
+        too_late(&table, "Max, 4,32", Keep::Once);
+        assert!(spoken(&jobs).is_empty());
+        preparer.pass();
+        assert_eq!(spoken(&jobs), ["Max leads"]);
+        // By the entry that was too late, though Piper comes first.
+        assert_eq!(
+            jobs.lock().unwrap()[0].program,
+            Path::new("/usr/bin/espeak-ng")
+        );
+        // It is not on the list, so it is kept as any other speech, also
+        // when the list is looked through again.
+        assert_eq!(preparer.status().total, 0);
+        assert_eq!(speech.cache_size().files, 1);
+        preparer.pass();
+        let next = ago(120, request("espeak-ng", "de", "Max leads"));
+        assert!(table.speak(&next).unwrap().is_file());
+        assert_eq!(spoken(&jobs).len(), 1);
+    }
+
+    #[test]
+    fn late_texts_are_not_made_when_preparing_is_off() {
+        let (speech, jobs, folder) = speech(false, true);
+        let (table, settings) = table(&speech);
+        let preparer = Preparer::new(table.clone(), folder.path());
+        too_late(&table, "one", Keep::Cache);
+        settings.lock_or_recover().prepare = false;
+        too_late(&table, "two", Keep::Cache);
+        assert_eq!(table.late_text(), None);
+        preparer.pass();
+        // Nor once it is on again.
+        settings.lock_or_recover().prepare = true;
+        preparer.pass();
+        assert!(spoken(&jobs).is_empty());
+    }
+
+    #[test]
+    fn late_texts_come_before_the_list_and_only_once() {
+        let (speech, jobs, folder) = speech(false, true);
+        let (table, _) = table(&speech);
+        let preparer = Preparer::new(table.clone(), folder.path());
+        let list = ["one", "two", "three"].map(|text| item("de", text));
+        preparer.set_items(list.to_vec()).unwrap();
+        too_late(&table, "three", Keep::Cache);
+        too_late(&table, "other", Keep::Cache);
+        preparer.pass();
+        assert_eq!(spoken(&jobs), ["three", "other", "one", "two"]);
+        assert_eq!(preparer.status().done, 3);
+        assert_eq!(prepared_files(&speech.prepared_dir()), 3);
+        assert_eq!(speech.cache_size().files, 1);
+    }
+
+    #[test]
+    fn late_texts_keep_to_the_limit_of_the_cache() {
+        let (speech, jobs, folder) = speech(false, true);
+        let speech = speech.with_limits(8, 2);
+        let (table, _) = table(&speech);
+        for text in ["one", "two", "three"] {
+            too_late(&table, text, Keep::Cache);
+        }
+        Preparer::new(table, folder.path()).pass();
+        assert_eq!(spoken(&jobs).len(), 3);
+        assert_eq!(speech.cache_size().files, 2);
+    }
+
+    #[test]
+    fn a_paused_entry_gives_out_what_was_made_up_for() {
+        let (speech, _, folder) = speech(false, true);
+        let (table, _) = table(&speech);
+        for text in ["one", "two", "three"] {
+            too_late(&table, text, Keep::Cache);
+        }
+        assert_eq!(table.paused().len(), 1);
+        Preparer::new(table.clone(), folder.path()).pass();
+        table.speak(&request("espeak-ng", "de", "one")).unwrap();
+        // That it was made in the background does not end the pause.
+        let new = table.speak(&request("espeak-ng", "de", "new"));
+        assert_eq!(reason(new), FailureReason::Paused);
+    }
+
+    #[test]
+    fn an_engine_that_fails_is_not_tried_with_every_late_text() {
+        let folder = tempfile::tempdir().unwrap();
+        let runner = FakeRunner {
+            fail: true,
+            ..FakeRunner::default()
+        };
+        let jobs = runner.jobs.clone();
+        let espeak = Some("/usr/bin/espeak-ng".into());
+        let speech = Speech::new(None, espeak, folder.path(), Box::new(runner));
+        let (table, _) = table(&speech);
+        for text in ["one", "two", "three"] {
+            too_late(&table, text, Keep::Cache);
+        }
+        assert_eq!(table.paused().len(), 1);
+        let preparer = Preparer::new(table, folder.path());
+        preparer.pass();
+        preparer.pass();
+        assert_eq!(spoken(&jobs), ["one"]);
+    }
+
+    #[test]
+    fn a_late_text_gives_way_to_announcements() {
+        let (speech, steps, folder) = step_speech(false, true);
+        let (table, _) = table(&speech);
+        let preparer = Preparer::new(table.clone(), folder.path());
+        too_late(&table, "late", Keep::Cache);
+        let pass = std::thread::spawn(move || preparer.pass());
+        let making = steps.next();
+        assert_eq!(making.job.stdin, "late");
+        let announcement = {
+            let speech = speech.clone();
+            std::thread::spawn(move || say(&speech, "de", "now", Keep::Once))
+        };
+        making.wait_until_stopped();
+        let step = steps.next();
+        assert_eq!(step.job.stdin, "now");
+        step.succeed();
+        announcement.join().unwrap();
+        let again = steps.next();
+        assert_eq!(again.job.stdin, "late");
+        again.succeed();
+        pass.join().unwrap();
+        assert_eq!(speech.cache_size().files, 1);
+        assert_eq!(table.late_text(), None);
+    }
+
+    #[test]
+    fn a_late_text_wakes_the_worker() {
+        let (speech, jobs, folder) = speech(false, true);
+        let (table, _) = table(&speech);
+        let preparer = Preparer::new(table.clone(), folder.path());
+        preparer.set_items(vec![item("de", "Start!")]).unwrap();
+        // It would not look by itself while the test runs.
+        preparer.work(Duration::from_secs(3600));
+        until(|| preparer.status().done == 1);
+        too_late(&table, "late", Keep::Cache);
+        until(|| spoken(&jobs).len() == 2);
+        until(|| table.late_text().is_none());
     }
 }

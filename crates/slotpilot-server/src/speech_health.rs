@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 /// After how many failures in a row an entry is paused.
 const FAILURES: u32 = 3;
 /// How long it is paused.
-const PAUSE: Duration = Duration::from_secs(60);
+pub const PAUSE: Duration = Duration::from_secs(60);
 
 /// How an entry does in each language, by entry and language; one that
 /// never failed since it last spoke is not in it.

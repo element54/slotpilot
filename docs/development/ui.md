@@ -69,7 +69,14 @@ Announcements without times are prepared ahead:
   - It deletes files no longer listed or of another voice.
 - A cleared cache comes back within a minute.
 
-The speech setting `prepare` (default on) switches it. The preparer reads it and the table from the settings each time, so it follows a restored backup too, within a minute. Off, nothing more is prepared or deleted, and what was prepared is still used.
+An announcement of an entry that came too late (`reason` `timeout`, [below](#speech-table)) is made for the next time, by the voice that was too late:
+
+- `SpeechTable::speak` notes it (`speech_late.rs`), in memory only: at most 50 texts, the oldest make room. Lap times (`once=1`) are not noted, nor requests without `entry`.
+- The preparer makes these first, before the rest of the list, under the same terms: only while no announcement waits, and with 30 s for the engine. They go to the ordinary cache with its limit (`Keep::Later`), as the preparer deletes from `prepared/` what is not listed; a text that is listed goes to `prepared/`.
+- Each is tried once. If that fails, the voice rests in that language for a minute (its other texts wait), so a broken or hanging engine is not kept busy. An entry's pause does not stop them: a slow engine needs them most then, as a paused entry gives out only what is there. They neither count as failures nor end a pause.
+- Other settings, other voices or a cleared cache drop them.
+
+The speech setting `prepare` (default on) switches both. The preparer reads it and the table from the settings each time, so it follows a restored backup too, within a minute. Off, nothing more is prepared, made up for or deleted, and what was prepared is still used.
 
 `GET`/`DELETE /api/settings/speech/cache` (administrators) give the cache's size with the preparation's progress and clear it, shown on the general tab.
 
