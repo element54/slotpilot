@@ -1295,7 +1295,7 @@
   /* A laptop: the buttons of a pause in one row too. */
   @media (max-height: 760px) and (min-width: 641px) {
     .controls :global(.command) {
-      padding-inline: 16px;
+      padding-inline: 12px;
     }
   }
 
