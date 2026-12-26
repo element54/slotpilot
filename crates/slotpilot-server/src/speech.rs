@@ -127,7 +127,7 @@ pub enum SpeechError {
     Interrupted,
     /// Whoever asked has gone.
     Gone {
-        /// Others still wait for the same text.
+        /// Others who ask an entry still wait for the same text.
         others: bool,
         /// How long the engine worked for the announcements of this text
         /// that nobody waits for any more; told once, and nothing if
@@ -143,8 +143,8 @@ pub enum SpeechError {
 pub struct Spoken {
     pub path: PathBuf,
     /// Whether this request is the one to tell how the engine did: of all
-    /// the announcements that share a run of the program, the first to
-    /// learn how it went. Never for speech that was there already.
+    /// the announcements for an entry that share a run of the engine, the
+    /// first to learn how it went. Never for speech that was there already.
     pub reports: bool,
 }
 

@@ -36,6 +36,17 @@ pub enum Patience {
     InAll { asked: Instant, limit: Duration },
 }
 
+impl Patience {
+    /// Whether the request is for an entry of the speech table, which is
+    /// judged by how the run goes.
+    fn judges(self) -> bool {
+        match self {
+            Patience::InAll { .. } => true,
+            Patience::Engine(_) => false,
+        }
+    }
+}
+
 /// Who asked for speech and may go before it is there, e.g. a display that
 /// closes its connection.
 #[derive(Default)]
@@ -135,12 +146,15 @@ struct Run {
     order: Order,
     stop: Arc<Stop>,
     started: Option<Instant>,
-    /// Since when announcements have waited for it.
+    /// Since when announcements for an entry have waited for it.
     needed: Option<Instant>,
     /// Other announcements were before it when it was asked for.
     behind: bool,
     /// The announcements waiting for it.
     announcements: usize,
+    /// Those of them that are for an entry of the speech table
+    /// ([`Patience::judges`]).
+    judging: usize,
     /// The preparations waiting for it.
     preparations: usize,
     outcome: Option<Outcome>,
@@ -157,6 +171,11 @@ impl Run {
         }
     }
 
+    /// Whether a request is one to learn how the entry does.
+    fn judged_by(keep: Keep, patience: Patience) -> bool {
+        keep.is_announcement() && patience.judges()
+    }
+
     fn deserted(&self) -> bool {
         self.announcements == 0 && self.preparations == 0
     }
@@ -166,8 +185,8 @@ impl Run {
         self.outcome.is_none() && self.announcements > 0
     }
 
-    /// How long the engine has worked for the announcements that wait for it,
-    /// if nobody was told yet how it did.
+    /// How long the engine has worked for the entry whose announcements wait
+    /// for it, if nobody was told yet how it did.
     fn worked(&self, now: Instant) -> Duration {
         match (self.started, self.needed) {
             (Some(started), Some(needed)) if !self.reported && self.outcome.is_none() => {
@@ -185,9 +204,10 @@ impl Run {
     }
 
     /// Whether to tell this request how the run went: the first
-    /// announcement that learns it.
-    fn report(&mut self, keep: Keep) -> bool {
-        keep.is_announcement() && !std::mem::replace(&mut self.reported, true)
+    /// announcement for an entry that learns it. Others would keep it to
+    /// themselves.
+    fn report(&mut self, judges: bool) -> bool {
+        judges && !std::mem::replace(&mut self.reported, true)
     }
 }
 
@@ -217,7 +237,7 @@ impl State {
     }
 
     /// Adds a request to the run that serves it, a new one if there is none.
-    fn join(&mut self, order: Order) -> u64 {
+    fn join(&mut self, order: Order, judges: bool) -> u64 {
         let keep = order.keep;
         let id = match self.runs.iter().find(|run| run.serves(&order)) {
             Some(run) => run.id,
@@ -231,6 +251,7 @@ impl State {
                     needed: None,
                     behind: self.runs.iter().any(Run::urgent),
                     announcements: 0,
+                    judging: 0,
                     preparations: 0,
                     outcome: None,
                     reported: false,
@@ -239,8 +260,11 @@ impl State {
             }
         };
         let run = self.run(id);
-        if keep.is_announcement() && run.announcements == 0 {
-            run.needed = Some(Instant::now());
+        if judges {
+            if run.judging == 0 {
+                run.needed = Some(Instant::now());
+            }
+            run.judging += 1;
         }
         *run.waiters(keep) += 1;
         self.give_way();
@@ -248,10 +272,11 @@ impl State {
     }
 
     /// Takes a request away again; a run nobody waits for is stopped.
-    fn leave(&mut self, id: u64, keep: Keep) {
+    fn leave(&mut self, id: u64, keep: Keep, judges: bool) {
         let running = self.running == Some(id);
         let run = self.run(id);
         *run.waiters(keep) -= 1;
+        run.judging -= usize::from(judges);
         if run.deserted() {
             if running {
                 run.stop.set();
@@ -354,6 +379,7 @@ impl Queue {
     ) -> Result<Spoken, SpeechError> {
         let asked = Instant::now();
         let keep = order.keep;
+        let judges = Run::judged_by(keep, patience);
         let gone = || caller.is_some_and(Caller::is_gone);
         if let Some(caller) = caller {
             caller.waits_in(self);
@@ -361,34 +387,34 @@ impl Queue {
         let mut state = self.state.lock_or_recover();
         if gone() {
             let mut runs = state.runs.iter();
-            let others = runs.any(|run| run.announcements > 0 && run.serves(&order));
+            let others = runs.any(|run| run.judging > 0 && run.serves(&order));
             let worked = Duration::ZERO;
             return Err(SpeechError::Gone { others, worked });
         }
         if keep.is_announcement() && state.announcements() >= max_announcements {
             return Err(SpeechError::Busy);
         }
-        let id = state.join(order);
+        let id = state.join(order, judges);
         if !state.working {
             state.working = true;
             let queue = self.clone();
             let thread = std::thread::Builder::new().name("speech".into());
             if let Err(error) = thread.spawn(move || queue.work()) {
                 state.working = false;
-                state.leave(id, keep);
+                state.leave(id, keep, judges);
                 return Err(SpeechError::Failed(error.into()));
             }
         }
         loop {
             let run = state.run(id);
             if gone() {
-                let others = run.announcements > 1;
-                let worked = if others {
+                let others = run.judging > usize::from(judges);
+                let worked = if others || !judges {
                     Duration::ZERO
                 } else {
                     run.worked(Instant::now())
                 };
-                state.leave(id, keep);
+                state.leave(id, keep, judges);
                 return Err(SpeechError::Gone { others, worked });
             }
             // The outcome before the time: this thread may wake up late.
@@ -400,16 +426,16 @@ impl Queue {
                     }),
                     Outcome::Made(path) => Ok(Spoken {
                         path,
-                        reports: run.report(keep),
+                        reports: run.report(judges),
                     }),
                     Outcome::Failed(message) => Err(SpeechError::Failed(Failure {
                         reason: FailureReason::Error,
                         message,
-                        reports: run.report(keep),
+                        reports: run.report(judges),
                     })),
                     Outcome::Interrupted => Err(SpeechError::Interrupted),
                 };
-                state.leave(id, keep);
+                state.leave(id, keep, judges);
                 return result;
             }
             let deadline = match patience {
@@ -436,9 +462,9 @@ impl Queue {
                     let failure = Failure {
                         reason: FailureReason::Timeout,
                         message: format!("{} took too long", run.order.engine),
-                        reports: had_all && run.report(keep),
+                        reports: had_all && run.report(judges),
                     };
-                    state.leave(id, keep);
+                    state.leave(id, keep, judges);
                     return Err(SpeechError::Failed(failure));
                 }
             };
@@ -501,7 +527,15 @@ mod tests {
     use crate::speech_programs::{ESPEAK_VOICE, Job, Runner};
 
     /// Longer than any test takes.
-    const LONG: Patience = Patience::Engine(Duration::from_secs(600));
+    const LONG: Duration = Duration::from_secs(600);
+
+    /// The patience of a request for an entry, longer than any test takes.
+    fn long() -> Patience {
+        Patience::InAll {
+            asked: Instant::now(),
+            limit: LONG,
+        }
+    }
 
     fn soon() -> Patience {
         Patience::InAll {
@@ -527,7 +561,7 @@ mod tests {
         let (speech, asking) = (speech.clone(), caller.clone());
         let answer = spawn(move || {
             let voice = speech.choose("de", Some(PIPER)).unwrap();
-            speech.synthesize_voice(&voice, "de", text, keep, LONG, Some(&asking))
+            speech.synthesize_voice(&voice, "de", text, keep, long(), Some(&asking))
         });
         (caller, answer)
     }
@@ -584,9 +618,9 @@ mod tests {
     #[test]
     fn espeak_ng_speaks_while_piper_hangs() {
         let (speech, steps, _folder) = both();
-        let piper = asking(&speech, PIPER, "one", Keep::Cache, LONG);
+        let piper = asking(&speech, PIPER, "one", Keep::Cache, long());
         let hanging = steps.next();
-        let espeak = asking(&speech, ESPEAK_VOICE, "one", Keep::Cache, LONG);
+        let espeak = asking(&speech, ESPEAK_VOICE, "one", Keep::Cache, long());
         let step = steps.next();
         assert_eq!(step.job.program, Path::new("/usr/bin/espeak-ng"));
         step.succeed();
@@ -604,10 +638,9 @@ mod tests {
         let hanging = steps.next();
         let failure = failure(late.join().unwrap());
         assert_eq!(failure.reason, FailureReason::Timeout);
-        assert!(failure.reports);
         hanging.wait_until_stopped();
         // The engine is free again.
-        let next = asking(&speech, PIPER, "next", Keep::Cache, LONG);
+        let next = asking(&speech, PIPER, "next", Keep::Cache, long());
         steps.next().succeed();
         let path = next.join().unwrap().unwrap().path;
         assert_eq!(files(&folder.path().join(CACHE_FOLDER)), [path]);
@@ -624,7 +657,7 @@ mod tests {
     #[test]
     fn waiting_behind_others_counts_for_the_limit_but_not_against_the_engine() {
         let (speech, steps, _folder) = both();
-        let first = asking(&speech, PIPER, "first", Keep::Cache, LONG);
+        let first = asking(&speech, PIPER, "first", Keep::Cache, long());
         let running = steps.next();
         let failure = failure(ask(&speech, PIPER, "second", Keep::Cache, soon()));
         assert_eq!(failure.reason, FailureReason::Timeout);
@@ -632,7 +665,7 @@ mod tests {
         running.succeed();
         first.join().unwrap().unwrap();
         // The text given up is not spoken any more.
-        let third = asking(&speech, PIPER, "third", Keep::Cache, LONG);
+        let third = asking(&speech, PIPER, "third", Keep::Cache, long());
         let step = steps.next();
         assert_eq!(step.job.stdin, "third");
         step.succeed();
@@ -642,12 +675,59 @@ mod tests {
     #[test]
     fn who_gives_up_leaves_the_run_to_those_with_more_patience() {
         let (speech, steps, _folder) = both();
-        let patient = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let patient = asking(&speech, PIPER, "same", Keep::Cache, long());
         let running = steps.next();
         assert!(failure(ask(&speech, PIPER, "same", Keep::Cache, soon())).reports);
         running.succeed();
         // Each run is reported once.
         assert!(!patient.join().unwrap().unwrap().reports);
+    }
+
+    /// The patience of a request that names no entry.
+    const NAMELESS: Patience = Patience::Engine(LONG);
+
+    #[test]
+    fn who_names_no_entry_leaves_the_report_to_one_who_does() {
+        let (speech, steps, _folder) = both();
+        for (text, speaks) in [("one", true), ("two", false)] {
+            let nameless: Vec<_> = (0..3)
+                .map(|_| asking(&speech, PIPER, text, Keep::Once, NAMELESS))
+                .collect();
+            let running = steps.next();
+            until(|| speech.announcements(Engine::Piper) == 3);
+            let named = asking(&speech, PIPER, text, Keep::Once, long());
+            until(|| speech.announcements(Engine::Piper) == 4);
+            if speaks {
+                running.succeed();
+            } else {
+                running.fail();
+            }
+            let reports = |asked: JoinHandle<Answer>| match asked.join().unwrap() {
+                Ok(spoken) => spoken.reports,
+                Err(SpeechError::Failed(failure)) => failure.reports,
+                Err(other) => panic!("{other:?}"),
+            };
+            assert!(nameless.into_iter().all(|asked| !reports(asked)), "{text}");
+            assert!(reports(named), "{text}");
+        }
+    }
+
+    #[test]
+    fn work_counts_though_one_who_names_no_entry_waits_on() {
+        let (speech, steps, _folder) = both();
+        let nameless = asking(&speech, PIPER, "same", Keep::Cache, NAMELESS);
+        let running = steps.next();
+        // Were this counted, it would show below.
+        std::thread::sleep(Duration::from_millis(100));
+        let needed = Instant::now();
+        let (caller, answer) = calling(&speech, "same", Keep::Cache);
+        until(|| speech.announcements(Engine::Piper) == 2);
+        caller.leave();
+        let (others, worked) = gone(answer);
+        assert!(!others && !worked.is_zero() && worked <= needed.elapsed());
+        assert!(!running.stop.is_set());
+        running.succeed();
+        assert!(!nameless.join().unwrap().unwrap().reports);
     }
 
     #[test]
@@ -657,7 +737,7 @@ mod tests {
         let running = steps.next();
         let (second, second_answer) = calling(&speech, "second", Keep::Once);
         until(|| speech.announcements(Engine::Piper) == 2);
-        let third = asking(&speech, PIPER, "third", Keep::Once, LONG);
+        let third = asking(&speech, PIPER, "third", Keep::Once, long());
         until(|| speech.announcements(Engine::Piper) == 3);
         // One who waits leaves the queue, and the engine goes on.
         second.leave();
@@ -681,7 +761,7 @@ mod tests {
         let (speech, steps, _folder) = both();
         let (caller, answer) = calling(&speech, "same", Keep::Cache);
         let running = steps.next();
-        let stays = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let stays = asking(&speech, PIPER, "same", Keep::Cache, long());
         until(|| speech.announcements(Engine::Piper) == 2);
         caller.leave();
         assert_eq!(gone(answer), (true, Duration::ZERO));
@@ -720,7 +800,7 @@ mod tests {
     #[test]
     fn work_for_a_preparation_does_not_count() {
         let (speech, steps, _folder) = both();
-        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, LONG);
+        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, long());
         let preparing = steps.next();
         // Were this counted, it would show below.
         std::thread::sleep(Duration::from_millis(100));
@@ -737,14 +817,14 @@ mod tests {
     #[test]
     fn a_caller_gone_before_its_turn_to_ask_disturbs_nobody() {
         let (speech, steps, _folder) = both();
-        let ahead = asking(&speech, PIPER, "ahead", Keep::Prepared, LONG);
+        let ahead = asking(&speech, PIPER, "ahead", Keep::Prepared, long());
         let preparing = steps.next();
         let caller = Caller::default();
         caller.leave();
         let voice = speech.choose("de", Some(PIPER)).unwrap();
         for text in ["ahead", "other"] {
             let answer =
-                speech.synthesize_voice(&voice, "de", text, Keep::Cache, LONG, Some(&caller));
+                speech.synthesize_voice(&voice, "de", text, Keep::Cache, long(), Some(&caller));
             assert!(matches!(
                 answer,
                 Err(SpeechError::Gone { others: false, .. })
@@ -759,9 +839,9 @@ mod tests {
     #[test]
     fn who_waits_for_the_same_text_shares_its_failure() {
         let (speech, steps, folder) = both();
-        let first = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let first = asking(&speech, PIPER, "same", Keep::Cache, long());
         let running = steps.next();
-        let second = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let second = asking(&speech, PIPER, "same", Keep::Cache, long());
         until(|| speech.announcements(Engine::Piper) == 2);
         running.fail();
         let failures = [first, second].map(|asked| failure(asked.join().unwrap()));
@@ -771,13 +851,13 @@ mod tests {
         assert_eq!(failures.iter().filter(|f| f.reports).count(), 1);
         assert!(files(&folder.path().join(CACHE_FOLDER)).is_empty());
         // Asked again later, it is tried again: the only other run.
-        let again = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let again = asking(&speech, PIPER, "same", Keep::Cache, long());
         steps.next().succeed();
         assert!(again.join().unwrap().unwrap().reports);
         assert!(steps.none_left());
         // From the cache there is nothing to report.
         assert!(
-            !ask(&speech, PIPER, "same", Keep::Cache, LONG)
+            !ask(&speech, PIPER, "same", Keep::Cache, long())
                 .unwrap()
                 .reports
         );
@@ -786,9 +866,9 @@ mod tests {
     #[test]
     fn an_announcement_stops_a_preparation() {
         let (speech, steps, folder) = both();
-        let ahead = asking(&speech, PIPER, "ahead", Keep::Prepared, LONG);
+        let ahead = asking(&speech, PIPER, "ahead", Keep::Prepared, long());
         let preparing = steps.next();
-        let now = asking(&speech, PIPER, "now", Keep::Once, LONG);
+        let now = asking(&speech, PIPER, "now", Keep::Once, long());
         preparing.wait_until_stopped();
         assert!(matches!(
             ahead.join().unwrap(),
@@ -804,12 +884,12 @@ mod tests {
     #[test]
     fn a_preparation_of_the_text_needed_is_waited_for() {
         let (speech, steps, _folder) = both();
-        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, LONG);
+        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, long());
         let preparing = steps.next();
-        let now = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let now = asking(&speech, PIPER, "same", Keep::Cache, long());
         until(|| speech.announcements(Engine::Piper) == 1);
         // Nor does another announcement stop it now.
-        let other = asking(&speech, PIPER, "other", Keep::Cache, LONG);
+        let other = asking(&speech, PIPER, "other", Keep::Cache, long());
         until(|| speech.announcements(Engine::Piper) == 2);
         assert!(!preparing.stop.is_set());
         preparing.succeed();
@@ -829,17 +909,11 @@ mod tests {
     #[test]
     fn a_preparation_gives_way_once_nobody_needs_its_text_now() {
         let (speech, steps, _folder) = both();
-        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, LONG);
+        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, long());
         let preparing = steps.next();
-        let needed = asking(
-            &speech,
-            PIPER,
-            "same",
-            Keep::Cache,
-            Patience::Engine(Duration::from_millis(50)),
-        );
+        let needed = asking(&speech, PIPER, "same", Keep::Cache, soon());
         until(|| speech.announcements(Engine::Piper) == 1 || needed.is_finished());
-        let other = asking(&speech, PIPER, "other", Keep::Cache, LONG);
+        let other = asking(&speech, PIPER, "other", Keep::Cache, long());
         preparing.wait_until_stopped();
         assert!(matches!(
             ahead.join().unwrap(),
@@ -856,17 +930,17 @@ mod tests {
     fn a_preparation_takes_no_place_from_the_announcements() {
         let (speech, steps, _folder) = both();
         let speech = speech.with_limits(1, 10);
-        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, LONG);
+        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, long());
         let preparing = steps.next();
         assert!(speech.idle());
-        let now = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        let now = asking(&speech, PIPER, "same", Keep::Cache, long());
         until(|| !speech.idle());
         assert!(matches!(
-            ask(&speech, PIPER, "more", Keep::Cache, LONG),
+            ask(&speech, PIPER, "more", Keep::Cache, long()),
             Err(SpeechError::Busy)
         ));
         // The other engine has places of its own.
-        let espeak = asking(&speech, ESPEAK_VOICE, "more", Keep::Cache, LONG);
+        let espeak = asking(&speech, ESPEAK_VOICE, "more", Keep::Cache, long());
         steps.next().succeed();
         espeak.join().unwrap().unwrap();
         preparing.succeed();
@@ -879,9 +953,9 @@ mod tests {
     fn clearing_the_cache_waits_for_both_engines() {
         let (speech, steps, folder) = both();
         let cache = folder.path().join(CACHE_FOLDER);
-        let piper = asking(&speech, PIPER, "one", Keep::Cache, LONG);
+        let piper = asking(&speech, PIPER, "one", Keep::Cache, long());
         let piper_step = steps.next();
-        let espeak = asking(&speech, ESPEAK_VOICE, "one", Keep::Cache, LONG);
+        let espeak = asking(&speech, ESPEAK_VOICE, "one", Keep::Cache, long());
         let espeak_step = steps.next();
         let clearing = {
             let speech = speech.clone();
@@ -900,7 +974,7 @@ mod tests {
         assert!(!cache.exists());
         // Both speak again.
         for voice in [PIPER, ESPEAK_VOICE] {
-            let asked = asking(&speech, voice, "one", Keep::Cache, LONG);
+            let asked = asking(&speech, voice, "one", Keep::Cache, long());
             steps.next().succeed();
             asked.join().unwrap().unwrap();
         }
@@ -918,7 +992,7 @@ mod tests {
         let espeak = Some(PathBuf::from("/usr/bin/espeak-ng"));
         let speech = Speech::new(None, espeak, folder.path(), Box::new(Panicking));
         for _ in 0..2 {
-            let failure = failure(ask(&speech, ESPEAK_VOICE, "x", Keep::Cache, LONG));
+            let failure = failure(ask(&speech, ESPEAK_VOICE, "x", Keep::Cache, long()));
             assert_eq!(failure.reason, FailureReason::Error);
         }
     }

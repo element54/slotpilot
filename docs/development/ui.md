@@ -47,7 +47,7 @@ Each engine has a queue of its own (`speech_queue.rs`), so a slow or hanging one
 - The engine is stopped when the last request that waits for it gives up. The queue's thread then waits for its end and removes the file written in part; a file gets its `.wav` name only once it is complete.
 - A display that breaks off its request, e.g. because a newer announcement makes it needless, gives up at once: axum drops the handler when the connection closes, and with it `Connected` (`speech_api.rs`), which tells the queue that the `Caller` has gone. So the next text begins, unless others wait for the same one. Such a request (`SpeechError::Gone`) is no failure by itself, though the time the engine worked for it adds up ([below](#speech-table)), and it is not noted as too late. Behind a proxy that keeps its connection to the service open, the request runs on until its time is up.
 - Announcements stop a preparation under way in the same engine, unless it is making the text they need; that they wait for.
-- Of all the announcements that share a run, one is told to report how it went (`reports` of `Spoken` and `Failure`), so a run counts once. Speech from the cache, and time that ran out behind others, is not reported.
+- Of all the announcements that share a run, one is told to report how it went (`reports` of `Spoken` and `Failure`), so a run counts once. It is always one for an entry (`InAll`): a request that names none would keep the report to itself. Speech from the cache, and time that ran out behind others, is not reported.
 - `Speech::forget_cache` waits for every engine and lets none begin until the cache is cleared.
 
 Speech is cached in `<data dir>/speech-cache/`:
