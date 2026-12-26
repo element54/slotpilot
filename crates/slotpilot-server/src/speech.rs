@@ -3,15 +3,17 @@
 //! machine.
 //!
 //! Two engines (`speech_programs.rs`), which a third would join by the same
-//! interface (`speech_engine.rs`):
+//! interface (`speech_engine.rs`). Which of them speaks an announcement is
+//! up to the speech table (`speech_table.rs`):
 //!
 //! - **Piper**, if its program is found (`SLOTPILOT_PIPER`, else `piper` in
-//!   the `PATH`) and at least one voice is installed for the language: a
-//!   voice is a model `<name>.onnx` with its `<name>.onnx.json` in
+//!   the `PATH`), for every language with a voice installed: a voice is a
+//!   model `<name>.onnx` with its `<name>.onnx.json` in
 //!   `<data dir>/voices/<language>/`. The first voice by file name is the
 //!   language's default.
-//! - **eSpeak NG** (`SLOTPILOT_ESPEAK`, else `espeak-ng` in the `PATH`) for
-//!   every language without a Piper voice; its voice is the language code.
+//! - **eSpeak NG**, if its program is found (`SLOTPILOT_ESPEAK`, else
+//!   `espeak-ng` in the `PATH`), for every language; its voice is the
+//!   language code.
 //!
 //! Programs missing from the `PATH` are also looked for where installers
 //! put them (the eSpeak NG folder in `Program Files` on Windows, Homebrew

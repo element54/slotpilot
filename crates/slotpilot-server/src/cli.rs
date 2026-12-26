@@ -43,7 +43,7 @@ environment variables:
                       instead of the built-in one
   SLOTPILOT_PIPER     the Piper program for announcements (default: piper
                       on the PATH); voices in <data dir>/voices/<lang>/
-  SLOTPILOT_ESPEAK    the eSpeak NG program, used without Piper (default:
+  SLOTPILOT_ESPEAK    the eSpeak NG program for announcements (default:
                       espeak-ng on the PATH)
   SLOTPILOT_VOICES_URL
                       where the voice list (voices.json) and the Piper
