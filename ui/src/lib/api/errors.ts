@@ -73,6 +73,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   text_too_long: true,
   speech_unavailable: true,
   speech_busy: true,
+  speech_failed: true,
+  unknown_speech_entry: true,
   not_in_setup: true,
   not_connected: true,
   not_allowed: true,

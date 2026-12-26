@@ -1,6 +1,9 @@
 //! What changes rarely ([`Status`]): the speech output, the look and the
 //! sign-ups.
 
+use slotpilot_store::speech_entries::former_output;
+use slotpilot_store::{SpeechEntryKind, SpeechSettings};
+
 use super::*;
 
 /// What changes rarely, as the message `status`: sent to every client on
@@ -146,18 +149,80 @@ pub struct SignupNotice {
     pub revision: u64,
 }
 
-/// The speech output of every display: who speaks, the race events none
-/// speaks, and the voice of the service for each language (a language
-/// left out has the default voice). Signal tones do not depend on it.
+/// The speech output of every display: who speaks, and the race events none
+/// speaks. Signal tones do not depend on it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = Speech)]
 pub struct SpeechDto {
-    pub output: SpeechOutput,
+    /// Whether announcements are spoken at all.
+    pub speak: bool,
+    /// Who speaks them, in the order of preference, only those switched on:
+    /// a display takes the first that can speak its language, and the next
+    /// one if that fails or takes too long.
+    pub entries: Vec<SpeechEntryNotice>,
+    /// After how many seconds the next entry speaks instead.
+    #[schema(minimum = 1, maximum = 15)]
+    pub fallback_after_s: u32,
     pub muted: Vec<String>,
     /// The race events spoken in their short form, without times,
     /// positions or numbers.
     pub short: Vec<String>,
     /// Whether race control sends the announcements to prepare ahead.
     pub prepare: bool,
+    /// What comes closest to `speak` and `entries` in the terms of earlier
+    /// versions, for pages still open from them.
+    #[schema(deprecated)]
+    pub output: SpeechOutput,
+    /// Always empty, for the same pages: without a voice they get the first
+    /// entry of the service that speaks.
+    #[schema(deprecated)]
     pub voices: BTreeMap<String, String>,
+}
+
+/// One of those who may speak the announcements, without the voice: that is
+/// the service's affair.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SpeechEntryNotice {
+    /// Names the entry in `GET /api/speech` (`entry`).
+    pub id: String,
+    pub kind: SpeechKind,
+    /// The only language it speaks; `null`: every one it can.
+    #[schema(required = true)]
+    pub language: Option<String>,
+}
+
+/// What speaks: Piper or eSpeak NG of the service, or the display's
+/// browser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum SpeechKind {
+    Piper,
+    EspeakNg,
+    Browser,
+}
+
+impl From<&SpeechSettings> for SpeechDto {
+    fn from(settings: &SpeechSettings) -> Self {
+        let entries = settings.entries.iter().filter(|entry| entry.on);
+        SpeechDto {
+            speak: settings.speak,
+            entries: entries
+                .map(|entry| SpeechEntryNotice {
+                    id: entry.id.clone(),
+                    kind: match entry.kind {
+                        SpeechEntryKind::Piper { .. } => SpeechKind::Piper,
+                        SpeechEntryKind::EspeakNg => SpeechKind::EspeakNg,
+                        SpeechEntryKind::Browser => SpeechKind::Browser,
+                    },
+                    language: entry.language.clone(),
+                })
+                .collect(),
+            fallback_after_s: settings.fallback_after_s,
+            muted: settings.muted.iter().cloned().collect(),
+            short: settings.short.iter().cloned().collect(),
+            prepare: settings.prepare,
+            output: former_output(settings.speak, &settings.entries),
+            voices: BTreeMap::new(),
+        }
+    }
 }

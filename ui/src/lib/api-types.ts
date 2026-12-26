@@ -4636,7 +4636,10 @@ export interface paths {
     /**
      * Speak a text
      * @description The text spoken by the service (Piper or eSpeak NG) as WAV, for the
-     *     displays. The same address gives the same speech until voices change.
+     *     displays. With `entry` one entry of the speech table speaks, in the time
+     *     the speech settings give it, or the answer says why not and the display
+     *     asks the next one. An entry that failed three times in a row in a language
+     *     is paused there for a minute: it gives out only what it spoke before.
      *
      *     Role: none.
      */
@@ -8261,8 +8264,10 @@ export interface components {
      *     - `invalid_result_file` (400): Not a valid `slotpilot.result` file.
      *     - `no_run` (404): Nothing runs: no live result.
      *     - `text_too_long` (400): The text to speak is longer than the service accepts.
-     *     - `speech_unavailable` (503): No speech engine is installed.
+     *     - `speech_unavailable` (503): The service has no speech engine or no voice for the language; with `entry`, that entry of the speech table has none.
      *     - `speech_busy` (503): Too many announcements wait to be spoken; try again later.
+     *     - `speech_failed` (503): The text was not spoken; `reason` says why: `timeout` (not done in time), `error` (the speech engine failed) or `paused` (the entry of the speech table failed several times lately and is skipped for a minute).
+     *     - `unknown_speech_entry` (404): The speech table has no entry of the service with that id that is on; it may just have been changed.
      *     - `not_in_setup` (409): Only in setup, not while a run is under way or offered for recovery.
      *     - `not_connected` (409): The track controller is not connected.
      *     - `not_allowed` (409): The command does not fit the state of the race now.
@@ -8432,6 +8437,8 @@ export interface components {
       | 'text_too_long'
       | 'speech_unavailable'
       | 'speech_busy'
+      | 'speech_failed'
+      | 'unknown_speech_entry'
       | 'not_in_setup'
       | 'not_connected'
       | 'not_allowed'
@@ -11773,13 +11780,14 @@ export interface components {
     };
     /** @enum {string} */
     PracticeRanking: 'best_lap' | 'laps';
-    /**
-     * @description A text to prepare, in the voice a display would ask for (`None`: the
-     *     language's default).
-     */
+    /** @description A text to prepare; the speech table says who speaks it. */
     PrepareItem: {
       language: string;
       text: string;
+      /**
+       * @description No longer looked at: the speech table says who speaks. Still taken,
+       *     as earlier versions sent and kept it.
+       */
       voice?: string | null;
     };
     /** @description How far the preparation got. */
@@ -11787,7 +11795,7 @@ export interface components {
       /** @description Of those, the ones prepared. */
       done: number;
       enabled: boolean;
-      /** @description The texts on the list that an engine can speak. */
+      /** @description The texts on the list that the service is the first to speak. */
       total: number;
     };
     /** @description A preset of a race view, as the browsers see it. */
@@ -11965,6 +11973,8 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#text_too_long'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_unavailable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_busy'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_failed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_speech_entry'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_connected'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed'
@@ -14364,12 +14374,26 @@ export interface components {
       status: components['schemas']['EveningSectionStatus'];
     };
     /**
-     * @description The speech output of every display: who speaks, the race events none
-     *     speaks, and the voice of the service for each language (a language
-     *     left out has the default voice). Signal tones do not depend on it.
+     * @description The speech output of every display: who speaks, and the race events none
+     *     speaks. Signal tones do not depend on it.
      */
     Speech: {
+      /**
+       * @description Who speaks them, in the order of preference, only those switched on:
+       *     a display takes the first that can speak its language, and the next
+       *     one if that fails or takes too long.
+       */
+      entries: components['schemas']['SpeechEntryNotice'][];
+      /**
+       * Format: int32
+       * @description After how many seconds the next entry speaks instead.
+       */
+      fallback_after_s: number;
       muted: string[];
+      /**
+       * @description What comes closest to `speak` and `entries` in the terms of earlier
+       *     versions, for pages still open from them.
+       */
       output: components['schemas']['SpeechOutput'];
       /** @description Whether race control sends the announcements to prepare ahead. */
       prepare: boolean;
@@ -14378,6 +14402,13 @@ export interface components {
        *     positions or numbers.
        */
       short: string[];
+      /** @description Whether announcements are spoken at all. */
+      speak: boolean;
+      /**
+       * @deprecated
+       * @description Always empty, for the same pages: without a voice they get the first
+       *     entry of the service that speaks.
+       */
       voices: {
         [key: string]: string;
       };
@@ -14395,7 +14426,65 @@ export interface components {
       piper: boolean;
     };
     /**
-     * @description Who speaks the announcements of the displays.
+     * @description One of those who may speak the announcements; its place in the table is
+     *     its rank.
+     *
+     *     As JSON: `{"id": "piper-de", "on": true, "language": "de", "kind":
+     *     "piper", "voice": "de_DE-kerstin-medium"}`.
+     */
+    SpeechEntry: components['schemas']['SpeechEntryKind'] & {
+      /**
+       * @description Names the entry in the table, and stays when it is changed or moved:
+       *     1 to 40 lower-case letters, digits and `-`.
+       */
+      id: string;
+      /**
+       * @description The only language it speaks, by its code; `null` for every language
+       *     it can.
+       */
+      language: string | null;
+      /** @description Whether it speaks at all. */
+      on: boolean;
+    };
+    /** @description What speaks, with the settings of its kind. */
+    SpeechEntryKind:
+      | {
+          /** @enum {string} */
+          kind: 'piper';
+          /**
+           * @description The id of the voice; `null` for the first one installed for the
+           *     language, by file name.
+           */
+          voice: string | null;
+        }
+      | {
+          /** @enum {string} */
+          kind: 'espeak-ng';
+        }
+      | {
+          /** @enum {string} */
+          kind: 'browser';
+        };
+    /**
+     * @description One of those who may speak the announcements, without the voice: that is
+     *     the service's affair.
+     */
+    SpeechEntryNotice: {
+      /** @description Names the entry in `GET /api/speech` (`entry`). */
+      id: string;
+      kind: components['schemas']['SpeechKind'];
+      /** @description The only language it speaks; `null`: every one it can. */
+      language: string | null;
+    };
+    /**
+     * @description What speaks: Piper or eSpeak NG of the service, or the display's
+     *     browser.
+     * @enum {string}
+     */
+    SpeechKind: 'piper' | 'espeak-ng' | 'browser';
+    /**
+     * @description Who speaks the announcements of the displays, as one choice: what the
+     *     settings held up to 0.3.0, before the table of speech entries.
      * @enum {string}
      */
     SpeechOutput: 'auto' | 'server' | 'browser' | 'off';
@@ -14403,7 +14492,10 @@ export interface components {
     SpeechSettings: components['schemas']['SpeechSettingsInput'] & {
       engines: components['schemas']['SpeechEngines'];
     };
-    /** @description The speech output for every display, as administrators set it. */
+    /**
+     * @description The speech settings as they were before the speech table: one choice of
+     *     who speaks and a voice per language.
+     */
     SpeechSettingsInput: {
       /** @description The kinds of race event no display speaks, e.g. `fastest_lap`. */
       muted: string[];
@@ -30972,7 +31064,22 @@ export interface operations {
       query: {
         /** @description The language, a code such as `de`. */
         lang: string;
-        /** @description The voice's id; the language's default if left out or empty. */
+        /**
+         * @description The id of the entry of the speech table to speak (`entries` in the
+         *     status). It has as many seconds as the settings give it
+         *     (`fallback_after_s`).
+         */
+        entry?: string;
+        /**
+         * @description `1`: there is nobody to ask after this entry, so it has 15 seconds
+         *     and is asked even if it failed lately.
+         */
+        last?: string;
+        /**
+         * @description Without `entry`: the voice's id. If left out or empty, the first
+         *     entry of the service that speaks the language does, else its default
+         *     voice.
+         */
         voice?: string;
         /** @description What to say, at most 200 characters. */
         text: string;
@@ -31008,7 +31115,19 @@ export interface operations {
           };
         };
       };
-      /** @description No engine speaks the language (`speech_unavailable`), or too many announcements wait (`speech_busy`) */
+      /** @description No such entry of the service that is on (`unknown_speech_entry`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_speech_entry';
+          };
+        };
+      };
+      /** @description Nobody speaks the language, or the entry does not (`speech_unavailable`), too many announcements wait (`speech_busy`), or it was not spoken: too late, an error or the entry is paused (`speech_failed` with `reason` `timeout`, `error` or `paused`) */
       503: {
         headers: {
           [name: string]: unknown;
@@ -31018,7 +31137,8 @@ export interface operations {
             /** @enum {string} */
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_unavailable'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_busy';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_busy'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#speech_failed';
           };
         };
       };

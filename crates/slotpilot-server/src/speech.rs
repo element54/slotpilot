@@ -38,6 +38,7 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
@@ -99,8 +100,11 @@ pub enum SpeechError {
     /// Nothing to say.
     EmptyText,
     TooLong,
-    /// No engine can speak this language.
+    /// No engine can speak this language, or not the one asked.
     Unavailable,
+    /// The speech table has no entry of the service with that id switched
+    /// on.
+    UnknownEntry,
     /// Too many announcements wait already.
     Busy,
     /// Speech prepared ahead gave way to an announcement; to be tried again.
@@ -134,8 +138,21 @@ pub struct Failure {
 pub enum FailureReason {
     /// Not done in time.
     Timeout,
-    /// The program failed.
+    /// The engine failed.
     Error,
+    /// It failed so often lately that it was not asked.
+    Paused,
+}
+
+impl FailureReason {
+    /// Its name in the API.
+    pub fn name(self) -> &'static str {
+        match self {
+            FailureReason::Timeout => "timeout",
+            FailureReason::Error => "error",
+            FailureReason::Paused => "paused",
+        }
+    }
 }
 
 /// A failure around the engine, nothing it is to blame for.
@@ -156,6 +173,7 @@ impl fmt::Display for SpeechError {
             SpeechError::EmptyText => write!(f, "nothing to say"),
             SpeechError::TooLong => write!(f, "the text is too long"),
             SpeechError::Unavailable => write!(f, "no speech engine for this language"),
+            SpeechError::UnknownEntry => write!(f, "no such speech entry"),
             SpeechError::Busy => write!(f, "too many announcements waiting"),
             SpeechError::Interrupted => write!(f, "an announcement came first"),
             SpeechError::Failed(failure) => {
@@ -167,7 +185,7 @@ impl fmt::Display for SpeechError {
 
 /// The text as spoken: control characters and runs of whitespace become
 /// one space; at most [`MAX_TEXT_CHARS`] characters.
-pub fn clean_text(text: &str) -> Result<String, SpeechError> {
+fn clean_text(text: &str) -> Result<String, SpeechError> {
     let cleaned = text
         .split(|c: char| c.is_whitespace() || c.is_control())
         .filter(|word| !word.is_empty())
@@ -180,6 +198,15 @@ pub fn clean_text(text: &str) -> Result<String, SpeechError> {
         return Err(SpeechError::TooLong);
     }
     Ok(cleaned)
+}
+
+/// The text as spoken, if `language` is a language code and there is
+/// something to say.
+pub fn checked(language: &str, text: &str) -> Result<String, SpeechError> {
+    if !is_speech_language(language) {
+        return Err(SpeechError::BadLanguage);
+    }
+    clean_text(text)
 }
 
 /// The name of the cached file of a synthesis; `written` is
@@ -209,6 +236,8 @@ struct Inner {
     pronunciations: Arc<OnceLock<Pronunciations>>,
     /// Held while the cache is cleared.
     clearing: Mutex<()>,
+    /// Counts how often the cache was cleared.
+    voices_revision: AtomicU64,
     max_pending: usize,
     max_cache_files: usize,
     max_once_files: usize,
@@ -278,6 +307,7 @@ impl Speech {
                 cache_dir: data_dir.join(CACHE_FOLDER),
                 pronunciations,
                 clearing: Mutex::new(()),
+                voices_revision: AtomicU64::new(0),
                 max_pending: MAX_PENDING,
                 max_cache_files: MAX_CACHE_FILES,
                 max_once_files: MAX_ONCE_FILES,
@@ -355,6 +385,13 @@ impl Speech {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => tracing::warn!("cannot clear the speech cache: {error}"),
         }
+        self.inner.voices_revision.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// Changes whenever a voice was installed or removed, and when the cache
+    /// was cleared otherwise ([`forget_cache`](Self::forget_cache)).
+    pub fn voices_revision(&self) -> u64 {
+        self.inner.voices_revision.load(Ordering::SeqCst)
     }
 
     /// Whether Piper and eSpeak NG were found.
@@ -381,6 +418,15 @@ impl Speech {
         engines.flat_map(|slot| slot.engine.voices()).collect()
     }
 
+    /// The voice of `engine` that speaks `language`: just the one with this
+    /// `id`, or without one the engine's default.
+    pub fn voice(&self, engine: Engine, language: &str, id: Option<&str>) -> Option<Voice> {
+        let voices = self.slot(engine)?.engine.voices();
+        voices
+            .into_iter()
+            .find(|voice| voice.speaks(language) && id.is_none_or(|id| id == voice.id))
+    }
+
     /// The voice that speaks `language`: `requested` if it can, else the
     /// language's default.
     pub fn choose(&self, language: &str, requested: Option<&str>) -> Option<Voice> {
@@ -395,8 +441,9 @@ impl Speech {
             .or(first)
     }
 
-    /// The WAV file that says `text` in `language`, from the cache or made
-    /// now and cached. Blocks while an engine runs.
+    /// The WAV file that says `text` in `language`, by the voice
+    /// [`choose`](Self::choose) finds, from the cache or made now and
+    /// cached. Blocks while an engine runs.
     #[cfg(test)]
     pub fn synthesize(
         &self,
@@ -404,32 +451,30 @@ impl Speech {
         voice: Option<&str>,
         text: &str,
     ) -> Result<PathBuf, SpeechError> {
-        self.synthesize_as(language, voice, text, Keep::Cache)
-    }
-
-    /// As `synthesize`, kept as `keep` says. Waits for its turn however long
-    /// that takes, then for the engine up to its usual limit.
-    pub fn synthesize_as(
-        &self,
-        language: &str,
-        voice: Option<&str>,
-        text: &str,
-        keep: Keep,
-    ) -> Result<PathBuf, SpeechError> {
-        if !is_speech_language(language) {
-            return Err(SpeechError::BadLanguage);
-        }
-        let text = clean_text(text)?;
+        let text = checked(language, text)?;
         let voice = self
             .choose(language, voice)
             .ok_or(SpeechError::Unavailable)?;
+        self.synthesize_as(&voice, language, &text, Keep::Cache)
+    }
+
+    /// `text` in `language` spoken by just this `voice`, kept as `keep`
+    /// says. Waits for its turn however long that takes, then for the engine
+    /// up to its usual limit.
+    pub fn synthesize_as(
+        &self,
+        voice: &Voice,
+        language: &str,
+        text: &str,
+        keep: Keep,
+    ) -> Result<PathBuf, SpeechError> {
         let patience = Patience::Engine(self.inner.timeout);
-        self.synthesize_voice(&voice, language, &text, keep, patience)
+        self.synthesize_voice(voice, language, text, keep, patience)
             .map(|spoken| spoken.path)
     }
 
-    /// `text` in `language` spoken by just this `voice`, waiting no longer
-    /// than `patience`.
+    /// As [`synthesize_as`](Self::synthesize_as), waiting no longer than
+    /// `patience`.
     pub fn synthesize_voice(
         &self,
         voice: &Voice,
@@ -438,20 +483,33 @@ impl Speech {
         keep: Keep,
         patience: Patience,
     ) -> Result<Spoken, SpeechError> {
-        let order = self.order(voice, language, text, keep)?;
-        if let Some(path) = order.finished() {
-            if path == order.path {
-                touch(&path);
-            }
+        if let Some(path) = self.finished(voice, language, text, keep)? {
             return Ok(Spoken {
                 path,
                 reports: false,
             });
         }
+        let order = self.order(voice, language, text, keep)?;
         self.slot(voice.engine)
             .ok_or(SpeechError::Unavailable)?
             .queue
             .make(order, patience, self.inner.max_pending)
+    }
+
+    /// The speech if it is there already; then it is kept longer.
+    pub fn finished(
+        &self,
+        voice: &Voice,
+        language: &str,
+        text: &str,
+        keep: Keep,
+    ) -> Result<Option<PathBuf>, SpeechError> {
+        let order = self.order(voice, language, text, keep)?;
+        let path = order.finished();
+        if path.as_ref() == Some(&order.path) {
+            touch(&order.path);
+        }
+        Ok(path)
     }
 
     /// What the engine of `voice` has to do to speak `text`, and where the
@@ -463,11 +521,9 @@ impl Speech {
         text: &str,
         keep: Keep,
     ) -> Result<Order, SpeechError> {
-        if !is_speech_language(language) {
-            return Err(SpeechError::BadLanguage);
-        }
+        let text = checked(language, text)?;
         let (utterance, key) = self
-            .utterance(voice, language, &clean_text(text)?)
+            .utterance(voice, language, &text)
             .ok_or(SpeechError::Unavailable)?;
         let inner = &self.inner;
         let (dir, limit) = match keep {
@@ -505,20 +561,16 @@ impl Speech {
             .join(format!("{key}.wav"))
     }
 
-    /// The file name that `text` in `language` would have when prepared,
-    /// and whether it is there; `None` if no engine speaks the language.
+    /// The file name that `text` in `language` by `voice` would have when
+    /// prepared, and whether it is there; `None` if it cannot be spoken.
     pub fn prepared_file(
         &self,
+        voice: &Voice,
         language: &str,
-        voice: Option<&str>,
         text: &str,
     ) -> Option<(String, bool)> {
-        if !is_speech_language(language) {
-            return None;
-        }
-        let text = clean_text(text).ok()?;
-        let voice = self.choose(language, voice)?;
-        let (_, key) = self.utterance(&voice, language, &text)?;
+        let text = checked(language, text).ok()?;
+        let (_, key) = self.utterance(voice, language, &text)?;
         let exists = self.prepared_path(&key).is_file();
         Some((format!("{key}.wav"), exists))
     }
@@ -714,6 +766,13 @@ pub mod tests {
             Box::new(StepRunner(Mutex::new(sender))),
         );
         (speech, Steps(steps), folder)
+    }
+
+    /// `text` in `language` said by its default voice and kept as `keep`
+    /// says.
+    pub fn say(speech: &Speech, language: &str, text: &str, keep: Keep) -> PathBuf {
+        let voice = speech.choose(language, None).unwrap();
+        speech.synthesize_as(&voice, language, text, keep).unwrap()
     }
 
     pub fn add_voice(data_dir: &Path, language: &str, name: &str) {
@@ -977,13 +1036,11 @@ pub mod tests {
         speech.synthesize("de", None, "Start!").unwrap();
         let mut once = Vec::new();
         for text in ["Max, 4,32", "Max, 4,33", "Max, 4,34"] {
-            once.push(speech.synthesize_as("de", None, text, Keep::Once).unwrap());
+            once.push(say(&speech, "de", text, Keep::Once));
             std::thread::sleep(Duration::from_millis(20));
         }
         // Several displays ask for the same at once: made only once.
-        let again = speech
-            .synthesize_as("de", None, "Max, 4,34", Keep::Once)
-            .unwrap();
+        let again = say(&speech, "de", "Max, 4,34", Keep::Once);
         assert_eq!(again, once[2]);
         assert_eq!(jobs.lock().unwrap().len(), 4);
         // Only the newest few are kept, apart from the cache.
@@ -1002,9 +1059,7 @@ pub mod tests {
         let (speech, _, _folder) = speech(false, true);
         assert_eq!(speech.cache_size(), CacheSize::default());
         speech.synthesize("de", None, "Start!").unwrap();
-        speech
-            .synthesize_as("de", None, "Max, 4,32", Keep::Once)
-            .unwrap();
+        say(&speech, "de", "Max, 4,32", Keep::Once);
         let size = speech.cache_size();
         assert_eq!(size.files, 1);
         assert_eq!(size.bytes, "RIFF Start!".len() as u64);
@@ -1038,7 +1093,8 @@ pub mod tests {
             .collect();
         assert_eq!(said, ["Chaos!", "Kaos!", "Chaos!", "Chaos!"]);
         // Prepared under the name it is looked up by.
-        let (name, _) = speech.prepared_file("de", None, "Chaos!").unwrap();
+        let voice = speech.choose("de", None).unwrap();
+        let (name, _) = speech.prepared_file(&voice, "de", "Chaos!").unwrap();
         assert_eq!(after.file_name().unwrap().to_str(), Some(name.as_str()));
     }
 

@@ -1,5 +1,6 @@
 //! The speech settings of every display, for administrators:
-//! `GET` and `PUT /api/settings/speech`. Who speaks (`output`: `auto`, the
+//! `GET` and `PUT /api/settings/speech`, in the terms of the versions before
+//! the speech table (`FormerSettings`). Who speaks (`output`: `auto`, the
 //! service if it can, else the browser; `server`; `browser`; or `off`),
 //! which race events none speaks (signal tones stay as each display has
 //! them), the voice of each language, a Piper model or eSpeak NG, and how
@@ -19,8 +20,10 @@ use axum::extract::rejection::JsonRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
-use slotpilot_store::speech_entries::is_speech_language;
-use slotpilot_store::{Role, SpeechSettings};
+use slotpilot_store::speech_entries::{
+    former_output, former_voices, from_former, is_speech_language,
+};
+use slotpilot_store::{Role, SpeechOutput, SpeechSettings};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
@@ -71,19 +74,88 @@ struct Engines {
     espeak: bool,
 }
 
+/// The speech settings as they were before the speech table: one choice of
+/// who speaks and a voice per language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = SpeechSettingsInput)]
+struct FormerSettings {
+    /// Who speaks announcements, if anyone; signal tones do not depend on
+    /// it.
+    output: SpeechOutput,
+    /// The kinds of race event no display speaks, e.g. `fastest_lap`.
+    muted: BTreeSet<String>,
+    /// The kinds of race event spoken in their short form: the drivers'
+    /// names but no times, positions or numbers.
+    short: BTreeSet<String>,
+    /// Whether announcements without times are prepared ahead for the
+    /// drivers on the track.
+    prepare: bool,
+    /// The voice of the service that speaks each language, by language
+    /// code (a Piper voice's id or `espeak-ng`); a language left out gets
+    /// the default voice.
+    voices: BTreeMap<String, String>,
+    /// How Piper is told to pronounce words it reads wrong: by language
+    /// code, each word or phrase with how to write it so that it sounds
+    /// right, e.g. `Chaos` as `Kaos`. Whole words, in any case; the texts
+    /// shown stay as they are.
+    pronunciations: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl From<SpeechSettings> for FormerSettings {
+    fn from(settings: SpeechSettings) -> Self {
+        FormerSettings {
+            output: former_output(settings.speak, &settings.entries),
+            voices: former_voices(&settings.entries),
+            muted: settings.muted,
+            short: settings.short,
+            prepare: settings.prepare,
+            pronunciations: settings.pronunciations,
+        }
+    }
+}
+
+impl FormerSettings {
+    /// These settings in place of `current`. The table stays as long as it
+    /// says the same in these terms, and off only switches it off; another
+    /// choice or voice makes it anew, which loses what these terms cannot
+    /// say. The seconds an entry has always stay.
+    fn over(self, current: SpeechSettings) -> SpeechSettings {
+        let (speak, entries) = (current.speak, current.entries);
+        let says = |speak| former_output(speak, &entries) == self.output;
+        let (speak, entries) = if former_voices(&entries) != self.voices {
+            from_former(self.output, &self.voices)
+        } else if says(speak) {
+            (speak, entries)
+        } else if self.output == SpeechOutput::Off || says(true) {
+            (self.output != SpeechOutput::Off, entries)
+        } else {
+            from_former(self.output, &self.voices)
+        };
+        SpeechSettings {
+            speak,
+            entries,
+            fallback_after_s: current.fallback_after_s,
+            muted: self.muted,
+            short: self.short,
+            prepare: self.prepare,
+            pronunciations: self.pronunciations,
+        }
+    }
+}
+
 /// The speech output of every display, and the engines found.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = SpeechSettings)]
 struct SettingsDto {
     #[serde(flatten)]
-    settings: SpeechSettings,
+    settings: FormerSettings,
     engines: Engines,
 }
 
 fn dto(settings: SpeechSettings, speech: &Speech) -> SettingsDto {
     let (piper, espeak) = speech.engines();
     SettingsDto {
-        settings,
+        settings: settings.into(),
         engines: Engines { piper, espeak },
     }
 }
@@ -115,7 +187,7 @@ fn are_words(words: &BTreeMap<String, String>) -> bool {
 
 /// Checks `body`: event kinds, languages and pronunciations well formed, and every voice
 /// one that speaks its language now.
-fn checked(body: SpeechSettings, speech: &Speech) -> Result<SpeechSettings, ApiError> {
+fn checked(body: FormerSettings, speech: &Speech) -> Result<FormerSettings, ApiError> {
     if body.muted.len() > MAX_MUTED
         || body.short.len() > MAX_MUTED
         || !body
@@ -201,7 +273,7 @@ async fn settings(
     tag = "settings",
     operation_id = "setSpeechSettings",
     extensions(("x-stability" = json!("experimental"))),
-    request_body = SpeechSettings,
+    request_body = FormerSettings,
     responses(
         (status = OK, description = "The settings as saved", body = SettingsDto),
         (status = BAD_REQUEST, description = "Not the expected JSON, too many or malformed \
@@ -216,11 +288,11 @@ async fn settings(
 async fn set_settings(
     State(state): State<SpeechSettingsState>,
     headers: HeaderMap,
-    body: Result<Json<SpeechSettings>, JsonRejection>,
+    body: Result<Json<FormerSettings>, JsonRejection>,
 ) -> ApiResult<Json<SettingsDto>> {
     let Json(body) = body?;
     as_role(&state, &headers, Role::Admin, move |state| {
-        let settings = checked(body, &state.speech)?;
+        let settings = checked(body, &state.speech)?.over(state.app.speech_settings());
         state
             .app
             .set_speech_settings(settings.clone())
@@ -228,8 +300,7 @@ async fn set_settings(
                 tracing::error!("cannot write the speech settings: {error}");
                 ApiError::Code(ErrorCode::Internal)
             })?;
-        state.preparer.set_enabled(settings.prepare);
-        // Other voices or pronunciations need other files.
+        // Other entries or pronunciations need other files.
         state.preparer.wake();
         Ok(Json(dto(settings, &state.speech)))
     })
@@ -361,7 +432,7 @@ mod tests {
 
     use axum::http::Method;
     use serde_json::{Value, json};
-    use slotpilot_store::Database;
+    use slotpilot_store::{Database, SpeechEntry, SpeechEntryKind};
     use tempfile::TempDir;
 
     use super::*;
@@ -374,6 +445,7 @@ mod tests {
 
     use crate::app::tests::{app, status as live_status};
     use crate::speech::tests::{add_voice, speech};
+    use crate::speech_table::SpeechTable;
 
     struct Fixture {
         service: Router,
@@ -389,7 +461,9 @@ mod tests {
     fn fixture() -> Fixture {
         let (app, _events, app_folder) = app();
         let (speech, _jobs, speech_folder) = speech(true, true);
-        let preparer = Preparer::new(speech.clone(), speech_folder.path(), true);
+        let settings = app.clone();
+        let table = SpeechTable::new(speech.clone(), move || settings.speech_settings());
+        let preparer = Preparer::new(table, speech_folder.path());
         add_voice(speech_folder.path(), "de", "de_DE-thorsten-medium");
         add_voice(speech_folder.path(), "de", "de_DE-kerstin-low");
         add_voice(speech_folder.path(), "en", "en_GB-alan-medium");
@@ -472,7 +546,59 @@ mod tests {
         let speech = &live_status(&f.app)["speech"];
         assert_eq!(speech["output"], "browser");
         assert_eq!(speech["short"], json!(["finished"]));
-        assert_eq!(speech["voices"]["de"], "de_DE-kerstin-low");
+        let entries = speech["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1, "the browser alone: {entries:?}");
+        assert_eq!(entries[0]["kind"], "browser");
+    }
+
+    #[test]
+    fn the_former_terms_leave_the_table_as_far_as_they_can() {
+        let entry = |id: &str, language: Option<&str>, kind| SpeechEntry {
+            id: id.to_owned(),
+            on: true,
+            language: language.map(str::to_owned),
+            kind,
+        };
+        // Nothing the former terms could say: the browser between.
+        let current = SpeechSettings {
+            entries: vec![
+                entry("mine", Some("de"), SpeechEntryKind::EspeakNg),
+                entry("tv", Some("en"), SpeechEntryKind::Browser),
+                entry("rest", None, SpeechEntryKind::EspeakNg),
+            ],
+            fallback_after_s: 8,
+            ..SpeechSettings::default()
+        };
+        let former = FormerSettings::from(current.clone());
+        assert_eq!(former.output, SpeechOutput::Auto);
+        assert_eq!(former.voices, [("de".into(), "espeak-ng".into())].into());
+        assert_eq!(former.clone().over(current.clone()), current);
+
+        // Another setting leaves the table alone.
+        let mut changed = former.clone();
+        changed.prepare = false;
+        let saved = changed.over(current.clone());
+        assert_eq!(saved.entries, current.entries);
+        assert!(!saved.prepare);
+
+        // Off and on again.
+        let mut off = former.clone();
+        off.output = SpeechOutput::Off;
+        let saved = off.over(current.clone());
+        assert_eq!((saved.speak, &saved.entries), (false, &current.entries));
+        assert_eq!(former.clone().over(saved), current);
+
+        // Another choice or voice makes it anew.
+        let mut server = former.clone();
+        server.output = SpeechOutput::Server;
+        let mut voice = former.clone();
+        voice.voices.insert("en".into(), "espeak-ng".into());
+        for changed in [server, voice] {
+            let saved = changed.clone().over(current.clone());
+            assert_eq!(FormerSettings::from(saved.clone()), changed);
+            assert_ne!(saved.entries, current.entries);
+            assert_eq!(saved.fallback_after_s, 8);
+        }
     }
 
     #[tokio::test]

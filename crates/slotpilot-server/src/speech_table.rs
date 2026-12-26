@@ -1,0 +1,592 @@
+//! The speech table at work: finds who speaks for an entry of the speech
+//! settings and has it speak within the time set there.
+//!
+//! A display goes through the table itself, as only it knows whether its
+//! browser speaks, and asks for one entry at a time ([`SpeechTable::speak`]).
+//! The service counts how the entries do, for all displays together
+//! (`speech_health.rs`): one that is paused still gives out what was spoken
+//! before, but makes nothing new.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use slotpilot_core::LockExt;
+use slotpilot_store::{SpeechEntry, SpeechEntryKind, SpeechSettings};
+
+use crate::speech::{Failure, FailureReason, Keep, Speech, SpeechError, checked};
+use crate::speech_engine::{Engine, Voice};
+use crate::speech_health::{Change, Health, Paused, Verdict};
+use crate::speech_queue::Patience;
+
+/// How long the last entry a display can ask may take, in seconds: nobody
+/// would speak in its place.
+pub const LAST_ENTRY_S: u32 = 15;
+
+/// What a display asks an entry to speak.
+#[derive(Debug, Clone, Copy)]
+pub struct Request<'a> {
+    pub entry: &'a str,
+    pub language: &'a str,
+    pub text: &'a str,
+    pub keep: Keep,
+    /// The display has nobody to ask after this entry.
+    pub last: bool,
+    /// When the request came in.
+    pub asked: Instant,
+}
+
+/// The speech entries of the settings and who speaks for them; cloned
+/// handles share how the entries do.
+#[derive(Clone)]
+pub struct SpeechTable {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    speech: Speech,
+    settings: Box<dyn Fn() -> SpeechSettings + Send + Sync>,
+    health: Mutex<(Basis, Health)>,
+}
+
+/// What the failures counted belong to: with other settings or voices the
+/// count starts again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Basis {
+    settings: SpeechSettings,
+    voices: u64,
+}
+
+impl SpeechTable {
+    /// `settings` gives the speech settings as they are now.
+    pub fn new(
+        speech: Speech,
+        settings: impl Fn() -> SpeechSettings + Send + Sync + 'static,
+    ) -> Self {
+        let basis = Basis {
+            settings: settings(),
+            voices: speech.voices_revision(),
+        };
+        SpeechTable {
+            inner: Arc::new(Inner {
+                speech,
+                settings: Box::new(settings),
+                health: Mutex::new((basis, Health::default())),
+            }),
+        }
+    }
+
+    pub fn speech(&self) -> &Speech {
+        &self.inner.speech
+    }
+
+    pub fn settings(&self) -> SpeechSettings {
+        (self.inner.settings)()
+    }
+
+    fn basis(&self) -> Basis {
+        Basis {
+            settings: self.settings(),
+            voices: self.speech().voices_revision(),
+        }
+    }
+
+    /// How the entries do under the settings and voices of now.
+    fn health(&self) -> MutexGuard<'_, (Basis, Health)> {
+        let mut health = self.inner.health.lock_or_recover();
+        let basis = self.basis();
+        if health.0 != basis {
+            *health = (basis, Health::default());
+        }
+        health
+    }
+
+    /// The voice that speaks for `entry` in `language`; `None` if none can,
+    /// or the browser does.
+    fn voice(&self, entry: &SpeechEntry, language: &str) -> Option<Voice> {
+        if entry.language.as_deref().is_some_and(|own| own != language) {
+            return None;
+        }
+        let (engine, id) = match &entry.kind {
+            SpeechEntryKind::Piper { voice } => (Engine::Piper, voice.as_deref()),
+            SpeechEntryKind::EspeakNg => (Engine::EspeakNg, None),
+            SpeechEntryKind::Browser => return None,
+        };
+        self.speech().voice(engine, language, id)
+    }
+
+    /// The WAV file in which an entry says a text. Blocks until it is there
+    /// or the time for the entry is up.
+    pub fn speak(&self, request: &Request) -> Result<PathBuf, SpeechError> {
+        let Request {
+            language,
+            keep,
+            last,
+            ..
+        } = *request;
+        let text = &checked(language, request.text)?;
+        let basis = self.basis();
+        let entry = basis
+            .settings
+            .entries
+            .iter()
+            .find(|entry| entry.id == request.entry)
+            .filter(|entry| entry.on && entry.kind != SpeechEntryKind::Browser)
+            .ok_or(SpeechError::UnknownEntry)?;
+        let voice = self
+            .voice(entry, language)
+            .ok_or(SpeechError::Unavailable)?;
+        if let Some(path) = self.speech().finished(&voice, language, text, keep)? {
+            return Ok(path);
+        }
+        let admitted = last
+            || self
+                .health()
+                .1
+                .admit(&entry.id, language, text, Instant::now());
+        if !admitted {
+            return Err(SpeechError::Failed(Failure {
+                reason: FailureReason::Paused,
+                message: "paused after errors".to_owned(),
+                reports: false,
+            }));
+        }
+        let mut seconds = basis.settings.fallback_after_s;
+        if last {
+            seconds = seconds.max(LAST_ENTRY_S);
+        }
+        let patience = Patience::InAll {
+            asked: request.asked,
+            limit: Duration::from_secs(seconds.into()),
+        };
+        let result = self
+            .speech()
+            .synthesize_voice(&voice, language, text, keep, patience);
+        let verdict = match &result {
+            Ok(spoken) if spoken.reports => Verdict::Spoke,
+            Err(SpeechError::Failed(failure)) if failure.reports => Verdict::Failed,
+            _ => Verdict::Unknown,
+        };
+        let mut health = self.health();
+        // How it did under other settings says nothing about these.
+        if health.0 == basis {
+            let change = health
+                .1
+                .note(&entry.id, language, text, verdict, Instant::now());
+            drop(health);
+            // Never the text, which names drivers.
+            match (change, &result) {
+                (Change::Paused, Err(error)) => {
+                    tracing::warn!("speech entry {} ({language}) paused: {error}", entry.id);
+                }
+                (Change::SpeaksAgain, _) => {
+                    tracing::info!("speech entry {} ({language}) speaks again", entry.id);
+                }
+                _ => {}
+            }
+        }
+        result.map(|spoken| spoken.path)
+    }
+
+    /// The WAV file that says `text` for one who names no entry: in the
+    /// voice of the id `voice` if that can, without one in the voice of the
+    /// first entry of the service that can, else in the language's default.
+    /// Waits as long as it takes, and counts for no entry.
+    pub fn speak_in(
+        &self,
+        language: &str,
+        voice: Option<&str>,
+        text: &str,
+        keep: Keep,
+    ) -> Result<PathBuf, SpeechError> {
+        let text = checked(language, text)?;
+        let entries = match voice {
+            Some(_) => Vec::new(),
+            None => self.settings().entries,
+        };
+        let voice = entries
+            .iter()
+            .filter(|entry| entry.on)
+            .find_map(|entry| self.voice(entry, language))
+            .or_else(|| self.speech().choose(language, voice))
+            .ok_or(SpeechError::Unavailable)?;
+        self.speech().synthesize_as(&voice, language, &text, keep)
+    }
+
+    /// The voice to prepare announcements in `language` with: that of the
+    /// first entry a display asks. `None` if nobody speaks, or the browser
+    /// comes first.
+    pub fn voice_to_prepare(&self, language: &str) -> Option<Voice> {
+        let settings = self.settings();
+        let mut entries = settings.entries.iter().filter(|entry| {
+            settings.speak && entry.on && entry.language.as_deref().is_none_or(|l| l == language)
+        });
+        entries
+            .find_map(|entry| match entry.kind {
+                SpeechEntryKind::Browser => Some(None),
+                _ => self.voice(entry, language).map(Some),
+            })
+            .flatten()
+    }
+
+    /// The entries paused now.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "for the settings page once it shows the table")
+    )]
+    pub fn paused(&self) -> Vec<Paused> {
+        self.health().1.paused(Instant::now())
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use std::fs;
+    use std::thread::{JoinHandle, spawn};
+
+    use slotpilot_store::speech_entries::default_entries;
+
+    use super::*;
+    use crate::speech::tests::{Steps, add_voice, step_speech, until};
+
+    /// A table on settings that the test changes. Its entries have a minute,
+    /// so only a test that wants it runs out of time.
+    pub fn table(speech: &Speech) -> (SpeechTable, Arc<Mutex<SpeechSettings>>) {
+        let settings = Arc::new(Mutex::new(SpeechSettings {
+            fallback_after_s: 60,
+            ..SpeechSettings::default()
+        }));
+        let source = settings.clone();
+        let table = SpeechTable::new(speech.clone(), move || source.lock_or_recover().clone());
+        (table, settings)
+    }
+
+    fn entry(id: &str, language: Option<&str>, kind: SpeechEntryKind) -> SpeechEntry {
+        SpeechEntry {
+            id: id.to_owned(),
+            on: true,
+            language: language.map(str::to_owned),
+            kind,
+        }
+    }
+
+    fn piper(voice: Option<&str>) -> SpeechEntryKind {
+        SpeechEntryKind::Piper {
+            voice: voice.map(str::to_owned),
+        }
+    }
+
+    struct Fixture {
+        table: SpeechTable,
+        settings: Arc<Mutex<SpeechSettings>>,
+        steps: Steps,
+        folder: tempfile::TempDir,
+    }
+
+    /// Two German voices and an English one of Piper, and eSpeak NG.
+    fn fixture() -> Fixture {
+        let (speech, steps, folder) = step_speech(true, true);
+        add_voice(folder.path(), "de", "de_DE-a");
+        add_voice(folder.path(), "de", "de_DE-b");
+        add_voice(folder.path(), "en", "en_GB-a");
+        let (table, settings) = table(&speech);
+        Fixture {
+            table,
+            settings,
+            steps,
+            folder,
+        }
+    }
+
+    type Answer = Result<PathBuf, SpeechError>;
+
+    fn request<'a>(entry: &'a str, language: &'a str, text: &'a str) -> Request<'a> {
+        Request {
+            entry,
+            language,
+            text,
+            keep: Keep::Cache,
+            last: false,
+            asked: Instant::now(),
+        }
+    }
+
+    fn reason(answer: Answer) -> FailureReason {
+        match answer {
+            Err(SpeechError::Failed(failure)) => failure.reason,
+            other => panic!("not failed: {other:?}"),
+        }
+    }
+
+    impl Fixture {
+        /// Asks on a thread of its own.
+        fn asking(&self, request: Request<'static>) -> JoinHandle<Answer> {
+            let table = self.table.clone();
+            spawn(move || table.speak(&request))
+        }
+
+        fn fail(&self, language: &'static str, text: &'static str) {
+            let asked = self.asking(request("piper", language, text));
+            self.steps.next().fail();
+            assert_eq!(reason(asked.join().unwrap()), FailureReason::Error);
+        }
+
+        fn speak(&self, request: Request<'static>) -> PathBuf {
+            let asked = self.asking(request);
+            self.steps.next().succeed();
+            asked.join().unwrap().unwrap()
+        }
+
+        fn paused(&self) -> Vec<(String, String)> {
+            let paused = self.table.paused().into_iter();
+            paused.map(|p| (p.entry, p.language)).collect()
+        }
+
+        /// Pauses `piper` in German.
+        fn pause(&self) {
+            for text in ["one", "two", "three"] {
+                assert_eq!(self.paused(), []);
+                self.fail("de", text);
+            }
+            assert_eq!(self.paused(), [("piper".to_owned(), "de".to_owned())]);
+        }
+    }
+
+    /// The program and model of the run `asked` needs.
+    fn run_of(f: &Fixture, entry: &'static str, language: &'static str) -> String {
+        let asked = f.asking(request(entry, language, "Start"));
+        let step = f.steps.next();
+        let run = format!("{} {:?}", step.job.program.display(), step.job.args);
+        step.succeed();
+        asked.join().unwrap().unwrap();
+        run
+    }
+
+    #[test]
+    fn an_entry_speaks_with_its_own_voice_or_not_at_all() {
+        let f = fixture();
+        f.settings.lock_or_recover().entries = vec![
+            entry("b", Some("de"), piper(Some("de_DE-b"))),
+            entry("gone", Some("de"), piper(Some("gone"))),
+            entry("any", None, piper(None)),
+            entry("espeak", Some("en"), SpeechEntryKind::EspeakNg),
+            entry("browser", None, SpeechEntryKind::Browser),
+            SpeechEntry {
+                on: false,
+                ..entry("off", None, SpeechEntryKind::EspeakNg)
+            },
+        ];
+        assert!(run_of(&f, "b", "de").contains("de_DE-b.onnx"));
+        assert!(run_of(&f, "any", "de").contains("de_DE-a.onnx"));
+        assert!(run_of(&f, "any", "en").contains("en_GB-a.onnx"));
+        assert!(run_of(&f, "espeak", "en").contains("espeak-ng"));
+        for (id, language) in [("b", "en"), ("gone", "de"), ("any", "fr"), ("espeak", "de")] {
+            let answer = f.table.speak(&request(id, language, "Start"));
+            assert!(matches!(answer, Err(SpeechError::Unavailable)), "{id}");
+        }
+        for id in ["browser", "off", "never"] {
+            let answer = f.table.speak(&request(id, "de", "Start"));
+            assert!(matches!(answer, Err(SpeechError::UnknownEntry)), "{id}");
+        }
+        let answer = f.table.speak(&request("any", "Deutsch", "Start"));
+        assert!(matches!(answer, Err(SpeechError::BadLanguage)));
+        assert!(f.steps.none_left());
+    }
+
+    #[test]
+    fn a_paused_entry_gives_out_only_what_is_there() {
+        let f = fixture();
+        let there = f.speak(request("piper", "de", "there"));
+        f.pause();
+        let paused = f.table.speak(&request("piper", "de", "new"));
+        assert_eq!(reason(paused), FailureReason::Paused);
+        let again = f.table.speak(&request("piper", "de", "there")).unwrap();
+        assert_eq!(again, there);
+        // Which says nothing about how it does now.
+        assert_eq!(f.paused().len(), 1);
+        assert!(f.steps.none_left());
+        // Another language and another entry go on.
+        f.speak(request("piper", "en", "new"));
+        f.speak(request("espeak-ng", "de", "new"));
+        assert_eq!(f.paused().len(), 1);
+    }
+
+    #[test]
+    fn the_last_entry_is_asked_in_spite_of_its_pause() {
+        let f = fixture();
+        f.pause();
+        f.speak(Request {
+            last: true,
+            ..request("piper", "de", "new")
+        });
+        assert_eq!(f.paused(), []);
+    }
+
+    #[test]
+    fn a_success_between_failures_keeps_an_entry_going() {
+        let f = fixture();
+        for text in ["one", "two"] {
+            f.fail("de", text);
+        }
+        f.speak(request("piper", "de", "three"));
+        for text in ["four", "five"] {
+            f.fail("de", text);
+        }
+        f.fail("en", "one");
+        assert_eq!(f.paused(), []);
+    }
+
+    #[test]
+    fn displays_that_share_a_run_count_its_failure_once() {
+        let f = fixture();
+        let asked: Vec<_> = (0..4)
+            .map(|_| f.asking(request("piper", "de", "same")))
+            .collect();
+        until(|| f.table.speech().announcements(Engine::Piper) == 4);
+        f.steps.next().fail();
+        for asked in asked {
+            assert_eq!(reason(asked.join().unwrap()), FailureReason::Error);
+        }
+        assert_eq!(f.paused(), []);
+        f.fail("de", "two");
+        assert_eq!(f.paused(), []);
+        f.fail("de", "three");
+        assert_eq!(f.paused().len(), 1);
+    }
+
+    /// `request` as if it had come in so many seconds ago.
+    fn ago(seconds: u64, request: Request<'static>) -> Request<'static> {
+        let asked = request.asked.checked_sub(Duration::from_secs(seconds));
+        Request {
+            asked: asked.expect("the computer runs longer than that"),
+            ..request
+        }
+    }
+
+    #[test]
+    fn an_entry_has_the_seconds_set_and_the_last_one_longer() {
+        let f = fixture();
+        f.settings.lock_or_recover().fallback_after_s = 1;
+        let late = f.table.speak(&ago(2, request("piper", "de", "late")));
+        assert_eq!(reason(late), FailureReason::Timeout);
+        // As old, but nobody comes after it.
+        let last = Request {
+            last: true,
+            ..ago(2, request("piper", "de", "last"))
+        };
+        let asked = f.asking(last);
+        loop {
+            let step = f.steps.next();
+            // The late one may just have begun.
+            if step.job.stdin == "last" {
+                step.succeed();
+                break;
+            }
+        }
+        asked.join().unwrap().unwrap();
+        // The last one has no more than its time either.
+        let last = Request {
+            last: true,
+            ..ago(u64::from(LAST_ENTRY_S), request("piper", "de", "later"))
+        };
+        assert_eq!(reason(f.table.speak(&last)), FailureReason::Timeout);
+    }
+
+    #[test]
+    fn time_lost_behind_others_counts_against_no_entry() {
+        let f = fixture();
+        let first = f.asking(request("piper", "de", "first"));
+        let running = f.steps.next();
+        f.settings.lock_or_recover().fallback_after_s = 1;
+        for text in ["one", "two", "three", "four"] {
+            let answer = f.table.speak(&ago(2, request("piper", "de", text)));
+            assert_eq!(reason(answer), FailureReason::Timeout);
+        }
+        assert_eq!(f.paused(), []);
+        running.succeed();
+        first.join().unwrap().unwrap();
+    }
+
+    #[test]
+    fn other_settings_or_voices_end_every_pause() {
+        let f = fixture();
+        f.pause();
+        f.settings.lock_or_recover().fallback_after_s = 50;
+        assert_eq!(f.paused(), []);
+        f.pause();
+        f.table.speech().forget_cache();
+        assert_eq!(f.paused(), []);
+        // A failure from before the change does not count.
+        for text in ["one", "two"] {
+            f.fail("de", text);
+        }
+        let asked = f.asking(request("piper", "de", "three"));
+        let step = f.steps.next();
+        f.settings.lock_or_recover().fallback_after_s = 60;
+        step.fail();
+        asked.join().unwrap().unwrap_err();
+        f.fail("de", "one");
+        f.fail("de", "two");
+        assert_eq!(f.paused(), []);
+    }
+
+    #[test]
+    fn who_names_no_entry_gets_the_first_that_speaks_and_counts_for_none() {
+        let f = fixture();
+        let speak = |language: &'static str, voice: Option<&'static str>, text: &'static str| {
+            let table = f.table.clone();
+            let asked = spawn(move || table.speak_in(language, voice, text, Keep::Cache));
+            let step = f.steps.next();
+            let run = format!("{} {:?}", step.job.program.display(), step.job.args);
+            (run, step, asked)
+        };
+        let said = |language, voice, text| {
+            let (run, step, asked) = speak(language, voice, text);
+            step.succeed();
+            asked.join().unwrap().unwrap();
+            run
+        };
+        assert!(said("de", None, "one").contains("de_DE-a.onnx"));
+        f.settings.lock_or_recover().entries = vec![
+            entry("browser", None, SpeechEntryKind::Browser),
+            entry("gone", Some("de"), piper(Some("gone"))),
+            entry("b", Some("de"), piper(Some("de_DE-b"))),
+        ];
+        assert!(said("de", None, "one").contains("de_DE-b.onnx"));
+        // The voice named, however the table is.
+        assert!(said("de", Some("de_DE-a"), "two").contains("de_DE-a.onnx"));
+        assert!(said("de", Some("espeak-ng"), "two").contains("espeak-ng"));
+        // No entry speaks English: the default does.
+        assert!(said("en", None, "one").contains("en_GB-a.onnx"));
+        for text in ["x", "y", "z"] {
+            let (_, step, asked) = speak("de", None, text);
+            step.fail();
+            assert_eq!(reason(asked.join().unwrap()), FailureReason::Error);
+        }
+        assert_eq!(f.paused(), []);
+    }
+
+    #[test]
+    fn announcements_are_prepared_for_the_first_entry_that_speaks() {
+        let f = fixture();
+        let set = |entries: Vec<SpeechEntry>| f.settings.lock_or_recover().entries = entries;
+        let voice = |language: &str| f.table.voice_to_prepare(language).map(|voice| voice.id);
+        assert_eq!(voice("de").as_deref(), Some("de_DE-a"));
+        assert_eq!(voice("fr").as_deref(), Some("espeak-ng"));
+        set(vec![
+            entry("gone", Some("de"), piper(Some("gone"))),
+            entry("browser", Some("en"), SpeechEntryKind::Browser),
+            entry("b", Some("de"), piper(Some("de_DE-b"))),
+            entry("any", None, piper(None)),
+        ]);
+        assert_eq!(voice("de").as_deref(), Some("de_DE-b"));
+        assert_eq!(voice("en"), None, "the browser speaks first");
+        assert_eq!(voice("fr"), None, "nobody speaks it");
+        set(default_entries());
+        f.settings.lock_or_recover().speak = false;
+        assert_eq!(voice("de"), None);
+        fs::remove_dir_all(f.folder.path().join("voices")).unwrap();
+        f.settings.lock_or_recover().speak = true;
+        assert_eq!(voice("de").as_deref(), Some("espeak-ng"));
+    }
+}

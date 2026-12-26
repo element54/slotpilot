@@ -1,5 +1,7 @@
 //! Tests of the look and of the speech settings.
 
+use slotpilot_store::speech_entries::from_former;
+
 use super::*;
 
 #[test]
@@ -33,15 +35,28 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
     let (app, _events) = app_on(&folder, db.clone());
     assert_eq!(
         status(&app)["speech"],
-        json!({"output": "auto", "muted": [], "short": [], "prepare": true, "voices": {}})
+        json!({
+            "speak": true,
+            "entries": [
+                {"id": "piper", "kind": "piper", "language": null},
+                {"id": "espeak-ng", "kind": "espeak-ng", "language": null},
+                {"id": "browser", "kind": "browser", "language": null},
+            ],
+            "fallback_after_s": 3,
+            "muted": [], "short": [], "prepare": true, "output": "auto", "voices": {},
+        })
     );
     let mut updates = app.subscribe();
     let settings = SpeechSettings {
-        output: SpeechOutput::Server,
+        entries: from_former(
+            SpeechOutput::Server,
+            &[("de".to_owned(), "espeak-ng".to_owned())].into(),
+        )
+        .1,
+        fallback_after_s: 5,
         muted: ["fastest_lap".to_owned()].into(),
         short: ["finished".to_owned()].into(),
         prepare: false,
-        voices: [("de".to_owned(), "espeak-ng".to_owned())].into(),
         ..SpeechSettings::default()
     };
     app.set_speech_settings(settings.clone()).unwrap();
@@ -50,8 +65,17 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
     assert_eq!(sent["type"], "status");
     assert_eq!(
         sent["speech"],
-        json!({"output": "server", "muted": ["fastest_lap"], "short": ["finished"], "prepare": false,
-               "voices": {"de": "espeak-ng"}})
+        json!({
+            "speak": true,
+            "entries": [
+                {"id": "espeak-ng-de", "kind": "espeak-ng", "language": "de"},
+                {"id": "piper", "kind": "piper", "language": null},
+                {"id": "espeak-ng", "kind": "espeak-ng", "language": null},
+            ],
+            "fallback_after_s": 5,
+            "muted": ["fastest_lap"], "short": ["finished"], "prepare": false,
+            "output": "server", "voices": {},
+        })
     );
     drop(app);
     let (app, _events) = app_on(&folder, db);

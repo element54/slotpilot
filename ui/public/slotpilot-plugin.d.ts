@@ -2018,12 +2018,26 @@ export type SnapshotEveningSection = {
 };
 
 /**
- * @description The speech output of every display: who speaks, the race events none
- *     speaks, and the voice of the service for each language (a language
- *     left out has the default voice). Signal tones do not depend on it.
+ * @description The speech output of every display: who speaks, and the race events none
+ *     speaks. Signal tones do not depend on it.
  */
 export type Speech = {
+  /**
+   * @description Who speaks them, in the order of preference, only those switched on:
+   *     a display takes the first that can speak its language, and the next
+   *     one if that fails or takes too long.
+   */
+  entries: SpeechEntryNotice[];
+  /**
+   * Format: int32
+   * @description After how many seconds the next entry speaks instead.
+   */
+  fallback_after_s: number;
   muted: string[];
+  /**
+   * @description What comes closest to `speak` and `entries` in the terms of earlier
+   *     versions, for pages still open from them.
+   */
   output: SpeechOutput;
   /** @description Whether race control sends the announcements to prepare ahead. */
   prepare: boolean;
@@ -2032,13 +2046,40 @@ export type Speech = {
    *     positions or numbers.
    */
   short: string[];
+  /** @description Whether announcements are spoken at all. */
+  speak: boolean;
+  /**
+   * @deprecated
+   * @description Always empty, for the same pages: without a voice they get the first
+   *     entry of the service that speaks.
+   */
   voices: {
     [key: string]: string;
   };
 };
 
 /**
- * @description Who speaks the announcements of the displays.
+ * @description One of those who may speak the announcements, without the voice: that is
+ *     the service's affair.
+ */
+export type SpeechEntryNotice = {
+  /** @description Names the entry in `GET /api/speech` (`entry`). */
+  id: string;
+  kind: SpeechKind;
+  /** @description The only language it speaks; `null`: every one it can. */
+  language: string | null;
+};
+
+/**
+ * @description What speaks: Piper or eSpeak NG of the service, or the display's
+ *     browser.
+ * @enum {string}
+ */
+export type SpeechKind = 'piper' | 'espeak-ng' | 'browser';
+
+/**
+ * @description Who speaks the announcements of the displays, as one choice: what the
+ *     settings held up to 0.3.0, before the table of speech entries.
  * @enum {string}
  */
 export type SpeechOutput = 'auto' | 'server' | 'browser' | 'off';

@@ -117,6 +117,7 @@ pub const DOCS_PATH: &str = "/api/docs";
                        seconds."
     ),
     components(schemas(
+        slotpilot_store::SpeechEntry,
         crate::api::Problem,
         crate::api::ErrorCode,
         crate::protocol::ClientMessage,

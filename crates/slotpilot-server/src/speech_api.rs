@@ -1,17 +1,22 @@
 //! Speech for the displays, public because displays need no login:
 //!
-//! - `GET /api/speech?lang=de&voice=…&text=…`: the text spoken as WAV;
-//!   `voice` is optional and falls back to the language's default; with
-//!   `once=1` the text is said once (e.g. it holds a lap time) and stays
-//!   out of the cache;
+//! - `GET /api/speech?lang=de&entry=…&text=…`: the text spoken as WAV by
+//!   this entry of the speech table, within the time the settings give it
+//!   (15 s with `last=1`, for a display with nobody else to ask), or why
+//!   not. Without `entry` it is spoken by `voice`, or by the first entry of
+//!   the service that can, however long that takes. With `once=1` the text
+//!   is said once (e.g. it holds a lap time) and stays out of the cache;
 //! - `GET /api/speech/voices`: the voices that can speak now.
 //!
 //! `Api` in `ui/src/lib/api/client.ts` calls it (types in
 //! `ui/src/lib/api/speech.ts`).
 
+use std::path::PathBuf;
+use std::time::Instant;
+
 use axum::Json;
 use axum::extract::{Query, State};
-use axum::http::{HeaderValue, header};
+use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -19,15 +24,16 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode};
-use crate::speech::{Keep, Speech, SpeechError};
+use crate::speech::{FailureReason, Keep, SpeechError};
 use crate::speech_engine::Voice;
+use crate::speech_table::{Request, SpeechTable};
 
-pub fn router(speech: Speech) -> OpenApiRouter {
-    routes().with_state(speech)
+pub fn router(table: SpeechTable) -> OpenApiRouter {
+    routes().with_state(table)
 }
 
 /// The routes, described, without their state.
-pub(crate) fn routes() -> OpenApiRouter<Speech> {
+pub(crate) fn routes() -> OpenApiRouter<SpeechTable> {
     OpenApiRouter::new()
         .routes(routes!(speak))
         .routes(routes!(voices))
@@ -38,7 +44,18 @@ pub(crate) fn routes() -> OpenApiRouter<Speech> {
 struct SpeakQuery {
     /// The language, a code such as `de`.
     lang: String,
-    /// The voice's id; the language's default if left out or empty.
+    /// The id of the entry of the speech table to speak (`entries` in the
+    /// status). It has as many seconds as the settings give it
+    /// (`fallback_after_s`).
+    #[serde(default)]
+    entry: Option<String>,
+    /// `1`: there is nobody to ask after this entry, so it has 15 seconds
+    /// and is asked even if it failed lately.
+    #[serde(default)]
+    last: Option<String>,
+    /// Without `entry`: the voice's id. If left out or empty, the first
+    /// entry of the service that speaks the language does, else its default
+    /// voice.
     #[serde(default)]
     voice: Option<String>,
     /// What to say, at most 200 characters.
@@ -56,22 +73,35 @@ struct VoicesDto {
 }
 
 fn speech_error(error: SpeechError) -> ApiError {
-    ApiError::Code(match error {
+    let code = match error {
         SpeechError::BadLanguage | SpeechError::EmptyText => ErrorCode::BadRequest,
         SpeechError::TooLong => ErrorCode::TextTooLong,
+        SpeechError::UnknownEntry => ErrorCode::UnknownSpeechEntry,
         SpeechError::Unavailable => ErrorCode::SpeechUnavailable,
         SpeechError::Busy | SpeechError::Interrupted => ErrorCode::SpeechBusy,
         SpeechError::Failed(failure) => {
-            tracing::error!("speech synthesis failed: {}", failure.message);
-            ErrorCode::Internal
+            if failure.reason != FailureReason::Paused {
+                tracing::warn!("speech synthesis failed: {}", failure.message);
+            }
+            return ApiError::Code(ErrorCode::SpeechFailed).with_reason(failure.reason.name());
         }
-    })
+    };
+    ApiError::Code(code)
+}
+
+/// The answer if `work` on a thread that may block did not come to its end.
+fn internal(error: tokio::task::JoinError) -> ApiError {
+    tracing::error!("{error}");
+    ApiError::Code(ErrorCode::Internal)
 }
 
 /// Speak a text
 ///
 /// The text spoken by the service (Piper or eSpeak NG) as WAV, for the
-/// displays. The same address gives the same speech until voices change.
+/// displays. With `entry` one entry of the speech table speaks, in the time
+/// the speech settings give it, or the answer says why not and the display
+/// asks the next one. An entry that failed three times in a row in a language
+/// is paused there for a minute: it gives out only what it spoke before.
 ///
 /// Role: none.
 #[utoipa::path(
@@ -86,51 +116,71 @@ fn speech_error(error: SpeechError) -> ApiError {
         (status = BAD_REQUEST, description = "A parameter missing, no language code, or no \
                                               text (`bad_request`), or a text too long \
                                               (`text_too_long`)"),
-        (status = SERVICE_UNAVAILABLE, description = "No engine speaks the language \
-                                                      (`speech_unavailable`), or too many \
-                                                      announcements wait (`speech_busy`)"),
+        (status = NOT_FOUND, description = "No such entry of the service that is on \
+                                            (`unknown_speech_entry`)"),
+        (status = SERVICE_UNAVAILABLE, description = "Nobody speaks the language, or the \
+                                                      entry does not \
+                                                      (`speech_unavailable`), too many \
+                                                      announcements wait (`speech_busy`), or \
+                                                      it was not spoken: too late, an error \
+                                                      or the entry is paused \
+                                                      (`speech_failed` with `reason` \
+                                                      `timeout`, `error` or `paused`)"),
     )
 )]
 async fn speak(
-    State(speech): State<Speech>,
+    State(table): State<SpeechTable>,
     query: Result<Query<SpeakQuery>, axum::extract::rejection::QueryRejection>,
 ) -> ApiResult<Response> {
+    // Waiting for a thread below is a part of the time.
+    let asked = Instant::now();
     let Ok(Query(query)) = query else {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
-    let result = tokio::task::spawn_blocking(move || {
-        let voice = query.voice.as_deref().filter(|voice| !voice.is_empty());
-        let keep = if query.once.as_deref() == Some("1") {
-            Keep::Once
-        } else {
-            Keep::Cache
-        };
-        let path = speech
-            .synthesize_as(&query.lang, voice, &query.text, keep)
-            .map_err(speech_error)?;
-        std::fs::read(path).map_err(|error| speech_error(SpeechError::Failed(error.into())))
-    })
-    .await;
-    let wav = match result {
-        Ok(wav) => wav?,
-        Err(error) => {
-            return Err(speech_error(SpeechError::Failed(
-                std::io::Error::other(error).into(),
-            )));
-        }
+    // What an entry or the default voice says changes with the table, which
+    // the address does not name. The service has a cache of its own.
+    let by_voice = given(&query.entry).is_none() && given(&query.voice).is_some();
+    let cache_control = if by_voice {
+        "public, max-age=3600"
+    } else {
+        "no-store"
     };
-    Ok((
-        [
-            (header::CONTENT_TYPE, HeaderValue::from_static("audio/wav")),
-            // The same address gives the same speech until voices change.
-            (
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("public, max-age=3600"),
-            ),
-        ],
-        wav,
-    )
-        .into_response())
+    let wav = tokio::task::spawn_blocking(move || {
+        let path = spoken(&table, &query, asked)?;
+        std::fs::read(path).map_err(|error| SpeechError::Failed(error.into()))
+    })
+    .await
+    .map_err(internal)?
+    .map_err(speech_error)?;
+    let headers = [
+        (header::CONTENT_TYPE, "audio/wav"),
+        (header::CACHE_CONTROL, cache_control),
+    ];
+    Ok((headers, wav).into_response())
+}
+
+/// A parameter unless it is left out or empty.
+fn given(parameter: &Option<String>) -> Option<&str> {
+    parameter.as_deref().filter(|value| !value.is_empty())
+}
+
+fn spoken(table: &SpeechTable, query: &SpeakQuery, asked: Instant) -> Result<PathBuf, SpeechError> {
+    let keep = if query.once.as_deref() == Some("1") {
+        Keep::Once
+    } else {
+        Keep::Cache
+    };
+    match given(&query.entry) {
+        Some(entry) => table.speak(&Request {
+            entry,
+            language: &query.lang,
+            text: &query.text,
+            keep,
+            last: query.last.as_deref() == Some("1"),
+            asked,
+        }),
+        None => table.speak_in(&query.lang, given(&query.voice), &query.text, keep),
+    }
 }
 
 /// The voices that can speak now
@@ -144,13 +194,11 @@ async fn speak(
     extensions(("x-stability" = json!("experimental"))),
     responses((status = OK, description = "The voices", body = VoicesDto))
 )]
-async fn voices(State(speech): State<Speech>) -> ApiResult<Json<VoicesDto>> {
-    match tokio::task::spawn_blocking(move || speech.voices()).await {
-        Ok(voices) => Ok(Json(VoicesDto { voices })),
-        Err(error) => Err(speech_error(SpeechError::Failed(
-            std::io::Error::other(error).into(),
-        ))),
-    }
+async fn voices(State(table): State<SpeechTable>) -> ApiResult<Json<VoicesDto>> {
+    let voices = tokio::task::spawn_blocking(move || table.speech().voices())
+        .await
+        .map_err(internal)?;
+    Ok(Json(VoicesDto { voices }))
 }
 
 #[cfg(test)]
@@ -163,7 +211,9 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
-    use crate::speech::tests::{add_voice, speech};
+    use crate::speech::Speech;
+    use crate::speech::tests::{FakeRunner, add_voice, speech};
+    use crate::speech_table::tests::table;
     use crate::test_support;
 
     async fn get(service: &Router, uri: &str) -> (StatusCode, Option<String>, Vec<u8>) {
@@ -184,7 +234,7 @@ mod tests {
     }
 
     fn router(speech: Speech) -> Router {
-        super::router(speech).split_for_parts().0
+        super::router(table(&speech).0).split_for_parts().0
     }
 
     fn json_of(bytes: &[u8]) -> Value {
@@ -251,6 +301,95 @@ mod tests {
             json_of(&body),
             test_support::problem_named("speech_unavailable")
         );
+    }
+
+    #[tokio::test]
+    async fn an_entry_of_the_table_speaks_or_says_why_not() {
+        let (speech, jobs, _folder) = speech(true, true);
+        let service = router(speech);
+        for (uri, code) in [
+            (
+                "/api/speech?lang=de&entry=parrot&text=x",
+                "unknown_speech_entry",
+            ),
+            (
+                "/api/speech?lang=de&entry=browser&text=x",
+                "unknown_speech_entry",
+            ),
+            // Piper has no voice.
+            (
+                "/api/speech?lang=de&entry=piper&text=x",
+                "speech_unavailable",
+            ),
+            ("/api/speech?lang=DE&entry=piper&text=x", "bad_request"),
+        ] {
+            let (_, _, body) = get(&service, uri).await;
+            assert_eq!(json_of(&body), test_support::problem_named(code), "{uri}");
+        }
+        assert!(jobs.lock().unwrap().is_empty());
+        let (status, content_type, body) =
+            get(&service, "/api/speech?lang=de&entry=espeak-ng&text=x").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(content_type.as_deref(), Some("audio/wav"));
+        assert_eq!(body, b"RIFF x");
+    }
+
+    #[tokio::test]
+    async fn an_entry_that_fails_three_times_is_paused() {
+        let folder = tempfile::tempdir().unwrap();
+        let runner = FakeRunner {
+            fail: true,
+            ..FakeRunner::default()
+        };
+        let espeak = Some("/usr/bin/espeak-ng".into());
+        let service = router(Speech::new(None, espeak, folder.path(), Box::new(runner)));
+        let mut reasons = Vec::new();
+        // Without an entry it fails as well, but counts for none.
+        for query in [
+            "",
+            "&entry=espeak-ng",
+            "&entry=espeak-ng",
+            "",
+            "&entry=espeak-ng",
+            "&entry=espeak-ng",
+            "&entry=espeak-ng&last=1",
+        ] {
+            let uri = format!("/api/speech?lang=de&text=x{query}");
+            let (status, _, body) = get(&service, &uri).await;
+            assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+            let body = json_of(&body);
+            assert_eq!(test_support::code_of(&body), "speech_failed");
+            reasons.push(body["reason"].as_str().unwrap().to_owned());
+        }
+        assert_eq!(
+            reasons,
+            [
+                "error", "error", "error", "error", "error", "paused", "error"
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn browsers_keep_only_what_the_address_names_the_voice_of() {
+        let (speech, _, _folder) = speech(false, true);
+        let service = router(speech);
+        for (query, kept) in [
+            ("&voice=espeak-ng", true),
+            ("&entry=espeak-ng", false),
+            ("&entry=espeak-ng&voice=espeak-ng", false),
+            ("", false),
+        ] {
+            let uri = format!("/api/speech?lang=de&text=x{query}");
+            let request = Request::get(&uri).body(Body::empty()).unwrap();
+            let response = service.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let expected = if kept {
+                "public, max-age=3600"
+            } else {
+                "no-store"
+            };
+            assert_eq!(response.headers()[header::CACHE_CONTROL], expected, "{uri}");
+        }
     }
 
     #[tokio::test]

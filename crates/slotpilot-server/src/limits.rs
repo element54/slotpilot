@@ -14,11 +14,11 @@ use serde_json::{Value, json};
 use slotpilot_store::{
     auto_backup, certificate_file, certificates, evening, extensions, form, layout_file, melodies,
     photo_image, photos, presets, profile, record, run_names, series, settings, signups, slideshow,
-    theme,
+    speech_entries, theme,
 };
 
 use crate::data_import_api::uploads::KEPT_FOR;
-use crate::{auth, command_log_api, cors, signup_api, speech, speech_settings_api};
+use crate::{auth, command_log_api, cors, signup_api, speech, speech_settings_api, speech_table};
 
 /// Each limit by the name the UI reads it by; the file has them sorted by
 /// name.
@@ -119,6 +119,24 @@ fn limits() -> Vec<(&'static str, Value)> {
             json!(speech_settings_api::MAX_WORD_CHARS),
         ),
         ("spoken_text_chars", json!(speech::MAX_TEXT_CHARS)),
+        ("speech_entries", json!(speech_entries::MAX_SPEECH_ENTRIES)),
+        (
+            "speech_entry_id_chars",
+            json!(speech_entries::MAX_SPEECH_ENTRY_ID_CHARS),
+        ),
+        (
+            "speech_fallback_s_min",
+            json!(speech_entries::FALLBACK_AFTER_S.start()),
+        ),
+        (
+            "speech_fallback_s_max",
+            json!(speech_entries::FALLBACK_AFTER_S.end()),
+        ),
+        (
+            "speech_fallback_s_default",
+            json!(speech_entries::DEFAULT_FALLBACK_AFTER_S),
+        ),
+        ("speech_last_entry_s", json!(speech_table::LAST_ENTRY_S)),
         ("melody_bytes", json!(melodies::MAX_MELODY_BYTES)),
         // Users and settings.
         ("user_name_chars", json!(auth::MAX_NAME_CHARS)),

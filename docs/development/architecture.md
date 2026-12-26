@@ -208,7 +208,7 @@ There is no audio output on the service machine; the central display (e.g. TV) h
 - Each display plays only the events for its selected lanes plus general race events.
 - Browsers block audio until a user gesture, so each display needs an explicit "sound on" step.
 
-Administrators install Piper voices, several per language if they like, and choose one per language for every display (`voices` in the speech settings, [ui.md](ui.md#speech-output-settings)). Keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it.
+Administrators install Piper voices, several per language if they like, and choose one per language for every display (an entry of the speech table, [ui.md](ui.md#speech-table)). Keep the voice a parameter (in TTS calls and the audio cache key) rather than hard-coding it.
 
 ### Race views are a view plus a lane selection
 

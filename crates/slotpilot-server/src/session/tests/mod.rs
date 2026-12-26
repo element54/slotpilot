@@ -69,13 +69,7 @@ impl Session {
             control_unit: None,
             power_bypassed: false,
         };
-        let speech = SpeechDto {
-            output: slotpilot_store::SpeechOutput::Auto,
-            muted: Vec::new(),
-            short: Vec::new(),
-            prepare: false,
-            voices: Default::default(),
-        };
+        let speech = SpeechDto::from(&slotpilot_store::SpeechSettings::default());
         self.status(&[(self.track.main_device().id, link)], speech)
     }
 }

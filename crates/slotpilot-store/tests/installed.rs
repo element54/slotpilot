@@ -23,15 +23,16 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use slotpilot_core::TimeEnd;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::lap_log::UsualLaps;
 use slotpilot_store::{
     Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, ExtensionKind,
-    FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, RecordLap, Role, StartLight,
-    StartMode, StatisticsFilter, TrackButton, TrackProfile, car_statistics, driver_statistics,
-    pending_migrations, run_facts, track_record, track_records, write_update_backup,
+    FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, RecordLap, Role,
+    SpeechEntryKind, SpeechSettings, StartLight, StartMode, StatisticsFilter, TrackButton,
+    TrackProfile, car_statistics, driver_statistics, pending_migrations, run_facts, track_record,
+    track_records, write_update_backup,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.1.0");
@@ -528,6 +529,67 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     drop(db);
     assert_eq!(schema_of(&path), new_schema());
     assert_eq!(pending_migrations(&path).unwrap(), None);
+}
+
+/// The speech settings as 0.1.0 to 0.3.0 kept them are read as the table
+/// that speaks as they did, without a change of the database; saved, they
+/// are kept as the table.
+#[test]
+fn the_former_speech_settings_become_the_table() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    fs::copy(Path::new(DATA).join("slotpilot.db"), &path).unwrap();
+    let mut db = Database::open(&path).unwrap();
+    assert_eq!(db.speech_settings().unwrap(), SpeechSettings::default());
+
+    for (output, speak, on) in [
+        (
+            "auto",
+            true,
+            "piper-de espeak-ng-en piper espeak-ng browser",
+        ),
+        ("server", true, "piper-de espeak-ng-en piper espeak-ng"),
+        ("browser", true, "browser"),
+        (
+            "off",
+            false,
+            "piper-de espeak-ng-en piper espeak-ng browser",
+        ),
+    ] {
+        let stored = json!({
+            "output": output, "muted": ["penalty"], "short": ["finished"], "prepare": false,
+            "voices": {"de": "de_DE-kerstin-low", "en": "espeak-ng"},
+            "pronunciations": {"de": {"Chaos": "Kaos"}},
+        });
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('speech', ?1)
+                     ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                [stored.to_string()],
+            )
+            .unwrap();
+        let settings = db.speech_settings().unwrap();
+        let ids: Vec<_> = settings
+            .entries
+            .iter()
+            .filter(|entry| entry.on)
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!((settings.speak, ids.join(" ").as_str()), (speak, on));
+        let kerstin = SpeechEntryKind::Piper {
+            voice: Some("de_DE-kerstin-low".to_owned()),
+        };
+        assert!(settings.entries.iter().any(|entry| entry.kind == kerstin));
+        assert_eq!(settings.fallback_after_s, 3);
+        assert_eq!(settings.muted, ["penalty".to_owned()].into());
+        assert_eq!(settings.short, ["finished".to_owned()].into());
+        assert!(!settings.prepare);
+        assert_eq!(settings.pronunciations["de"].len(), 1);
+
+        db.set_speech_settings(&settings).unwrap();
+        assert_eq!(db.speech_settings().unwrap(), settings);
+    }
 }
 
 /// The pins of the devices 0.1.0 and 0.2.0 called legacy stay known, under

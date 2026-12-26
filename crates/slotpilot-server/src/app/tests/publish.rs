@@ -119,7 +119,7 @@ fn the_status_is_sent_again_only_when_it_changes() {
 
     // The speech settings.
     let settings = SpeechSettings {
-        output: SpeechOutput::Browser,
+        speak: false,
         ..app.speech_settings()
     };
     app.set_speech_settings(settings.clone()).unwrap();

@@ -176,7 +176,9 @@ pub fn default_entries() -> Vec<SpeechEntry> {
 /// service took the first voice installed for a language without a choice,
 /// or if the voice chosen was missing. Where only the browser spoke, the
 /// service's entries are kept below it, off. Something that is no language
-/// code was never spoken and is left out.
+/// code was never spoken and is left out. So are the voices of more
+/// languages than the table has places for, which the entries for every
+/// language still speak.
 pub fn from_former(
     output: SpeechOutput,
     voices: &BTreeMap<String, String>,
@@ -184,6 +186,7 @@ pub fn from_former(
     let mut entries: Vec<SpeechEntry> = voices
         .iter()
         .filter(|(language, _)| is_speech_language(language))
+        .take(MAX_SPEECH_ENTRIES - default_entries().len())
         .map(|(language, voice)| {
             let (name, kind) = if voice == FORMER_ESPEAK_VOICE {
                 ("espeak-ng", SpeechEntryKind::EspeakNg)
@@ -376,6 +379,18 @@ mod tests {
             from_former(SpeechOutput::Auto, &odd),
             (true, default_entries())
         );
+    }
+
+    #[test]
+    fn a_table_of_the_former_settings_is_never_too_long() {
+        let many: BTreeMap<_, _> = ('a'..='z')
+            .flat_map(|a| ["a", "b"].map(|b| (format!("{a}{b}"), "espeak-ng".to_owned())))
+            .collect();
+        for output in OUTPUTS {
+            let (_, entries) = from_former(output, &many);
+            assert_eq!(check_entries(&entries, DEFAULT_FALLBACK_AFTER_S), Ok(()));
+            assert!(entries.iter().any(|entry| entry.id == "piper"));
+        }
     }
 
     /// Who speaks: a Piper voice by its id, eSpeak NG or the browser.

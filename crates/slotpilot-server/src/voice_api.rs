@@ -363,7 +363,7 @@ mod tests {
 
     use axum::http::{Method, header};
     use serde_json::{Value, json};
-    use slotpilot_store::{Database, SpeechSettings};
+    use slotpilot_store::{Database, SpeechOutput, SpeechSettings, speech_entries};
     use tempfile::TempDir;
 
     use super::*;
@@ -374,8 +374,9 @@ mod tests {
         super::router(state).split_for_parts().0
     }
 
-    use crate::app::tests::{app, status as live_status};
+    use crate::app::tests::app;
     use crate::speech::tests::{add_voice, speech};
+    use crate::speech_table::tests::table;
     use crate::voice_install::tests::{BASE, CONFIG, FakeFetch, MODEL, fake_fetch};
 
     struct Fixture {
@@ -390,7 +391,7 @@ mod tests {
     fn fixture_with(fetch: Arc<FakeFetch>) -> Fixture {
         let (app, _events, app_folder) = app();
         let (speech, _jobs, voices_dir) = speech(true, true);
-        let preparer = Preparer::new(speech.clone(), voices_dir.path(), true);
+        let preparer = Preparer::new(table(&speech).0, voices_dir.path());
         let installer = VoiceInstaller::new(speech, Box::new(fetch), BASE);
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let admin = auth.setup("Anna", "anna-password").unwrap().token;
@@ -589,7 +590,11 @@ mod tests {
         let f = fixture();
         add_voice(f.voices_dir.path(), "de", "de_DE-a");
         let settings = SpeechSettings {
-            voices: [("de".to_owned(), "de_DE-a".to_owned())].into(),
+            entries: speech_entries::from_former(
+                SpeechOutput::Auto,
+                &[("de".to_owned(), "de_DE-a".to_owned())].into(),
+            )
+            .1,
             ..SpeechSettings::default()
         };
         f.app.set_speech_settings(settings).unwrap();
@@ -597,7 +602,7 @@ mod tests {
         let uri = "/api/settings/speech/voices/de_DE-a";
         let (status, _) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(live_status(&f.app)["speech"]["voices"], json!({}));
+        assert_eq!(f.app.speech_settings(), SpeechSettings::default());
         let (status, body) = f.call(Method::DELETE, uri, admin).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, test_support::problem_named("unknown_voice"));

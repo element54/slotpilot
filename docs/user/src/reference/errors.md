@@ -500,9 +500,13 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **503 Service Unavailable.** Too many announcements wait to be spoken; try again later.
 
+### speech_failed
+
+**503 Service Unavailable.** The text was not spoken; `reason` says why: `timeout` (not done in time), `error` (the speech engine failed) or `paused` (the entry of the speech table failed several times lately and is skipped for a minute).
+
 ### speech_unavailable
 
-**503 Service Unavailable.** No speech engine is installed.
+**503 Service Unavailable.** The service has no speech engine or no voice for the language; with `entry`, that entry of the speech table has none.
 
 ### test_not_running
 
@@ -643,6 +647,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_slide_image
 
 **404 Not Found.** No image of the slide show with that number.
+
+### unknown_speech_entry
+
+**404 Not Found.** The speech table has no entry of the service with that id that is on; it may just have been changed.
 
 ### unknown_team
 

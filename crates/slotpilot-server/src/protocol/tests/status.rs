@@ -1,6 +1,20 @@
 //! Tests of writing the status.
 
+use slotpilot_store::{SpeechEntry, SpeechEntryKind, SpeechSettings};
+
 use super::*;
+
+/// A speech entry: a certain one of Piper for German only, any other for
+/// every language.
+fn speech_entry(id: &str, on: bool, kind: SpeechEntryKind) -> SpeechEntry {
+    let german = matches!(kind, SpeechEntryKind::Piper { .. });
+    SpeechEntry {
+        id: id.into(),
+        on,
+        language: german.then(|| "de".into()),
+        kind,
+    }
+}
 
 #[test]
 fn writes_the_status() {
@@ -63,13 +77,22 @@ fn writes_the_status() {
                 power_bypassed: false,
             },
         ],
-        speech: SpeechDto {
-            output: SpeechOutput::Auto,
-            muted: vec!["lap_completed".into()],
-            short: vec!["fastest_lap".into()],
-            prepare: true,
-            voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
-        },
+        speech: SpeechDto::from(&SpeechSettings {
+            entries: vec![
+                speech_entry(
+                    "piper-de",
+                    true,
+                    SpeechEntryKind::Piper {
+                        voice: Some("de_DE-thorsten-medium".into()),
+                    },
+                ),
+                speech_entry("espeak-ng", false, SpeechEntryKind::EspeakNg),
+                speech_entry("browser", true, SpeechEntryKind::Browser),
+            ],
+            muted: ["lap_completed".to_owned()].into(),
+            short: ["fastest_lap".to_owned()].into(),
+            ..SpeechSettings::default()
+        }),
         recovery: Some(RecoveryDto {
             kind: SessionKind::Race,
             track: "Home".into(),
@@ -176,11 +199,17 @@ fn writes_the_status() {
                 }
             ],
             "speech": {
-                "output": "auto",
+                "speak": true,
+                "entries": [
+                    {"id": "piper-de", "kind": "piper", "language": "de"},
+                    {"id": "browser", "kind": "browser", "language": null}
+                ],
+                "fallback_after_s": 3,
                 "muted": ["lap_completed"],
                 "short": ["fastest_lap"],
                 "prepare": true,
-                "voices": {"de": "de_DE-thorsten-medium"}
+                "output": "auto",
+                "voices": {}
             },
             "recovery": {"kind": "race", "track": "Home", "race_profile": "10 laps",
                          "started_at": "2026-12-11T10:00:00Z", "elapsed_ms": 61000},

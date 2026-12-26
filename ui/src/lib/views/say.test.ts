@@ -48,6 +48,9 @@ describe('say', () => {
 
 describe('spokenKinds', () => {
   const speech = {
+    speak: true,
+    entries: [],
+    fallback_after_s: 3,
     output: 'auto' as const,
     muted: ['fastest_lap'],
     short: [],

@@ -156,20 +156,24 @@ describe('texts with limits', () => {
 describe('no text', () => {
   // Numbers in texts that equal a limit of the service but are something
   // else: percentages, font weights, addresses, other devices' rules, the
-  // latency allowed, points of the built-in schemes, a well-known race.
+  // latency allowed, how long a melody plays, the levels of a tank, points of the built-in schemes, a well-known race.
   const ALLOWED: Partial<Record<MessageKey, number[]>> = {
     'certificate.canvas.help': [10],
     'certificate_designs.editor.background_help': [300],
     'certificate_designs.editor.font_weight_help': [100, 400],
     'certificate_designs.editor.help.scale_by_digits': [50],
     'certificate_designs.editor.help.weight': [400],
+    'connector_test.log.fuel': [15],
     'fun_fact.place.le_mans': [24],
     'fun_fact.sixty_seconds.title': [60],
+    'melody.hint': [15],
+    'melody.team_hint': [15],
     'network_settings.hint': [20],
     'osc_setting.wifi_password.help': [63],
     'osrp_devices.radios_hint': [30],
     'profiles.devices.problem.uid': [16],
     'profiles.devices.warning.usb_box_timing': [30],
+    'profiles.gpio_hint': [15],
     'profiles.host_hint': [20],
     'profiles.lights.problem.brightness': [100],
     'profiles.problem.change_rules': [100],
@@ -181,7 +185,8 @@ describe('no text', () => {
     'profiles.problem.tire_wear': [100],
     'profiles.problem.tire_worn_level': [100],
     'series.builtin.club': [10],
-    'series.builtin.f1': [10, 25],
+    'series.builtin.f1': [10, 15, 25],
+    'view.own_sounds_hint': [15],
     'wiring.latency_hint': [200],
     'wiring.latency_over': [200],
   };

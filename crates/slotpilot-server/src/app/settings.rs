@@ -2,6 +2,8 @@
 //! theme of each area, the race views and presets of packages, and the
 //! plugins' logs.
 
+use slotpilot_store::SpeechEntryKind;
+
 use super::*;
 
 impl App {
@@ -19,13 +21,15 @@ impl App {
         self.speech.lock_or_recover().clone()
     }
 
-    /// Forgets voice `id` wherever it is chosen, once it was removed: its
-    /// languages get their default voice again.
+    /// Takes the speech entries of the Piper voice `id` out of the table,
+    /// once it was removed: the next entry speaks its languages.
     pub fn forget_voice(&self, id: &str) -> Result<(), slotpilot_store::DbError> {
         let mut settings = self.speech_settings();
-        let before = settings.voices.len();
-        settings.voices.retain(|_, voice| voice != id);
-        if settings.voices.len() == before {
+        let before = settings.entries.len();
+        settings.entries.retain(|entry| {
+            !matches!(&entry.kind, SpeechEntryKind::Piper { voice: Some(voice) } if voice == id)
+        });
+        if settings.entries.len() == before {
             return Ok(());
         }
         self.set_speech_settings(settings)

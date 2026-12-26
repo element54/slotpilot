@@ -11,6 +11,9 @@ use slotpilot_core::DEFAULT_OUTLIER_PERCENT;
 use crate::certificates::CertificateChoice;
 use crate::db::{Database, DbError};
 use crate::extensions::{STANDARD_THEME, is_part_id, is_valid_id};
+use crate::speech_entries::{
+    DEFAULT_FALLBACK_AFTER_S, FALLBACK_AFTER_S, SpeechEntry, default_entries, from_former,
+};
 
 /// How long a login lasts unless set otherwise: 12 hours.
 pub const DEFAULT_SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
@@ -33,7 +36,8 @@ const APPEARANCE_KEY: &str = "appearance";
 /// outliers: laps this many percent slower than the median are left out.
 pub const OUTLIER_PERCENTS: std::ops::RangeInclusive<u32> = 1..=1000;
 
-/// Who speaks the announcements of the displays.
+/// Who speaks the announcements of the displays, as one choice: what the
+/// settings held up to 0.3.0, before the table of speech entries.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "lowercase")]
@@ -52,15 +56,15 @@ pub enum SpeechOutput {
 
 /// The speech output for every display, as administrators set it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(
-    feature = "openapi",
-    derive(utoipa::ToSchema),
-    schema(as = SpeechSettingsInput)
-)]
 pub struct SpeechSettings {
-    /// Who speaks announcements, if anyone; signal tones do not depend on
-    /// it.
-    pub output: SpeechOutput,
+    /// Whether announcements are spoken at all; signal tones do not depend
+    /// on it.
+    pub speak: bool,
+    /// Who speaks them: a display takes the first entry that can.
+    pub entries: Vec<SpeechEntry>,
+    /// How long an entry may take before the next one speaks, in seconds
+    /// ([`FALLBACK_AFTER_S`]).
+    pub fallback_after_s: u32,
     /// The kinds of race event no display speaks, e.g. `fastest_lap`.
     pub muted: BTreeSet<String>,
     /// The kinds of race event spoken in their short form: the drivers'
@@ -69,10 +73,6 @@ pub struct SpeechSettings {
     /// Whether announcements without times are prepared ahead for the
     /// drivers on the track.
     pub prepare: bool,
-    /// The voice of the service that speaks each language, by language
-    /// code (a Piper voice's id or `espeak-ng`); a language left out gets
-    /// the default voice.
-    pub voices: BTreeMap<String, String>,
     /// How Piper is told to pronounce words it reads wrong: by language
     /// code, each word or phrase with how to write it so that it sounds
     /// right, e.g. `Chaos` as `Kaos`. Whole words, in any case; the texts
@@ -83,11 +83,12 @@ pub struct SpeechSettings {
 impl Default for SpeechSettings {
     fn default() -> Self {
         SpeechSettings {
-            output: SpeechOutput::Auto,
+            speak: true,
+            entries: default_entries(),
+            fallback_after_s: DEFAULT_FALLBACK_AFTER_S,
             muted: BTreeSet::new(),
             short: BTreeSet::new(),
             prepare: true,
-            voices: BTreeMap::new(),
             pronunciations: default_pronunciations(),
         }
     }
@@ -110,13 +111,44 @@ fn default_pronunciations() -> BTreeMap<String, BTreeMap<String, String>> {
 
 /// The speech settings `stored`, each field missing taken from the
 /// defaults; `None` if they cannot be read.
-fn over_defaults(stored: serde_json::Value) -> Option<SpeechSettings> {
-    let serde_json::Value::Object(stored) = stored else {
+///
+/// Up to 0.3.0 they had `output` and `voices` in place of the table: they
+/// are read as the table that speaks as they did ([`from_former`]) and
+/// written as such the next time the settings are saved.
+fn read_speech_settings(stored: serde_json::Value) -> Option<SpeechSettings> {
+    use serde_json::{Value, from_value, json, to_value};
+    let Value::Object(mut stored) = stored else {
         return None;
     };
-    let mut settings = serde_json::to_value(SpeechSettings::default()).ok()?;
+    let entries = if let Some(Value::Array(entries)) = stored.remove("entries") {
+        entries.into_iter().filter_map(read_entry).collect()
+    } else {
+        let mut former = |field| stored.remove(field).unwrap_or_default();
+        let output = from_value(former("output")).unwrap_or_default();
+        let voices = from_value(former("voices")).unwrap_or_default();
+        let (speak, entries) = from_former(output, &voices);
+        stored.entry("speak").or_insert(json!(speak));
+        entries
+    };
+    stored.insert("entries".to_owned(), to_value(entries).ok()?);
+    if let Some(seconds) = stored.remove("fallback_after_s")
+        && let Ok(seconds) = from_value::<u32>(seconds)
+    {
+        let seconds = seconds.clamp(*FALLBACK_AFTER_S.start(), *FALLBACK_AFTER_S.end());
+        stored.insert("fallback_after_s".to_owned(), json!(seconds));
+    }
+    let mut settings = to_value(SpeechSettings::default()).ok()?;
     settings.as_object_mut()?.extend(stored);
-    serde_json::from_value(settings).ok()
+    from_value(settings).ok()
+}
+
+/// An entry as stored; left out if it cannot be read, e.g. one of a kind
+/// that only a later version knows, so the others stay.
+fn read_entry(stored: serde_json::Value) -> Option<SpeechEntry> {
+    let id = stored["id"].as_str().unwrap_or("without an id").to_owned();
+    serde_json::from_value(stored)
+        .inspect_err(|error| tracing::warn!("speech entry {id} left out: {error}"))
+        .ok()
 }
 
 /// The theme chosen for each area of the UI, by its id; `None` is the
@@ -319,14 +351,15 @@ impl Database {
         self.set_setting(BROWSER_START_KEY, &start.to_setting())
     }
 
-    /// The speech output for every display; the defaults (automatic, every event,
-    /// default voices) unless set or if what is stored cannot be read, and
-    /// for each field missing from what is stored.
+    /// The speech output for every display; the defaults (every kind of
+    /// speaker, every event) unless set or if what is stored cannot be read,
+    /// and for each field missing from what is stored. Settings an earlier
+    /// version stored are read as the table they stand for.
     pub fn speech_settings(&self) -> Result<SpeechSettings, DbError> {
         Ok(self
             .setting(SPEECH_KEY)?
             .and_then(|json| serde_json::from_str(&json).ok())
-            .and_then(over_defaults)
+            .and_then(read_speech_settings)
             .unwrap_or_default())
     }
 
@@ -795,17 +828,20 @@ mod tests {
     }
 
     #[test]
-    fn speech_is_automatic_for_every_event_with_default_voices_until_set() {
+    fn everything_speaks_every_event_until_set() {
         let mut db = Database::open_in_memory().unwrap();
         let settings = db.speech_settings().unwrap();
         assert_eq!(settings, SpeechSettings::default());
-        assert_eq!(settings.output, SpeechOutput::Auto);
+        assert!(settings.speak);
+        assert_eq!(settings.entries, default_entries());
+        assert_eq!(settings.fallback_after_s, 3);
         let changed = SpeechSettings {
-            output: SpeechOutput::Browser,
+            speak: false,
+            entries: default_entries().split_off(1),
+            fallback_after_s: 7,
             muted: ["fastest_lap".to_owned(), "lap_completed".to_owned()].into(),
             short: ["finished".to_owned()].into(),
             prepare: false,
-            voices: [("de".to_owned(), "de_DE-thorsten-medium".to_owned())].into(),
             pronunciations: [(
                 "de".to_owned(),
                 [("Chaos".to_owned(), "Kaos".to_owned())].into(),
@@ -816,19 +852,56 @@ mod tests {
         assert_eq!(db.speech_settings().unwrap(), changed);
     }
 
+    /// The speech settings read from `json`.
+    fn speech_stored(json: &str) -> SpeechSettings {
+        let mut db = Database::open_in_memory().unwrap();
+        db.set_setting(SPEECH_KEY, json).unwrap();
+        db.speech_settings().unwrap()
+    }
+
     #[test]
     fn broken_speech_settings_fall_back_to_the_defaults() {
-        let mut db = Database::open_in_memory().unwrap();
-        db.set_setting(SPEECH_KEY, "not json").unwrap();
-        assert_eq!(db.speech_settings().unwrap(), SpeechSettings::default());
+        assert_eq!(speech_stored("not json"), SpeechSettings::default());
+        assert_eq!(speech_stored("[]"), SpeechSettings::default());
         // Missing fields get their defaults.
-        db.set_setting(SPEECH_KEY, r#"{"muted": ["penalty"]}"#)
-            .unwrap();
-        let settings = db.speech_settings().unwrap();
-        assert_eq!(settings.output, SpeechOutput::Auto);
+        let settings = speech_stored(r#"{"muted": ["penalty"]}"#);
         assert_eq!(settings.pronunciations["de"]["Chaos"], "Kaos");
         assert_eq!(settings.muted, ["penalty".to_owned()].into());
-        assert!(settings.short.is_empty());
-        assert!(settings.prepare);
+        assert_eq!(
+            settings,
+            SpeechSettings {
+                muted: settings.muted.clone(),
+                ..SpeechSettings::default()
+            }
+        );
+        // An unknown choice costs the choice only.
+        let settings = speech_stored(r#"{"output": "loud", "prepare": false}"#);
+        assert_eq!(settings.entries, default_entries());
+        assert!(settings.speak && !settings.prepare);
+    }
+
+    #[test]
+    fn an_entry_of_an_unknown_kind_costs_only_itself() {
+        let settings = speech_stored(
+            r#"{"speak": false, "fallback_after_s": 5, "entries": [
+                {"id": "parrot", "on": true, "language": null, "kind": "parrot"},
+                {"id": "espeak-ng", "on": true, "language": "de", "kind": "espeak-ng"},
+                7
+            ]}"#,
+        );
+        let ids: Vec<_> = settings.entries.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["espeak-ng"]);
+        assert!(!settings.speak);
+        assert_eq!(settings.fallback_after_s, 5);
+        // An empty table stays one.
+        assert_eq!(speech_stored(r#"{"entries": []}"#).entries, []);
+    }
+
+    #[test]
+    fn a_time_out_of_range_is_brought_into_it() {
+        for (stored, seconds) in [("0", 1), ("99", 15), ("-1", 3), ("\"x\"", 3)] {
+            let json = format!(r#"{{"fallback_after_s": {stored}}}"#);
+            assert_eq!(speech_stored(&json).fallback_after_s, seconds, "{stored}");
+        }
     }
 }

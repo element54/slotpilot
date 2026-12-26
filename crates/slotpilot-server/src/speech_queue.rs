@@ -32,10 +32,6 @@ pub enum Patience {
     /// As long as others are before it, then so long for the engine.
     Engine(Duration),
     /// So long in all since it was asked, waiting behind others included.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "for displays that turn to another engine")
-    )]
     InAll { asked: Instant, limit: Duration },
 }
 

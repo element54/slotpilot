@@ -1,6 +1,8 @@
 //! Tests of restoring a backup and of the backups made before.
 
 use super::*;
+use crate::speech_prepare::Preparer;
+use crate::speech_table::SpeechTable;
 
 fn driver_names(db: &Mutex<Database>) -> Vec<String> {
     let drivers = db.lock().unwrap().drivers().unwrap();
@@ -97,6 +99,43 @@ fn a_restored_backup_brings_its_theme_choice_and_a_new_revision() {
     assert_ne!(after["revision"], before["revision"]);
     let told = sent_status(&mut updates).expect("the browsers hear of it");
     assert_eq!(told["appearance"], after);
+}
+
+/// Settings of a version before the speech table come with a backup like
+/// any others, and the preparation follows them without being told.
+#[test]
+fn a_restored_backup_brings_its_speech_settings() {
+    let folder = tempfile::tempdir().unwrap();
+    let (app, _db) = app_with_db_file(&folder);
+    let former = json!({"output": "browser", "muted": [], "short": [], "prepare": false,
+                        "voices": {"de": "de_DE-a"}, "pronunciations": {}});
+    rusqlite::Connection::open(folder.path().join(db::FILE_NAME))
+        .unwrap()
+        .execute(
+            "INSERT INTO settings (key, value) VALUES ('speech', ?1)",
+            [former.to_string()],
+        )
+        .unwrap();
+    let zip = backup(&app);
+    app.set_speech_settings(SpeechSettings::default()).unwrap();
+    let (speech, _, speech_folder) = crate::speech::tests::speech(false, true);
+    let settings = app.clone();
+    let table = SpeechTable::new(speech, move || settings.speech_settings());
+    let preparer = Preparer::new(table.clone(), speech_folder.path());
+    assert!(preparer.status().enabled);
+    assert!(table.voice_to_prepare("de").is_some());
+
+    app.restore(stage(&folder, zip), SystemTime::now()).unwrap();
+    assert!(!preparer.status().enabled);
+    assert!(table.voice_to_prepare("de").is_none());
+    let speech = status(&app)["speech"].clone();
+    assert_eq!(
+        speech["entries"],
+        json!([{"id": "browser", "kind": "browser", "language": null}])
+    );
+    let entries = app.speech_settings().entries;
+    let ids: Vec<_> = entries.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(ids, ["browser", "piper-de", "piper", "espeak-ng"]);
 }
 
 /// The last status sent to every browser since the last call.

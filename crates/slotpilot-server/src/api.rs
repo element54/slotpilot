@@ -479,10 +479,19 @@ error_codes! {
     NoRun = (NOT_FOUND, "No run"),
     /// The text to speak is longer than the service accepts.
     TextTooLong = (BAD_REQUEST, "Text too long"),
-    /// No speech engine is installed.
+    /// The service has no speech engine or no voice for the language; with
+    /// `entry`, that entry of the speech table has none.
     SpeechUnavailable = (SERVICE_UNAVAILABLE, "Speech unavailable"),
     /// Too many announcements wait to be spoken; try again later.
     SpeechBusy = (SERVICE_UNAVAILABLE, "Speech busy"),
+    /// The text was not spoken; `reason` says why: `timeout` (not done in
+    /// time), `error` (the speech engine failed) or `paused` (the entry of
+    /// the speech table failed several times lately and is skipped for a
+    /// minute).
+    SpeechFailed = (SERVICE_UNAVAILABLE, "Speech failed"),
+    /// The speech table has no entry of the service with that id that is
+    /// on; it may just have been changed.
+    UnknownSpeechEntry = (NOT_FOUND, "Unknown speech entry"),
     /// Only in setup, not while a run is under way or offered for recovery.
     NotInSetup = (CONFLICT, "Not in setup"),
     /// The track controller is not connected.

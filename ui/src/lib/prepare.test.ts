@@ -11,6 +11,9 @@ const lane = (index: number, driver: string | null): Lane =>
   }) as unknown as Lane;
 
 const speech = {
+  speak: true,
+  entries: [],
+  fallback_after_s: 3,
   output: 'auto' as const,
   muted: [] as string[],
   short: [] as string[],

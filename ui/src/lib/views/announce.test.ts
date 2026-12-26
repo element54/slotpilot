@@ -23,6 +23,9 @@ const makers = (browser = false): ViewSoundMakers => ({
 });
 
 const speech: SpeechSettings = {
+  speak: true,
+  entries: [],
+  fallback_after_s: 3,
   output: 'auto',
   muted: [],
   short: [],

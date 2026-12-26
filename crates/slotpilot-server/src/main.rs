@@ -109,10 +109,12 @@ mod slideshow_api;
 mod speech;
 mod speech_api;
 mod speech_engine;
+mod speech_health;
 mod speech_prepare;
 mod speech_programs;
 mod speech_queue;
 mod speech_settings_api;
+mod speech_table;
 mod statistics_api;
 #[cfg(test)]
 mod test_support;
@@ -173,6 +175,7 @@ use crate::slideshow_api::SlideshowState;
 use crate::speech::Speech;
 use crate::speech_prepare::Preparer;
 use crate::speech_settings_api::SpeechSettingsState;
+use crate::speech_table::SpeechTable;
 use crate::statistics_api::StatisticsState;
 use crate::theme_api::ThemeState;
 use crate::views_api::ViewsState;
@@ -531,12 +534,12 @@ async fn run(
         let app = app.clone();
         move || app.speech_settings().pronunciations
     });
+    let speech_table = SpeechTable::new(speech.clone(), {
+        let app = app.clone();
+        move || app.speech_settings()
+    });
     // Announcements without times, prepared ahead in the background.
-    let preparer = Preparer::start(
-        speech.clone(),
-        app.data_dir(),
-        app.speech_settings().prepare,
-    );
+    let preparer = Preparer::start(speech_table.clone(), app.data_dir());
 
     // OSRP devices on the network, looked for once one is wanted.
     let osrp_network = connector::OsrpNetwork::default();
@@ -824,10 +827,10 @@ async fn run(
         .merge(voice_api::router(VoiceState {
             auth: auth.clone(),
             app: app.clone(),
-            installer: VoiceInstaller::detect(speech.clone()),
+            installer: VoiceInstaller::detect(speech),
             preparer: preparer.clone(),
         }))
-        .merge(speech_api::router(speech))
+        .merge(speech_api::router(speech_table))
         .merge(qr::router())
         .merge(preview_api::router())
         .merge(cors::router(auth.clone()))

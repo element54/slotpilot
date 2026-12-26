@@ -43,7 +43,7 @@ Each engine has a queue of its own (`speech_queue.rs`), so a slow or hanging one
 
 - It makes one text at a time, for at most 8 announcements running or waiting; more get `speech_busy`.
 - Requests for the same text share one run of the engine, and its failure too: nobody tries again on their own.
-- How long a request waits is its `Patience`: `Engine` waits for its turn however long that takes and then so long for the engine (today's requests, 30 s), `InAll` counts the waiting behind others as well.
+- How long a request waits is its `Patience`: `InAll`, for an entry of the speech table, counts the waiting behind others as well; `Engine`, for speech prepared ahead and requests that name no entry, waits for its turn however long that takes and then 30 s for the engine.
 - The engine is stopped when the last request that waits for it gives up. The queue's thread then waits for its end and removes the file written in part; a file gets its `.wav` name only once it is complete.
 - Announcements stop a preparation under way in the same engine, unless it is making the text they need; that they wait for.
 - Of all the announcements that share a run, one is told to report how it went (`reports` of `Spoken` and `Failure`), so a run counts once. Speech from the cache, and time that ran out behind others, is not reported.
@@ -65,16 +65,18 @@ Announcements without times are prepared ahead:
 - Race control's browser works out the list for the lanes with a driver in every UI language (`prepareItems`, sent by `PrepareSender` when it changes, `PUT /api/speech/prepare`, race control).
 - `speech_prepare.rs` (`Preparer`) keeps it in `<data dir>/speech-prepared.json`.
   - It speaks it on a thread of its own into `speech-cache/prepared/`, outside the limit, only while no announcement waits (`Speech::idle`). A text that gave way to an announcement (`SpeechError::Interrupted`) is made after it.
-  - It deletes files no longer listed.
+  - Each text is spoken by the first entry of the speech table that a display would ask for its language (`SpeechTable::voice_to_prepare`), whatever `voice` the list names (earlier versions sent one). If the browser comes first, or nobody speaks, nothing is prepared in that language. Entries further down are not prepared for.
+  - It deletes files no longer listed or of another voice.
 - A cleared cache comes back within a minute.
 
-The speech setting `prepare` (default on) switches it; off, nothing more is prepared or deleted, and what was prepared is still used.
+The speech setting `prepare` (default on) switches it. The preparer reads it and the table from the settings each time, so it follows a restored backup too, within a minute. Off, nothing more is prepared or deleted, and what was prepared is still used.
 
 `GET`/`DELETE /api/settings/speech/cache` (administrators) give the cache's size with the preparation's progress and clear it, shown on the general tab.
 
 ### Endpoints and modules
 
-- `speech_api.rs` serves `GET /api/speech` and `/api/speech/voices` without login.
+- `speech_api.rs` serves `GET /api/speech` and `/api/speech/voices` without login. With `entry` one entry of the speech table speaks ([below](#speech-table)); without, the `voice` named or else the first entry of the service that can.
+- Only an answer to a request that names a `voice` may be kept by the browser; what an entry says changes with the table, which the address does not tell (`no-store`).
 - `qr.rs` serves `GET /api/qr` (SVG).
 - The views speak via `ui/src/lib/speech.ts`.
 - Which events a display speaks is in `ui/src/lib/views/say.ts`, which must list every announcement kind (checked at compile time).
@@ -83,11 +85,36 @@ The speech setting `prepare` (default on) switches it; off, nothing more is prep
 
 Administrators set the speech output for every display on the speech output page (`ui/src/SpeechSettingsPage.svelte`, `ui/src/lib/speechSettings.ts`; tabs `general` (who speaks), `events`, `voices` (**Piper**), `pronunciation`, `install` and `test`, the last two described below).
 
-- Storage: `SpeechSettings` in the store's `settings.rs` (setting `speech`: `output`, `muted` event kinds, `short` event kinds spoken in their short form, `prepare`, `voices` by language).
+- Storage: `SpeechSettings` in the store's `settings.rs` (setting `speech`: `speak`, `entries` and `fallback_after_s` of the [speech table](#speech-table), `muted` event kinds, `short` event kinds spoken in their short form, `prepare`, `pronunciations`).
 - API: `speech_settings_api.rs` serves `GET`/`PUT /api/settings/speech` (administrators; also says which engines were found; `unknown_voice` for a voice that does not speak its language).
-- It is sent in the status's `speech`.
+- It is sent in the status's `speech` (`SpeechDto`): the entries that are on, without their voices.
 
-`output` (`SpeechOutput`) says who speaks (`speaker` and `speechHint` in `ui/src/lib/speech.ts`):
+#### Speech table
+
+Who speaks is a table of entries in the order of preference (`speech_entries.rs` in the store): each is Piper (with a voice or the first of the language), eSpeak NG or the browser, for one language or all, on or off. `speak` switches them all off; `fallback_after_s` (1 to 15, default 3) is how long an entry may take before the next one speaks.
+
+The display goes through the table, as only it knows whether its browser speaks. It asks the service for one entry at a time, `GET /api/speech?entry=<id>` (`SpeechTable::speak` in `speech_table.rs`), and learns from the answer why it should ask the next:
+
+| Answer | Why |
+|---|---|
+| `speech_unavailable` | the engine or the voice is missing, or the entry is for another language |
+| `speech_failed`, `reason` `timeout` | not done `fallback_after_s` after the request came in, waiting behind others included |
+| `speech_failed`, `reason` `error` | the engine failed |
+| `speech_failed`, `reason` `paused` | it failed too often lately and was not asked |
+| `speech_busy` | too many wait for the engine |
+| `unknown_speech_entry` | no entry of the service with that id is on; the table may just have changed |
+
+- A voice that is missing is not replaced by another of the same entry: that is what the next entry is for.
+- A display with nobody to ask after an entry says so with `last=1`. The entry then has 15 s and is asked even if it is paused.
+- The service counts the failures (`speech_health.rs`), by entry and language and for all displays together: the third run in a row that fails or takes too long pauses the entry for a minute. After it one text tries it. Success ends the count. Time lost behind others, requests without `entry` and speech prepared ahead count for nothing. A paused entry still gives out what is in the cache.
+- Other settings, other voices or a cleared cache end every pause.
+- The log says when an entry is paused and when it speaks again, never the text.
+
+Settings kept by 0.1.0 to 0.3.0 had one choice of who speaks (`output`) and a voice per language (`voices`) instead. They are read as the table that speaks as they did (`from_former`) and written as a table with the next change; the database's schema stays. An entry of an unknown kind, from a later version, is left out with a line in the log.
+
+The settings API and page still use the former terms (`FormerSettings`). Saving there leaves the table as it is as long as it says the same in these terms, and `off` only switches it off. Another choice or another voice makes the table anew, and what these terms cannot say is lost (the order, entries of one's own, those switched off).
+
+`output` in the status is what comes closest to the table in the former terms; pages opened before an update read it, and `voices`, which is always empty. The displays still go by it (`speaker` and `speechHint` in `ui/src/lib/speech.ts`):
 
 | `output` | Who speaks |
 |---|---|
@@ -99,7 +126,7 @@ Administrators set the speech output for every display on the speech output page
 The browser speaks through the Web Speech API (`browserClip`, its default voice for the language; it may use online voices, which is allowed).
 
 - The click that turns sound on also unlocks it.
-- There is no fallback per announcement when the service is slow or fails.
+- The displays do not ask for an entry yet, so nobody speaks in place of a service that is slow or fails.
 
 ### Pronunciation
 
@@ -114,7 +141,7 @@ The German defaults (`default_pronunciations` in the store) apply until the sett
 
 A display speaks only what its own `say` and the service allow (`spokenKinds`). What a view plays for an event, which events its log shows and which it hands to the view's `onAnnouncement` (every event of its lanes, with its text or none) are `eventSound` and `heardEvents` in `ui/src/lib/views/announce.ts` ([views.md](views.md#the-view-interface)). Off or muted silences the speech only, never tones or the start lights.
 
-When the service speaks, it is always in the voice the service chose for its language, else the language's default (its first Piper model by file name, else eSpeak NG); links and presets carry no voice.
+When the service speaks, it is in the voice of the first entry of the speech table that speaks the display's language; links and presets carry no voice.
 
 Events in `short` are spoken in their short form: the drivers' names but no times, positions or numbers (`shortKinds`, `hasShortForm`, the `spokenText` argument `short`, texts `announce_short.*`). The text notices stay in full.
 

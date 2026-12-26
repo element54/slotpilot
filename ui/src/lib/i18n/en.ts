@@ -3479,7 +3479,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_preset': 'This preset does not exist.',
   'api_error.unknown_voice': 'This voice does not (or no longer) speak this language.',
   'api_error.text_too_long': 'The text is too long for speech output.',
-  'api_error.speech_unavailable': 'The service has no speech output installed.',
+  'api_error.speech_unavailable': 'The service has no voice for this language.',
   'connector_test.page': 'Test connector',
   'connector_test.title': 'Test a connector',
   'connector_test.of_device':
@@ -3710,6 +3710,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.image_too_large':
     'The firmware image is larger than SlotPilot or the controller takes.',
   'api_error.speech_busy': 'Speech output is busy right now.',
+  'api_error.speech_failed': 'The speech output could not speak the text.',
+  'api_error.unknown_speech_entry': 'The speech output has no such entry (any more).',
   'api_error.invalid_backup': 'This file is not a usable SlotPilot backup.',
   'api_error.backup_too_new': 'This backup was made by a newer SlotPilot.',
   'api_error.backup_too_old':

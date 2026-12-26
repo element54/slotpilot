@@ -3523,7 +3523,7 @@ const de = {
   'api_error.unknown_preset': 'Dieses Preset gibt es nicht.',
   'api_error.unknown_voice': 'Diese Stimme gibt es nicht (mehr) für diese Sprache.',
   'api_error.text_too_long': 'Der Text ist zu lang für die Sprachausgabe.',
-  'api_error.speech_unavailable': 'Im Dienst ist keine Sprachausgabe installiert.',
+  'api_error.speech_unavailable': 'Der Dienst hat keine Stimme für diese Sprache.',
   'connector_test.page': 'Connector testen',
   'connector_test.title': 'Connector testen',
   'connector_test.of_device':
@@ -3756,6 +3756,8 @@ const de = {
   'api_error.image_too_large':
     'Das Firmware-Abbild ist größer, als SlotPilot oder die Zentrale annimmt.',
   'api_error.speech_busy': 'Die Sprachausgabe ist gerade ausgelastet.',
+  'api_error.speech_failed': 'Die Sprachausgabe konnte den Text nicht sprechen.',
+  'api_error.unknown_speech_entry': 'Diesen Eintrag der Sprachausgabe gibt es nicht (mehr).',
   'api_error.invalid_backup': 'Diese Datei ist keine brauchbare SlotPilot-Sicherung.',
   'api_error.backup_too_new': 'Diese Sicherung stammt von einem neueren SlotPilot.',
   'api_error.backup_too_old':
