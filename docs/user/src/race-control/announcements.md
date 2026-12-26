@@ -83,7 +83,7 @@ On the **Events** tab:
 
 ## Installing voices
 
-Piper voices are installed on the **Piper voices** tab. There is nothing to save; an open display uses a new voice within a minute:
+Piper voices are installed on the **Piper voices** tab. There is nothing to save; open displays use a new voice at once:
 
 - **From the internet**: click **Load the voice list**, then **Download** beside a voice.
   - The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that.
@@ -96,7 +96,7 @@ Piper voices are installed on the **Piper voices** tab. There is nothing to save
   3. Click **Upload voice**. The language comes from the config.
 - **Installed Piper voices** lists them, each with **Delete**. An entry of the table that names a deleted voice stays, and is skipped until the voice is installed again.
 
-Voices go into the data folder under `voices/<language>/`; models put there by hand are found without a restart. A voice speaks only once Piper itself is installed.
+Voices go into the data folder under `voices/<language>/`; models put there by hand are found within half a minute, without a restart. A voice speaks only once Piper itself is installed.
 
 ## Pronunciation
 

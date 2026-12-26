@@ -96,7 +96,9 @@ Administrators set the speech output for every display on the speech output page
 
 - Storage: `SpeechSettings` in the store's `settings.rs` (setting `speech`: `speak`, `entries` and `fallback_after_s` of the [speech table](#speech-table), `muted` event kinds, `short` event kinds spoken in their short form, `prepare`, `pronunciations`).
 - API: `speech_settings_api.rs` serves `GET`/`PUT /api/settings/speech` (administrators): the settings as stored, with `GET` also the `engines` found and the entries `paused` after errors. The table is checked by `check_entries` (`bad_request`). A Piper voice must speak its entry's language now (`unknown_voice`), unless the stored table has that voice for that language already: a voice that is missing must not keep the other settings from being saved.
-- It is sent in the status's `speech` (`SpeechDto`): the entries that are on, without their voices.
+- It is sent in the status's `speech` (`SpeechDto`): the entries that are on, without their voices but with the languages each has a voice for (`speaks`, `speech_voices.rs`; `null` for the browser). So a display knows from the start whom it need not ask.
+  - `speaks` looks at the languages of the UI (`DISPLAY_LANGUAGES`, held to `i18n.ts` by a test) and those that an entry or a voice is for, as eSpeak NG has no list.
+  - `App` keeps the voices as last read (`refresh_voices`), as the status goes out with every lap. It reads them when one was installed or deleted (`Speech::on_voices_changed`), after a restored backup, and every 30 s for those put into the folder by hand.
 
 #### Speech table
 
@@ -151,21 +153,22 @@ Who speaks it, `EntrySpeaker` in `ui/src/lib/speechEntries.ts` finds out for eac
 
 - **An entry of the service** is asked with `Api.speakEntry`, and the WAV file that comes is played. Any error leads to the next entry. If the service does not answer, or not within a second past the entry's time, its other entries are left out and only the browser is left.
 - **The browser** speaks through the Web Speech API (`browserSound`, its default voice for the language; it may use online voices, which is allowed). It fails with an error or if it has not begun after `fallback_after_s`. The display counts its failures as the service counts those of its own entries: three in a row pause it for a minute.
-- **The last entry that can speak** on this display has 15 s, and the service is told so with `last=1`. Entries after it do not count if they cannot speak here: the browser without speech or paused, or an entry found without a voice.
-- An entry that answered `speech_unavailable` is not asked again for a minute, or until the entries or `fallback_after_s` change.
+- **The last entry that can speak** on this display has 15 s, and the service is told so with `last=1`. Entries after it do not count if they cannot speak here: the browser without speech or paused, or an entry without a voice for the language (`speaks`).
+- An entry without a voice is not asked at all.
+- The answer to a request may be newer than the status: an entry that answered `speech_unavailable` is not asked again for a minute, or until the entries, what they speak or `fallback_after_s` change.
 - No entry begins later than 5 s past the time of one entry (8 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
 - If the browser allows no sound yet, no entry is to blame: none after it is asked, and nothing is counted. The click that turns sound on also unlocks the browser's speech (`unlockBrowserSpeech`).
 - An announcement that a newer one makes needless gives way until it is heard: also while the browser has been told to speak but has not begun (`onbegin` of `Sound.play`).
 - `EntrySpeaker.clip` gives `null` if nobody can speak on this display. Its `onstep` hears how it went with each entry (`EntryStep`).
 
-The view chooser says below the sound settings what to expect (`speechHint` in `ui/src/lib/speech.ts`, texts `view.voice.*`), from the entries for the view's language, the voices of the service (`GET /api/speech/voices`) and whether the chooser's own browser can speak:
+The view chooser says below the sound settings what to expect (`speechHint` in `ui/src/lib/speech.ts`, texts `view.voice.*`), from the entries for the view's language, whether they have a voice (`speaks`) and whether the chooser's own browser can speak:
 
 - `off`: speech is switched off;
 - `browser`: the browser speaks only because the entries before it have no voice;
 - `no_browser`: only the browser is to speak, and it cannot;
 - `none`: nobody can speak, also without an entry for the language.
 
-Otherwise it says nothing, also where the browser is first or alone and speaks. It does not know pauses, nor the voice an entry names, which the status leaves out: an entry whose own voice was deleted counts as speaking while Piper has another for the language.
+Otherwise it says nothing, also where the browser is first or alone and speaks. It does not know pauses.
 
 Events in `short` are spoken in their short form: the drivers' names but no times, positions or numbers (`shortKinds`, `hasShortForm`, the `spokenText` argument `short`, texts `announce_short.*`). The text notices stay in full.
 
@@ -219,8 +222,8 @@ An engine of the service says whether it is ready, which voices it has and how i
 **The entry**, in the store and the service:
 
 5. Add a variant with its settings to `SpeechEntryKind` (`speech_entries.rs`). If the settings need rules, add them to `check_entries` and to `entriesProblem` in `ui/src/lib/speechTable.ts`, with the same test cases. A new kind changes no stored table. An older version leaves such an entry out and logs it.
-6. `SpeechTable::voice` (`speech_table.rs`) says which engine and voice speak for the entry.
-7. `SpeechKind` and `SpeechDto` (`protocol/status.rs`) tell the displays the kind, and nothing else of the entry: they need no login.
+6. `entry_voice` (`speech_voices.rs`) says which engine and voice speak for the entry.
+7. `SpeechKind` and `SpeechDto` (`protocol/status.rs`) tell the displays the kind and the languages with a voice, and nothing else of the entry: they need no login.
 8. `speech_settings_api.rs`: `Engines`, filled by `Speech::engines`, says whether the engine was found. `voices_known` checks the voice an entry names.
 9. Make the API types and the type file for plugins anew ([Types in the UI](users-and-api.md#types-in-the-ui)).
 

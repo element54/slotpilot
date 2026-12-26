@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError } from './api';
+import { ApiError, type Voice } from './api';
 import { translate, type MessageKey, type Params } from './i18n';
 import type { EntryMakers, EntryResult, EntryStep } from './speechEntries';
 import type { SpeechEntry } from './speechTable';
@@ -69,8 +69,16 @@ const saved = (...entries: SpeechEntry[]): SavedSpeech => ({
   fallback_after_s: 3,
 });
 
+const german: Voice = { id: 'de_DE-a', language: 'de', engine: 'piper' };
+const every: Voice = { id: 'espeak-ng', language: null, engine: 'espeak-ng' };
+
 /** Tests `settings` in German: who was asked, and the steps. */
-async function run(settings: SavedSpeech, fails: Record<string, ApiError> = {}, speaks = true) {
+async function run(
+  settings: SavedSpeech,
+  fails: Record<string, ApiError> = {},
+  speaks = true,
+  voices = [german, every],
+) {
   const asked: string[] = [];
   const steps: EntryStep[] = [];
   const sound = () => ({ play: async () => 'spoken' as const, stop: () => {} });
@@ -89,7 +97,7 @@ async function run(settings: SavedSpeech, fails: Record<string, ApiError> = {}, 
       : null,
   };
   const sample = { text: 'Max, 4,59', once: true };
-  await testClip(settings, 'de', sample, make, (step) => steps.push(step)).play();
+  await testClip(settings, voices, 'de', sample, make, (step) => steps.push(step)).play();
   const rows = testRows(settings.entries, 'de', steps, 'over');
   return { asked, rows, results: rows.map((row) => row.result) };
 }
@@ -108,6 +116,9 @@ describe('testClip', () => {
   it('says why nobody is asked', async () => {
     expect((await run(saved(browser), {}, false)).results).toEqual(['no_browser']);
     expect((await run({ ...saved(piper), speak: false })).asked).toEqual([]);
+    const { asked, results } = await run(saved(piper, browser), {}, false, []);
+    expect(asked).toEqual([]);
+    expect(results).toEqual(['unavailable', 'no_browser']);
   });
 });
 

@@ -2,7 +2,7 @@
 // announcements with sample drivers, said by the saved speech table as a
 // display would, and what became of each entry of the table.
 
-import type { SpeechSettingsReply } from './api';
+import type { SpeechSettingsReply, Voice } from './api';
 import { formatNumber } from './format';
 import { languages, translate, type Language, type Translate } from './i18n';
 import { saidOnce } from './prepare';
@@ -17,7 +17,7 @@ import {
   type SpeechTable,
 } from './speechEntries';
 import { entryName, languageName, statusText } from './speechSettings';
-import { entryStatus, type SpeechEntry, type SpeechInstalled } from './speechTable';
+import { entryStatus, speaksOf, type SpeechEntry, type SpeechInstalled } from './speechTable';
 
 /** The drivers of the samples, by lane. */
 const SAMPLE_DRIVERS = ['Anna', 'Max'];
@@ -70,9 +70,18 @@ export function spokenSeconds(ms: number, language: string): string {
 /** The saved settings as the test needs them. */
 export type SavedSpeech = Pick<SpeechSettingsReply, 'speak' | 'entries' | 'fallback_after_s'>;
 
-/** The table a display gets of the settings: the entries that are on. */
-export function displayTable(saved: SavedSpeech): SpeechTable {
-  return { ...saved, entries: saved.entries.filter((entry) => entry.on) };
+/** The table a display gets of the settings: the entries that are on, with
+ * the languages each has one of `voices` for. */
+export function displayTable(saved: SavedSpeech, voices: Voice[]): SpeechTable {
+  const entries = saved.entries
+    .filter((entry) => entry.on)
+    .map((entry) => ({
+      id: entry.id,
+      kind: entry.kind,
+      language: entry.language,
+      speaks: speaksOf(entry, voices),
+    }));
+  return { ...saved, entries };
 }
 
 /** `sample` said by the saved table as a display just opened says it: it
@@ -80,18 +89,20 @@ export function displayTable(saved: SavedSpeech): SpeechTable {
  * each entry asked, also where nobody can speak on this display. */
 export function testClip(
   saved: SavedSpeech,
+  voices: Voice[],
   language: Language,
   sample: Sample,
   make: EntryMakers,
   onstep: (step: EntryStep) => void,
 ): Clip {
-  const table = displayTable(saved);
+  const table = displayTable(saved, voices);
   const clip = new EntrySpeaker(make).clip({ table, language, ...sample }, onstep);
   if (clip !== null) return clip;
   return {
-    // Only the browser was to speak, and it cannot.
     play: async () => {
-      for (const entry of entriesFor(table, language)) onstep({ entry, result: 'no_browser' });
+      for (const entry of entriesFor(table, language)) {
+        onstep({ entry, result: entry.kind === 'browser' ? 'no_browser' : 'unavailable' });
+      }
     },
     stop: () => {},
   };

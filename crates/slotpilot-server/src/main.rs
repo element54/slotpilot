@@ -116,6 +116,7 @@ mod speech_programs;
 mod speech_queue;
 mod speech_settings_api;
 mod speech_table;
+mod speech_voices;
 mod statistics_api;
 #[cfg(test)]
 mod test_support;
@@ -203,6 +204,10 @@ const IMPORT_UPLOADS_INTERVAL: Duration = Duration::from_secs(300);
 
 /// How often to look whether the sign-up closed by itself.
 const SIGNUP_INTERVAL: Duration = Duration::from_secs(15);
+
+/// How often the folder of the Piper voices is looked through for voices put
+/// there or removed by hand.
+const VOICES_INTERVAL: Duration = Duration::from_secs(30);
 
 /// How often expired entries of the log of commands are removed.
 const EXPIRE_INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -542,6 +547,16 @@ async fn run(
         let app = app.clone();
         move || app.speech_settings()
     });
+    // Which entries have a voice, for the status. A voice installed or
+    // deleted shows at once, one put into the folder by hand within a while.
+    app.follow_voices({
+        let speech = speech.clone();
+        move || speech.voices()
+    });
+    speech.on_voices_changed({
+        let app = app.clone();
+        move || app.refresh_voices()
+    });
     // Announcements without times, prepared ahead in the background.
     let preparer = Preparer::start(speech_table.clone(), app.data_dir());
 
@@ -672,6 +687,17 @@ async fn run(
             interval.tick().await;
             let app = signup_app.clone();
             let _ = tokio::task::spawn_blocking(move || app.refresh_signups()).await;
+        }
+    });
+
+    let voices_app = app.clone();
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(VOICES_INTERVAL);
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            let app = voices_app.clone();
+            let _ = tokio::task::spawn_blocking(move || app.refresh_voices()).await;
         }
     });
 

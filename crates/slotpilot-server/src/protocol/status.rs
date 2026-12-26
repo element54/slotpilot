@@ -5,6 +5,8 @@ use slotpilot_store::speech_entries::former_output;
 use slotpilot_store::{SpeechEntryKind, SpeechSettings};
 
 use super::*;
+use crate::speech_engine::Voice;
+use crate::speech_voices::speaks;
 
 /// What changes rarely, as the message `status`: sent to every client on
 /// connecting, whenever something in it changes, and again to a client
@@ -189,6 +191,11 @@ pub struct SpeechEntryNotice {
     /// The only language it speaks; `null`: every one it can.
     #[schema(required = true)]
     pub language: Option<String>,
+    /// The languages it has a voice for now, by their codes; a display need
+    /// not ask it for another of the languages displays have. `null` for the
+    /// browser: only the display knows.
+    #[schema(required = true)]
+    pub speaks: Option<Vec<String>>,
 }
 
 /// What speaks: Piper or eSpeak NG of the service, or the display's
@@ -201,8 +208,10 @@ pub enum SpeechKind {
     Browser,
 }
 
-impl From<&SpeechSettings> for SpeechDto {
-    fn from(settings: &SpeechSettings) -> Self {
+impl SpeechDto {
+    /// `settings` as the displays need them, with the `voices` that can speak
+    /// now.
+    pub fn new(settings: &SpeechSettings, voices: &[Voice]) -> Self {
         let entries = settings.entries.iter().filter(|entry| entry.on);
         SpeechDto {
             speak: settings.speak,
@@ -215,6 +224,7 @@ impl From<&SpeechSettings> for SpeechDto {
                         SpeechEntryKind::Browser => SpeechKind::Browser,
                     },
                     language: entry.language.clone(),
+                    speaks: speaks(entry, &settings.entries, voices),
                 })
                 .collect(),
             fallback_after_s: settings.fallback_after_s,

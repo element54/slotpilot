@@ -5,7 +5,6 @@
 // `speechEntries.ts`. Announcements play one after the other, never on top
 // of each other.
 
-import { voicesFor, type Voice } from './api';
 import { limits } from './limits';
 import { formatNumber } from './format';
 import { changeIn } from './teams';
@@ -13,7 +12,7 @@ import { announcementText } from './announcements';
 import type { Language, MessageKey, Params } from './i18n';
 import { spokenDriver } from './lanes';
 import type { Announcement, SessionKind, SpeechSettings } from './protocol';
-import { entriesFor } from './speechEntries';
+import { entriesFor, hasVoice } from './speechEntries';
 import { speedOf } from './timing';
 
 /** The longest text the service speaks, as `MAX_TEXT_CHARS` in the
@@ -419,17 +418,12 @@ export function browserClip(
  *   a voice;
  * - `no_browser`: only the browser is to speak, and it cannot;
  * - `none`: nobody can speak;
- * - `null`: nothing, the first who can speak is meant to, or it depends on
- *   what is not known yet.
+ * - `null`: nothing, the first who can speak is meant to.
  *
- * `voices` are those of the service (`null`: not known yet),
- * `browserSpeaks` is whether the browser can speak at all. The settings do
- * not name the voice of an entry, so one whose own voice was deleted counts
- * as speaking while its engine has another for the language. */
+ * `browserSpeaks` is whether the browser can speak at all. */
 export function speechHint(
   table: SpeechSettings | null,
   language: string,
-  voices: Voice[] | null,
   browserSpeaks: boolean,
 ): 'off' | 'none' | 'browser' | 'no_browser' | null {
   if (table === null) return null;
@@ -441,8 +435,7 @@ export function speechHint(
       if (browserSpeaks) return voiceMissing ? 'browser' : null;
       continue;
     }
-    if (voices === null) return null;
-    if (voicesFor(voices, language).some((voice) => voice.engine === entry.kind)) return null;
+    if (hasVoice(entry, language)) return null;
     voiceMissing = true;
   }
   return entries.length > 0 && !voiceMissing ? 'no_browser' : 'none';

@@ -16,6 +16,7 @@ import {
   piperVoices,
   placesOfVoice,
   serviceVoice,
+  speaksOf,
   tableWarnings,
   trialOf,
   withKind,
@@ -233,6 +234,16 @@ describe('entryVoice', () => {
     expect(entryVoice(piper('a', 'de'), 'en', voices)).toBeNull();
     expect(entryVoice(piper('a', null), 'fr', voices)).toBeNull();
     expect(entryVoice(browser(), 'de', voices)).toBeNull();
+  });
+});
+
+describe('speaksOf', () => {
+  it('has the languages of the displays with a voice', () => {
+    const voices = [eva, siwis, ng];
+    expect(speaksOf(piper('a', null), voices)).toEqual(['de']);
+    expect(speaksOf(piper('a', 'de', 'gone'), voices)).toEqual([]);
+    expect(speaksOf(espeak('a'), voices)).toEqual(['de', 'en']);
+    expect(speaksOf(browser(), voices)).toBeNull();
   });
 });
 

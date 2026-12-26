@@ -172,6 +172,13 @@ export function entryVoice(entry: SpeechEntry, language: string, voices: Voice[]
   return voicesFor(voices, language).find((voice) => voice.engine === entry.kind) ?? null;
 }
 
+/** The languages of the displays that `entry` has a voice for, as the status
+ * tells them (`speaks`); `null` for the browser. */
+export function speaksOf(entry: SpeechEntry, voices: Voice[]): string[] | null {
+  if (entry.kind === 'browser') return null;
+  return languages.filter((language) => entryVoice(entry, language, voices) !== null);
+}
+
 /** What a new entry begins as in its form: Piper in the UI's `language`,
  * else the first the table does not have yet. */
 export function newDraft(entries: readonly SpeechEntry[], language: string): EntryDraft {

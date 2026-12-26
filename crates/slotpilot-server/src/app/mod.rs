@@ -49,6 +49,7 @@ use crate::session::{
     ButtonPress, Command, ResultChange, Session, SessionError, SetupChoices, UnsavedLaps,
     heat_index,
 };
+use crate::speech_engine::Voice;
 
 mod backup;
 mod commands;
@@ -138,6 +139,11 @@ pub struct App {
     /// What the displays speak, as administrators set it; kept in the
     /// database.
     speech: Arc<Mutex<SpeechSettings>>,
+    /// The voices that can speak, as last read: the status goes out too
+    /// often to look for them each time.
+    voices: Arc<Mutex<Vec<Voice>>>,
+    /// Reads them. Held meanwhile, so what is kept is what was read last.
+    read_voices: Arc<Mutex<Option<ReadVoices>>>,
     /// The status last sent to every browser, as JSON; sent again only
     /// when it changes.
     status_sent: Arc<Mutex<Option<String>>>,
@@ -180,6 +186,9 @@ pub struct App {
     /// The replay race control plays on every display, if any.
     replay: Arc<Mutex<Option<ReplayPlayer>>>,
 }
+
+/// Gives the voices that can speak now.
+type ReadVoices = Box<dyn Fn() -> Vec<Voice> + Send + Sync>;
 
 /// A series table for the winner screen: the run, the results stamp it
 /// was worked out at, and the table (none if the run counts for no
@@ -259,6 +268,8 @@ impl App {
             lights_switched: Arc::default(),
             power_test: Arc::default(),
             speech: Arc::default(),
+            voices: Arc::default(),
+            read_voices: Arc::default(),
             status_sent: Arc::default(),
             backup_busy: Arc::default(),
             race_ended: Arc::default(),

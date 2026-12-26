@@ -265,6 +265,8 @@ struct Inner {
     clearing: Mutex<()>,
     /// Counts how often the cache was cleared.
     voices_revision: AtomicU64,
+    /// Told after that.
+    on_voices_changed: OnceLock<Box<dyn Fn() + Send + Sync>>,
     max_pending: usize,
     max_cache_files: usize,
     max_once_files: usize,
@@ -336,6 +338,7 @@ impl Speech {
                 parts: Arc::default(),
                 clearing: Mutex::new(()),
                 voices_revision: AtomicU64::new(0),
+                on_voices_changed: OnceLock::new(),
                 max_pending: MAX_PENDING,
                 max_cache_files: MAX_CACHE_FILES,
                 max_once_files: MAX_ONCE_FILES,
@@ -405,15 +408,27 @@ impl Speech {
     /// removed: a voice of the same name may speak differently now. Waits
     /// for the syntheses under way; none begins meanwhile.
     pub fn forget_cache(&self) {
-        let _clearing = self.inner.clearing.lock_or_recover();
-        let engines = self.inner.engines.iter();
-        let _holds: Vec<_> = engines.map(|slot| slot.queue.hold()).collect();
-        match fs::remove_dir_all(&self.inner.cache_dir) {
-            Ok(()) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => tracing::warn!("cannot clear the speech cache: {error}"),
+        {
+            let _clearing = self.inner.clearing.lock_or_recover();
+            let engines = self.inner.engines.iter();
+            let _holds: Vec<_> = engines.map(|slot| slot.queue.hold()).collect();
+            match fs::remove_dir_all(&self.inner.cache_dir) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => tracing::warn!("cannot clear the speech cache: {error}"),
+            }
+            self.inner.voices_revision.fetch_add(1, Ordering::SeqCst);
         }
-        self.inner.voices_revision.fetch_add(1, Ordering::SeqCst);
+        if let Some(listener) = self.inner.on_voices_changed.get() {
+            listener();
+        }
+    }
+
+    /// Calls `listener` from now on when the voices may be others
+    /// ([`forget_cache`](Self::forget_cache)); only the first listener given
+    /// counts.
+    pub fn on_voices_changed(&self, listener: impl Fn() + Send + Sync + 'static) {
+        let _ = self.inner.on_voices_changed.set(Box::new(listener));
     }
 
     /// Stops the engines at work for good, waiting for their end at most
@@ -453,15 +468,6 @@ impl Speech {
     pub fn voices(&self) -> Vec<Voice> {
         let engines = self.inner.engines.iter();
         engines.flat_map(|slot| slot.engine.voices()).collect()
-    }
-
-    /// The voice of `engine` that speaks `language`: just the one with this
-    /// `id`, or without one the engine's default.
-    pub fn voice(&self, engine: Engine, language: &str, id: Option<&str>) -> Option<Voice> {
-        let voices = self.slot(engine)?.engine.voices();
-        voices
-            .into_iter()
-            .find(|voice| voice.speaks(language) && id.is_none_or(|id| id == voice.id))
     }
 
     /// The voice that speaks `language`: `requested` if it can, else the

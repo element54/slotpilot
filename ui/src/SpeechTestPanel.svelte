@@ -92,6 +92,7 @@
     unlockBrowserSpeech(synth);
     const clip = testClip(
       saved,
+      installed.voices,
       spoken,
       sample,
       {

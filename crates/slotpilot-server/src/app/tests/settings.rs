@@ -38,9 +38,9 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
         json!({
             "speak": true,
             "entries": [
-                {"id": "piper", "kind": "piper", "language": null},
-                {"id": "espeak-ng", "kind": "espeak-ng", "language": null},
-                {"id": "browser", "kind": "browser", "language": null},
+                {"id": "piper", "kind": "piper", "language": null, "speaks": []},
+                {"id": "espeak-ng", "kind": "espeak-ng", "language": null, "speaks": []},
+                {"id": "browser", "kind": "browser", "language": null, "speaks": null},
             ],
             "fallback_after_s": 3,
             "muted": [], "short": [], "prepare": true, "output": "auto", "voices": {},
@@ -68,9 +68,9 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
         json!({
             "speak": true,
             "entries": [
-                {"id": "espeak-ng-de", "kind": "espeak-ng", "language": "de"},
-                {"id": "piper", "kind": "piper", "language": null},
-                {"id": "espeak-ng", "kind": "espeak-ng", "language": null},
+                {"id": "espeak-ng-de", "kind": "espeak-ng", "language": "de", "speaks": []},
+                {"id": "piper", "kind": "piper", "language": null, "speaks": []},
+                {"id": "espeak-ng", "kind": "espeak-ng", "language": null, "speaks": []},
             ],
             "fallback_after_s": 5,
             "muted": ["fastest_lap"], "short": ["finished"], "prepare": false,
@@ -81,4 +81,64 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
     let (app, _events) = app_on(&folder, db);
     assert_eq!(app.speech_settings(), settings);
     assert_eq!(status(&app)["speech"]["output"], "server");
+}
+
+#[test]
+fn the_displays_hear_which_entries_have_a_voice() {
+    use crate::speech::tests::{add_voice, speech};
+
+    let folder = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+    let (app, _events) = app_on(&folder, db);
+    let (speech, _, voices) = speech(true, true);
+    add_voice(voices.path(), "de", "de_DE-a");
+    app.follow_voices({
+        let speech = speech.clone();
+        move || speech.voices()
+    });
+    speech.on_voices_changed({
+        let app = app.clone();
+        move || app.refresh_voices()
+    });
+    let speaks = |status: &Value| {
+        let entries = status["speech"]["entries"].as_array().unwrap();
+        let speaks: Vec<_> = entries
+            .iter()
+            .map(|entry| entry["speaks"].clone())
+            .collect();
+        json!(speaks)
+    };
+    assert_eq!(speaks(&status(&app)), json!([["de"], ["de", "en"], null]));
+
+    // A voice installed or deleted: the service clears the cache.
+    let mut updates = app.subscribe();
+    let mut sent = || {
+        let message: Value = serde_json::from_str(&updates.try_recv().unwrap()).unwrap();
+        assert_eq!(message["type"], "status");
+        speaks(&message)
+    };
+    add_voice(voices.path(), "en", "en_GB-a");
+    speech.forget_cache();
+    assert_eq!(sent(), json!([["de", "en"], ["de", "en"], null]));
+    // One put there by hand is found the next time it looks.
+    add_voice(voices.path(), "fr", "fr_FR-a");
+    app.refresh_voices();
+    assert_eq!(
+        sent(),
+        json!([["de", "en", "fr"], ["de", "en", "fr"], null])
+    );
+    app.refresh_voices();
+    speech.forget_cache();
+    assert!(updates.try_recv().is_err(), "nothing changed");
+
+    let settings = SpeechSettings {
+        entries: from_former(
+            SpeechOutput::Server,
+            &[("de".to_owned(), "gone".to_owned())].into(),
+        )
+        .1,
+        ..SpeechSettings::default()
+    };
+    app.set_speech_settings(settings).unwrap();
+    assert_eq!(speaks(&status(&app))[0], json!([]), "the voice is missing");
 }

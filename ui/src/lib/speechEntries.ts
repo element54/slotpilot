@@ -48,7 +48,8 @@ export interface EntryMakers {
 /** How it went with an entry:
  *
  * - `spoken`: it spoke;
- * - `unavailable`: no program or voice for the language;
+ * - `unavailable`: no program or voice for the language, which the status
+ *   says without asking (then `ms` is missing);
  * - `timeout`, `error`, `paused` (after errors), `busy`: as the service or,
  *   for the browser, the display says;
  * - `unknown`: the table has just changed;
@@ -77,7 +78,7 @@ export type EntryResult =
 
 /** How it went with one entry of a walk. */
 export interface EntryStep {
-  entry: SpeechEntry;
+  entry: Omit<SpeechEntry, 'speaks'>;
   result: EntryResult;
   /** How long the service took to answer, or the browser to begin or fail;
    * missing if it was not asked. */
@@ -140,7 +141,8 @@ export class EntrySpeaker {
   clip(saying: Saying, onstep: (step: EntryStep) => void = () => {}): Clip | null {
     const entries = entriesFor(saying.table, saying.language);
     const standing = this.#standing(saying);
-    if (!entries.some((entry) => cannotSpeak(entry, this.#make, standing) === null)) {
+    const { language } = saying;
+    if (!entries.some((entry) => cannotSpeak(entry, language, this.#make, standing) === null)) {
       return null;
     }
     return new EntryWalk(entries, saying, this.#make, standing, onstep);
@@ -162,14 +164,22 @@ export class EntrySpeaker {
   }
 }
 
+/** Whether the service has a voice for its entry `entry` in `language`, as
+ * the status says; never for the browser's. */
+export function hasVoice(entry: SpeechEntry, language: string): boolean {
+  return entry.speaks?.includes(language) ?? false;
+}
+
 /** Why `entry` is not worth asking on this display; `null`: it is. */
 function cannotSpeak(
   entry: SpeechEntry,
+  language: string,
   make: EntryMakers,
   standing: Standing,
 ): 'no_browser' | 'unavailable' | null {
   if (entry.kind === 'browser') return make.browser === null ? 'no_browser' : null;
-  return standing.unavailable(entry.id) ? 'unavailable' : null;
+  // The answer to a request may be newer than the status.
+  return !hasVoice(entry, language) || standing.unavailable(entry.id) ? 'unavailable' : null;
 }
 
 /** What a failed request says about the entry. */
@@ -270,7 +280,7 @@ class EntryWalk implements Clip {
 
   #why(entry: SpeechEntry) {
     if (this.#offline && entry.kind !== 'browser') return 'network';
-    return cannotSpeak(entry, this.#make, this.#standing);
+    return cannotSpeak(entry, this.#saying.language, this.#make, this.#standing);
   }
 
   async #go() {

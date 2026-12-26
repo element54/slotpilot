@@ -131,7 +131,7 @@ fn a_restored_backup_brings_its_speech_settings() {
     let speech = status(&app)["speech"].clone();
     assert_eq!(
         speech["entries"],
-        json!([{"id": "browser", "kind": "browser", "language": null}])
+        json!([{"id": "browser", "kind": "browser", "language": null, "speaks": null}])
     );
     let entries = app.speech_settings().entries;
     let ids: Vec<_> = entries.iter().map(|entry| entry.id.as_str()).collect();

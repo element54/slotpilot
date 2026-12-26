@@ -69,7 +69,7 @@ impl Session {
             control_unit: None,
             power_bypassed: false,
         };
-        let speech = SpeechDto::from(&slotpilot_store::SpeechSettings::default());
+        let speech = SpeechDto::new(&slotpilot_store::SpeechSettings::default(), &[]);
         self.status(&[(self.track.main_device().id, link)], speech)
     }
 }

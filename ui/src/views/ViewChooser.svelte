@@ -50,7 +50,6 @@
     type Me,
     type Preset,
     type ThemeSummary,
-    type Voice,
   } from '../lib/api';
   import { browserSynth, speechHint } from '../lib/speech';
   import { labelText, languages, type Language, type Translate } from '../lib/i18n';
@@ -229,19 +228,8 @@
     return known === undefined ? null : nameOfTheme(known, t);
   });
 
-  /** The voices of the service; `null` while loading. */
-  let voices = $state<Voice[] | null>(null);
-  $effect(() => {
-    api.voices().then(
-      (list) => (voices = list),
-      () => (voices = []),
-    );
-  });
-
   /** What to say about the speech of the view, in the language it speaks. */
-  const voiceHint = $derived(
-    speechHint(speech, language ?? uiLanguage, voices, browserSynth() !== null),
-  );
+  const voiceHint = $derived(speechHint(speech, language ?? uiLanguage, browserSynth() !== null));
 
   // Presets: anyone lists and opens them; race control and administrators
   // save, change and delete them.

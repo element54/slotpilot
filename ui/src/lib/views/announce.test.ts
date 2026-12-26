@@ -28,7 +28,7 @@ const makers = (speaks = true, said: Saying[] = []): ViewSoundMakers => ({
 
 const speech: SpeechSettings = {
   speak: true,
-  entries: [{ id: 'piper', kind: 'piper', language: null }],
+  entries: [{ id: 'piper', kind: 'piper', language: null, speaks: ['de', 'en'] }],
   fallback_after_s: 3,
   output: 'auto',
   muted: [],

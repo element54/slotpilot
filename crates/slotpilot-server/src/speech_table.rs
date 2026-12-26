@@ -13,13 +13,14 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use slotpilot_core::LockExt;
-use slotpilot_store::{SpeechEntry, SpeechEntryKind, SpeechSettings};
+use slotpilot_store::{SpeechEntryKind, SpeechSettings};
 
 use crate::speech::{Failure, FailureReason, Keep, Speech, SpeechError, checked};
-use crate::speech_engine::{Engine, Voice};
+use crate::speech_engine::Voice;
 use crate::speech_health::{Change, Health, Paused, Verdict};
 use crate::speech_late::{Late, LateText};
 use crate::speech_queue::{Caller, Patience};
+use crate::speech_voices::entry_voice;
 
 /// How long the last entry a display can ask may take, in seconds: nobody
 /// would speak in its place.
@@ -143,20 +144,6 @@ impl SpeechTable {
         self.record().late.done(text, made, Instant::now());
     }
 
-    /// The voice that speaks for `entry` in `language`; `None` if none can,
-    /// or the browser does.
-    fn voice(&self, entry: &SpeechEntry, language: &str) -> Option<Voice> {
-        if entry.language.as_deref().is_some_and(|own| own != language) {
-            return None;
-        }
-        let (engine, id) = match &entry.kind {
-            SpeechEntryKind::Piper { voice } => (Engine::Piper, voice.as_deref()),
-            SpeechEntryKind::EspeakNg => (Engine::EspeakNg, None),
-            SpeechEntryKind::Browser => return None,
-        };
-        self.speech().voice(engine, language, id)
-    }
-
     /// The WAV file in which an entry says a text. Blocks until it is there
     /// or the time for the entry is up.
     pub fn speak(&self, request: &Request) -> Result<PathBuf, SpeechError> {
@@ -176,8 +163,8 @@ impl SpeechTable {
             .find(|entry| entry.id == request.entry)
             .filter(|entry| entry.on && entry.kind != SpeechEntryKind::Browser)
             .ok_or(SpeechError::UnknownEntry)?;
-        let voice = self
-            .voice(entry, language)
+        let voice = entry_voice(entry, language, &self.speech().voices())
+            .cloned()
             .ok_or(SpeechError::Unavailable)?;
         if let Some(path) = self.speech().finished(&voice, language, text, keep)? {
             return Ok(path);
@@ -274,10 +261,11 @@ impl SpeechTable {
             Some(_) => Vec::new(),
             None => self.settings().entries,
         };
+        let voices = self.speech().voices();
         let voice = entries
             .iter()
             .filter(|entry| entry.on)
-            .find_map(|entry| self.voice(entry, language))
+            .find_map(|entry| entry_voice(entry, language, &voices).cloned())
             .or_else(|| self.speech().choose(language, voice))
             .ok_or(SpeechError::Unavailable)?;
         let speech = self.speech();
@@ -298,13 +286,14 @@ impl SpeechTable {
     /// comes first.
     pub fn voice_to_prepare(&self, language: &str) -> Option<Voice> {
         let settings = self.settings();
+        let voices = self.speech().voices();
         let mut entries = settings.entries.iter().filter(|entry| {
             settings.speak && entry.on && entry.language.as_deref().is_none_or(|l| l == language)
         });
         entries
             .find_map(|entry| match entry.kind {
                 SpeechEntryKind::Browser => Some(None),
-                _ => self.voice(entry, language).map(Some),
+                _ => entry_voice(entry, language, &voices).cloned().map(Some),
             })
             .flatten()
     }
@@ -320,10 +309,12 @@ pub mod tests {
     use std::fs;
     use std::thread::{JoinHandle, spawn};
 
+    use slotpilot_store::SpeechEntry;
     use slotpilot_store::speech_entries::default_entries;
 
     use super::*;
     use crate::speech::tests::{Steps, add_voice, step_speech, until};
+    use crate::speech_engine::Engine;
 
     /// A table on settings that the test changes. Its entries have a minute,
     /// so only a test that wants it runs out of time.

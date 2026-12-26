@@ -11,7 +11,12 @@ const entry = (
   id: string,
   kind: SpeechEntry['kind'] = 'piper',
   language: string | null = null,
-): SpeechEntry => ({ id, kind, language });
+  speaks: string[] | null = kind === 'browser'
+    ? null
+    : language === null
+      ? ['de', 'en']
+      : [language],
+): SpeechEntry => ({ id, kind, language, speaks });
 
 const piper = entry('piper');
 const espeak = entry('espeak', 'espeak-ng');
@@ -177,6 +182,7 @@ describe('EntrySpeaker', () => {
     expect(d.clip(table([browser]))).toBeNull();
     expect(d.clip(table([entry('en', 'piper', 'en')]))).toBeNull();
     expect(d.clip(table([piper], { speak: false }))).toBeNull();
+    expect(d.clip(table([entry('piper', 'piper', null, ['en'])]))).toBeNull();
   });
 
   it.each([
@@ -261,6 +267,19 @@ describe('the last entry that can speak', () => {
     expect(await lasts(display(), [piper, entry('en', 'espeak-ng', 'en')])).toEqual([
       'ask piper a last',
     ]);
+  });
+
+  it('is the one before an entry without a voice for the language, from the first time', async () => {
+    const english = entry('espeak', 'espeak-ng', null, ['en']);
+    const d = display();
+    d.answers.set('piper', { error: failed('timeout') });
+    expect(await lasts(d, [piper, english])).toEqual(['ask piper a last']);
+    expect(await d.say(table([entry('gone', 'piper', 'de', []), piper, browser]))).toEqual([
+      'gone unavailable',
+      'piper timeout',
+      'browser spoken',
+    ]);
+    expect(d.done()).not.toContain('ask gone a');
   });
 
   it('is the one before an entry found without a voice', async () => {
@@ -353,6 +372,15 @@ describe('what a display remembers', () => {
     expect(d.done()).not.toContain('ask piper a');
     await d.say(table([piper, espeak, browser]), 100);
     expect(d.done()).toContain('ask piper a');
+  });
+
+  it('asks an entry at once that got a voice', async () => {
+    const d = display();
+    d.answers.set('piper', { error: new ApiError('speech_unavailable') });
+    await d.say(table([piper, espeak]), 100);
+    await d.say(table([entry('piper', 'piper', null, []), espeak]), 100);
+    d.answers.set('piper', {});
+    expect(await d.say(table([piper, espeak]), 100)).toEqual(['piper spoken']);
   });
 
   it('pauses the browser for a minute after three failures in a row', async () => {

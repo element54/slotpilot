@@ -280,7 +280,7 @@ What may sound different:
 
 - **On a slow computer**, such as a Raspberry Pi, the next entry may speak lap times in another voice. An entry now has 3 seconds; before, a display waited up to 15 seconds and nobody else spoke. If that happens often, raise **Next entry speaks after (seconds)**. Announcements prepared ahead are not affected.
 - **When Piper or eSpeak NG fails**, the next entry speaks. Before, the display stayed silent.
-- **A voice you install** speaks on open displays within a minute. Before, they had to be loaded again.
+- **A voice you install** speaks on open displays at once. Before, they had to be loaded again.
 - **After Off**: 0.3.0 did not keep who had spoken before. Once you switch **Speak announcements** on, the whole table speaks, the browser last. Switch off the entries you do not want.
 
 Reload the displays that were open during the update. Until then they go on speaking, but never turn to the next entry.
@@ -292,5 +292,5 @@ Programs that talk to SlotPilot's [API](../reference/api.md) may need changes if
 - **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors.
 - **Deleting a voice** no longer changes the speech settings: an entry that names it stays.
 - **`GET /api/speech`** takes `entry`, the entry of the table that is to speak. If the speech program fails or takes too long, the error is [`speech_failed`](../reference/errors.md#speech_failed) (503) instead of `internal` (500).
-- **The status** has `speak`, `entries` and `fallback_after_s` in `speech`. `output` and `voices` are still there for pages opened before the update, but deprecated: `output` is only what comes closest to the table, and `voices` is always empty.
+- **The status** has `speak`, `entries` and `fallback_after_s` in `speech`. `speaks` of an entry lists the languages it has a voice for. `output` and `voices` are still there for pages opened before the update, but deprecated: `output` is only what comes closest to the table, and `voices` is always empty.
 - **`PUT /api/speech/prepare`** still takes a `voice` for each text, but no longer goes by it.

@@ -3,6 +3,7 @@
 use slotpilot_store::{SpeechEntry, SpeechEntryKind, SpeechSettings};
 
 use super::*;
+use crate::speech_engine::{Engine, Voice};
 
 /// A speech entry: a certain one of Piper for German only, any other for
 /// every language.
@@ -77,22 +78,30 @@ fn writes_the_status() {
                 power_bypassed: false,
             },
         ],
-        speech: SpeechDto::from(&SpeechSettings {
-            entries: vec![
-                speech_entry(
-                    "piper-de",
-                    true,
-                    SpeechEntryKind::Piper {
-                        voice: Some("de_DE-thorsten-medium".into()),
-                    },
-                ),
-                speech_entry("espeak-ng", false, SpeechEntryKind::EspeakNg),
-                speech_entry("browser", true, SpeechEntryKind::Browser),
-            ],
-            muted: ["lap_completed".to_owned()].into(),
-            short: ["fastest_lap".to_owned()].into(),
-            ..SpeechSettings::default()
-        }),
+        speech: SpeechDto::new(
+            &SpeechSettings {
+                entries: vec![
+                    speech_entry(
+                        "piper-de",
+                        true,
+                        SpeechEntryKind::Piper {
+                            voice: Some("de_DE-thorsten-medium".into()),
+                        },
+                    ),
+                    speech_entry("espeak-ng", false, SpeechEntryKind::EspeakNg),
+                    speech_entry("browser", true, SpeechEntryKind::Browser),
+                ],
+                muted: ["lap_completed".to_owned()].into(),
+                short: ["fastest_lap".to_owned()].into(),
+                ..SpeechSettings::default()
+            },
+            &[Voice {
+                id: "de_DE-thorsten-medium".into(),
+                language: Some("de".into()),
+                engine: Engine::Piper,
+                model: None,
+            }],
+        ),
         recovery: Some(RecoveryDto {
             kind: SessionKind::Race,
             track: "Home".into(),
@@ -201,8 +210,8 @@ fn writes_the_status() {
             "speech": {
                 "speak": true,
                 "entries": [
-                    {"id": "piper-de", "kind": "piper", "language": "de"},
-                    {"id": "browser", "kind": "browser", "language": null}
+                    {"id": "piper-de", "kind": "piper", "language": "de", "speaks": ["de"]},
+                    {"id": "browser", "kind": "browser", "language": null, "speaks": null}
                 ],
                 "fallback_after_s": 3,
                 "muted": ["lap_completed"],

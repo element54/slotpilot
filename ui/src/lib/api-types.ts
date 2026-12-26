@@ -14492,6 +14492,12 @@ export interface components {
       kind: components['schemas']['SpeechKind'];
       /** @description The only language it speaks; `null`: every one it can. */
       language: string | null;
+      /**
+       * @description The languages it has a voice for now, by their codes; a display need
+       *     not ask it for another of the languages displays have. `null` for the
+       *     browser: only the display knows.
+       */
+      speaks: string[] | null;
     };
     /**
      * @description What speaks: Piper or eSpeak NG of the service, or the display's

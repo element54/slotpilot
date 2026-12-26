@@ -31,6 +31,32 @@ impl App {
         Ok(())
     }
 
+    /// Asks `read` from now on for the voices that can speak.
+    pub fn follow_voices(&self, read: impl Fn() -> Vec<Voice> + Send + Sync + 'static) {
+        *self.read_voices.lock_or_recover() = Some(Box::new(read));
+        self.refresh_voices();
+    }
+
+    /// Reads which voices can speak, and tells every display if that
+    /// changed: after a voice was installed or deleted, and now and then,
+    /// since voices may be put into their folder by hand.
+    pub fn refresh_voices(&self) {
+        let read = self.read_voices.lock_or_recover();
+        let Some(read) = read.as_ref() else {
+            return;
+        };
+        let voices = read();
+        let changed = {
+            let mut current = self.voices.lock_or_recover();
+            let changed = *current != voices;
+            *current = voices;
+            changed
+        };
+        if changed {
+            self.publish_status();
+        }
+    }
+
     /// The extension packages of the data folder.
     pub fn extensions(&self) -> &Extensions {
         &self.extensions

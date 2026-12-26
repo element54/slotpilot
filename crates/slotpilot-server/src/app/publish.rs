@@ -94,7 +94,7 @@ impl App {
         let links = self.link_statuses();
         let speech = {
             let speech = self.speech.lock_or_recover();
-            SpeechDto::from(&*speech)
+            SpeechDto::new(&speech, &self.voices.lock_or_recover())
         };
         let mut status = self.session().status(&links, speech);
         status.backup = *self.backup_notice.lock_or_recover();
