@@ -82,6 +82,7 @@ pnpm gen:api                 # make src/lib/api-types.ts from ../schemas/openapi
 pnpm gen:plugin-types        # make public/slotpilot-plugin.d.ts, the type file for plugins, from the UI's code
 pnpm screenshots [<filter>]  # handbook and README pictures (builds the UI and the service, by hand only)
 pnpm viewshots <folder>      # pictures of every race view and certificate design outside the repo; `pnpm viewshots compare <a> <b> <diff>` compares two runs
+pnpm sizecheck <folder> [B,A]  # pictures and layout checks of the pages at common screen sizes, by tier (building.md)
 pnpm update-test <folder>    # the check before a release: the last release's data updated to this version (releasing.md)
 pnpm rule-check              # the check before a release: requirement IDs, private paths, UI texts
 pnpm soak <folder>           # the check before a release: a long simulated race with a restart, measured
@@ -112,7 +113,7 @@ Run the app, from the repo root: `pnpm --dir ui build`, then `cargo run -p slotp
 Guides:
 
 - `getting-started.md`: tools, clone, first build, the service with a scratch data folder, the simulator, hot reload.
-- `building.md`: release builds, screenshots and viewshots, packages, the online docs.
+- `building.md`: release builds, screenshots, viewshots, the check of the screen sizes, packages, the online docs.
 - `testing.md`: test layers and helpers, timing-safe tests, the checks, what CI runs, trying hardware.
 - `releasing.md`: versions, the changelog, tagging, the release workflow, failed releases, pinned tools.
 

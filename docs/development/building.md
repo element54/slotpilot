@@ -257,6 +257,43 @@ What it does not show, as it needs a race running and so is never the same twice
 
 For these, compare two runs of `pnpm screenshots` and check them by hand on the service with the simulator.
 
+## Checking the screen sizes
+
+`pnpm sizecheck` (`ui/scripts/sizecheck.ts`) opens the pages of the UI at common screen sizes, takes a picture of each and checks its layout. It is run by hand, never in CI:
+
+```sh
+cd ui
+pnpm sizecheck <folder>        # every page, into a new or empty folder outside the repository
+pnpm sizecheck <folder> B,A    # only the pages of these tiers, in this order
+```
+
+**Sizes and tiers** are in `ui/scripts/sizecheck-lib.ts`. Three sizes are smartphones (360×800, 390×844 and 844×390, with touch), six are large screens (800×1280 with touch, 1280×600, 1280×720, 1920×1080, 2560×1440, 3840×2160), and the timing tower is also taken at 1080×1920. Every page has a tier, which says what it has to do where:
+
+| Tier | Smartphone | Large | Pages |
+| --- | --- | --- | --- |
+| A | full | full | what everyone and race control use anywhere: race, results, drivers, sign-ups … |
+| B | full | usable | the phone view and the chaos button |
+| C | usable | full | analysis, editing series and evenings, race profiles, logs, the admin pages |
+| D | not looked at | full | the other race views, the layout editor |
+
+A new page of the menu needs an entry in `pageSpecs`, with its states (a form, a tab, a moment of a race); a test fails until it has one. A new built-in race view is in tier D by itself. Views and layouts out of extension packages are left out.
+
+**A run** builds the UI and the service's debug binary (or takes `SLOTPILOT_SERVER_BINARY`) and starts the service as `pnpm viewshots` does, with a fresh data folder. It seeds a club with long names, races on six lanes, a race in heats, an evening and a series, then goes through the phases of a race, from setup over the start lights to the finish, and takes the pages that belong to each. The pages are in German, whose texts are longer, and in the light colour scheme. `SLOTPILOT_SIZECHECK_JOBS` says how many pages are open at the same time (4); tiers B and A take about ten minutes.
+
+**The folder** gets, for each page, state and size, the window as a picture (`<tier>_<page>_<number>-<state>_<size>.png`) and, if the page scrolls, the whole page (`…_full.png`), and the findings as `report.md` to read and `report.json`. The same finding at several states and sizes is one line. The same finding in other severities is a line of its own. Findings do not make the command fail: they are for a person to judge, with the picture. A page that could not be taken does, once the others are done; the report lists it.
+
+**The checks** (`ui/scripts/sizecheck-page.js`, which runs in the page):
+
+- The page scrolls sideways, with the elements that stick out. A table that scrolls in its own container is fine.
+- Text, controls or pictures lie outside the window where nothing scrolls to them, or are cut off without an ellipsis.
+- Something is wider than the panel, field or card it is in.
+- A control is covered by something else wherever it is scrolled to, looked up at nine points; in a race view also text under something that stays in place, such as lamps or a button.
+- A bar that stays in place while the page scrolls takes more than 35 % of the window's height.
+- A touch target is smaller than 24×24 pixels (an error) or 44×44 (a hint), at the sizes with touch. A field counts with its label, a link in a table with its row if that opens too; links within a text are left out, and a larger area around a button counts.
+- A race view scrolls.
+
+Where a page only has to be usable, a finding counts a step less.
+
 ## Third-party licences
 
 The build script also lists every crate the service and the tray are linked with, together with its licence texts, for the about page. It reads them with `cargo metadata --offline`, which needs every crate of the workspace downloaded, not only those just built. Run `cargo fetch --locked` first.

@@ -232,6 +232,8 @@ How to run each:
 
 The race views and the certificate designs are compared by pictures, not by tests: `pnpm viewshots` takes every view and every design the same way each time and compares two runs pixel by pixel ([building.md](building.md#comparing-the-race-views)). Its list of pictures, the result file the certificates show and its comparison are tested with Vitest (`ui/scripts/viewshots-lib.test.ts`).
 
+How the pages fit common screen sizes is checked by hand with `pnpm sizecheck` ([building.md](building.md#checking-the-screen-sizes)). Its list of pages, which has to have every page and built-in race view, and its report are tested with Vitest (`ui/scripts/sizecheck-lib.test.ts`).
+
 The scripts of the check before a release run by hand too: `pnpm update-test`, `pnpm rule-check` and `pnpm soak` ([releasing.md](releasing.md#before-a-release-the-check)). Their arguments, comparisons, numbers and reports are tested with Vitest (`ui/scripts/update-test-lib.test.ts`, `rule-check-lib.test.ts`, `soak-lib.test.ts`); the rest needs a running service.
 
 `espeak_ng_speaks_a_wav_file` is not ignored: it runs eSpeak NG when it is installed and skips itself otherwise.
