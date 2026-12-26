@@ -218,6 +218,18 @@ describe('EntrySpeaker', () => {
     expect(steps).toEqual([{ entry: piper, result: 'spoken', ms: 1_200 }]);
   });
 
+  it('says how long the browser took to begin', async () => {
+    const steps: EntryStep[] = [];
+    const speaker = new EntrySpeaker({
+      service: () => Promise.reject(failed('error')),
+      sound: () => ({ play: async () => 'spoken', stop: () => {} }),
+      browser: () => ({ play: async () => 'spoken', stop: () => {}, tookMs: 300 }),
+    });
+    const saying = { table: table([browser]), language: 'de', text: 'a', once: false };
+    await speaker.clip(saying, (step) => steps.push(step))?.play();
+    expect(steps).toEqual([{ entry: browser, result: 'spoken', ms: 300 }]);
+  });
+
   it('blames no entry when the browser allows no sound yet', async () => {
     const d = display();
     d.heard.set('piper', { how: 'blocked' });

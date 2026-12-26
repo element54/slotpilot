@@ -312,7 +312,8 @@ a.button {
   cursor: pointer;
 }
 
-input {
+input,
+textarea {
   font: inherit;
   color: var(--fg);
   background: var(--bg);

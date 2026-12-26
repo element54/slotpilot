@@ -4,8 +4,8 @@
   // (lib/speechTable.ts; the fields of an entry are SpeechEntryForm.svelte),
   // which race events none speaks, and the words Piper pronounces
   // otherwise, with one save for these; installing Piper voices, which acts
-  // at once; and a test of the speech in this browser, with the choices as
-  // they stand, saved or not. Administrators only.
+  // at once; and a test of the saved table in this browser, as a display
+  // goes through it. Administrators only.
   import { tick } from 'svelte';
   import { formatSize } from './lib/format';
   import { confirmDialog } from './lib/confirm';
@@ -97,8 +97,8 @@
   let seconds = $state<number | null>(null);
   let engines = $state<SpeechSettingsReply['engines']>({ piper: false, espeak: false });
   let voices = $state<Voice[]>([]);
-  /** The entries as saved, and which of them the service skips now. */
-  let saved = $state<SpeechEntry[]>([]);
+  /** The settings as saved, and which entries the service skips now. */
+  let saved = $state.raw<SpeechSettingsReply | null>(null);
   let paused = $state<SpeechSettingsReply['paused']>([]);
   let message = $state<Outcome | null>(null);
 
@@ -125,19 +125,32 @@
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
-  function take(reply: SpeechSettingsReply) {
-    choice = {
-      speak: reply.speak,
-      entries: reply.entries,
-      fallback_after_s: reply.fallback_after_s,
-      muted: reply.muted,
-      short: reply.short,
-      prepare: reply.prepare,
-      pronunciations: reply.pronunciations,
+  const choiceOf = (reply: SpeechSettingsReply): SpeechChoice => ({
+    speak: reply.speak,
+    entries: reply.entries,
+    fallback_after_s: reply.fallback_after_s,
+    muted: reply.muted,
+    short: reply.short,
+    prepare: reply.prepare,
+    pronunciations: reply.pronunciations,
+  });
+
+  /** Whether something on the tabs with a Save is not saved. */
+  const unsaved = $derived.by(() => {
+    if (choice === null || saved === null) return false;
+    const now = { ...choice, fallback_after_s: seconds, pronunciations: pronunciationsOf(words) };
+    const before = {
+      ...choiceOf(saved),
+      pronunciations: pronunciationsOf(wordRows(saved.pronunciations)),
     };
+    return edited || JSON.stringify(now) !== JSON.stringify(before);
+  });
+
+  function take(reply: SpeechSettingsReply) {
+    choice = choiceOf(reply);
     words = wordRows(reply.pronunciations);
     seconds = reply.fallback_after_s;
-    saved = reply.entries;
+    saved = $state.snapshot(reply);
     engines = reply.engines;
     paused = reply.paused;
   }
@@ -450,7 +463,7 @@
                 <span class="mono voice">{entry.voice}</span>
               {/if}
             {:else if column.id === 'status'}
-              {@const status = entryStatus(entry, installed, paused, saved)}
+              {@const status = entryStatus(entry, installed, paused, saved?.entries ?? [])}
               {@const speaks = entry.on && choice?.speak}
               <span
                 class={{
@@ -592,15 +605,9 @@
           {/snippet}
         </DataTable>
       {:else if tab === 'test'}
-        <SpeechTestPanel
-          {api}
-          {t}
-          {language}
-          {voices}
-          entries={choice.entries}
-          short={choice.short}
-          {onloginchange}
-        />
+        {#if saved !== null}
+          <SpeechTestPanel {api} {t} {language} {saved} {unsaved} {installed} />
+        {/if}
       {:else if tab === 'pronunciation'}
         <PronunciationPanel
           {api}

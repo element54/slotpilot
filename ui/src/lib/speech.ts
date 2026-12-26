@@ -250,6 +250,9 @@ export interface Sound {
   play(): Promise<Played>;
   /** Stops it and frees it; it will not play. */
   stop(): void;
+  /** How long the browser took to begin speaking, or to fail; missing
+   * before that, and for a file. */
+  readonly tookMs?: number;
 }
 
 /** `sound` as a clip, for whom it does not matter how it went. */
@@ -351,7 +354,11 @@ export function browserSound(
 ): Sound {
   let stopped = false;
   let finish: ((how: Played, cancel?: boolean) => void) | null = null;
+  let tookMs: number | undefined;
   return {
+    get tookMs() {
+      return tookMs;
+    },
     play: () =>
       new Promise<Played>((resolve) => {
         if (stopped) {
@@ -359,9 +366,12 @@ export function browserSound(
           return;
         }
         const utterance = utter(text);
+        const asked = performance.now();
+        const took = () => (tookMs ??= performance.now() - asked);
         let timer = setTimeout(() => finish?.('failed', true), startMs);
         finish = (how, cancel = false) => {
           finish = null;
+          if (how === 'failed') took();
           clearTimeout(timer);
           utterance.onstart = utterance.onend = utterance.onerror = null;
           if (cancel) synth.cancel();
@@ -370,6 +380,7 @@ export function browserSound(
         utterance.lang = language;
         utterance.voice = browserVoice(synth.getVoices(), language);
         utterance.onstart = () => {
+          took();
           clearTimeout(timer);
           timer = setTimeout(() => finish?.('spoken', true), CLIP_TIMEOUT_MS);
         };

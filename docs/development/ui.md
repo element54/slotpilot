@@ -209,9 +209,12 @@ Only the announcement playing and the next one are loaded, the next one once the
 
 ### Test tab
 
-The page's last tab (`test`, `ui/src/SpeechTestPanel.svelte`, samples in `ui/src/lib/speechTest.ts`) speaks sample announcements with sample drivers or a text of one's own in this browser.
+The page's last tab (`test`, `ui/src/SpeechTestPanel.svelte`, logic in `ui/src/lib/speechTest.ts`) says a sample announcement with sample drivers, or a text of one's own, in this browser and in one of the UI's languages.
 
-It speaks by the service (`Api.speak` fetches `/api/speech` and says how long it took), in the voice of the first entry that speaks the language (`serviceVoice`) unless another is picked, or by the browser, with the table as it stands, saved or not (pronunciations only once saved).
+- It goes through the saved table with the `EntrySpeaker` of the displays (`testClip`), a new one for each test: what a test found, e.g. an entry without a voice or a browser that fails, is not remembered for the next one.
+- The service cannot tell it from a display, so its failures count for the pause of an entry. **Listen** on the general tab names a voice instead and counts for nothing.
+- The report has a row for each entry of the table, also those that are off or for another language (`testRows`, from the `EntryStep`s so far). While the test runs it shows whose turn it is. `tookTooLong` marks an entry that spoke after more than `fallback_after_s`, which only the last one that can speak may.
+- Unsaved changes do not count, short forms and pronunciations included; the page tells the panel that there are some (`unsaved`).
 
 ### Signal tones
 

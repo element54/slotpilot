@@ -101,13 +101,29 @@ German comes with a few words set until you save a list of your own.
 
 ## Testing
 
-On the **Test** tab:
+On the **Test** tab, this browser speaks as a display does: it goes through the saved table until an entry speaks.
 
-1. Choose the language and **Who speaks**: the service, in the voice of the first entry that speaks the language unless you choose another, or this browser.
-2. Choose a sample from **Samples**, or **Your own text**.
-3. Click **Speak** (**Ctrl** + **Enter** in the text field).
+1. Choose the **Language**.
+2. Choose an **Announcement**, or **Your own text** and type it.
+3. Click **Speak** (**Ctrl** + **Enter** in the text field). **Stop** ends the test.
 
-It speaks in this browser with the choices as they stand, saved or not; changes to the pronunciation apply once saved. For the service it says how long it took.
+Then it says who spoke. The list below shows each entry of the table: how long it took, and why it did not speak.
+
+| Result | Meaning |
+|---|---|
+| spoke | This entry spoke. |
+| too slow, broken off | It was not done within the time of **Next entry speaks after (seconds)**, or 15 seconds as the last entry that can speak. |
+| failed | The program ended with an error, or the browser failed or did not begin in time. |
+| paused after errors, skipped | It failed or took too long three times in a row, and is skipped for a minute. |
+| Piper not found, voice missing, no voice installed | As in the column **Status** on the **General** tab. |
+| only for German, switched off | It is not for the language chosen, or not on. |
+| not asked | An entry before it spoke, or the test ended before its turn. |
+
+If the last entry that can speak took longer than **Next entry speaks after (seconds)**, the result says so: a display waits that long only where nobody else can speak.
+
+Changes on the other tabs count only once saved; the tab says so while there are any. To hear a single entry before saving, use the listen button in its row on the **General** tab.
+
+> **Note:** Texts spoken before come from the cache at once, so choose another announcement or type a new text to see how long an entry takes. Errors of Piper and eSpeak NG count as in a race: after three in a row the entry is paused on the displays too.
 
 ## Signal tones
 

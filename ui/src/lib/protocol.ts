@@ -91,7 +91,6 @@ export type CarRef = Schemas['CarRef'];
 export type Lane = Schemas['Lane'];
 export type Refuel = Schemas['Refuel'];
 export type ProfileRef = Schemas['ProfileRef'];
-export type SpeechOutput = Schemas['SpeechOutput'];
 /** What the displays speak, as administrators set it. */
 export type SpeechSettings = Schemas['Speech'];
 /** One of those who may speak the announcements, in the order of the

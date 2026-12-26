@@ -395,20 +395,21 @@ describe('browserSound', () => {
     );
     const how = vi.fn();
     void sound.play().then(how);
-    return { utterance: spoken[0], synth, how };
+    return { utterance: spoken[0], synth, how, sound };
   };
 
   it('fails, and is cancelled, if it does not begin in time', async () => {
-    const { synth, how } = speak(3_000);
+    const { synth, how, sound } = speak(3_000);
     await vi.advanceTimersByTimeAsync(2_999);
     expect(how).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(how).toHaveBeenCalledWith('failed');
+    expect(sound.tookMs).toBe(3_000);
     expect(synth.cancel).toHaveBeenCalledOnce();
   });
 
   it('may speak longer than it had to begin', async () => {
-    const { utterance, synth, how } = speak(3_000);
+    const { utterance, synth, how, sound } = speak(3_000);
     await vi.advanceTimersByTimeAsync(2_000);
     utterance.onstart?.({} as SpeechSynthesisEvent);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -416,6 +417,7 @@ describe('browserSound', () => {
     utterance.onend?.({} as SpeechSynthesisEvent);
     await vi.advanceTimersByTimeAsync(0);
     expect(how).toHaveBeenCalledWith('spoken');
+    expect(sound.tookMs).toBe(2_000);
     expect(synth.cancel).not.toHaveBeenCalled();
   });
 

@@ -22,10 +22,12 @@ const UNAVAILABLE_MS = 60_000;
 const PAUSE_AFTER = 3;
 const PAUSE_MS = 60_000;
 
+/** What a display needs of the speech settings to find who speaks. */
+export type SpeechTable = Pick<SpeechSettings, 'speak' | 'entries' | 'fallback_after_s'>;
+
 /** What a display is to say, by whom. */
 export interface Saying {
-  /** The speech settings with the table's entries. */
-  table: SpeechSettings;
+  table: SpeechTable;
   language: string;
   text: string;
   /** Said only once (it holds a lap time), not worth caching. */
@@ -77,13 +79,14 @@ export type EntryResult =
 export interface EntryStep {
   entry: SpeechEntry;
   result: EntryResult;
-  /** How long the service took to answer; missing if it was not asked. */
+  /** How long the service took to answer, or the browser to begin or fail;
+   * missing if it was not asked. */
   ms?: number;
 }
 
 /** The entries of `table` that are for `language`, in their order; none
  * while speech is off. */
-export function entriesFor(table: SpeechSettings, language: string): SpeechEntry[] {
+export function entriesFor(table: SpeechTable, language: string): SpeechEntry[] {
   if (!table.speak) return [];
   return table.entries.filter((entry) => entry.language === null || entry.language === language);
 }
@@ -292,9 +295,7 @@ class EntryWalk implements Clip {
     // The service does the same with its own: the last one is asked.
     if (this.#standing.paused(entry.id) && !last) return { result: 'paused' };
     if (performance.now() > this.#late) return { result: 'late' };
-    return entry.kind === 'browser'
-      ? { result: await this.#byBrowser(entry, last) }
-      : this.#byService(entry, last);
+    return entry.kind === 'browser' ? this.#byBrowser(entry, last) : this.#byService(entry, last);
   }
 
   async #byService(entry: SpeechEntry, last: boolean): Promise<Omit<EntryStep, 'entry'>> {
@@ -330,14 +331,14 @@ class EntryWalk implements Clip {
     }
   }
 
-  async #byBrowser(entry: SpeechEntry, last: boolean): Promise<EntryResult> {
+  async #byBrowser(entry: SpeechEntry, last: boolean): Promise<Omit<EntryStep, 'entry'>> {
     const { language, text } = this.#saying;
     const sound = this.#make.browser?.(text, language, this.#limitMs(last));
-    if (sound === undefined) return 'no_browser';
+    if (sound === undefined) return { result: 'no_browser' };
     const played = await this.#play(sound);
     if (played === 'spoken') this.#standing.spoke(entry.id);
     if (played === 'failed') this.#standing.failed(entry.id);
-    return played === 'failed' ? 'error' : played;
+    return { result: played === 'failed' ? 'error' : played, ms: sound.tookMs };
   }
 
   /** Plays `sound` once its turn has come. */
