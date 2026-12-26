@@ -19,6 +19,7 @@ use axum::extract::rejection::JsonRejection;
 use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
+use slotpilot_store::speech_entries::is_speech_language;
 use slotpilot_store::{Role, SpeechSettings};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -28,7 +29,7 @@ use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
-use crate::speech::{CacheSize, MAX_TEXT_CHARS, Speech, is_language};
+use crate::speech::{CacheSize, MAX_TEXT_CHARS, Speech};
 use crate::speech_prepare::{MAX_PREPARED, PrepareItem, PrepareStatus, Preparer};
 
 /// The most race events that may be muted or short, and the longest name
@@ -126,7 +127,7 @@ fn checked(body: SpeechSettings, speech: &Speech) -> Result<SpeechSettings, ApiE
             .voices
             .keys()
             .chain(body.pronunciations.keys())
-            .all(|language| is_language(language))
+            .all(|language| is_speech_language(language))
         || !body.pronunciations.values().all(are_words)
     {
         return Err(ApiError::Code(ErrorCode::BadRequest));
@@ -337,7 +338,7 @@ async fn prepare(
     let Json(body) = body?;
     let fits = body.items.len() <= MAX_PREPARED
         && body.items.iter().all(|item| {
-            is_language(&item.language)
+            is_speech_language(&item.language)
                 && item.text.chars().count() <= MAX_TEXT_CHARS
                 && item.voice.as_ref().is_none_or(|voice| voice.len() <= 200)
         });

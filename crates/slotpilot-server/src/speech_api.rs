@@ -19,7 +19,8 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode};
-use crate::speech::{Keep, Speech, SpeechError, Voice};
+use crate::speech::{Keep, Speech, SpeechError};
+use crate::speech_engine::Voice;
 
 pub fn router(speech: Speech) -> OpenApiRouter {
     routes().with_state(speech)

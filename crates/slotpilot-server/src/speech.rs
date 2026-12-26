@@ -2,7 +2,8 @@
 //! that the browsers of the displays play. Nothing is played on the service
 //! machine.
 //!
-//! Two engines, run as child processes (never through a shell):
+//! Two engines (`speech_programs.rs`), which a third would join by the same
+//! interface (`speech_engine.rs`):
 //!
 //! - **Piper**, if its program is found (`SLOTPILOT_PIPER`, else `piper` in
 //!   the `PATH`) and at least one voice is installed for the language: a
@@ -16,11 +17,13 @@
 //! put them (the eSpeak NG folder in `Program Files` on Windows, Homebrew
 //! on macOS).
 //!
-//! Piper gets words it reads wrong written as they sound (`pronunciation.rs`);
-//! eSpeak NG gets the text as it is.
+//! Each engine gets the text as it is shown and writes it for itself as it
+//! needs it: Piper gets words it reads wrong written as they sound
+//! (`pronunciation.rs`).
 //!
 //! Results are cached in `<data dir>/speech-cache/`, named by a hash of
-//! engine, voice, language and text, and served from there; the cache
+//! engine, voice, language and the text as the engine wrote it, and served
+//! from there; the cache
 //! survives a restart and keeps the files asked for most lately. Speech
 //! that is said once (a lap time) goes to `once/` in it instead, which
 //! keeps only the newest few, so displays asking for the same at the same
@@ -30,22 +33,22 @@
 //! (`speech_queue.rs`).
 
 use std::collections::BTreeMap;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use slotpilot_core::LockExt;
+use slotpilot_store::speech_entries::is_speech_language;
 
 use crate::bytes::hex;
-use crate::pronunciation::pronounced;
+use crate::speech_engine::{Engine, SpeechEngine, Utterance, Voice};
+use crate::speech_programs::{EspeakNg, Piper, ProcessRunner, Pronunciations, Runner, locate};
 use crate::speech_queue::{Order, Patience, Queue};
 
 /// The longest text spoken, in characters.
@@ -68,25 +71,6 @@ pub const PREPARED_FOLDER: &str = "prepared";
 pub const VOICES_FOLDER: &str = "voices";
 /// The folder of the cached speech in the data folder.
 pub const CACHE_FOLDER: &str = "speech-cache";
-/// The id of the eSpeak NG voice, which speaks every language.
-pub const ESPEAK_VOICE: &str = "espeak-ng";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-pub enum Engine {
-    #[serde(rename = "piper")]
-    Piper,
-    #[serde(rename = "espeak-ng")]
-    EspeakNg,
-}
-
-impl Engine {
-    fn name(self) -> &'static str {
-        match self {
-            Engine::Piper => "piper",
-            Engine::EspeakNg => "espeak-ng",
-        }
-    }
-}
 
 /// Where a synthesis is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,19 +89,6 @@ pub enum Keep {
 pub struct CacheSize {
     pub files: u64,
     pub bytes: u64,
-}
-
-/// A voice that can speak.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, utoipa::ToSchema)]
-pub struct Voice {
-    pub id: String,
-    /// The language it speaks; `None`: every language.
-    #[schema(required = true)]
-    pub language: Option<String>,
-    pub engine: Engine,
-    /// The Piper model file.
-    #[serde(skip)]
-    pub model: Option<PathBuf>,
 }
 
 /// Why no speech came out.
@@ -194,136 +165,6 @@ impl fmt::Display for SpeechError {
     }
 }
 
-/// One run of an engine: the program, its arguments, the text it reads
-/// from standard input and the WAV file it writes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Job {
-    pub program: PathBuf,
-    pub args: Vec<OsString>,
-    pub stdin: String,
-    pub output: PathBuf,
-}
-
-/// Tells a run under way to stop, because its time is up or an
-/// announcement needs the engine.
-#[derive(Debug, Default)]
-pub struct Stop(AtomicBool);
-
-impl Stop {
-    pub fn set(&self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-
-    pub fn is_set(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
-    }
-}
-
-/// Runs engine programs; replaced in tests.
-pub trait Runner: Send + Sync {
-    /// Runs `job` to its end, or until `stop` is set: then the program is
-    /// ended, which is an error. Returns only once the program is gone.
-    fn run(&self, job: &Job, stop: &Stop) -> io::Result<()>;
-}
-
-/// Runs the program as a child process, without a shell.
-pub struct ProcessRunner;
-
-impl Runner for ProcessRunner {
-    fn run(&self, job: &Job, stop: &Stop) -> io::Result<()> {
-        let mut child = Command::new(&job.program)
-            .args(&job.args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        if let Some(mut stdin) = child.stdin.take() {
-            // A program that exits early closes the pipe; its exit status
-            // tells what went wrong.
-            let _ = stdin.write_all(job.stdin.as_bytes());
-            let _ = stdin.write_all(b"\n");
-        }
-        let error = loop {
-            // Looked at before the program, so one that is done counts.
-            let stopped = stop.is_set();
-            match child.try_wait() {
-                Ok(Some(status)) if status.success() => return Ok(()),
-                Ok(Some(status)) => {
-                    return Err(io::Error::other(format!(
-                        "{} ended with {status}",
-                        job.program.display()
-                    )));
-                }
-                Ok(None) if stopped => {
-                    break io::Error::new(
-                        io::ErrorKind::Interrupted,
-                        format!("{} was stopped", job.program.display()),
-                    );
-                }
-                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-                Err(error) => break error,
-            }
-        };
-        // Waiting for its end leaves no zombie, and closes the output file,
-        // which Windows would not let go before.
-        let _ = child.kill();
-        let _ = child.wait();
-        Err(error)
-    }
-}
-
-/// The file of program `name` in one of the folders of `path` (a `PATH`
-/// value), if any.
-pub fn find_program(name: &str, path: Option<&OsStr>) -> Option<PathBuf> {
-    let file_name = if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    };
-    std::env::split_paths(path?)
-        .map(|folder| folder.join(&file_name))
-        .find(|candidate| candidate.is_file())
-}
-
-/// A program named by the environment variable `variable`, else found in
-/// the `PATH`.
-fn locate(variable: &str, name: &str) -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os(variable).filter(|value| !value.is_empty()) {
-        let path = PathBuf::from(path);
-        if path.is_file() {
-            return Some(path);
-        }
-        tracing::warn!("{variable} names {}, which is not a file", path.display());
-        return None;
-    }
-    find_program(name, std::env::var_os("PATH").as_deref()).or_else(|| {
-        let folders = fallback_folders(
-            std::env::consts::OS,
-            std::env::var_os("ProgramFiles").map(PathBuf::from),
-        );
-        find_program(name, std::env::join_paths(folders).ok().as_deref())
-    })
-}
-
-/// Where installers put the programs when the `PATH` of the service does
-/// not name them: the eSpeak NG installer on Windows, Homebrew on macOS
-/// (a service started outside a terminal gets a short `PATH`).
-/// `program_files` is the Windows `ProgramFiles` folder.
-fn fallback_folders(os: &str, program_files: Option<PathBuf>) -> Vec<PathBuf> {
-    match os {
-        "windows" => program_files
-            .map(|folder| vec![folder.join("eSpeak NG")])
-            .unwrap_or_default(),
-        "macos" => vec!["/opt/homebrew/bin".into(), "/usr/local/bin".into()],
-        _ => Vec::new(),
-    }
-}
-
-/// Whether `code` looks like a language code: 2 or 3 lower-case letters.
-pub fn is_language(code: &str) -> bool {
-    (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase())
-}
-
 /// The text as spoken: control characters and runs of whitespace become
 /// one space; at most [`MAX_TEXT_CHARS`] characters.
 pub fn clean_text(text: &str) -> Result<String, SpeechError> {
@@ -341,20 +182,17 @@ pub fn clean_text(text: &str) -> Result<String, SpeechError> {
     Ok(cleaned)
 }
 
-/// The name of the cached file of a synthesis.
-pub fn cache_key(engine: Engine, voice: &str, language: &str, text: &str) -> String {
+/// The name of the cached file of a synthesis; `written` is
+/// [`Utterance::written`].
+fn cache_key(engine: Engine, voice: &str, language: &str, written: &str) -> String {
     let mut hash = Sha256::new();
-    for part in [engine.name(), voice, language, text] {
+    for part in [engine.name(), voice, language, written] {
         hash.update(part.as_bytes());
         // A separator that no part contains, so parts cannot run together.
         hash.update([0]);
     }
     hex(&hash.finalize())
 }
-
-/// Gives the words Piper pronounces otherwise, by language, as they are set
-/// now.
-type Pronunciations = Box<dyn Fn() -> BTreeMap<String, BTreeMap<String, String>> + Send + Sync>;
 
 /// Speech synthesis with a cache, shared by all requests.
 #[derive(Clone)]
@@ -363,20 +201,24 @@ pub struct Speech {
 }
 
 struct Inner {
-    piper: Option<PathBuf>,
-    espeak: Option<PathBuf>,
+    /// In the order of preference.
+    engines: Vec<Slot>,
     voices_dir: PathBuf,
     cache_dir: PathBuf,
-    pronunciations: OnceLock<Pronunciations>,
-    /// One queue per engine: a slow one does not hold up the other.
-    piper_queue: Arc<Queue>,
-    espeak_queue: Arc<Queue>,
+    /// Piper's.
+    pronunciations: Arc<OnceLock<Pronunciations>>,
     /// Held while the cache is cleared.
     clearing: Mutex<()>,
     max_pending: usize,
     max_cache_files: usize,
     max_once_files: usize,
     timeout: Duration,
+}
+
+/// An engine with its own queue: a slow one does not hold up the others.
+struct Slot {
+    engine: Box<dyn SpeechEngine>,
+    queue: Arc<Queue>,
 }
 
 impl Speech {
@@ -398,15 +240,43 @@ impl Speech {
         runner: Box<dyn Runner>,
     ) -> Self {
         let runner: Arc<dyn Runner> = Arc::from(runner);
+        let pronunciations = Arc::default();
+        let piper = Piper {
+            program: piper,
+            voices_dir: data_dir.join(VOICES_FOLDER),
+            pronunciations: Arc::clone(&pronunciations),
+            runner: runner.clone(),
+        };
+        let espeak = EspeakNg {
+            program: espeak,
+            runner,
+        };
+        Self::with_engines(
+            vec![Box::new(piper), Box::new(espeak)],
+            pronunciations,
+            data_dir,
+        )
+    }
+
+    /// With `engines`, the one to prefer first.
+    fn with_engines(
+        engines: Vec<Box<dyn SpeechEngine>>,
+        pronunciations: Arc<OnceLock<Pronunciations>>,
+        data_dir: &Path,
+    ) -> Self {
+        let engines = engines
+            .into_iter()
+            .map(|engine| Slot {
+                engine,
+                queue: Queue::new(),
+            })
+            .collect();
         Self {
             inner: Arc::new(Inner {
-                piper,
-                espeak,
+                engines,
                 voices_dir: data_dir.join(VOICES_FOLDER),
                 cache_dir: data_dir.join(CACHE_FOLDER),
-                pronunciations: OnceLock::new(),
-                piper_queue: Queue::new(runner.clone()),
-                espeak_queue: Queue::new(runner),
+                pronunciations,
                 clearing: Mutex::new(()),
                 max_pending: MAX_PENDING,
                 max_cache_files: MAX_CACHE_FILES,
@@ -439,11 +309,9 @@ impl Speech {
         }
     }
 
-    fn queue(&self, engine: Engine) -> &Arc<Queue> {
-        match engine {
-            Engine::Piper => &self.inner.piper_queue,
-            Engine::EspeakNg => &self.inner.espeak_queue,
-        }
+    fn slot(&self, engine: Engine) -> Option<&Slot> {
+        let mut engines = self.inner.engines.iter();
+        engines.find(|slot| slot.engine.engine() == engine)
     }
 
     /// Asks `source` from now on how Piper pronounces words; only the first
@@ -453,18 +321,6 @@ impl Speech {
         source: impl Fn() -> BTreeMap<String, BTreeMap<String, String>> + Send + Sync + 'static,
     ) {
         let _ = self.inner.pronunciations.set(Box::new(source));
-    }
-
-    /// `text` as it is given to `voice`: for Piper with the words written as
-    /// they are to be pronounced.
-    fn written_for(&self, voice: &Voice, language: &str, text: String) -> String {
-        match (voice.engine, self.inner.pronunciations.get()) {
-            (Engine::Piper, Some(source)) => match source().get(language) {
-                Some(words) => pronounced(&text, words),
-                None => text,
-            },
-            _ => text,
-        }
     }
 
     /// How much the cache holds, apart from speech said once.
@@ -492,8 +348,8 @@ impl Speech {
     /// for the syntheses under way; none begins meanwhile.
     pub fn forget_cache(&self) {
         let _clearing = self.inner.clearing.lock_or_recover();
-        let _piper = self.inner.piper_queue.hold();
-        let _espeak = self.inner.espeak_queue.hold();
+        let engines = self.inner.engines.iter();
+        let _holds: Vec<_> = engines.map(|slot| slot.queue.hold()).collect();
         match fs::remove_dir_all(&self.inner.cache_dir) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -503,47 +359,26 @@ impl Speech {
 
     /// Whether Piper and eSpeak NG were found.
     pub fn engines(&self) -> (bool, bool) {
-        (self.inner.piper.is_some(), self.inner.espeak.is_some())
+        let ready = |engine| self.slot(engine).is_some_and(|slot| slot.engine.ready());
+        (ready(Engine::Piper), ready(Engine::EspeakNg))
     }
 
     /// A line for the start-up log: which engines speak.
     pub fn describe(&self) -> String {
-        let piper_voices = self
-            .voices()
-            .iter()
-            .filter(|voice| voice.engine == Engine::Piper)
-            .count();
-        let piper = match &self.inner.piper {
-            Some(path) => format!("Piper ({}, {piper_voices} voices)", path.display()),
-            None => "no Piper".to_owned(),
-        };
-        let espeak = match &self.inner.espeak {
-            Some(path) => format!("eSpeak NG ({})", path.display()),
-            None => "no eSpeak NG".to_owned(),
-        };
+        let engines = self.inner.engines.iter();
+        let engines: Vec<_> = engines.map(|slot| slot.engine.describe()).collect();
         format!(
-            "{piper}, {espeak}; voices in {}",
+            "{}; voices in {}",
+            engines.join(", "),
             self.inner.voices_dir.display()
         )
     }
 
-    /// Every voice that can speak now: the Piper voices by language and
-    /// file name, then eSpeak NG. Read anew each time, so a voice added to
-    /// the folder is found without a restart.
+    /// Every voice that can speak now, those of the engine to prefer first:
+    /// the Piper voices by language and file name, then eSpeak NG.
     pub fn voices(&self) -> Vec<Voice> {
-        let mut voices = Vec::new();
-        if self.inner.piper.is_some() {
-            voices.extend(piper_voices(&self.inner.voices_dir));
-        }
-        if self.inner.espeak.is_some() {
-            voices.push(Voice {
-                id: ESPEAK_VOICE.to_owned(),
-                language: None,
-                engine: Engine::EspeakNg,
-                model: None,
-            });
-        }
-        voices
+        let engines = self.inner.engines.iter();
+        engines.flat_map(|slot| slot.engine.voices()).collect()
     }
 
     /// The voice that speaks `language`: `requested` if it can, else the
@@ -552,44 +387,12 @@ impl Speech {
         let mut usable = self
             .voices()
             .into_iter()
-            .filter(|voice| voice.language.as_deref().is_none_or(|l| l == language))
+            .filter(|voice| voice.speaks(language))
             .peekable();
         let first = usable.peek().cloned();
         usable
             .find(|voice| Some(voice.id.as_str()) == requested)
             .or(first)
-    }
-
-    /// How the engine of `voice` is run to speak `text` in `language` into
-    /// `output`.
-    pub fn job(&self, voice: &Voice, language: &str, text: &str, output: &Path) -> Option<Job> {
-        let (program, args) = match voice.engine {
-            Engine::Piper => (
-                self.inner.piper.clone()?,
-                vec![
-                    OsString::from("--model"),
-                    voice.model.clone()?.into_os_string(),
-                    OsString::from("--output_file"),
-                    output.as_os_str().to_owned(),
-                ],
-            ),
-            Engine::EspeakNg => (
-                self.inner.espeak.clone()?,
-                vec![
-                    OsString::from("-v"),
-                    OsString::from(language),
-                    OsString::from("-w"),
-                    output.as_os_str().to_owned(),
-                    OsString::from("--stdin"),
-                ],
-            ),
-        };
-        Some(Job {
-            program,
-            args,
-            stdin: text.to_owned(),
-            output: output.to_owned(),
-        })
     }
 
     /// The WAV file that says `text` in `language`, from the cache or made
@@ -613,7 +416,7 @@ impl Speech {
         text: &str,
         keep: Keep,
     ) -> Result<PathBuf, SpeechError> {
-        if !is_language(language) {
+        if !is_speech_language(language) {
             return Err(SpeechError::BadLanguage);
         }
         let text = clean_text(text)?;
@@ -645,7 +448,9 @@ impl Speech {
                 reports: false,
             });
         }
-        self.queue(voice.engine)
+        self.slot(voice.engine)
+            .ok_or(SpeechError::Unavailable)?
+            .queue
             .make(order, patience, self.inner.max_pending)
     }
 
@@ -658,12 +463,13 @@ impl Speech {
         text: &str,
         keep: Keep,
     ) -> Result<Order, SpeechError> {
-        if !is_language(language) {
+        if !is_speech_language(language) {
             return Err(SpeechError::BadLanguage);
         }
-        let text = self.written_for(voice, language, clean_text(text)?);
+        let (utterance, key) = self
+            .utterance(voice, language, &clean_text(text)?)
+            .ok_or(SpeechError::Unavailable)?;
         let inner = &self.inner;
-        let key = cache_key(voice.engine, &voice.id, language, &text);
         let (dir, limit) = match keep {
             Keep::Cache => (inner.cache_dir.clone(), Some(inner.max_cache_files)),
             Keep::Once => (
@@ -672,16 +478,23 @@ impl Speech {
             ),
             Keep::Prepared => (self.prepared_dir(), None),
         };
-        let job = self
-            .job(voice, language, &text, &dir.join(format!("{key}.part")))
-            .ok_or(SpeechError::Unavailable)?;
         Ok(Order {
-            job,
+            engine: voice.engine,
+            utterance,
+            part: dir.join(format!("{key}.part")),
             path: dir.join(format!("{key}.wav")),
             prepared: self.prepared_path(&key),
             keep,
             limit,
         })
+    }
+
+    /// `text` for the engine of `voice`, with the key of the cached file.
+    fn utterance(&self, voice: &Voice, language: &str, text: &str) -> Option<(Utterance, String)> {
+        let engine = &self.slot(voice.engine)?.engine;
+        let utterance = engine.utterance(voice, language, text)?;
+        let key = cache_key(voice.engine, &voice.id, language, &utterance.written);
+        Some((utterance, key))
     }
 
     /// Where speech prepared ahead with cache key `key` is.
@@ -700,13 +513,12 @@ impl Speech {
         voice: Option<&str>,
         text: &str,
     ) -> Option<(String, bool)> {
-        if !is_language(language) {
+        if !is_speech_language(language) {
             return None;
         }
         let text = clean_text(text).ok()?;
         let voice = self.choose(language, voice)?;
-        let text = self.written_for(&voice, language, text);
-        let key = cache_key(voice.engine, &voice.id, language, &text);
+        let (_, key) = self.utterance(&voice, language, &text)?;
         let exists = self.prepared_path(&key).is_file();
         Some((format!("{key}.wav"), exists))
     }
@@ -714,21 +526,20 @@ impl Speech {
     /// Whether no announcement waits to be spoken, so work done ahead may
     /// run.
     pub fn idle(&self) -> bool {
-        [Engine::Piper, Engine::EspeakNg]
-            .into_iter()
-            .all(|engine| self.queue(engine).announcements() == 0)
+        let mut engines = self.inner.engines.iter();
+        engines.all(|slot| slot.queue.announcements() == 0)
     }
 
     /// The announcements waiting for `engine`.
     #[cfg(test)]
     pub fn announcements(&self, engine: Engine) -> usize {
-        self.queue(engine).announcements()
+        self.slot(engine).unwrap().queue.announcements()
     }
 
     /// Whether `engine` is kept from beginning anything.
     #[cfg(test)]
     pub fn held(&self, engine: Engine) -> bool {
-        self.queue(engine).is_held()
+        self.slot(engine).unwrap().queue.is_held()
     }
 
     /// The folder of speech prepared ahead.
@@ -769,46 +580,6 @@ pub(crate) fn prune(dir: &Path, limit: usize) {
     }
 }
 
-/// The Piper voices in `voices_dir`: `<language>/<name>.onnx` files that
-/// have their `<name>.onnx.json`, sorted by language and name.
-pub(crate) fn piper_voices(voices_dir: &Path) -> Vec<Voice> {
-    let sorted_entries = |dir: &Path| -> Vec<PathBuf> {
-        let mut paths: Vec<_> = fs::read_dir(dir)
-            .map(|entries| entries.filter_map(Result::ok).map(|e| e.path()).collect())
-            .unwrap_or_default();
-        paths.sort();
-        paths
-    };
-    let mut voices = Vec::new();
-    for language_dir in sorted_entries(voices_dir) {
-        let Some(language) = language_dir.file_name().and_then(OsStr::to_str) else {
-            continue;
-        };
-        if !is_language(language) || !language_dir.is_dir() {
-            continue;
-        }
-        for model in sorted_entries(&language_dir) {
-            let Some(name) = model.file_name().and_then(OsStr::to_str) else {
-                continue;
-            };
-            let Some(id) = name.strip_suffix(".onnx") else {
-                continue;
-            };
-            let config = language_dir.join(format!("{name}.json"));
-            if id.is_empty() || !model.is_file() || !config.is_file() {
-                continue;
-            }
-            voices.push(Voice {
-                id: id.to_owned(),
-                language: Some(language.to_owned()),
-                engine: Engine::Piper,
-                model: Some(model.clone()),
-            });
-        }
-    }
-    voices
-}
-
 #[cfg(test)]
 pub mod tests {
     use std::sync::mpsc;
@@ -817,6 +588,8 @@ pub mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::speech_engine::Stop;
+    use crate::speech_programs::{ESPEAK_VOICE, Job, find_program};
 
     /// A runner that writes a fake WAV file and records every job.
     #[derive(Default)]
@@ -969,36 +742,6 @@ pub mod tests {
     }
 
     #[test]
-    fn programs_are_found_in_the_path() {
-        let folder = tempfile::tempdir().unwrap();
-        let bin = folder.path().join("bin");
-        fs::create_dir(&bin).unwrap();
-        let name = if cfg!(windows) { "piper.exe" } else { "piper" };
-        fs::write(bin.join(name), "").unwrap();
-        let path = std::env::join_paths([folder.path().join("empty"), bin.clone()]).unwrap();
-        assert_eq!(find_program("piper", Some(&path)), Some(bin.join(name)));
-        assert_eq!(find_program("espeak-ng", Some(&path)), None);
-        assert_eq!(find_program("piper", None), None);
-    }
-
-    #[test]
-    fn installers_folders_are_searched_where_the_path_may_miss_them() {
-        assert_eq!(
-            fallback_folders("windows", Some(PathBuf::from(r"C:\Program Files"))),
-            [PathBuf::from(r"C:\Program Files").join("eSpeak NG")]
-        );
-        assert!(fallback_folders("windows", None).is_empty());
-        assert_eq!(
-            fallback_folders("macos", None),
-            [
-                PathBuf::from("/opt/homebrew/bin"),
-                PathBuf::from("/usr/local/bin")
-            ]
-        );
-        assert!(fallback_folders("linux", None).is_empty());
-    }
-
-    #[test]
     fn piper_voices_need_a_model_and_its_config_in_a_language_folder() {
         let (speech, _, folder) = speech(true, false);
         add_voice(folder.path(), "de", "de_DE-thorsten-medium");
@@ -1062,39 +805,6 @@ pub mod tests {
     }
 
     #[test]
-    fn engines_get_the_voice_and_the_output_file_and_read_the_text() {
-        let (speech, _, folder) = speech(true, true);
-        add_voice(folder.path(), "de", "de_DE-a");
-        let output = Path::new("/cache/x.part");
-        let piper = speech.choose("de", None).unwrap();
-        let job = speech.job(&piper, "de", "Start!", output).unwrap();
-        assert_eq!(job.program, Path::new("/opt/piper/piper"));
-        let model = folder.path().join("voices").join("de").join("de_DE-a.onnx");
-        assert_eq!(
-            job.args,
-            [
-                OsStr::new("--model"),
-                model.as_os_str(),
-                OsStr::new("--output_file"),
-                output.as_os_str()
-            ]
-        );
-        assert_eq!(job.stdin, "Start!");
-
-        let espeak = speech.choose("en", None).unwrap();
-        let job = speech.job(&espeak, "en", "-v x", output).unwrap();
-        assert_eq!(job.program, Path::new("/usr/bin/espeak-ng"));
-        assert_eq!(
-            job.args,
-            ["-v", "en", "-w", "/cache/x.part", "--stdin"]
-                .map(OsString::from)
-                .to_vec()
-        );
-        // The text never becomes an argument.
-        assert_eq!(job.stdin, "-v x");
-    }
-
-    #[test]
     fn texts_are_cleaned_and_limited() {
         assert_eq!(
             clean_text("  Start!\n\tGo\u{7}go ").unwrap(),
@@ -1109,20 +819,13 @@ pub mod tests {
     }
 
     #[test]
-    fn language_codes_are_short_and_lower_case() {
-        for good in ["de", "en", "fil"] {
-            assert!(is_language(good), "{good}");
-        }
-        for bad in ["", "d", "DE", "de-DE", "../x", "deut"] {
-            assert!(!is_language(bad), "{bad}");
-        }
-    }
-
-    #[test]
     fn the_cache_key_depends_on_every_part() {
         let key = cache_key(Engine::Piper, "v", "de", "Start");
-        assert_eq!(key.len(), 64);
-        assert!(key.bytes().all(|b| b.is_ascii_hexdigit()));
+        // As it always was, so the files of earlier versions stay valid.
+        assert_eq!(
+            key,
+            "04e10faf4a01aec887a86cb5072555d2b2108ac68f7b93326f0f77fe13358c94"
+        );
         assert_eq!(key, cache_key(Engine::Piper, "v", "de", "Start"));
         for other in [
             cache_key(Engine::EspeakNg, "v", "de", "Start"),
@@ -1339,53 +1042,102 @@ pub mod tests {
         assert_eq!(after.file_name().unwrap().to_str(), Some(name.as_str()));
     }
 
-    #[test]
-    fn a_program_told_to_stop_is_ended() {
-        let Some(sleep) = find_program("sleep", std::env::var_os("PATH").as_deref()) else {
-            eprintln!("skipped: no `sleep` program");
-            return;
-        };
-        let job = Job {
-            program: sleep,
-            args: vec!["600".into()],
-            stdin: String::new(),
-            output: PathBuf::from("unused"),
-        };
-        let stop = Stop::default();
-        stop.set();
-        // Returns at all, long before the program would.
-        let error = ProcessRunner.run(&job, &stop).unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    /// An engine that is no program: a server that keeps running, which is
+    /// handed each text and shouts it.
+    struct Shouter {
+        server: mpsc::Sender<(String, mpsc::Sender<Vec<u8>>)>,
+        mark: Arc<Mutex<&'static str>>,
     }
 
-    /// A process that ended but was not waited for is still in `/proc`.
-    #[cfg(target_os = "linux")]
+    impl SpeechEngine for Shouter {
+        fn engine(&self) -> Engine {
+            Engine::EspeakNg
+        }
+
+        fn ready(&self) -> bool {
+            true
+        }
+
+        fn voices(&self) -> Vec<Voice> {
+            vec![Voice {
+                id: "shouter".to_owned(),
+                language: Some("de".to_owned()),
+                engine: Engine::EspeakNg,
+                model: None,
+            }]
+        }
+
+        fn utterance(&self, _voice: &Voice, _language: &str, text: &str) -> Option<Utterance> {
+            let written = text.to_uppercase() + *self.mark.lock_or_recover();
+            let (server, said) = (self.server.clone(), written.clone());
+            Some(Utterance::new(written, move |output, stop| {
+                let (sender, answer) = mpsc::channel();
+                server.send((said.clone(), sender)).unwrap();
+                loop {
+                    match answer.recv_timeout(Duration::from_millis(2)) {
+                        Ok(wav) => return fs::write(output, wav),
+                        Err(_) if stop.is_set() => return Err(io::ErrorKind::Interrupted.into()),
+                        Err(mpsc::RecvTimeoutError::Timeout) => {}
+                        Err(error) => return Err(io::Error::other(error)),
+                    }
+                }
+            }))
+        }
+
+        fn describe(&self) -> String {
+            "a shouter".to_owned()
+        }
+    }
+
     #[test]
-    fn a_stopped_program_is_reaped() {
+    fn an_engine_need_not_be_a_program() {
         let folder = tempfile::tempdir().unwrap();
-        let output = folder.path().join("pid");
-        let job = Job {
-            program: "/bin/sh".into(),
-            args: vec![
-                "-c".into(),
-                "echo $$ > \"$0\"; exec sleep 600".into(),
-                output.clone().into(),
-            ],
-            stdin: String::new(),
-            output: output.clone(),
+        let (server, asked) = mpsc::channel::<(String, mpsc::Sender<Vec<u8>>)>();
+        let mark = Arc::new(Mutex::new("!"));
+        let shouter = Shouter {
+            server,
+            mark: mark.clone(),
         };
-        let stop = Arc::new(Stop::default());
-        let run = {
-            let stop = stop.clone();
-            std::thread::spawn(move || ProcessRunner.run(&job, &stop))
-        };
-        let pid = || fs::read_to_string(&output).unwrap_or_default();
-        until(|| pid().ends_with('\n'));
-        let process = Path::new("/proc").join(pid().trim());
-        assert!(process.exists());
-        stop.set();
-        assert!(run.join().unwrap().is_err());
-        assert!(!process.exists());
+        let speech = Speech::with_engines(vec![Box::new(shouter)], Arc::default(), folder.path());
+        assert_eq!(ids(&speech.voices()), ["shouter"]);
+        assert_eq!(speech.choose("en", None), None);
+        let serving = std::thread::spawn(move || {
+            let mut unanswered = Vec::new();
+            let mut said = Vec::new();
+            for (text, answer) in asked {
+                if text.starts_with("SLOW") {
+                    unanswered.push(answer);
+                } else {
+                    answer.send(format!("RIFF {text}").into_bytes()).unwrap();
+                }
+                said.push(text);
+            }
+            said
+        });
+
+        let read = |path: PathBuf| fs::read_to_string(path).unwrap();
+        let start = || read(speech.synthesize("de", None, "Start").unwrap());
+        assert_eq!(start(), "RIFF START!");
+        assert_eq!(start(), "RIFF START!");
+        // Written another way, it is not taken from the cache.
+        *mark.lock_or_recover() = "?";
+        assert_eq!(start(), "RIFF START?");
+
+        let voice = speech.choose("de", None).unwrap();
+        let patience = Patience::Engine(Duration::from_millis(50));
+        let late = speech.synthesize_voice(&voice, "de", "slow", Keep::Cache, patience);
+        assert!(matches!(late, Err(SpeechError::Failed(_))));
+        // It was stopped and speaks again.
+        let next = speech.synthesize("de", None, "next").unwrap();
+        assert_eq!(read(next), "RIFF NEXT?");
+
+        drop(speech);
+        // Asked once for each, the cached one included.
+        until(|| serving.is_finished());
+        assert_eq!(
+            serving.join().unwrap(),
+            ["START!", "START?", "SLOW?", "NEXT?"]
+        );
     }
 
     /// Runs the real eSpeak NG if it is installed; skipped otherwise.

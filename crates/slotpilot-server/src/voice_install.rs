@@ -27,9 +27,11 @@ use serde_json::Value;
 use slotpilot_core::LockExt;
 
 use slotpilot_store::AtomicFile;
+use slotpilot_store::speech_entries::is_speech_language;
 
 use crate::bytes::hex;
-use crate::speech::{Speech, is_language, piper_voices};
+use crate::speech::Speech;
+use crate::speech_programs::piper_voices;
 
 /// Where the catalogue and the voices are, unless `SLOTPILOT_VOICES_URL`
 /// says otherwise.
@@ -234,7 +236,7 @@ pub fn parse_catalog(json: &str) -> Result<Vec<CatalogVoice>, String> {
 fn catalog_voice(entry: &Value) -> Option<CatalogVoice> {
     let id = entry.get("key")?.as_str()?;
     let language = entry.pointer("/language/family")?.as_str()?;
-    if !is_voice_id(id) || !is_language(language) {
+    if !is_voice_id(id) || !is_speech_language(language) {
         return None;
     }
     let file = |suffix: &str| -> Option<CatalogFile> {
@@ -296,7 +298,7 @@ pub fn config_language(config: &[u8]) -> Option<String> {
                 .and_then(|voice| voice.split(['-', '_']).next())
         })?
         .to_ascii_lowercase();
-    is_language(&language).then_some(language)
+    is_speech_language(&language).then_some(language)
 }
 
 /// The download under way or the last one, shared with its thread.

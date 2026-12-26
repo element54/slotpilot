@@ -37,15 +37,17 @@ Announcements call a driver by the spoken name, else by the first name, never by
 - with Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`);
 - or else eSpeak NG (`SLOTPILOT_ESPEAK` or PATH).
 
+Every engine implements `SpeechEngine` (`speech_engine.rs`): whether it is ready, which voices it has, and `utterance`, which gets the text as it is shown and gives back how the engine writes it (`written`) and the work that speaks it into a WAV file until told to stop. The two at hand are programs, run by a `Runner` (`speech_programs.rs`). One that asks a server or keeps a process running needs none; nothing outside the engine knows how it works. The cache key is made of engine, voice, language and `written`, so speech written otherwise is made anew.
+
 Each engine has a queue of its own (`speech_queue.rs`), so a slow or hanging one does not hold up the other:
 
 - It makes one text at a time, for at most 8 announcements running or waiting; more get `speech_busy`.
-- Requests for the same text share one run of the program, and its failure too: nobody tries again on their own.
-- How long a request waits is its `Patience`: `Engine` waits for its turn however long that takes and then so long for the program (today's requests, 30 s), `InAll` counts the waiting behind others as well.
-- The program is stopped when the last request that waits for it gives up. The queue's thread then waits for the program's end and removes the file written in part; a file gets its `.wav` name only once it is complete.
+- Requests for the same text share one run of the engine, and its failure too: nobody tries again on their own.
+- How long a request waits is its `Patience`: `Engine` waits for its turn however long that takes and then so long for the engine (today's requests, 30 s), `InAll` counts the waiting behind others as well.
+- The engine is stopped when the last request that waits for it gives up. The queue's thread then waits for its end and removes the file written in part; a file gets its `.wav` name only once it is complete.
 - Announcements stop a preparation under way in the same engine, unless it is making the text they need; that they wait for.
 - Of all the announcements that share a run, one is told to report how it went (`reports` of `Spoken` and `Failure`), so a run counts once. Speech from the cache, and time that ran out behind others, is not reported.
-- `Speech::forget_cache` waits for both engines and lets neither begin until the cache is cleared.
+- `Speech::forget_cache` waits for every engine and lets none begin until the cache is cleared.
 
 Speech is cached in `<data dir>/speech-cache/`:
 
@@ -103,7 +105,7 @@ The browser speaks through the Web Speech API (`browserClip`, its default voice 
 
 `pronunciations` is set by language: word to how it is written for Piper, whole words in any case (`pronunciation.rs`).
 
-- `Speech::written_for` applies it before the cache key, so changes need no cleared cache; `Speech::pronounce_by` reads the current settings.
+- Piper applies it itself (`Piper::utterance`), so it is in the cache key and changes need no cleared cache; `Speech::pronounce_by` gives it the current settings.
 - It changes only what Piper gets, not eSpeak NG, the browser or any text shown, and is not in the status.
 
 The German defaults (`default_pronunciations` in the store) apply until the settings are first saved with a list. Check new announcement words with `espeak-ng -q --ipa -v de`, whose phonemes Piper's voices speak. The tab is `ui/src/PronunciationPanel.svelte` (`ui/src/lib/pronunciations.ts`).

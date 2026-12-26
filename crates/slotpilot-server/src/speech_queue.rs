@@ -1,17 +1,17 @@
-//! The queue of one speech engine: runs its program for one text at a time,
-//! apart from the other engine, so a slow or hanging one holds up nobody
-//! else.
+//! The queue of one speech engine: has it speak one text at a time, apart
+//! from the other engines, so a slow or hanging one holds up nobody else.
+//! How the engine speaks is its own affair ([`Utterance`]).
 //!
 //! - Requests for the same text share one run, and also its failure.
-//! - Every request waits as long as its [`Patience`] lasts. The program is
+//! - Every request waits as long as its [`Patience`] lasts. The engine is
 //!   stopped once nobody waits for it any more, so a request that gave up
 //!   takes nothing from one with more patience.
 //! - Announcements come before speech prepared ahead: they stop a
 //!   preparation under way, unless it makes the very text they need. The
 //!   preparation is told ([`SpeechError::Interrupted`]) and tries again.
 //!
-//! The program runs on a thread of the queue's own, which lives while there
-//! is work. It also waits for the end of a stopped program and removes what
+//! The engine works on a thread of the queue's own, which lives while there
+//! is work. It also waits for the end of what was stopped and removes what
 //! that had written.
 
 use std::fs;
@@ -23,7 +23,8 @@ use std::time::{Duration, Instant};
 
 use slotpilot_core::LockExt;
 
-use crate::speech::{Failure, FailureReason, Job, Keep, Runner, SpeechError, Spoken, Stop, prune};
+use crate::speech::{Failure, FailureReason, Keep, SpeechError, Spoken, prune};
+use crate::speech_engine::{Engine, Stop, Utterance};
 
 /// How long a request waits for its speech.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,10 +40,12 @@ pub enum Patience {
 }
 
 /// A synthesis asked of an engine.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Order {
-    /// Writes a file beside `path`, which becomes `path` once complete.
-    pub job: Job,
+    pub engine: Engine,
+    pub utterance: Utterance,
+    /// The file the engine writes, which becomes `path` once complete.
+    pub part: PathBuf,
     pub path: PathBuf,
     /// Where the same speech is if it was prepared ahead.
     pub prepared: PathBuf,
@@ -61,13 +64,13 @@ impl Order {
     }
 
     /// Runs the engine; leaves the whole file or none.
-    fn make(&self, runner: &dyn Runner, stop: &Stop) -> io::Result<()> {
+    fn make(&self, stop: &Stop) -> io::Result<()> {
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
-        let part = &self.job.output;
-        let result = catch_unwind(AssertUnwindSafe(|| runner.run(&self.job, stop)))
-            .unwrap_or_else(|_| Err(io::Error::other("running the engine panicked")))
+        let part = &self.part;
+        let result = catch_unwind(AssertUnwindSafe(|| self.utterance.speak(part, stop)))
+            .unwrap_or_else(|_| Err(io::Error::other("the engine panicked")))
             .and_then(|()| match fs::metadata(part) {
                 Ok(meta) if meta.len() > 0 => fs::rename(part, &self.path),
                 _ => Err(io::Error::other("the engine wrote no audio")),
@@ -241,8 +244,8 @@ impl State {
     }
 }
 
+#[derive(Default)]
 pub struct Queue {
-    runner: Arc<dyn Runner>,
     state: Mutex<State>,
     /// Anything in the state changed.
     changed: Condvar,
@@ -259,12 +262,8 @@ impl Drop for Hold<'_> {
 }
 
 impl Queue {
-    pub fn new(runner: Arc<dyn Runner>) -> Arc<Self> {
-        Arc::new(Self {
-            runner,
-            state: Mutex::default(),
-            changed: Condvar::new(),
-        })
+    pub fn new() -> Arc<Self> {
+        Arc::default()
     }
 
     /// The announcements waiting for speech, the one being made included.
@@ -361,7 +360,7 @@ impl Queue {
                     };
                     let failure = Failure {
                         reason: FailureReason::Timeout,
-                        message: format!("{} took too long", run.order.job.program.display()),
+                        message: format!("{} took too long", run.order.engine),
                         reports: had_all && run.report(keep),
                     };
                     state.leave(id, keep);
@@ -397,7 +396,7 @@ impl Queue {
             let outcome = match order.finished() {
                 // Made since it was asked for.
                 Some(path) => Outcome::Found(path),
-                None => match order.make(&*self.runner, &stop) {
+                None => match order.make(&stop) {
                     Ok(()) => Outcome::Made(order.path),
                     // Whoever still waits for a stopped run is a
                     // preparation.
@@ -423,7 +422,8 @@ mod tests {
 
     use super::*;
     use crate::speech::tests::{Steps, add_voice, step_speech, until};
-    use crate::speech::{CACHE_FOLDER, ESPEAK_VOICE, Engine, Speech};
+    use crate::speech::{CACHE_FOLDER, Speech};
+    use crate::speech_programs::{ESPEAK_VOICE, Job, Runner};
 
     /// Longer than any test takes.
     const LONG: Patience = Patience::Engine(Duration::from_secs(600));
