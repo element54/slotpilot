@@ -355,9 +355,12 @@
     min-width: 6.5em;
   }
 
-  /* The name takes the room left, the notes below a gap wrap. */
+  /* The name takes the room left, the notes below a gap wrap. A very long
+     word of it breaks before it would push the buttons out of sight. */
   td.lane {
     width: 100%;
+    min-width: 9em;
+    overflow-wrap: anywhere;
   }
 
   td.gap {
@@ -383,7 +386,7 @@
     padding: 8px 12px;
     font-size: var(--text-base);
     /* Clear of the sticky command bar when the focus comes back. */
-    scroll-margin-block: 190px 12px;
+    scroll-margin-block: var(--below-controls, 190px) 12px;
   }
 
   .act button[aria-expanded='true'] {
@@ -445,7 +448,7 @@
   }
 
   /* Narrower than main's full width (a smaller window, the side menu open,
-     something beside it): tighter cells. */
+     something beside it): tighter cells, with a tank and tires earlier. */
   @container (width < 1060px) {
     th {
       padding: 0 10px;
@@ -453,6 +456,16 @@
 
     td {
       padding: 16px 10px;
+    }
+  }
+
+  @container (width < 1300px) {
+    .with-bars:not(.compact) th {
+      padding-inline: 10px;
+    }
+
+    .with-bars:not(.compact) td {
+      padding-inline: 10px;
     }
   }
 
@@ -505,6 +518,21 @@
   :where(.compact) th.fuel {
     --fuel-bar-min: 2em;
     min-width: 5.5em;
+  }
+
+  :where(.compact) td.lane {
+    min-width: 7em;
+  }
+
+  /* The word beside a bar ("empty", "worn out") goes below it where the
+     column is too narrow for both. */
+  .compact td.fuel > :global(:has(> .note)) {
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+
+  :where(.compact.with-tires) td.fuel {
+    min-width: 7em;
   }
 
   :where(.compact) .at-controller {

@@ -69,6 +69,7 @@
   import { laneLabel } from './lib/lanes';
   import {
     initialMenuOpen,
+    LITTLE_ROOM_FOR_MENU,
     isWidePage,
     pageAllowed,
     pageUrl,
@@ -237,7 +238,9 @@
 
   /** Narrow screens show the open menu over the page. */
   const narrow = window.matchMedia('(max-width: 800px)');
-  let menuOpen = $state(initialMenuOpen(localStorage.getItem('menu'), !narrow.matches));
+  let menuOpen = $state(
+    initialMenuOpen(localStorage.getItem('menu'), !window.matchMedia(LITTLE_ROOM_FOR_MENU).matches),
+  );
 
   function toggleMenu() {
     menuOpen = !menuOpen;
@@ -457,6 +460,12 @@
   /** Whether the bar with the command buttons shows, on the race page for
    * race control; it takes the state and the race clock from the header. */
   const controls = $derived(page === 'race' && snapshot !== null && can(role, 'control_race'));
+  /** How high that bar is: what is scrolled to stays clear of it. */
+  let controlsHeight = $state(0);
+  /** Whether the short notices have a line of their own in that bar: from
+   * the start on, where race control has buttons and fields all over the
+   * page that a notice floating over it would cover. */
+  const noticesInBar = $derived(controls && snapshot?.state !== 'setup');
   /** Whether race control's bar of the replay on every display shows: on
    * the race page and the results while one plays. */
   const replayBar = $derived(
@@ -566,6 +575,14 @@
   <div class="clock">{formatRaceClock(current.elapsed_ms)}</div>
 {/snippet}
 
+{#snippet shortNotices(place: 'in-bar' | 'floating')}
+  <ol class="notices {place}" aria-live="polite">
+    {#each place === 'in-bar' ? notices.toReversed() : notices as notice (notice.id)}
+      <li>{notice.text}</li>
+    {/each}
+  </ol>
+{/snippet}
+
 <div class="shell" class:menu-open={menuOpen}>
   {#if menuOpen}
     <SideMenu
@@ -583,7 +600,11 @@
     />
   {/if}
 
-  <main class:wide={isWidePage(page)} class:race={page === 'race'}>
+  <main
+    class:wide={isWidePage(page)}
+    class:race={page === 'race'}
+    style:--below-controls="{controlsHeight + 12}px"
+  >
     <header>
       {#if !menuOpen}
         <button
@@ -632,7 +653,7 @@
     </header>
 
     {#if controls && snapshot}
-      <nav class="controls" aria-label={t('role.race_control')}>
+      <nav class="controls" aria-label={t('role.race_control')} bind:offsetHeight={controlsHeight}>
         <div class="now">
           {@render state(snapshot)}
           {@render clock(snapshot)}
@@ -651,6 +672,7 @@
             ?
           </button>
         </RaceCommands>
+        {#if noticesInBar}{@render shortNotices('in-bar')}{/if}
       </nav>
     {/if}
 
@@ -1004,11 +1026,7 @@
       />
     {/if}
 
-    <ol class="notices" aria-live="polite">
-      {#each notices as notice (notice.id)}
-        <li>{notice.text}</li>
-      {/each}
-    </ol>
+    {#if !noticesInBar}{@render shortNotices('floating')}{/if}
   </main>
 </div>
 
@@ -1082,27 +1100,55 @@
   }
 
   .notices {
-    position: fixed;
-    right: 24px;
-    bottom: 24px;
     margin: 0;
     padding: 0;
     list-style: none;
     display: flex;
-    flex-direction: column;
     gap: 8px;
+  }
+
+  .notices li {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    font-weight: 600;
+  }
+
+  .notices.floating {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    flex-direction: column;
     align-items: end;
     pointer-events: none;
   }
 
-  .notices li {
+  .notices.floating li {
     padding: 10px 16px;
     border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-left: 4px solid var(--accent);
     font-size: var(--text-xl);
-    font-weight: 600;
+  }
+
+  /* In race control's bar: one line that keeps its height while it is
+     empty, so nothing below moves, the newest first; what does not fit
+     beside it is reached by scrolling the line sideways. */
+  .notices.in-bar {
+    flex: 1 0 100%;
+    min-width: 0;
+    height: 28px;
+    overflow: auto hidden;
+    scrollbar-width: none;
+  }
+
+  .notices.in-bar li {
+    flex: none;
+    box-sizing: border-box;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: var(--text-md);
+    line-height: 26px;
+    white-space: nowrap;
   }
 
   .clock {
@@ -1190,9 +1236,11 @@
     display: flex;
     align-items: center;
     gap: 16px;
+    min-width: 0;
   }
 
-  /* The name of the run under way; a long one is cut short. */
+  /* The name of the run under way; a long one is cut short, on a phone and
+     in a low window it wraps instead (below). */
   .run-name {
     font-weight: 600;
     max-width: 20em;
@@ -1217,6 +1265,106 @@
 
     .controls .shortcuts-button {
       display: none;
+    }
+
+    /* Narrow enough for two beside each other. */
+    .controls :global(.command) {
+      padding-inline: 8px;
+      font-size: var(--text-base);
+    }
+  }
+
+  /* On a phone and in a low window the name stands in small type below the
+     state and the clock, whole. */
+  @media (max-width: 640px), (max-height: 640px) {
+    .now {
+      flex-wrap: wrap;
+      gap: 2px 16px;
+    }
+
+    .run-name {
+      flex: 0 1 100%;
+      max-width: none;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      font-size: var(--text-sm);
+      line-height: 1.2;
+    }
+  }
+
+  /* A laptop: the buttons of a pause in one row too. */
+  @media (max-height: 760px) and (min-width: 641px) {
+    .controls :global(.command) {
+      padding-inline: 16px;
+    }
+  }
+
+  /* A low window: the bar in one row where it fits, so that most of the
+     window is left for the page. */
+  @media (max-height: 640px) {
+    .controls {
+      gap: 6px 16px;
+      padding: 6px 0;
+    }
+
+    .controls .clock {
+      font-size: 28px;
+      line-height: 1.1;
+    }
+
+    .controls > :global(.commands) {
+      gap: 8px;
+    }
+
+    .controls :global(.command) {
+      flex: 0 1 auto;
+      flex-direction: row;
+      gap: 8px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 6px 10px;
+      font-size: var(--text-lg);
+    }
+
+    .shortcuts-button {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 6px 12px;
+      font-size: var(--text-xl);
+    }
+  }
+
+  @media (max-height: 640px) and (min-width: 641px) {
+    .now {
+      flex: 1 1 180px;
+    }
+
+    .controls > :global(.commands) {
+      flex: 0 1 auto;
+    }
+  }
+
+  /* A phone on its side: the page's head smaller too, and no button for
+     the keys of a keyboard, as upright. */
+  @media (max-height: 500px) {
+    main {
+      gap: 12px;
+      padding-block: 12px;
+    }
+
+    .controls :global(.command) {
+      font-size: var(--text-md);
+    }
+
+    .shortcuts-button {
+      display: none;
+    }
+
+    .notices.in-bar,
+    .notices.in-bar li {
+      height: 22px;
+      font-size: var(--text-sm);
+      line-height: 20px;
     }
   }
 

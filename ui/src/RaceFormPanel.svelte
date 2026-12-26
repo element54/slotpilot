@@ -141,7 +141,7 @@
 <style>
   .race-form {
     /* Clear of the sticky command bar when scrolled to. */
-    scroll-margin-block: 190px 12px;
+    scroll-margin-block: var(--below-controls, 190px) 12px;
   }
 
   .race-form:focus {

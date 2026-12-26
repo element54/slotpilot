@@ -772,7 +772,12 @@ From the start lights on the race page shows `ui/src/RaceRun.svelte`:
 - A row that moves would lose the focus in the browser; the standings give it back, as the next Space would pause the race.
 - While the start lights count down the buttons are hidden but keep their room.
 
-**Width:** `RaceRun.svelte` is a container with two columns from 1000 px, else the form and the metre laps stand above the standings and the rest below. The standings are a container too: with less room the buttons show only their icon, then the type is smaller and the photos go (the class `compact`, by the measured width: below 860 px, with the buttons beside a tank or tires below 1200 px), and below 690 px each row stands on several lines. Tank and tires share a column.
+**Width:** `RaceRun.svelte` is a container with two columns from 1000 px, else the form and the metre laps stand above the standings and the rest below. The standings are a container too: with less room the buttons show only their icon, then the type is smaller and the photos go (the class `compact`, by the measured width: below 860 px, with the buttons beside a tank or tires below 1200 px), and below 690 px each row stands on several lines. Tank and tires share a column. The buttons at the end of a row must stay in sight at every width: the name's column has a smallest width and breaks long words, and with less room the word beside a bar goes below it.
+
+**Command bar** (`.controls` in `App.svelte`): it stays at the top while the page scrolls, and tells its height as `--below-controls`, so what is scrolled to stays clear of it.
+
+- In a window up to 640 px high it is one row where it fits, with smaller buttons and the run's name in small type below the clock; on a phone upright the name stands there too, whole.
+- From the start on it has a line for the short notices of race events (`noticesInBar`), so that none covers a button or a form of the page. The line keeps its height while it is empty, shows the newest first and scrolls sideways. Elsewhere, and for visitors, the notices float at the bottom right.
 
 ### Keys on the race page
 
@@ -874,7 +879,7 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.panel-head` for a panel's title with something for the whole panel at its end (a count, a choice);
 - `.form.field-grid` for a form's fields in two columns, `.full` for one over both; `.with-button` for a field with a button beside it;
 - `.setup-table` on a `.table-frame` for race control's tables of setup, with fields in their rows ([Setup on the race page](#setup-on-the-race-page));
-- `a.title` for the title of a result, a series or an evening as a link to it (the results list, a series' calendar, an evening's sections, the statistics' best laps);
+- `a.title` for the title of a result, a series or an evening as a link to it (the results list, a series' calendar, an evening's sections, the statistics' best laps); `a.alone` for another link that stands by itself, with the same room around it for a finger;
 - `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log;
 - `.lane-swatch` for a lane's number on its colour (`--lane-color`) before its name where lanes are chosen: the lane choice of **Set up a display** and the phone's;
 - the race views' `.view-head` and `.view-message`.

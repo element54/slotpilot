@@ -133,7 +133,7 @@ Each variant of `ClientMessage` ends its doc comment, which becomes its descript
 
 ### Side menu
 
-The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`) in four foldable sections, in this order, each with foldable groups by task (`layout` in `menu.ts`):
+The race control app's pages sit in a collapsible side menu (`ui/src/SideMenu.svelte`, `ui/src/lib/menu.ts`), which starts as this browser left it, else open unless the window is narrow or low (`initialMenuOpen`, `LITTLE_ROOM_FOR_MENU`), in four foldable sections, in this order, each with foldable groups by task (`layout` in `menu.ts`):
 
 1. `public` (**Public**): **Race** and **Set up a display**, then the groups `evaluation` (**Evaluation**: **Results**, **Records**, **Statistics**, **Event log**) and `competitions` (**Competitions**: **Series**, **Race evenings**);
 2. `views` (**Displays**): the presets marked for the menu (`in_menu`), by name, each a link to `/preset/<slug>` with the icon of its view; without one the section is left out ([ui.md](ui.md#presets-in-the-menu));

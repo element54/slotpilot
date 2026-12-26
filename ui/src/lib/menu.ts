@@ -285,12 +285,16 @@ export function entriesOf(items: Item[]): Entry[] {
 }
 
 /** Whether the menu starts open: as this browser left it (`stored`), else
- * open on wide screens only. */
-export function initialMenuOpen(stored: string | null, wide: boolean): boolean {
+ * open only on a screen with `room` for it beside the page. */
+export function initialMenuOpen(stored: string | null, room: boolean): boolean {
   if (stored === 'open') return true;
   if (stored === 'closed') return false;
-  return wide;
+  return room;
 }
+
+/** Where the menu does not start open: a narrow window, whose page it
+ * covers, and a phone on its side, whose page it would leave little of. */
+export const LITTLE_ROOM_FOR_MENU = '(max-width: 800px), (max-height: 500px)';
 
 /** The path of each page of race control. */
 const paths: Record<Page, string> = {

@@ -16,7 +16,7 @@ The start lights and the race formats have pages of their own: see [Start lights
 Race control works on the **Race** page (**Public** → **Race**). Everyone can open it and watch the standings. Logged in as race control or administrator, you also see:
 
 - **Setup**: while nothing runs, what runs on the left and the drivers on the lanes on the right (see [Setting up a run](#setting-up-a-run));
-- **Command bar**: below the header, the state of the run, the race clock and the buttons;
+- **Command bar**: below the header, the state of the run, the race clock and the buttons, and from the start on a line with the newest race events, e.g. a pit stop or a new leader. Swipe or scroll the line sideways for those that do not fit;
 - **Notices**: about the devices, chaos switches, sensors and guests waiting to be accepted;
 - **Penalties and corrections**: once a run has started, the buttons at each driver's row of the standings to give one, and beside the standings the list of those given (see [Penalties and corrections](penalties-and-corrections.md)).
 

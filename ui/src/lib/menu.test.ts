@@ -297,7 +297,7 @@ describe('initialMenuOpen', () => {
     expect(initialMenuOpen('open', false)).toBe(true);
   });
 
-  it('is open on wide screens and closed on narrow ones by default', () => {
+  it('is open where there is room for it and closed elsewhere by default', () => {
     expect(initialMenuOpen(null, true)).toBe(true);
     expect(initialMenuOpen(null, false)).toBe(false);
     expect(initialMenuOpen('nonsense', true)).toBe(true);
