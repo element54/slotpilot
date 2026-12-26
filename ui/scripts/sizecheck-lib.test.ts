@@ -14,6 +14,7 @@ import {
   shotsOf,
   sizeName,
   sizes,
+  tells,
   tierNames,
   worst,
   type Clip,
@@ -165,6 +166,27 @@ describe('what can be reached', () => {
     const low = { ...box, bottom: 900 };
     expect(reach(low, [], page).outY).toBe(0);
     expect(reach(low, [], { ...page, y: 'hidden' }).outY).toBe(100);
+  });
+});
+
+describe('what a covered text tells', () => {
+  it('is a value, a name or a label', () => {
+    for (const text of ['1.733', '+1 Runde', ' Elif ', '52 %', 'Übung', 'Яна']) {
+      expect(tells(text), text).toBe(true);
+    }
+  });
+
+  it('is nothing with a dash or a sign for no value, or an empty area', () => {
+    for (const text of ['–', ' - ', '·', '■', '/', '\n  ', ''])
+      expect(tells(text), text).toBe(false);
+  });
+
+  it('is looked at in every state with race control’s commands over a view', () => {
+    const tower = pageSpecs.find(({ page }) => page === 'view-tower')!;
+    const phases = tower.states
+      .filter(({ login }) => login === 'race_control')
+      .map(({ during }) => during ?? 'setup');
+    expect(phases).toEqual(['setup', 'paused', 'over']);
   });
 });
 

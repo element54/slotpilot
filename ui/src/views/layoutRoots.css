@@ -2,8 +2,11 @@
    their blocks (lib/blockLayouts/builtin.ts, `root`): each view's old root
    element with its old styles, as global rules of its class, so that the
    page has the same elements and styles as when the view was one
-   component. LayoutView.svelte loads them. See
-   docs/development/views.md, "Drawing a layout". */
+   component. LayoutView.svelte loads them. While race control's buttons lie
+   over the view, each root ends above them (`--commands-room`, set by
+   ViewPage.svelte), so that they cover no value; without them nothing
+   changes. See docs/development/views.md, "Drawing a layout" and "What the
+   frame keeps". */
 
 /* The TV big screen: the whole window as a column of its head, its lane
    cards (which take the room left) and its foot. */
@@ -14,6 +17,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(32 * var(--v)) calc(40 * var(--v));
+  padding-bottom: max(calc(32 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
   gap: calc(24 * var(--v));
@@ -29,6 +33,7 @@
   width: 100vw;
   height: 100vh;
   padding: min(2vw, 2vh);
+  padding-bottom: max(min(2vw, 2vh), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
   font-family: var(--font-view);
@@ -44,6 +49,7 @@
   width: 100vw;
   height: 100vh;
   padding: min(1.5vw, 2vh);
+  padding-bottom: max(min(1.5vw, 2vh), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
   gap: min(1.5vw, 2vh);
@@ -61,6 +67,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(28 * var(--v)) calc(40 * var(--v));
+  padding-bottom: max(calc(28 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
   gap: calc(20 * var(--v));
@@ -78,6 +85,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(24 * var(--v)) calc(40 * var(--v));
+  padding-bottom: max(calc(24 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
   gap: calc(16 * var(--v));
@@ -96,6 +104,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(28 * var(--v));
+  padding-bottom: max(calc(28 * var(--v)), var(--commands-room, 0px));
   display: flex;
   gap: calc(24 * var(--v));
   font-family: var(--font-view);
@@ -114,6 +123,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(28 * var(--v)) calc(40 * var(--v));
+  padding-bottom: max(calc(28 * var(--v)), var(--commands-room, 0px));
   display: flex;
   gap: calc(24 * var(--v));
   font-family: var(--font-view);
@@ -135,6 +145,7 @@
   height: 100vh;
   box-sizing: border-box;
   padding: calc(15 * var(--v));
+  padding-bottom: max(calc(15 * var(--v)), var(--commands-room, 0px));
   display: flex;
   flex-direction: column;
   gap: calc(12 * var(--v));

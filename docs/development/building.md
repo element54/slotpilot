@@ -313,7 +313,7 @@ A new page of the menu needs an entry in `pageSpecs`, with its states (a form, a
 - On a large screen, a button or field lies out of sight in such a container, as the buttons at the end of a table's rows.
 - Text, controls or pictures lie outside the window where nothing scrolls to them, or are cut off without an ellipsis.
 - Something is wider than the panel, field or card it is in.
-- A control is covered by something else wherever it is scrolled to, looked up at nine points; in a race view also text under something that stays in place, such as lamps or a button.
+- A control is covered by something else wherever it is scrolled to, looked up at nine points; in a race view also text under something that stays in place, such as lamps or a button. An empty area there may be covered, and so may a dash or a sign where there is no value (`tells`).
 - A bar that stays in place while the page scrolls takes more than 35 % of the window's height.
 - A touch target is smaller than 24×24 pixels (an error) or 44×44 (a hint), at the sizes with touch. A field counts with its label, a link in a table with its row if that opens too; links within a text are left out, and a larger area around a button counts.
 - A race view scrolls.

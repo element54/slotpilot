@@ -110,6 +110,7 @@
   import { stepDesign, swipesFrom } from '../lib/views/switch';
   import { layoutDraftEntry, type ViewId } from '../lib/views/directory';
   import {
+    commandsRoom,
     heardLog,
     laneChoiceOf,
     shownDesign,
@@ -500,10 +501,17 @@
   });
   let overlayHeight = $state(0);
   /** The phone view leaves that much free at its end, within the window
-   * where it can (PhoneView.svelte). */
+   * where it can (PhoneView.svelte); the other views built in end above the
+   * buttons (`--commands-room`, layoutRoots.css). */
   $effect(() => {
-    document.body.style.setProperty('--commands-height', `${shown.overlay ? overlayHeight : 0}px`);
-    return () => document.body.style.removeProperty('--commands-height');
+    const height = shown.overlay ? overlayHeight : 0;
+    const { style } = document.body;
+    style.setProperty('--commands-height', `${height}px`);
+    style.setProperty('--commands-room', `${commandsRoom(height)}px`);
+    return () => {
+      style.removeProperty('--commands-height');
+      style.removeProperty('--commands-room');
+    };
   });
 
   /** Whether the snapshot shown came over the connection as it is now: the
@@ -1113,7 +1121,8 @@
     background: color-mix(in srgb, var(--bg) 55%, transparent);
   }
 
-  /* Over the view and the start lights, which a button calls off. */
+  /* Over the view and the start lights, which a button calls off.
+     `commandsRoom` in lib/views/host.ts knows its distance from below. */
   .commands-overlay {
     position: fixed;
     left: 50%;

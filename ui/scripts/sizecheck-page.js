@@ -2,9 +2,9 @@
 // this file into it): what sticks out, is cut off, covers something else or
 // is small for a finger. `sizecheck(options)` answers the findings
 // (`RawFinding` in `sizecheck-lib.ts`, which judges them). It gets `reach`
-// and the numbers from there: `sizecheckReach`, `sizecheckNumbers`.
+// and the numbers from there: `sizecheckReach`, `sizecheckTells`, `sizecheckNumbers`.
 
-/* global sizecheckReach, sizecheckNumbers */
+/* global sizecheckReach, sizecheckTells, sizecheckNumbers */
 
 globalThis.sizecheck = ({ touch, view, large }) => {
   const root = document.documentElement;
@@ -412,8 +412,9 @@ globalThis.sizecheck = ({ touch, view, large }) => {
       return null;
     };
     for (const el of all) {
+      // An empty area may be covered, and so may a dash for no value.
       const text = [...el.childNodes].find(
-        (node) => node.nodeType === Node.TEXT_NODE && node.data.trim() !== '',
+        (node) => node.nodeType === Node.TEXT_NODE && sizecheckTells(node.data),
       );
       if (text === undefined) continue;
       const range = document.createRange();

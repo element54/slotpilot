@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViewApi, ViewHandle, ViewModule } from './viewApi';
 import { defaultView, viewEntry, type ViewEntry } from './directory';
@@ -5,8 +7,10 @@ import { hasRainEffect } from './rain';
 import { hasSlideshow } from './slideshow';
 import { stepDesign } from './switch';
 import { builtinViewId, builtinViewNames, type BuiltinViewName } from './viewIds';
+import { builtinLayout } from '../blockLayouts/builtin';
 import { lanesChangeable, phoneLanes } from './phone';
 import {
+  commandsRoom,
   heardLog,
   laneChoiceOf,
   LOG_LENGTH,
@@ -548,5 +552,25 @@ describe('shownDesign', () => {
     const entry = shownEntry('club/tv', null);
     expect(shownDesign('club/tv', true, entry)).toBe('club/tv');
     expect(stepDesign(shownDesign('club/tv', true, entry), 1)).toBe('club/tv');
+  });
+});
+
+describe('commandsRoom', () => {
+  it('is nothing while race control has no buttons over the view', () => {
+    expect(commandsRoom(0)).toBe(0);
+  });
+
+  it('holds the buttons, their distance from below and a gap above them', () => {
+    expect(commandsRoom(98)).toBe(122);
+  });
+
+  it('is left free by every view built in that is a stack of blocks under the buttons', () => {
+    const css = readFileSync(new URL('../../views/layoutRoots.css', import.meta.url), 'utf8');
+    for (const name of builtinViewNames) {
+      const root = builtinLayout(name)?.root;
+      if (root === undefined || viewEntry(builtinViewId(name))?.controls !== 'overlay') continue;
+      const rule = css.slice(css.indexOf(`\n.${root} {`)).split('}')[0];
+      expect(rule, name).toMatch(/padding-bottom: max\(.+, var\(--commands-room, 0px\)\);/);
+    }
   });
 });

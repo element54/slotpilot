@@ -203,6 +203,9 @@ Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a p
 Where race control's commands show:
 
 - over the view and over the message about the lanes (`overlay`) for views whose `controls` are `overlay` or `phone`;
+  - A view must not have values under them. The frame measures the buttons and sets `--commands-height` (their height, for the phone) and `--commands-room` (`commandsRoom` in `host.ts`: their height, their distance from the window's bottom and a gap; 0 while they do not show) on the page's body.
+  - Every root in `layoutRoots.css` has it as its least `padding-bottom`, so that the eight views made of blocks end above the buttons and their parts shrink into the room left; without the buttons they are as before. `host.test.ts` holds the roots to it.
+  - A layout or a plugin's view out of a package keeps the whole window: the buttons lie over its bottom.
 - in the footer of the result screens and the slide show, and in the bracket's own;
 - in place of the chaos button's button;
 - for a layout with a block of commands (`block`), in that block, never over it.

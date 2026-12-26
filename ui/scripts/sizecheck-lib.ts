@@ -524,7 +524,15 @@ export const pageSpecs: readonly PageSpec[] = [
         path: `${viewPath(view)}?winner=off`,
         during: 'over',
       },
+      // With race control's commands over the view.
+      { name: 'setup-race-control', path: viewPath(view), login: marshal },
       { name: 'paused-race-control', path: viewPath(view), login: marshal, during: 'paused' },
+      {
+        name: 'finished-race-control-without-winner-screen',
+        path: `${viewPath(view)}?winner=off`,
+        login: marshal,
+        during: 'over',
+      },
       { name: 'between-heats', path: viewPath(view), during: 'between_heats' },
     ],
   })),
@@ -666,6 +674,14 @@ export type Overflow = 'visible' | 'hidden' | 'scroll';
 export interface Clip extends Box {
   x: Overflow;
   y: Overflow;
+}
+
+/** Whether a text of a race view tells something: a value, a name or a
+ * label, not only a dash or a sign in place of a value there is none of.
+ * What stays in place may cover that as it may an empty area. Runs in the
+ * page, so it uses nothing of this module. */
+export function tells(text: string): boolean {
+  return /[\p{L}\p{N}]/u.test(text);
 }
 
 /** How much of `box` can never be seen, in pixels: `cutX` and `cutY` cut

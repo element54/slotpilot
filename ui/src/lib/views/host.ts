@@ -97,6 +97,19 @@ function screenOf(input: ScreenInput): FrameScreen {
   return 'view';
 }
 
+/** How far race control's buttons over a view stand from the window's
+ * bottom (`.commands-overlay` in ViewPage.svelte), and the gap a view
+ * leaves above them, in CSS pixels. */
+const COMMANDS_BELOW = 16;
+const COMMANDS_GAP = 8;
+
+/** What a view leaves free at the window's bottom for race control's
+ * buttons over it, `height` CSS pixels high; nothing while they do not show
+ * (`height` 0), so that the view is then as without them. */
+export function commandsRoom(height: number): number {
+  return height > 0 ? COMMANDS_BELOW + height + COMMANDS_GAP : 0;
+}
+
 /** The lanes a view shows and the frame's choice of them. */
 export interface LaneChoice {
   /** The lanes shown, counted from 0; `null`: all. */

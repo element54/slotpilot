@@ -60,6 +60,7 @@ import {
   severities,
   shotsOf,
   sizeName,
+  tells,
   type Failed,
   type Measured,
   type Phase,
@@ -489,6 +490,7 @@ async function take(page: Page, folder: string, shot: Shot): Promise<Measured> {
   }
   await page.evaluate(
     `globalThis.sizecheckReach = ${reach.toString()};
+     globalThis.sizecheckTells = ${tells.toString()};
      globalThis.sizecheckNumbers = ${JSON.stringify(pageNumbers)};
      ${checkScript}`,
   );
