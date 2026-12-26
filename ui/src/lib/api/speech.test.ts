@@ -48,6 +48,27 @@ describe('Api', () => {
     await expect(busy.speak('de', null, 'x')).rejects.toMatchObject({ code: 'speech_busy' });
   });
 
+  it('asks an entry of the speech table and says why it did not speak', async () => {
+    const wav = () => new Response(new Blob(['RIFF']), { status: 200 });
+    const { api, calls } = fakeApi(wav);
+    const { signal } = new AbortController();
+    const request = { entry: 'piper-2', language: 'de', text: 'A & B', once: false, last: false };
+    expect(await (await api.speakEntry(request, signal)).text()).toBe('RIFF');
+    await api.speakEntry({ ...request, once: true, last: true }, signal);
+    expect(calls.map((call) => call.url)).toEqual([
+      '/api/speech?lang=de&entry=piper-2&text=A+%26+B',
+      '/api/speech?lang=de&entry=piper-2&text=A+%26+B&once=1&last=1',
+    ]);
+    expect(calls[0].init.signal).toBe(signal);
+    const late = fakeApi(() => refusal(503, 'speech_failed', { reason: 'timeout' })).api;
+    await expect(late.speakEntry(request, signal)).rejects.toMatchObject({
+      code: 'speech_failed',
+      details: { reason: 'timeout' },
+    });
+    const gone = fakeApi(() => Promise.reject(new TypeError('offline'))).api;
+    await expect(gone.speakEntry(request, signal)).rejects.toMatchObject({ code: 'network' });
+  });
+
   it('reads how a download just started goes', async () => {
     const started = { id: 'de_DE-x-low', state: 'running', done_bytes: 0, total_bytes: 9 };
     const { api } = fakeApi(() => json(202, started));

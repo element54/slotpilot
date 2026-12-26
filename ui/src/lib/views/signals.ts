@@ -144,5 +144,12 @@ function clipSequence(clips: Clip[]): Clip {
       stopped = true;
       for (const clip of clips) clip.stop();
     },
+    load: async () => {
+      await Promise.all(clips.map((clip) => clip.load?.()));
+    },
+    // A tone goes on; the speech after it, not begun, does not.
+    giveWay: () => {
+      for (const clip of clips) clip.giveWay?.();
+    },
   };
 }

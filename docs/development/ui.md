@@ -78,7 +78,7 @@ The speech setting `prepare` (default on) switches it. The preparer reads it and
 - `speech_api.rs` serves `GET /api/speech` and `/api/speech/voices` without login. With `entry` one entry of the speech table speaks ([below](#speech-table)); without, the `voice` named or else the first entry of the service that can.
 - Only an answer to a request that names a `voice` may be kept by the browser; what an entry says changes with the table, which the address does not tell (`no-store`).
 - `qr.rs` serves `GET /api/qr` (SVG).
-- The views speak via `ui/src/lib/speech.ts`.
+- The views speak via `ui/src/lib/speechEntries.ts` (who speaks) and `speech.ts` (the queue and the sounds).
 - Which events a display speaks is in `ui/src/lib/views/say.ts`, which must list every announcement kind (checked at compile time).
 
 ### Speech output settings
@@ -93,7 +93,7 @@ Administrators set the speech output for every display on the speech output page
 
 Who speaks is a table of entries in the order of preference (`speech_entries.rs` in the store): each is Piper (with a voice or the first of the language), eSpeak NG or the browser, for one language or all, on or off. `speak` switches them all off; `fallback_after_s` (1 to 15, default 3) is how long an entry may take before the next one speaks.
 
-The display goes through the table, as only it knows whether its browser speaks. It asks the service for one entry at a time, `GET /api/speech?entry=<id>` (`SpeechTable::speak` in `speech_table.rs`), and learns from the answer why it should ask the next:
+The display goes through the table ([below](#what-a-display-speaks)), as only it knows whether its browser speaks. It asks the service for one entry at a time, `GET /api/speech?entry=<id>` (`SpeechTable::speak` in `speech_table.rs`), and learns from the answer why it should ask the next:
 
 | Answer | Why |
 |---|---|
@@ -123,19 +123,7 @@ The logic of a page that edits the table itself is ready in `ui/src/lib/speechTa
 
 Rows are moved with arrows by `ui/src/lib/reorder.ts` (`moveChoice`, as for the slide show); `arrowAfterMove` says which arrow then has the focus.
 
-`output` in the status is what comes closest to the table in the former terms; pages opened before an update read it, and `voices`, which is always empty. The displays still go by it (`speaker` and `speechHint` in `ui/src/lib/speech.ts`):
-
-| `output` | Who speaks |
-|---|---|
-| `auto` (default) | the service if it has a voice for the display's language (the view asks `/api/speech/voices`), else the browser |
-| `server` | the service |
-| `browser` | the browser |
-| `off` | nobody |
-
-The browser speaks through the Web Speech API (`browserClip`, its default voice for the language; it may use online voices, which is allowed).
-
-- The click that turns sound on also unlocks it.
-- The displays do not ask for an entry yet, so nobody speaks in place of a service that is slow or fails.
+`output` in the status is what comes closest to the table in the former terms; pages opened before an update read it, and `voices`, which is always empty. The displays go by `speak` and `entries`; only the view chooser's hint (`speechHint` in `ui/src/lib/speech.ts`) still reads `output`.
 
 ### Pronunciation
 
@@ -150,7 +138,15 @@ The German defaults (`default_pronunciations` in the store) apply until the sett
 
 A display speaks only what its own `say` and the service allow (`spokenKinds`). What a view plays for an event, which events its log shows and which it hands to the view's `onAnnouncement` (every event of its lanes, with its text or none) are `eventSound` and `heardEvents` in `ui/src/lib/views/announce.ts` ([views.md](views.md#the-view-interface)). Off or muted silences the speech only, never tones or the start lights.
 
-When the service speaks, it is in the voice of the first entry of the speech table that speaks the display's language; links and presets carry no voice.
+Who speaks it, `EntrySpeaker` in `ui/src/lib/speechEntries.ts` finds out for each announcement anew. It goes through the entries of the [speech table](#speech-table) for the display's language in their order until one speaks; links and presets carry no voice.
+
+- **An entry of the service** is asked with `Api.speakEntry`, and the WAV file that comes is played. Any error leads to the next entry. If the service does not answer, or not within a second past the entry's time, its other entries are left out and only the browser is left.
+- **The browser** speaks through the Web Speech API (`browserSound`, its default voice for the language; it may use online voices, which is allowed). It fails with an error or if it has not begun after `fallback_after_s`. The display counts its failures as the service counts those of its own entries: three in a row pause it for a minute.
+- **The last entry that can speak** on this display has 15 s, and the service is told so with `last=1`. Entries after it do not count if they cannot speak here: the browser without speech or paused, or an entry found without a voice.
+- An entry that answered `speech_unavailable` is not asked again for a minute, or until the entries or `fallback_after_s` change.
+- No entry begins later than 5 s past the time of one entry (8 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
+- If the browser allows no sound yet, no entry is to blame: none after it is asked, and nothing is counted. The click that turns sound on also unlocks the browser's speech (`unlockBrowserSpeech`).
+- `EntrySpeaker.clip` gives `null` if nobody can speak on this display. Its `onstep` hears how it went with each entry (`EntryStep`).
 
 Events in `short` are spoken in their short form: the drivers' names but no times, positions or numbers (`shortKinds`, `hasShortForm`, the `spokenText` argument `short`, texts `announce_short.*`). The text notices stay in full.
 
@@ -186,7 +182,13 @@ A display's speech queue (`SpeechQueue`, at most 5 waiting) drops waiting announ
 
 - Such newer ones: a newer best lap, lead change, warning of an empty tank on the same lane, resume after a pause, the end of a run after its lap news, ….
 - The events of one message are judged together (`pushAll`).
-- The one playing always ends, and the notices stay complete.
+- The one playing gives way too as long as it does not speak yet, for instance while the entries are asked (`Clip.giveWay`): its speech is left out, its tone ends. Once it speaks it always ends.
+- The order stays: an announcement never overtakes one before it.
+- The notices stay complete.
+
+Only the announcement playing and the next one are loaded, the next one once the one playing has loaded (`Clip.load`). They would otherwise use up each other's time in the service's queue, and what is dropped before its turn is never made.
+
+`stop()` breaks off the request, stops the sound, frees its file and asks no other entry. The view clears the queue when the connection is lost, a race starts anew, a replay begins, ends or jumps, and when its sound is switched off.
 
 ### Test tab
 

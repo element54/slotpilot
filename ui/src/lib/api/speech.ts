@@ -16,8 +16,19 @@ export type SpeechSettingsReply = Schemas['SpeechSettings'];
  * language. */
 export type Voice = Schemas['Voice'];
 
-/** An announcement for the service to prepare ahead; `voice` `null`: the
- * language's default voice. */
+/** What a display asks an entry of the speech table to say. */
+export interface EntryRequest {
+  /** The entry's id. */
+  entry: string;
+  language: string;
+  text: string;
+  /** Said only once (it holds a lap time), not worth caching. */
+  once: boolean;
+  /** The display has nobody to ask after this entry. */
+  last: boolean;
+}
+
+/** An announcement for the service to prepare ahead. */
 export type PrepareItem = Schemas['PrepareItem'];
 
 /** How much the speech cache holds, and how far the preparation got. */

@@ -86,5 +86,5 @@ export const toggleSay = sayChoice.toggle;
  * yet. */
 export function spokenKinds(say: readonly SayKind[], speech: SpeechSettings | null): SayKind[] {
   if (speech === null) return [...say];
-  return say.filter((kind) => speech.output !== 'off' && !speech.muted.includes(kind));
+  return say.filter((kind) => speech.speak && !speech.muted.includes(kind));
 }

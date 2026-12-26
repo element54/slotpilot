@@ -1,12 +1,13 @@
 // What a race view does with the race events that come: which of them its
 // log shows, and what it plays for each (its tone or the winner's melody,
-// then its speech, by the service or the browser).
+// then its speech, by those of the speech table).
 
 import type { Language, Translate } from '../i18n';
 import { winnerMelody } from '../melody';
 import { saidOnce } from '../prepare';
 import type { Announcement, Podium, SessionKind, SpeechSettings } from '../protocol';
-import { speaker, speechUrl, spokenText, type Clip, type QueuedClip } from '../speech';
+import { spokenText, type Clip, type QueuedClip } from '../speech';
+import type { Saying } from '../speechEntries';
 import { isForLanes, startsAnew, type LogEntry } from './events';
 import { spokenKinds, type SayKind } from './say';
 import { eventClip, type Tone, type ToneKind } from './signals';
@@ -25,7 +26,7 @@ export interface ViewSoundSetup {
    * faster than the run. */
   on: boolean;
   /** The service's speech settings, which decide what is spoken at all
-   * and in which voice; `null` while not known. */
+   * and by whom; `null` while not known. */
   speech: SpeechSettings | null;
   /** The events the display speaks and those it plays a tone for. */
   say: readonly SayKind[];
@@ -33,9 +34,6 @@ export interface ViewSoundSetup {
   /** Whether it plays the winner's own melody. */
   ownSounds: boolean;
   language: Language;
-  /** Whether the service has a voice for the language; `null` while not
-   * known. */
-  serverSpeaks: boolean | null;
   podium: Podium | null | undefined;
   session: SessionKind | undefined;
   /** How announcements say a lane. */
@@ -47,10 +45,9 @@ export interface ViewSoundSetup {
 export interface ViewSoundMakers {
   tone(tone: Tone): Clip;
   melody(url: string): Clip;
-  /** The service's speech, from its address. */
-  audio(url: string): Clip;
-  /** The browser's own speech; `null` where it has none. */
-  browser: ((text: string, language: Language) => Clip) | null;
+  /** The speech, by the first entry of the speech table that can; `null`
+   * if nobody can. */
+  speech(saying: Saying): Clip | null;
 }
 
 /** The chosen tone of `event` (the winner's melody in place of the
@@ -63,8 +60,6 @@ export function eventSound(
   if (!setup.on) return null;
   const speech = setup.speech;
   const say = spokenKinds(setup.say, speech);
-  const voice = speech?.voices[setup.language] ?? null;
-  const who = speaker(speech?.output ?? 'auto', setup.serverSpeaks, make.browser !== null);
   let spoken = false;
   const clip = eventClip(
     event,
@@ -75,7 +70,8 @@ export function eventSound(
         return melody === null ? make.tone(tone) : make.melody(melody);
       },
       speech: (event) => {
-        const short = speech?.short.includes(event.kind) ?? false;
+        if (speech === null) return null;
+        const short = speech.short.includes(event.kind);
         const text = spokenText(
           event,
           setup.spokenName,
@@ -84,11 +80,11 @@ export function eventSound(
           setup.session,
           short,
         );
-        if (text === null || who === null) return null;
-        spoken = true;
-        return who === 'browser' && make.browser !== null
-          ? make.browser(text, setup.language)
-          : make.audio(speechUrl(setup.language, voice, text, saidOnce(event, short)));
+        if (text === null) return null;
+        const once = saidOnce(event, short);
+        const clip = make.speech({ table: speech, language: setup.language, text, once });
+        spoken = clip !== null;
+        return clip;
       },
     },
   );

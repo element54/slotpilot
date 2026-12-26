@@ -65,7 +65,7 @@ describe('spokenKinds', () => {
 
   it('keeps nothing while speech is off', () => {
     const say: SayKind[] = ['race_started'];
-    expect(spokenKinds(say, { ...speech, output: 'off' as const })).toEqual([]);
+    expect(spokenKinds(say, { ...speech, speak: false })).toEqual([]);
   });
 
   it("keeps the display's choice before the service said anything", () => {

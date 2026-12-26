@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { translate } from '../i18n';
 import type { Announcement, Podium, SpeechSettings } from '../protocol';
 import type { Clip } from '../speech';
+import type { Saying } from '../speechEntries';
 import { driverRef } from '../testDrivers';
 import { eventSound, heardEvents, type ViewSoundMakers, type ViewSoundSetup } from './announce';
 
@@ -15,22 +16,25 @@ const clip = (made: string): Clip & { made: string } => ({
   stop: () => {},
 });
 
-const makers = (browser = false): ViewSoundMakers => ({
+/** `speaks`: whether somebody can speak on the display. */
+const makers = (speaks = true, said: Saying[] = []): ViewSoundMakers => ({
   tone: (tone) => clip(`tone ${tone}`),
   melody: (url) => clip(`melody ${url}`),
-  audio: (url) => clip(`audio ${url}`),
-  browser: browser ? (text, language) => clip(`browser ${language} ${text}`) : null,
+  speech: (saying) => {
+    said.push(saying);
+    return speaks ? clip(`say ${saying.text}`) : null;
+  },
 });
 
 const speech: SpeechSettings = {
   speak: true,
-  entries: [],
+  entries: [{ id: 'piper', kind: 'piper', language: null }],
   fallback_after_s: 3,
   output: 'auto',
   muted: [],
   short: [],
   prepare: true,
-  voices: { en: 'amy' },
+  voices: {},
 };
 
 const setup = (more: Partial<ViewSoundSetup> = {}): ViewSoundSetup => ({
@@ -40,7 +44,6 @@ const setup = (more: Partial<ViewSoundSetup> = {}): ViewSoundSetup => ({
   tones: ['fastest_lap', 'race_over'],
   ownSounds: false,
   language: 'en',
-  serverSpeaks: true,
   podium: null,
   session: 'race',
   spokenName: (lane) => `Driver ${lane + 1}`,
@@ -57,10 +60,14 @@ describe('eventSound', () => {
     expect(eventSound(fastest, setup({ on: false }), makers())).toBeNull();
   });
 
-  it('plays the tone, then the service speaks, tagged as spoken', () => {
-    const sound = eventSound(fastest, setup({ tones: [] }), makers());
+  it('plays the tone, then speaks, tagged as spoken', () => {
+    const said: Saying[] = [];
+    const sound = eventSound(fastest, setup({ tones: [] }), makers(true, said));
     expect(sound?.tag).toEqual({ event: fastest, spoken: true });
-    expect(made(sound)).toMatch(/^audio \/api\/speech\?lang=en&voice=amy&text=/);
+    expect(made(sound)).toMatch(/^say .*Driver 1/);
+    expect(said).toEqual([
+      { table: speech, language: 'en', text: expect.stringContaining('3.46'), once: true },
+    ]);
     const both = eventSound(fastest, setup(), makers());
     expect(made(both)).toBe('sequence');
   });
@@ -76,10 +83,11 @@ describe('eventSound', () => {
     expect(made(eventSound(fastest, setup({ speech: muted }), makers()))).toBe('tone fastest');
   });
 
-  it('lets the browser speak where the service has no voice', () => {
-    const sound = eventSound(fastest, setup({ tones: [], serverSpeaks: false }), makers(true));
-    expect(made(sound)).toMatch(/^browser en /);
-    expect(eventSound(fastest, setup({ tones: [], serverSpeaks: false }), makers())).toBeNull();
+  it('only beeps where nobody can speak, not tagged as spoken', () => {
+    const sound = eventSound(fastest, setup(), makers(false));
+    expect(made(sound)).toBe('tone fastest');
+    expect(sound?.tag).toEqual({ event: fastest, spoken: false });
+    expect(eventSound(fastest, setup({ tones: [] }), makers(false))).toBeNull();
   });
 
   it('plays the winner’s melody in place of the fanfare, if the display plays own sounds', () => {

@@ -173,4 +173,34 @@ describe('eventClip', () => {
     await played;
     expect(log).toEqual(['tone']);
   });
+
+  it('gives way with the speech not begun, but plays its tone to the end', async () => {
+    const log: string[] = [];
+    let endTone = () => {};
+    let endSpeech = () => {};
+    const make = {
+      tone: (): Clip => ({
+        play: () => new Promise<void>((resolve) => (endTone = resolve)),
+        stop: () => log.push('stop tone'),
+      }),
+      speech: (): Clip => ({
+        load: async () => void log.push('load'),
+        play: () => new Promise<void>((resolve) => (endSpeech = resolve)),
+        stop: () => log.push('stop speech'),
+        giveWay: () => {
+          log.push('give way');
+          endSpeech();
+        },
+      }),
+    };
+    const clip = eventClip(final, { say: ['final_lap'], tones: ['final_lap'] }, make);
+    const played = clip?.play();
+    await clip?.load?.();
+    endTone();
+    await Promise.resolve();
+    await Promise.resolve();
+    clip?.giveWay?.();
+    await played;
+    expect(log).toEqual(['load', 'give way']);
+  });
 });

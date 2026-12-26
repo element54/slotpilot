@@ -128,8 +128,8 @@ function fixed(event: Announcement, short: boolean): boolean {
 
 /** What race control asks the service to prepare: the announcements
  * without times for the lanes with a driver, as `session` says them, in
- * every language of the UI; none unless the service speaks and preparing
- * is on. */
+ * every language of the UI; none while speech or preparing is off. Who
+ * speaks them, the service finds in the speech table. */
 export function prepareItems(
   lanes: Lane[],
   session: SessionKind,
@@ -137,7 +137,7 @@ export function prepareItems(
   fuelReminders: number[],
   simulation: Simulation = NO_SIMULATION,
 ): PrepareItem[] {
-  if (!speech.prepare || speech.output === 'off' || speech.output === 'browser') return [];
+  if (!speech.prepare || !speech.speak) return [];
   const driven = lanes.flatMap((lane, index) => (lane.driver === null ? [] : [index]));
   const wanted = events(driven, lanes.length, fuelReminders, simulation).filter((event) => {
     if (speech.muted.includes(event.kind)) return false;
@@ -147,7 +147,6 @@ export function prepareItems(
   for (const language of languages) {
     const t = (key: MessageKey, params?: Params) => translate(language, key, params);
     const name = (lane: number) => laneSpokenLabel(lanes, lane, t);
-    const voice = speech.voices[language] ?? null;
     const seen = new Set<string>();
     for (const event of wanted) {
       const short = speech.short.includes(event.kind);
@@ -155,7 +154,7 @@ export function prepareItems(
       const text = spokenText(event, name, t, language, session, short);
       if (text === null || seen.has(text)) continue;
       seen.add(text);
-      items.push({ language, voice, text });
+      items.push({ language, text });
     }
   }
   return items;

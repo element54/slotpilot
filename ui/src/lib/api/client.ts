@@ -152,6 +152,7 @@ import type {
 } from './settings';
 import type {
   CatalogVoice,
+  EntryRequest,
   InstalledVoice,
   InstalledVoices,
   PrepareItem,
@@ -1247,21 +1248,37 @@ export class Api {
 
   /** The service's speech of `text` as a WAV file, for testing; `voice`
    * `null`: the language's default. */
-  async speak(language: string, voice: string | null, text: string): Promise<Blob> {
+  speak(language: string, voice: string | null, text: string): Promise<Blob> {
     const params = new URLSearchParams({ lang: language });
     if (voice !== null) params.set('voice', voice);
     params.set('text', text);
+    return this.#speech(params);
+  }
+
+  /** `text` spoken by the entry `entry` of the speech table as a WAV file,
+   * until `signal` breaks it off. Why it did not is the error's `code` and,
+   * for `speech_failed`, its `details.reason` (`timeout`, `error`,
+   * `paused`). */
+  speakEntry({ entry, language, text, once, last }: EntryRequest, signal: AbortSignal) {
+    const params = new URLSearchParams({ lang: language, entry, text });
+    if (once) params.set('once', '1');
+    if (last) params.set('last', '1');
+    return this.#speech(params, signal);
+  }
+
+  async #speech(params: URLSearchParams, signal?: AbortSignal): Promise<Blob> {
     let response: Response;
     try {
       response = await this.#fetch(`/api/speech?${params}`, {
         method: 'GET',
         credentials: 'same-origin',
+        signal,
       });
+      if (response.ok) return await response.blob();
     } catch {
       throw new ApiError('network');
     }
-    if (response.ok) return response.blob();
-    throw new ApiError(problemCode(await response.json().catch(() => null)));
+    return this.#answer(response);
   }
 
   /** How much the speech cache holds (administrators). */

@@ -11,8 +11,9 @@
   // With sound, the view asks for a click first (browsers block audio until
   // then) and then plays the chosen tones and speaks the chosen events of its
   // lanes and of the race, the tone first (at the end of a run the winner's
-  // own melody instead of the fanfare, unless switched off); the service's voices or the
-  // browser's speak, as the speech settings say. The side menu is there but
+  // own melody instead of the fanfare, unless switched off); the first
+  // entry of the speech settings that can speaks, a voice of the service or
+  // the browser. The side menu is there but
   // closed, its button showing only while the mouse moves or the screen is
   // touched; arrow keys and swipes move on to the next design. The chaos
   // button shows only the race's state and the button or race control's: no
@@ -42,7 +43,7 @@
   // views of packages draws a layout shown anew.
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
-  import { Api, voicesFor, type Me } from '../lib/api';
+  import { Api, type Me } from '../lib/api';
   import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { appearance } from '../lib/appearance/state.svelte';
@@ -67,13 +68,14 @@
   import { roleOf } from '../lib/permissions';
   import type { Announcement, ClientMessage } from '../lib/protocol';
   import {
-    audioClip,
-    browserClip,
+    blobSound,
+    browserSound,
     browserSynth,
     SpeechQueue,
     type QueuedClip,
     unlockBrowserSpeech,
   } from '../lib/speech';
+  import { EntrySpeaker } from '../lib/speechEntries';
   import { lampsShown, lightsSize, StartTones } from '../lib/startLights';
   import { alertTone, lightsBeep, toneClip, unlockAudio } from '../lib/tones';
   import {
@@ -614,8 +616,6 @@
     }),
   );
   const speech = new SpeechQueue<QueuedEvent>(
-    audioClip,
-    undefined,
     (newer, older) => newer.spoken && supersedes(newer.event, older.event),
   );
 
@@ -663,28 +663,22 @@
   /** The browser's own speech synthesis, if it has one. */
   const synth = browserSynth();
 
-  /** Whether the service has a voice for the view's language; `null` until
-   * known. Asked again when the language changes. */
-  let serverSpeaks = $state<boolean | null>(null);
-  $effect(() => {
-    const wanted = language;
-    serverSpeaks = null;
-    api.voices().then(
-      (voices) => {
-        if (wanted === language) serverSpeaks = voicesFor(voices, wanted).length > 0;
-      },
-      () => {
-        if (wanted === language) serverSpeaks = false;
-      },
-    );
+  /** Who speaks on this display: it asks the entries of the speech table
+   * one after the other. */
+  const speaker = new EntrySpeaker({
+    service: (request, signal) => api.speakEntry(request, signal),
+    sound: blobSound,
+    browser:
+      synth === null
+        ? null
+        : (text, language, startMs) => browserSound(text, language, synth, startMs),
   });
 
   /** How the display makes its sounds. */
   const soundMakers: ViewSoundMakers = {
     tone: toneClip,
     melody: melodyClip,
-    audio: audioClip,
-    browser: synth === null ? null : (text, language) => browserClip(text, language, synth),
+    speech: (saying) => speaker.clip(saying),
   };
 
   /** The chosen tone of `event`, then its speech if chosen, to be queued;
@@ -699,7 +693,6 @@
         tones: settings.tones,
         ownSounds: settings.ownSounds,
         language,
-        serverSpeaks,
         podium: snapshot?.podium,
         session: snapshot?.kind,
         spokenName,

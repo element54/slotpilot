@@ -241,6 +241,7 @@ export type {
 export { voicesFor } from './speech';
 export type {
   CatalogVoice,
+  EntryRequest,
   InstalledVoice,
   InstalledVoices,
   PrepareItem,

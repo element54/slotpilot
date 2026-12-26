@@ -18,7 +18,7 @@ const speech = {
   muted: [] as string[],
   short: [] as string[],
   prepare: true,
-  voices: { de: 'de_DE-thorsten-medium' } as Record<string, string>,
+  voices: {},
 };
 
 describe('prepareItems', () => {
@@ -38,8 +38,6 @@ describe('prepareItems', () => {
     expect(items.some((item) => item.text.includes('Berg'))).toBe(false);
     expect(de.some((text) => /\d,\d/.test(text))).toBe(false);
     expect(new Set(de).size).toBe(de.length);
-    expect(items.find((item) => item.language === 'de')?.voice).toBe('de_DE-thorsten-medium');
-    expect(items.find((item) => item.language === 'en')?.voice).toBeNull();
     expect(items.map((item) => item.text)).toContain('Max takes the lead');
   });
 
@@ -83,9 +81,8 @@ describe('prepareItems', () => {
     expect(de).not.toContain('Max übernimmt die Führung');
   });
 
-  it('prepares nothing when the service does not speak or it is switched off', () => {
-    expect(prepareItems(lanes, 'race', { ...speech, output: 'browser' }, [])).toEqual([]);
-    expect(prepareItems(lanes, 'race', { ...speech, output: 'off' }, [])).toEqual([]);
+  it('prepares nothing while speech or preparing is off', () => {
+    expect(prepareItems(lanes, 'race', { ...speech, speak: false }, [])).toEqual([]);
     expect(prepareItems(lanes, 'race', { ...speech, prepare: false }, [])).toEqual([]);
   });
 });
@@ -110,7 +107,7 @@ describe('PrepareSender', () => {
     const sender = new PrepareSender(async (items) => {
       sent.push(items.map((item) => item.text));
     }, 1_000);
-    const item = (text: string) => ({ language: 'de', voice: null, text });
+    const item = (text: string) => ({ language: 'de', text });
     sender.update([item('a')]);
     sender.update([item('a'), item('b')]);
     await vi.advanceTimersByTimeAsync(999);
@@ -132,7 +129,7 @@ describe('PrepareSender', () => {
       if (fail) throw new Error('offline');
       sent.push(items.length);
     }, 10);
-    const items = [{ language: 'de', voice: null, text: 'a' }];
+    const items = [{ language: 'de', text: 'a' }];
     sender.update(items);
     await vi.advanceTimersByTimeAsync(10);
     fail = false;

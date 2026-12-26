@@ -1,15 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { translate, type MessageKey, type Params } from './i18n';
 import { laneSpokenLabel } from './lanes';
 import type { Announcement, Lane } from './protocol';
 import {
+  blobSound,
   browserClip,
+  browserSound,
   browserVoice,
   hasShortForm,
-  speaker,
   speechHint,
   SpeechQueue,
-  speechUrl,
   spokenText,
   spokenTime,
   type Clip,
@@ -145,18 +145,6 @@ describe('spokenText in short form', () => {
   });
 });
 
-describe('speechUrl', () => {
-  it('asks the service for the text in the language and voice', () => {
-    expect(speechUrl('de', null, 'Start!')).toBe('/api/speech?lang=de&text=Start%21');
-    expect(speechUrl('en', 'en_GB-alan-low', 'A & B')).toBe(
-      '/api/speech?lang=en&voice=en_GB-alan-low&text=A+%26+B',
-    );
-    expect(speechUrl('de', null, 'Max, 4,32', true)).toBe(
-      '/api/speech?lang=de&text=Max%2C+4%2C32&once=1',
-    );
-  });
-});
-
 /** Clips that end when the test says so. */
 function fakePlayer() {
   const played: string[] = [];
@@ -188,23 +176,23 @@ function fakePlayer() {
 describe('SpeechQueue', () => {
   it('plays one announcement after the other', async () => {
     const player = fakePlayer();
-    const queue = new SpeechQueue(player.load);
-    queue.push('a');
-    queue.push('b');
+    const queue = new SpeechQueue();
+    queue.push(player.load('a'));
+    queue.push(player.load('b'));
     await player.tick();
     expect(player.played).toEqual(['a']);
     await player.end('a');
     expect(player.played).toEqual(['a', 'b']);
     await player.end('b');
-    queue.push('c');
+    queue.push(player.load('c'));
     await player.tick();
     expect(player.played).toEqual(['a', 'b', 'c']);
   });
 
   it('drops the oldest waiting announcements when too many wait', async () => {
     const player = fakePlayer();
-    const queue = new SpeechQueue(player.load, 2);
-    for (const url of ['a', 'b', 'c', 'd']) queue.push(url);
+    const queue = new SpeechQueue(undefined, 2);
+    for (const url of ['a', 'b', 'c', 'd']) queue.push(player.load(url));
     await player.tick();
     expect(player.stopped).toEqual(['b']);
     await player.end('a');
@@ -212,24 +200,14 @@ describe('SpeechQueue', () => {
     expect(player.played).toEqual(['a', 'c', 'd']);
   });
 
-  it('queues a ready clip like a loaded one', async () => {
-    const player = fakePlayer();
-    const queue = new SpeechQueue(player.load);
-    queue.push('a');
-    queue.pushClip(player.load('tone'));
-    await player.tick();
-    await player.end('a');
-    expect(player.played).toEqual(['a', 'tone']);
-  });
-
   it('stops everything on clear and goes on with new announcements', async () => {
     const player = fakePlayer();
-    const queue = new SpeechQueue(player.load);
-    queue.push('a');
-    queue.push('b');
+    const queue = new SpeechQueue();
+    queue.push(player.load('a'));
+    queue.push(player.load('b'));
     await player.tick();
     queue.clear();
-    queue.push('start');
+    queue.push(player.load('start'));
     await player.tick();
     await player.tick();
     expect(player.stopped).toEqual(['b', 'a']);
@@ -238,12 +216,12 @@ describe('SpeechQueue', () => {
 
   it('drops waiting clips a newer one makes needless', async () => {
     const player = fakePlayer();
-    const queue = new SpeechQueue<string>(player.load, 5, (newer, older) => newer === older);
-    queue.pushClip(player.load('a'), 'x');
-    queue.pushClip(player.load('b'), 'x');
-    queue.pushClip(player.load('c'), 'y');
-    queue.pushClip(player.load('d'), 'x');
-    queue.push('e');
+    const queue = new SpeechQueue<string>((newer, older) => newer === older);
+    queue.push(player.load('a'), 'x');
+    queue.push(player.load('b'), 'x');
+    queue.push(player.load('c'), 'y');
+    queue.push(player.load('d'), 'x');
+    queue.push(player.load('e'));
     await player.tick();
     expect(player.stopped).toEqual(['b']);
     await player.end('a');
@@ -254,7 +232,7 @@ describe('SpeechQueue', () => {
 
   it('judges the clips of one batch together before any plays', async () => {
     const player = fakePlayer();
-    const queue = new SpeechQueue<string>(player.load, 5, (newer, older) => newer === older);
+    const queue = new SpeechQueue<string>((newer, older) => newer === older);
     queue.pushAll([
       { clip: player.load('a'), tag: 'x' },
       { clip: player.load('b'), tag: 'y' },
@@ -265,24 +243,48 @@ describe('SpeechQueue', () => {
     await player.end('b');
     expect(player.played).toEqual(['b', 'c']);
   });
-});
 
-describe('speaker', () => {
-  it('lets the service speak in auto unless it has no voice for the language', () => {
-    expect(speaker('auto', true, true)).toBe('server');
-    expect(speaker('auto', null, true)).toBe('server');
-    expect(speaker('auto', false, true)).toBe('browser');
-    expect(speaker('auto', false, false)).toBeNull();
+  /** A clip that takes until `loaded` before it can play. */
+  const loading = (player: ReturnType<typeof fakePlayer>, name: string, log: string[]) => {
+    let loaded = () => {};
+    const done = new Promise<void>((resolve) => (loaded = resolve));
+    const clip: Clip = {
+      ...player.load(name),
+      load: () => {
+        log.push(`load ${name}`);
+        return done;
+      },
+      giveWay: () => log.push(`give way ${name}`),
+    };
+    return { clip, loaded: () => loaded() };
+  };
+
+  it('loads the next clip once the one playing has loaded, and no other', async () => {
+    const player = fakePlayer();
+    const log: string[] = [];
+    const queue = new SpeechQueue();
+    const [a, b, c] = ['a', 'b', 'c'].map((name) => loading(player, name, log));
+    for (const { clip } of [a, b, c]) queue.push(clip);
+    await player.tick();
+    expect(log).toEqual(['load a']);
+    a.loaded();
+    await player.tick();
+    expect(log).toEqual(['load a', 'load b']);
+    b.loaded();
+    await player.tick();
+    expect(log).not.toContain('load c');
   });
 
-  it('keeps to the service or the browser when chosen', () => {
-    expect(speaker('server', false, true)).toBe('server');
-    expect(speaker('browser', true, true)).toBe('browser');
-    expect(speaker('browser', true, false)).toBeNull();
-  });
-
-  it('says nothing when off', () => {
-    expect(speaker('off', true, true)).toBeNull();
+  it('asks the clip playing to give way to one that makes it needless', async () => {
+    const player = fakePlayer();
+    const log: string[] = [];
+    const queue = new SpeechQueue<string>((newer, older) => newer === older);
+    queue.push(loading(player, 'a', log).clip, 'x');
+    queue.push(player.load('b'), 'y');
+    expect(log).not.toContain('give way a');
+    queue.push(player.load('c'), 'x');
+    expect(log).toContain('give way a');
+    expect(player.stopped).toEqual([]);
   });
 });
 
@@ -369,6 +371,119 @@ describe('browserClip', () => {
     await stopped.play();
     expect(synth.spoken).toHaveLength(1);
     expect(synth.cancelled).toBe(1);
+  });
+});
+
+describe('browserSound', () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const speak = (startMs?: number) => {
+    vi.useFakeTimers();
+    const spoken: SpeechSynthesisUtterance[] = [];
+    const synth = {
+      speak: (utterance: SpeechSynthesisUtterance) => spoken.push(utterance),
+      cancel: vi.fn(),
+      getVoices: () => [],
+    };
+    const sound = browserSound(
+      'Start!',
+      'de',
+      synth as unknown as SpeechSynthesis,
+      startMs,
+      (text) => ({ text }) as SpeechSynthesisUtterance,
+    );
+    const how = vi.fn();
+    void sound.play().then(how);
+    return { utterance: spoken[0], synth, how };
+  };
+
+  it('fails, and is cancelled, if it does not begin in time', async () => {
+    const { synth, how } = speak(3_000);
+    await vi.advanceTimersByTimeAsync(2_999);
+    expect(how).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(how).toHaveBeenCalledWith('failed');
+    expect(synth.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('may speak longer than it had to begin', async () => {
+    const { utterance, synth, how } = speak(3_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    utterance.onstart?.({} as SpeechSynthesisEvent);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(how).not.toHaveBeenCalled();
+    utterance.onend?.({} as SpeechSynthesisEvent);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(how).toHaveBeenCalledWith('spoken');
+    expect(synth.cancel).not.toHaveBeenCalled();
+  });
+
+  it('tells a failure from a page that may not sound yet', async () => {
+    for (const [error, result] of [
+      ['not-allowed', 'blocked'],
+      ['synthesis-failed', 'failed'],
+    ]) {
+      const { utterance, how } = speak();
+      utterance.onerror?.({ error } as SpeechSynthesisErrorEvent);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(how).toHaveBeenCalledWith(result);
+    }
+  });
+});
+
+describe('blobSound', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** A sound of an `<audio>` element whose `play` does as told. */
+  const make = (play: () => Promise<void> = async () => {}) => {
+    const audio = {
+      play,
+      pause: vi.fn(),
+      onended: null as (() => void) | null,
+      onerror: null as (() => void) | null,
+    };
+    vi.stubGlobal(
+      'Audio',
+      vi.fn(function () {
+        return audio;
+      }),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:a');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    return { audio, revoke, sound: blobSound(new Blob()) };
+  };
+
+  it('frees its file once it has ended', async () => {
+    const { audio, revoke, sound } = make();
+    const played = sound.play();
+    expect(revoke).not.toHaveBeenCalled();
+    audio.onended?.();
+    expect(await played).toBe('spoken');
+    expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:a');
+  });
+
+  it('frees its file when stopped, played or not', async () => {
+    const { audio, revoke, sound } = make();
+    const played = sound.play();
+    sound.stop();
+    expect(await played).toBe('stopped');
+    expect(audio.pause).toHaveBeenCalled();
+    expect(revoke).toHaveBeenCalledOnce();
+
+    const waiting = make();
+    waiting.revoke.mockClear();
+    waiting.sound.stop();
+    expect(waiting.revoke).toHaveBeenCalledOnce();
+    expect(await waiting.sound.play()).toBe('stopped');
+  });
+
+  it('tells a file it cannot play from a page that may not sound yet', async () => {
+    const refuse = (name: string) => () => Promise.reject(new DOMException('no', name));
+    expect(await make(refuse('NotAllowedError')).sound.play()).toBe('blocked');
+    expect(await make(refuse('NotSupportedError')).sound.play()).toBe('failed');
   });
 });
 

@@ -1,8 +1,9 @@
 // Speech output of a race view: the service speaks a text into a WAV file
 // (offline, Piper or eSpeak NG) that the browser of the display plays, or
 // the browser speaks it itself (Web Speech API, its own voices, which may
-// be online ones), as administrators chose. Announcements play one after
-// the other, never on top of each other.
+// be online ones). Who speaks, the table of administrators says: see
+// `speechEntries.ts`. Announcements play one after the other, never on top
+// of each other.
 
 import { limits } from './limits';
 import { formatNumber } from './format';
@@ -12,28 +13,6 @@ import type { Language, MessageKey, Params } from './i18n';
 import { spokenDriver } from './lanes';
 import type { Announcement, SessionKind, SpeechOutput } from './protocol';
 import { speedOf } from './timing';
-
-/** Who speaks on a display under the service's `output`: `serverSpeaks`
- * whether the service has a voice for the display's language (`null`: not
- * known yet), `browserSpeaks` whether the browser can speak at all. `null`:
- * nobody. In `auto` the service speaks unless it has no voice. */
-export function speaker(
-  output: SpeechOutput,
-  serverSpeaks: boolean | null,
-  browserSpeaks: boolean,
-): 'server' | 'browser' | null {
-  const browser = browserSpeaks ? 'browser' : null;
-  switch (output) {
-    case 'auto':
-      return serverSpeaks === false ? browser : 'server';
-    case 'server':
-      return 'server';
-    case 'browser':
-      return browser;
-    case 'off':
-      return null;
-  }
-}
 
 /** The longest text the service speaks, as `MAX_TEXT_CHARS` in the
  * service's `speech.rs`. */
@@ -162,27 +141,20 @@ export function spokenText(
   return announcementText(event, name, t, time, session);
 }
 
-/** Where the service speaks `text`; `voice` `null`: the language's default.
- * `once`: said only once (it holds a lap time), not worth caching. */
-export function speechUrl(
-  language: Language,
-  voice: string | null,
-  text: string,
-  once = false,
-): string {
-  const params = new URLSearchParams({ lang: language });
-  if (voice !== null) params.set('voice', voice);
-  params.set('text', text);
-  if (once) params.set('once', '1');
-  return `/api/speech?${params}`;
-}
-
-/** A sound that is loading or loaded. `play` resolves once it has ended or
- * failed. */
+/** A sound to be played once. `play` resolves once it has ended, failed or
+ * was stopped. */
 export interface Clip {
   play(): Promise<void>;
   /** Stops it and frees it; it will not play. */
   stop(): void;
+  /** Begins what takes time before it can play, if it has not begun yet;
+   * resolves once that is done or in vain, never rejects. `play` does it
+   * too. Missing: nothing takes time. */
+  load?(): Promise<void>;
+  /** A newer clip makes this one, which plays, needless: it leaves out what
+   * it has not begun to say, while what already sounds ends. Missing: it
+   * just ends. */
+  giveWay?(): void;
 }
 
 /** The most announcements that wait; older ones are dropped, since a late
@@ -195,33 +167,23 @@ export interface QueuedClip<T> {
   tag?: T;
 }
 
-/** Plays clips one after the other. Each starts loading when it is queued,
- * so the next one is ready when the one before ends. A tagged clip drops
- * the waiting ones whose tag `supersedes` says it makes needless; the one
- * playing always ends. */
+/** Plays clips one after the other. Only the one playing and, once that has
+ * loaded, the next one load, so they do not hold each other up in the
+ * service and what is dropped before its turn is never made. A tagged clip
+ * drops the waiting ones whose tag `supersedes` says it makes needless; the
+ * one playing gives way as far as it has not begun to speak. */
 export class SpeechQueue<T = never> {
-  #load: (url: string) => Clip;
   #waiting: QueuedClip<T>[] = [];
-  #playing: Clip | null = null;
+  #playing: (QueuedClip<T> & { loaded: boolean }) | null = null;
   #max: number;
   #supersedes: (newer: T, older: T) => boolean;
 
-  constructor(
-    load: (url: string) => Clip,
-    max = MAX_WAITING,
-    supersedes: (newer: T, older: T) => boolean = () => false,
-  ) {
-    this.#load = load;
-    this.#max = max;
+  constructor(supersedes: (newer: T, older: T) => boolean = () => false, max = MAX_WAITING) {
     this.#supersedes = supersedes;
+    this.#max = max;
   }
 
-  push(url: string) {
-    this.pushClip(this.#load(url));
-  }
-
-  /** Queues a clip made elsewhere, e.g. a tone followed by speech. */
-  pushClip(clip: Clip, tag?: T) {
+  push(clip: Clip, tag?: T) {
     this.pushAll([{ clip, tag }]);
   }
 
@@ -231,33 +193,44 @@ export class SpeechQueue<T = never> {
     for (const item of items) {
       const { tag } = item;
       if (tag !== undefined) {
-        this.#waiting = this.#waiting.filter((older) => {
-          const needless = older.tag !== undefined && this.#supersedes(tag, older.tag);
-          if (needless) older.clip.stop();
-          return !needless;
-        });
+        const needless = (older: QueuedClip<T>) =>
+          older.tag !== undefined && this.#supersedes(tag, older.tag);
+        for (const older of this.#waiting) if (needless(older)) older.clip.stop();
+        this.#waiting = this.#waiting.filter((older) => !needless(older));
+        if (this.#playing !== null && needless(this.#playing)) this.#playing.clip.giveWay?.();
       }
       this.#waiting.push(item);
       while (this.#waiting.length > this.#max) this.#waiting.shift()?.clip.stop();
     }
     if (this.#playing === null) void this.#next();
+    else this.#loadNext();
   }
 
   /** Stops what plays and drops what waits. */
   clear() {
     for (const { clip } of this.#waiting) clip.stop();
     this.#waiting = [];
-    this.#playing?.stop();
+    this.#playing?.clip.stop();
+  }
+
+  #loadNext() {
+    if (this.#playing?.loaded) void this.#waiting[0]?.clip.load?.();
   }
 
   async #next() {
-    const clip = this.#waiting.shift()?.clip;
-    if (clip === undefined) return;
-    this.#playing = clip;
+    const item = this.#waiting.shift();
+    if (item === undefined) return;
+    const { clip } = item;
+    const playing = { ...item, loaded: false };
+    this.#playing = playing;
+    void Promise.resolve(clip.load?.()).then(() => {
+      playing.loaded = true;
+      if (this.#playing === playing) this.#loadNext();
+    });
     try {
       await clip.play();
     } finally {
-      if (this.#playing === clip) this.#playing = null;
+      if (this.#playing === playing) this.#playing = null;
     }
     if (this.#playing === null) await this.#next();
   }
@@ -266,54 +239,71 @@ export class SpeechQueue<T = never> {
 /** The longest an announcement may take before the next one plays. */
 const CLIP_TIMEOUT_MS = 15_000;
 
-/** A clip played by an `<audio>` element of the browser. */
-export function audioClip(url: string): Clip {
-  const audio = new Audio();
-  audio.preload = 'auto';
-  audio.src = url;
-  let finish = () => {};
+/** How a sound went: it was heard, could not be played, the browser does
+ * not let the page sound before a click, or it was stopped. */
+export type Played = 'spoken' | 'failed' | 'blocked' | 'stopped';
+
+/** What says one announcement, and tells how that went. */
+export interface Sound {
+  play(): Promise<Played>;
+  /** Stops it and frees it; it will not play. */
+  stop(): void;
+}
+
+/** `sound` as a clip, for whom it does not matter how it went. */
+function clipOf(sound: Sound): Clip {
+  return {
+    play: async () => {
+      await sound.play();
+    },
+    stop: () => sound.stop(),
+  };
+}
+
+/** Plays the WAV file `blob` once, for at most 15 s. */
+export function blobSound(blob: Blob): Sound {
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  let finish = (_how: Played) => {};
+  /** How it ended; `null`: not yet. */
+  let ended: Played | null = null;
+  const end = (how: Played) => {
+    if (ended !== null) return;
+    ended = how;
+    URL.revokeObjectURL(url);
+    finish(how);
+  };
   return {
     play: () =>
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(() => finish(), CLIP_TIMEOUT_MS);
-        finish = () => {
+      new Promise<Played>((resolve) => {
+        if (ended !== null) {
+          resolve(ended);
+          return;
+        }
+        const timer = setTimeout(() => {
+          audio.pause();
+          end('spoken');
+        }, CLIP_TIMEOUT_MS);
+        finish = (how) => {
           clearTimeout(timer);
-          resolve();
+          resolve(how);
         };
-        audio.onended = () => finish();
-        audio.onerror = () => finish();
-        audio.play().catch(() => finish());
+        audio.onended = () => end('spoken');
+        audio.onerror = () => end('failed');
+        audio.play().catch((error: unknown) => {
+          end((error as Error | null)?.name === 'NotAllowedError' ? 'blocked' : 'failed');
+        });
       }),
     stop: () => {
       audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-      finish();
+      end('stopped');
     },
   };
 }
 
 /** A clip that plays the WAV file `blob` once. */
 export function blobClip(blob: Blob): Clip {
-  const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
-  let finish = () => {};
-  return {
-    play: () =>
-      new Promise<void>((resolve) => {
-        finish = () => {
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        audio.onended = () => finish();
-        audio.onerror = () => finish();
-        audio.play().catch(() => finish());
-      }),
-    stop: () => {
-      audio.pause();
-      finish();
-    },
-  };
+  return clipOf(blobSound(blob));
 }
 
 /** The browser's voice for `language`: its default one, else the first;
@@ -346,50 +336,69 @@ export function unlockBrowserSpeech(synth: SpeechSynthesis | null = browserSynth
   synth.speak(utterance);
 }
 
+const newUtterance = (text: string) => new SpeechSynthesisUtterance(text);
+
+/** The browser speaks `text` itself, in its voice for `language`. It fails
+ * if it has not begun after `startMs`. */
+export function browserSound(
+  text: string,
+  language: string,
+  synth: SpeechSynthesis,
+  startMs = CLIP_TIMEOUT_MS,
+  utter: (text: string) => SpeechSynthesisUtterance = newUtterance,
+): Sound {
+  let stopped = false;
+  let finish: ((how: Played, cancel?: boolean) => void) | null = null;
+  return {
+    play: () =>
+      new Promise<Played>((resolve) => {
+        if (stopped) {
+          resolve('stopped');
+          return;
+        }
+        const utterance = utter(text);
+        let timer = setTimeout(() => finish?.('failed', true), startMs);
+        finish = (how, cancel = false) => {
+          finish = null;
+          clearTimeout(timer);
+          utterance.onstart = utterance.onend = utterance.onerror = null;
+          if (cancel) synth.cancel();
+          resolve(how);
+        };
+        utterance.lang = language;
+        utterance.voice = browserVoice(synth.getVoices(), language);
+        utterance.onstart = () => {
+          clearTimeout(timer);
+          timer = setTimeout(() => finish?.('spoken', true), CLIP_TIMEOUT_MS);
+        };
+        utterance.onend = () => finish?.('spoken');
+        utterance.onerror = (event) =>
+          finish?.(event.error === 'not-allowed' ? 'blocked' : 'failed');
+        synth.speak(utterance);
+      }),
+    stop: () => {
+      stopped = true;
+      finish?.('stopped', true);
+    },
+  };
+}
+
 /** A clip the browser speaks itself, in its voice for `language`. */
 export function browserClip(
   text: string,
   language: string,
   synth: SpeechSynthesis,
-  utter: (text: string) => SpeechSynthesisUtterance = (text) => new SpeechSynthesisUtterance(text),
+  utter: (text: string) => SpeechSynthesisUtterance = newUtterance,
 ): Clip {
-  let stopped = false;
-  let speaking = false;
-  let finish = () => {};
-  return {
-    play: () =>
-      new Promise<void>((resolve) => {
-        if (stopped) {
-          resolve();
-          return;
-        }
-        const timer = setTimeout(() => finish(), CLIP_TIMEOUT_MS);
-        finish = () => {
-          clearTimeout(timer);
-          speaking = false;
-          resolve();
-        };
-        const utterance = utter(text);
-        utterance.lang = language;
-        utterance.voice = browserVoice(synth.getVoices(), language);
-        utterance.onend = () => finish();
-        utterance.onerror = () => finish();
-        speaking = true;
-        synth.speak(utterance);
-      }),
-    stop: () => {
-      stopped = true;
-      if (speaking) synth.cancel();
-      finish();
-    },
-  };
+  return clipOf(browserSound(text, language, synth, CLIP_TIMEOUT_MS, utter));
 }
 
 /** What a display's settings say about its speech, if anything: `off`
  * nobody speaks, `none` nobody can (`server`, or `auto` with neither),
  * `browser` the browser speaks for want of a voice in the service,
- * `no_browser` the browser should speak but cannot. Arguments as for
- * `speaker`. */
+ * `no_browser` the browser should speak but cannot. `serverSpeaks`: whether
+ * the service has a voice for the display's language (`null`: not known
+ * yet), `browserSpeaks` whether the browser can speak at all. */
 export function speechHint(
   output: SpeechOutput,
   serverSpeaks: boolean | null,

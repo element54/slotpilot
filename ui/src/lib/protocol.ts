@@ -94,6 +94,9 @@ export type ProfileRef = Schemas['ProfileRef'];
 export type SpeechOutput = Schemas['SpeechOutput'];
 /** What the displays speak, as administrators set it. */
 export type SpeechSettings = Schemas['Speech'];
+/** One of those who may speak the announcements, in the order of the
+ * speech table. */
+export type SpeechEntry = Schemas['SpeechEntryNotice'];
 export type Podium = Schemas['Podium'];
 export type PodiumEntry = Schemas['PodiumEntry'];
 export type RecordBeaten = Schemas['RecordBeaten'];
