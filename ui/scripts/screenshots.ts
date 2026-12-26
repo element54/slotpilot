@@ -3023,8 +3023,9 @@ async function slideShow(camera: Camera, api: APIRequestContext, page: Page) {
  * computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`,
  * the config `<name>.onnx.json` beside it), which is uploaded like a voice
  * without internet. The service speaks a few announcements with it, as for
- * a display with sound. Without a voice the page is not taken, as its
- * numbers would mean nothing. */
+ * a display with sound. `SLOTPILOT_PIPER` may name a stand-in for Piper
+ * ("Screenshots" in `docs/development/building.md`). Without a voice the
+ * page is not taken, as its numbers would mean nothing. */
 async function speechSettings(camera: Camera, api: APIRequestContext, page: Page) {
   const model = process.env.SLOTPILOT_SCREENSHOT_VOICE;
   if (!model) {
@@ -3060,8 +3061,9 @@ async function speechSettings(camera: Camera, api: APIRequestContext, page: Page
     { height: 960 },
   );
   await camera.intro(page, 'speech', {
-    window: { width: 760, height: 1000 },
-    around: ['[role=tablist]', 'fieldset.outputs'],
+    // Wide enough for every column of the table.
+    window: { width: 920, height: 1000 },
+    around: ['[role=tablist]', '.data-table'],
     pad: 12,
   });
 }

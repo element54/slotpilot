@@ -135,7 +135,7 @@ Each is taken from the same moment as the page's own shot, which the script open
 | `fuel-rain` | the rain badge, race control's buttons with Dry, and the first two lanes with their penalties for slicks and their fuel and tire bars while it rains |
 | `drivers` | the drivers and cars on the lanes in setup |
 | `sign-up` | the two QR codes |
-| `speech` | the tabs of the speech settings and who speaks the announcements; only with a voice, as for the speech settings |
+| `speech` | the tabs of the speech settings, the switch and the table of who speaks the announcements; only with a voice, as for the speech settings |
 | `results` | the lap time chart of the analysis |
 | `records` | two certificate previews |
 | `evenings` | the overview table of a race evening |
@@ -154,7 +154,32 @@ The service page, its log, the automatic backups and a new API token show the da
 - `http://192.168.1.20:8080` (the address for displays it sets) for its own address in links;
 - `192.168.1.20` for `127.0.0.1` in the log.
 
-The speech settings are taken only with a Piper voice already on the computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`, with `<name>.onnx.json` beside it), which the script uploads as the **Piper voices** tab does without internet, and Piper must be on the `PATH`; without it the picture is skipped. It downloads no voice.
+The speech settings are taken only with a Piper voice already on the computer: `SLOTPILOT_SCREENSHOT_VOICE` names its model (`<name>.onnx`, with `<name>.onnx.json` beside it), which the script uploads as the **Piper voices** tab does without internet, and Piper must be on the `PATH` or named by `SLOTPILOT_PIPER`; without a voice the pictures are skipped. It downloads no voice. For eSpeak NG to show as found, it must be on the `PATH` too, or named by `SLOTPILOT_ESPEAK`.
+
+Nothing of the pictures is heard, so stand-ins do as well where Piper is not installed. Make them in a folder outside the repository, with the name of a real voice, as the page shows it:
+
+```sh
+cd <folder>
+cat > speaker <<'END'
+#!/bin/sh
+# Writes two seconds of nothing in place of speech.
+while [ $# -gt 1 ]; do
+  [ "$1" = --output_file ] && head -c 88200 /dev/zero > "$2"
+  shift
+done
+cat > /dev/null
+END
+chmod +x speaker
+echo 'no model' > en_GB-alba-medium.onnx
+echo '{"audio": {}, "language": {"family": "en"}}' > en_GB-alba-medium.onnx.json
+```
+
+Then, in `ui/`:
+
+```sh
+SLOTPILOT_PIPER=<folder>/speaker SLOTPILOT_ESPEAK=<folder>/speaker \
+  SLOTPILOT_SCREENSHOT_VOICE=<folder>/en_GB-alba-medium.onnx pnpm screenshots speech
+```
 
 The OSRP shots, `operations/osrp-*.png` (`pnpm screenshots osrp` takes only those), need the OSC firmware's simulator `osc_sim`, built from the `host/` folder of [firmware-osc](https://github.com/element54/firmware-osc) (see [testing.md](testing.md#tests-that-only-run-by-hand)); `SLOTPILOT_SCREENSHOT_OSC_SIM` names the program, and without it they are skipped. The script starts it on port 7350 (another one if that is taken) and moves its pins itself:
 
