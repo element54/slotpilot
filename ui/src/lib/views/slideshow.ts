@@ -12,7 +12,6 @@ import type {
   Highlight,
   QuizSlide,
   RecentResult,
-  SlideChoice,
   SlideImage,
   SlideSeries,
   Slideshow,
@@ -184,14 +183,4 @@ export function slideshowValid(settings: {
   wait_s: number | null;
 }): settings is Pick<SlideshowSettings, 'slide_s' | 'wait_s'> {
   return within(settings.slide_s, SLIDE_SECONDS) && within(settings.wait_s, WAIT_SECONDS);
-}
-
-/** `slides` with the one at `index` moved `step` places (-1 up, 1 down);
- * as they are at either end. */
-export function moveChoice(slides: SlideChoice[], index: number, step: -1 | 1): SlideChoice[] {
-  const to = index + step;
-  if (index < 0 || to < 0 || to >= slides.length || index >= slides.length) return slides;
-  const moved = [...slides];
-  [moved[index], moved[to]] = [moved[to], moved[index]];
-  return moved;
 }

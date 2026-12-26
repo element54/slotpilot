@@ -6,7 +6,6 @@ import {
   hasSlideshow,
   highlightPeriod,
   isIdle,
-  moveChoice,
   slideshowValid,
   runSlideshow,
   sleep,
@@ -331,32 +330,5 @@ describe('slideshow settings', () => {
     expect(slideshowValid({ slide_s: 10, wait_s: 3601 })).toBe(false);
     expect(slideshowValid({ slide_s: 1.5, wait_s: 60 })).toBe(false);
     expect(slideshowValid({ slide_s: null, wait_s: 60 })).toBe(false);
-  });
-
-  it('moves a slide up and down, not past either end', () => {
-    const slides = settings().slides;
-    const kinds = (list: typeof slides) => list.map((slide) => slide.kind);
-    expect(kinds(moveChoice(slides, 1, -1))).toEqual([
-      'results',
-      'records',
-      'series',
-      'statistics',
-      'fun_facts',
-      'quiz',
-      'images',
-      'signup',
-    ]);
-    expect(kinds(moveChoice(slides, 3, 1))).toEqual([
-      'records',
-      'results',
-      'series',
-      'fun_facts',
-      'statistics',
-      'quiz',
-      'images',
-      'signup',
-    ]);
-    expect(moveChoice(slides, 0, -1)).toBe(slides);
-    expect(moveChoice(slides, 7, 1)).toBe(slides);
   });
 });

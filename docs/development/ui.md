@@ -114,6 +114,15 @@ Settings kept by 0.1.0 to 0.3.0 had one choice of who speaks (`output`) and a vo
 
 The settings API and page still use the former terms (`FormerSettings`). Saving there leaves the table as it is as long as it says the same in these terms, and `off` only switches it off. Another choice or another voice makes the table anew, and what these terms cannot say is lost (the order, entries of one's own, those switched off).
 
+The logic of a page that edits the table itself is ready in `ui/src/lib/speechTable.ts`; no page uses it yet:
+
+- `entriesProblem` and `draftProblem` check by the rules of `check_entries` in `speech_entries.rs`. Change both together; their tests have the same cases.
+- `addEntry` and `changeEntry` edit it. An entry gets its id once (`newEntryId`: `piper`, `piper-2` …) and keeps it.
+- `entryStatus` says how an entry does, from the engines and voices found, so for unsaved rows too. Only the pauses come from the service, and they count only for an entry as it was saved.
+- `tableWarnings` says what is wrong as a whole, e.g. a language of the displays that only their browser speaks.
+
+Rows are moved with arrows by `ui/src/lib/reorder.ts` (`moveChoice`, as for the slide show); `arrowAfterMove` says which arrow then has the focus.
+
 `output` in the status is what comes closest to the table in the former terms; pages opened before an update read it, and `voices`, which is always empty. The displays still go by it (`speaker` and `speechHint` in `ui/src/lib/speech.ts`):
 
 | `output` | Who speaks |

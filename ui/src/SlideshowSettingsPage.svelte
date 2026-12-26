@@ -9,7 +9,8 @@
   import { deleteChoice } from './lib/deleteQuestion';
   import type { MessageKey, Params } from './lib/i18n';
   import { limitParams } from './lib/limits';
-  import { moveChoice, SLIDE_SECONDS, slideshowValid, WAIT_SECONDS } from './lib/views/slideshow';
+  import { moveChoice } from './lib/reorder';
+  import { SLIDE_SECONDS, slideshowValid, WAIT_SECONDS } from './lib/views/slideshow';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import ImageUpload from './ImageUpload.svelte';
