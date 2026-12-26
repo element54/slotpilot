@@ -114,12 +114,32 @@ function printRules(css: string): { selectors: string[]; body: string }[] {
 
 describe('paper', () => {
   const css = readFileSync(new URL('../app.css', import.meta.url), 'utf8');
+  const hidden = printRules(css)
+    .filter(({ body }) => /display:\s*none\s*!important/.test(body))
+    .flatMap(({ selectors }) => selectors);
 
   it('leaves out buttons with only an icon (to edit, remove, unassign …)', () => {
-    const hidden = printRules(css)
-      .filter(({ body }) => /display:\s*none/.test(body))
-      .flatMap(({ selectors }) => selectors);
     expect(hidden).toEqual(expect.arrayContaining(['.no-print', 'button.icon-only']));
     expect(hidden).toContain('.button.icon-only');
+  });
+
+  it('leaves out what floats over the page or belongs to a race under way', () => {
+    expect(hidden).toEqual(
+      expect.arrayContaining([
+        'header',
+        '.notice',
+        '.notices',
+        'nav.controls',
+        '.replay-panel',
+        'dialog',
+        '.help-tip-box',
+        '.combo-list',
+      ]),
+    );
+    // The names are those the app gives them.
+    const app = components['../App.svelte'];
+    expect(app).toContain('<ol class="notices {place}"');
+    expect(app).toContain('<nav class="controls"');
+    expect(app).toContain('class="panel replay-panel"');
   });
 });

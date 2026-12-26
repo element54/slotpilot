@@ -1878,7 +1878,13 @@ dialog.modal .buttons {
 
 @media print {
   header,
+  nav.controls,
   .notice,
+  .notices,
+  .replay-panel,
+  dialog,
+  .help-tip-box,
+  .combo-list,
   .no-print,
   button.icon-only,
   .button.icon-only {
