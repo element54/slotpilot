@@ -5,6 +5,8 @@ import {
   contentChanges,
   contentsOf,
   fieldChanges,
+  formerOutputs,
+  formerSpeech,
   isInside,
   itemsOf,
   keyOf,
@@ -20,6 +22,8 @@ import {
   rainOnlyProblem,
   reportMarkdown,
   sameInventory,
+  speechProblem,
+  speechTable,
   updateBackups,
   type UpdateReport,
 } from './update-test-lib.ts';
@@ -122,6 +126,59 @@ describe('the inventory', () => {
     expect(nothingLost(comparisons)).toBe(true);
     expect(sameInventory(comparisons)).toBe(false);
     expect(sameInventory(compareInventories({ drivers: ['1'] }, { drivers: ['1'] }))).toBe(true);
+  });
+});
+
+describe('the speech settings of the former form', () => {
+  /** The settings this version should give for `output`. */
+  const arrived = (output: (typeof formerOutputs)[number]) => {
+    const { speak, entries } = speechTable(output);
+    const { muted, short, prepare, pronunciations } = formerSpeech;
+    return {
+      speak,
+      entries: entries.map((entry, i) => ({ id: `entry-${i}`, ...entry })),
+      fallback_after_s: 3,
+      ...{ muted, short, prepare, pronunciations },
+      engines: { piper: true, espeak: true },
+      paused: [],
+    };
+  };
+  const languagesOn = (output: (typeof formerOutputs)[number]) =>
+    speechTable(output)
+      .entries.filter((entry) => entry.on)
+      .map((entry) => `${entry.kind} ${entry.language ?? 'all'}`);
+
+  it('stand for the voices chosen, then each kind for every language', () => {
+    const service = ['piper de', 'espeak-ng en', 'piper fr', 'piper all', 'espeak-ng all'];
+    expect(languagesOn('auto')).toEqual([...service, 'browser all']);
+    expect(languagesOn('server')).toEqual(service);
+    expect(languagesOn('browser')).toEqual(['browser all']);
+    expect(speechTable('browser').entries).toHaveLength(6);
+    expect(speechTable('off')).toEqual({ ...speechTable('auto'), speak: false });
+  });
+
+  it('have no problem when they arrive as that table', () => {
+    for (const output of formerOutputs) {
+      expect(speechProblem(output, arrived(output))).toBeNull();
+    }
+  });
+
+  it('have one if the switch, an entry, their order or another setting differs', () => {
+    const auto = arrived('auto');
+    expect(speechProblem('auto', { ...auto, speak: false })).toMatch(/^auto: speak false/);
+    expect(speechProblem('auto', { ...auto, entries: auto.entries.slice(1) })).toMatch(
+      /^auto: the table is espeak-ng en, /,
+    );
+    expect(speechProblem('auto', { ...auto, entries: auto.entries.toReversed() })).toMatch(
+      /the table is browser all, /,
+    );
+    const otherVoice = auto.entries.map((entry) =>
+      entry.kind === 'piper' && entry.language === 'fr' ? { ...entry, voice: null } : entry,
+    );
+    expect(speechProblem('auto', { ...auto, entries: otherVoice })).toMatch(/the table is/);
+    expect(speechProblem('auto', { ...auto, fallback_after_s: 15 })).toMatch(/after 15 s/);
+    expect(speechProblem('auto', { ...auto, muted: [] })).toMatch(/not kept: muted/);
+    expect(speechProblem('off', { ...formerSpeech, output: 'off' })).toMatch(/the table is none/);
   });
 });
 

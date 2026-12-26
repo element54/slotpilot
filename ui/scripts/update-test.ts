@@ -26,10 +26,13 @@
 //    renamed device kinds and with rain alone unchanged in what they say,
 //    offers the interrupted race, continues it with its laps and saves its
 //    result, and restores the old backup to what it held.
-// 4. With --backup: restores that file in this version on a fresh data
+// 4. Updates a small installation for each choice of who speaks the
+//    announcements that versions up to 0.3.0 had, with a Piper voice, one
+//    that is gone and eSpeak NG chosen, and checks the table made of it.
+// 5. With --backup: restores that file in this version on a fresh data
 //    folder, logs in with a password set by `reset-password` on the copy,
 //    and lists what it holds.
-// 5. The way back, as notes: the previous version started on the updated
+// 6. The way back, as notes: the previous version started on the updated
 //    data folder, and a backup of this version restored in the previous one.
 //
 // It writes `update-test.json` and `update-test.md` into <out-folder>, keeps
@@ -39,8 +42,16 @@
 
 import { spawnSync, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { request, type APIRequestContext } from 'playwright';
 import {
   buildServer,
@@ -62,6 +73,8 @@ import {
   compareInventories,
   contentChanges,
   contentsOf,
+  formerOutputs,
+  formerSpeech,
   inventoryLists,
   isInside,
   keysOf,
@@ -76,6 +89,8 @@ import {
   rainOnlyProblem,
   reportMarkdown,
   sameInventory,
+  speechProblem,
+  speechVoices,
   updateBackups,
   type Contents,
   type Inventory,
@@ -653,12 +668,15 @@ async function main() {
     });
     await stop(updated);
 
-    // 4. A real backup.
+    // 4. The speech settings.
+    await step('speech settings', () => speechUpdate(oldBinary, newBinary, out, src, previous));
+
+    // 5. A real backup.
     if (args.backup !== null) {
       await step('real backup', () => realBackup(newBinary, resolve(args.backup!), out));
     }
 
-    // 5. The way back.
+    // 6. The way back.
     const wayBack = join(out, 'data-way-back');
     cpSync(newData, wayBack, { recursive: true, preserveTimestamps: true });
     const back = await tryStart(oldBinary, wayBack, src);
@@ -704,6 +722,103 @@ async function main() {
 }
 
 const itemsCount = (body: unknown) => keysOf(body).length;
+
+/** Updates an installation with the former speech settings for each choice
+ * of who speaks, and saves what this version makes of them, unchanged; then
+ * notes what the previous version reads of that. Files that are never run
+ * stand in for Piper, eSpeak NG and the voices. */
+async function speechUpdate(
+  oldBinary: string,
+  newBinary: string,
+  out: string,
+  src: string,
+  previous: string,
+) {
+  const path = '/api/settings/speech';
+  const programs = join(out, 'speech-programs');
+  mkdirSync(programs);
+  const found = { SLOTPILOT_PIPER: 'piper', SLOTPILOT_ESPEAK: 'espeak-ng' };
+  const before = pick(process.env, Object.keys(found));
+  for (const [variable, name] of Object.entries(found)) {
+    writeFileSync(join(programs, name), '');
+    process.env[variable] = join(programs, name);
+  }
+  const problems: string[] = [];
+  const wayBack: string[] = [];
+  try {
+    for (const output of formerOutputs) {
+      const oldData = join(out, `data-speech-${output}-previous`);
+      const model = (language: keyof typeof speechVoices) =>
+        join(oldData, 'voices', language, `${speechVoices[language]}.onnx`);
+      const voices = [model('de'), model('fr')];
+      for (const file of voices) {
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, 'no model');
+        writeFileSync(`${file}.json`, '{}');
+      }
+      const old = await start(oldBinary, oldData, src);
+      await setUpAdministrator(old.api, adminName, password);
+      const { engines: _engines, ...settings } = await call<Record<string, unknown>>(
+        old.api,
+        'GET',
+        path,
+      );
+      if (!('output' in settings)) {
+        await stop(old);
+        note('speech settings', null, `${previous} has the table already`);
+        return;
+      }
+      await call(old.api, 'PUT', path, { ...settings, ...formerSpeech, output });
+      await stop(old);
+      rmSync(model('fr'));
+      rmSync(`${model('fr')}.json`);
+
+      const newData = join(out, `data-speech-${output}`);
+      cpSync(oldData, newData, { recursive: true, preserveTimestamps: true });
+      const updated = await start(newBinary, newData);
+      await logIn(updated.api, adminName, password);
+      const {
+        engines: _found,
+        paused: _paused,
+        ...table
+      } = await call<Record<string, unknown>>(updated.api, 'GET', path);
+      const saved = await call(updated.api, 'PUT', path, table);
+      await stop(updated);
+      for (const [when, after] of Object.entries({ read: table, saved })) {
+        const problem = speechProblem(output, after);
+        if (problem !== null) problems.push(`${when}, ${problem}`);
+      }
+
+      const backData = join(out, `data-speech-${output}-way-back`);
+      cpSync(newData, backData, { recursive: true, preserveTimestamps: true });
+      try {
+        const back = await start(oldBinary, backData, src);
+        await logIn(back.api, adminName, password);
+        const read = await call<Record<string, unknown>>(back.api, 'GET', path);
+        await stop(back);
+        const kept = Object.keys(formerSpeech).filter(
+          (field) =>
+            JSON.stringify(read[field]) ===
+            JSON.stringify(formerSpeech[field as keyof typeof formerSpeech]),
+        );
+        wayBack.push(`${output}: output ${String(read.output)}, kept ${kept.join(', ')}`);
+      } catch (error) {
+        wayBack.push(`${output}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  } finally {
+    for (const variable of Object.keys(found)) delete process.env[variable];
+    Object.assign(process.env, before);
+  }
+  note(
+    'speech settings',
+    problems.length === 0,
+    problems.length === 0
+      ? `the table fits each former choice (${formerOutputs.join(', ')})`
+      : problems.join('; '),
+  );
+  note(`${previous} on speech settings saved by this version`, null, wayBack.join('; '));
+}
 
 /** Restores `file` in this version on a fresh data folder, gives its first
  * administrator a new password with `reset-password` and lists what it

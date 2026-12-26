@@ -277,6 +277,86 @@ export function rainOnlyProblem(after: unknown): string | null {
 }
 
 // ---------------------------------------------------------------------------
+// The speech settings, which up to 0.3.0 had one choice of who speaks
+
+/** The former choices of who speaks the announcements. */
+export const formerOutputs = ['auto', 'server', 'browser', 'off'] as const;
+
+export type FormerOutput = (typeof formerOutputs)[number];
+
+/** The Piper voices chosen before the update, by language: the French one
+ * is gone by the time of it. */
+export const speechVoices = { de: 'de_DE-update-low', fr: 'fr_FR-update-low' } as const;
+
+/** The former speech settings beside the choice of who speaks. */
+export const formerSpeech = {
+  voices: { de: speechVoices.de, en: 'espeak-ng', fr: speechVoices.fr },
+  muted: ['penalty'],
+  short: ['finished'],
+  prepare: false,
+  pronunciations: { de: { Chaos: 'Kaos' } },
+};
+
+/** An entry of the speech table without its id. */
+interface TableEntry {
+  on: boolean;
+  language: string | null;
+  kind: string;
+  voice?: string | null;
+}
+
+/** The table that `formerSpeech` with the choice `output` stands for, and
+ * whether announcements are spoken. */
+export function speechTable(output: FormerOutput): { speak: boolean; entries: TableEntry[] } {
+  const on = output !== 'browser';
+  const service: TableEntry[] = [
+    { on, language: 'de', kind: 'piper', voice: speechVoices.de },
+    { on, language: 'en', kind: 'espeak-ng' },
+    { on, language: 'fr', kind: 'piper', voice: speechVoices.fr },
+    { on, language: null, kind: 'piper', voice: null },
+    { on, language: null, kind: 'espeak-ng' },
+  ];
+  const browser: TableEntry = { on: true, language: null, kind: 'browser' };
+  const entries = {
+    auto: [...service, browser],
+    server: service,
+    browser: [browser, ...service],
+    off: [...service, browser],
+  }[output];
+  return { speak: output !== 'off', entries };
+}
+
+/** What is wrong with the speech settings `after` made from `formerSpeech`
+ * with the choice `output`; null if nothing. */
+export function speechProblem(output: FormerOutput, after: unknown): string | null {
+  const wanted = speechTable(output);
+  const words = (entry: unknown) => {
+    const voice = at(entry, 'voice');
+    return [
+      at(entry, 'kind'),
+      at(entry, 'language') ?? 'all',
+      ...(voice == null ? [] : [`(${String(voice)})`]),
+      ...(at(entry, 'on') === true ? [] : ['off']),
+    ].join(' ');
+  };
+  const table = (entries: unknown) =>
+    Array.isArray(entries) && entries.length > 0 ? entries.map(words).join(', ') : 'none';
+  const found = table(at(after, 'entries'));
+  const seconds = at(after, 'fallback_after_s');
+  const { voices: _voices, ...others } = formerSpeech;
+  const { lost, changed } = fieldChanges(others, after);
+  const problems = [
+    ...(at(after, 'speak') === wanted.speak ? [] : [`speak ${String(at(after, 'speak'))}`]),
+    ...(found === table(wanted.entries) ? [] : [`the table is ${found}`]),
+    ...(seconds === 3 ? [] : [`the next entry speaks after ${String(seconds)} s`]),
+    ...(lost.length + changed.length === 0
+      ? []
+      : [`not kept: ${[...lost, ...changed].join(', ')}`]),
+  ];
+  return problems.length === 0 ? null : `${output}: ${problems.join('; ')}`;
+}
+
+// ---------------------------------------------------------------------------
 // The fields of the items
 
 export interface FieldChanges {

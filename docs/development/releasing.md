@@ -255,8 +255,9 @@ pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
    - restoring the old backup gives back what it held.
 
    Fields of items that are gone or changed are noted, to be looked at: a format may have moved a field.
-4. `--backup` restores a real backup in this version too, on a fresh data folder. It then logs in with a password set by `reset-password` on that copy, and lists what the backup holds.
-5. Notes only: the older version started on the updated data folder, and a backup of this version restored in the older one (the way back). They are for the release report and do not go into the handbook.
+4. It updates four small installations with the speech settings that versions up to 0.3.0 had, one for each choice of who speaks (automatic, service, browser, off). Each has a Piper voice chosen for one language, one that is gone by the time of the update for another, and eSpeak NG for a third. The table made of them must fit, also after it is saved, and the other speech settings must be kept. Files that are never run stand in for Piper, eSpeak NG and the voices. From a version that has the table already, this step is left out with a note.
+5. `--backup` restores a real backup in this version too, on a fresh data folder. It then logs in with a password set by `reset-password` on that copy, and lists what the backup holds.
+6. Notes only: the older version started on the updated data folder, what it reads of speech settings saved by this version, and a backup of this version restored in the older one (the way back). They are for the release report and do not go into the handbook.
 
 It writes `update-test.md` and `update-test.json` and keeps the data folders. It stops every service it started and removes the worktree it made. It ends with code 1 if a step failed. It changes nothing in the repository; the data stays in the output folder.
 
