@@ -103,6 +103,16 @@ export function previewSize(page: CertificatePage): PageSize {
   return { width: width / 6, height: height / 6 };
 }
 
+/** CSS pixels per millimetre. */
+const PX_PER_MM = 96 / 25.4;
+
+/** How large a page is shown on the screen with `room` pixels beside it:
+ * whole (1), or as much smaller as makes it fit; whole while the room is
+ * not known (0). */
+export function sheetScale({ width }: PageSize, room: number): number {
+  return room > 0 ? Math.min(1, room / (width * PX_PER_MM)) : 1;
+}
+
 /** A value printed on a certificate, e.g. the laps. */
 export interface Stat {
   id: CertificateValue;

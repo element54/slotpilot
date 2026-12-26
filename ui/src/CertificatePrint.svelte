@@ -30,6 +30,7 @@
     pageCss,
     pageOf,
     previewSize,
+    sheetScale,
     type Certificate,
     type DesignChoice,
   } from './lib/certificates';
@@ -140,6 +141,11 @@
   const design = $derived(chosenDesign(picked ?? remembered, choices));
   const page = $derived(pageOf(design, choices));
   const sheet = $derived(pageSize(page));
+
+  /** The room for the sheets on the screen, once known: a wider sheet is
+   * shown smaller. Printing takes no notice of it. */
+  let room = $state(0);
+  const scale = $derived(sheetScale(sheet, room));
 
   function choose(next: string) {
     picked = next;
@@ -370,19 +376,27 @@
     {/if}
   </div>
 
-  <div class="sheets">
+  <div
+    class="sheets"
+    bind:clientWidth={room}
+    style:--sheet-width="{sheet.width}mm"
+    style:--sheet-height="{sheet.height}mm"
+    style:--sheet-scale={scale}
+  >
     {#each printed as certificate (certificate.index)}
-      <div class="sheet" style="width: {sheet.width}mm; height: {sheet.height}mm;">
-        <CertificateSheet
-          {design}
-          own={ownOf(design)}
-          {certificate}
-          {texts}
-          {subtitle}
-          {...imageProps(certificate, design)}
-          {language}
-          {t}
-        />
+      <div class="sheet">
+        <div class="sheet-page">
+          <CertificateSheet
+            {design}
+            own={ownOf(design)}
+            {certificate}
+            {texts}
+            {subtitle}
+            {...imageProps(certificate, design)}
+            {language}
+            {t}
+          />
+        </div>
       </div>
     {/each}
   </div>
@@ -456,7 +470,7 @@
 
   .columns {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
     gap: 16px;
     align-items: start;
   }
@@ -469,20 +483,29 @@
     overflow-y: auto;
   }
 
-  /* A page on its side may be wider than the window: it then scrolls
-     sideways instead of running out on the left. */
   .sheets {
     display: flex;
     flex-direction: column;
-    align-items: safe center;
+    align-items: center;
     gap: 24px;
   }
 
+  /* On the screen no wider than the window: drawn at its full size and
+     scaled down as a whole, so its lines break as on paper. */
   .sheet {
     flex: none;
+    width: calc(var(--sheet-width) * var(--sheet-scale));
+    height: calc(var(--sheet-height) * var(--sheet-scale));
     box-shadow: 0 2px 12px rgb(0 0 0 / 30%);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  .sheet-page {
+    width: var(--sheet-width);
+    height: var(--sheet-height);
+    transform: scale(var(--sheet-scale));
+    transform-origin: top left;
   }
 
   @media print {
@@ -492,9 +515,15 @@
     }
 
     .sheet {
+      width: var(--sheet-width);
+      height: var(--sheet-height);
       box-shadow: none;
       break-after: page;
       break-inside: avoid;
+    }
+
+    .sheet-page {
+      transform: none;
     }
 
     .sheet:last-child {

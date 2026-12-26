@@ -26,6 +26,7 @@ import {
   previewSize,
   seriesCertificatesOf,
   seriesTexts,
+  sheetScale,
   statsOf,
   subtitleOf,
   textsOf,
@@ -144,6 +145,14 @@ describe('certificates', () => {
     expect(pageCss('landscape')).toBe('@page { size: A4 landscape; margin: 0; }');
     expect(previewSize('portrait')).toEqual({ width: 35, height: 49.5 });
     expect(previewSize('landscape')).toEqual({ width: 49.5, height: 35 });
+  });
+
+  it('shows a page smaller where the window is narrower than it', () => {
+    const portrait = { width: 210, height: 297 };
+    expect(sheetScale(portrait, 312)).toBeCloseTo(312 / 793.7, 4);
+    expect(sheetScale({ width: 297, height: 210 }, 793.7)).toBeCloseTo(210 / 297, 4);
+    expect(sheetScale(portrait, 1600)).toBe(1);
+    expect(sheetScale(portrait, 0)).toBe(1);
   });
 
   it('shows laps, total time, best lap and lane for races', () => {

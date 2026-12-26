@@ -33,6 +33,7 @@ import {
   fieldValues,
   fieldTops,
   fitOptions,
+  drawnScale,
   savedRoom,
   followedIndex,
   fontStack,
@@ -542,6 +543,12 @@ describe('fields following others', () => {
     expect(fieldTops(fields, () => true, saved)).toEqual([10, 17, 20.5, 10, 50, 56]);
     expect(savedRoom(72, 66)).toBe(6);
     expect(savedRoom(72, 100)).toBe(0);
+  });
+
+  it('are measured at the full size of a page drawn smaller', () => {
+    expect(drawnScale(312, 793.7)).toBeCloseTo(0.3931, 4);
+    expect(drawnScale(793.69, 793.7)).toBe(1);
+    expect(drawnScale(0, 793.7)).toBe(1);
   });
 
   it('draw a field that follows nothing it may at the top', () => {

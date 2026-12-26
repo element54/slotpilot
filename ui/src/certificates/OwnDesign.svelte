@@ -32,6 +32,7 @@
     runsOut,
     safeColor,
     savedRoom,
+    drawnScale,
     shapeStyle,
     spacingStyle,
     textStyle,
@@ -110,9 +111,13 @@
     const measure = () => {
       const field = node.closest<HTMLElement>('.field');
       if (field === null || at < 0) return;
+      // The page may be drawn smaller as a whole (a preview, a narrow
+      // window): what is measured counts at its full size.
+      const drawn = node.closest('.page')?.getBoundingClientRect().width ?? 0;
+      const scale = drawnScale(drawn, size.width * mmToPx);
       const free = savedRoom(
-        field.getBoundingClientRect().height,
-        node.getBoundingClientRect().height,
+        field.getBoundingClientRect().height / scale,
+        node.getBoundingClientRect().height / scale,
       );
       const mm = Math.round((free / mmToPx) * 1000) / 1000;
       if ((saved[at] ?? 0) !== mm) {

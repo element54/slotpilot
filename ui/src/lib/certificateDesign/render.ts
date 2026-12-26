@@ -345,6 +345,13 @@ export function runsOut(size: {
   return size.top < -1 || size.top + size.height > size.field + 1 || size.text > size.width + 1;
 }
 
+/** How large a page is drawn: `drawn` pixels wide instead of `full`. 1
+ * where nothing is known, and for a difference as small as rounding. */
+export function drawnScale(drawn: number, full: number): number {
+  const scale = drawn / full;
+  return !(scale > 0) || Math.abs(scale - 1) < 0.001 ? 1 : scale;
+}
+
 /** The room in px a field aligned to the top leaves free below its text:
  * its height less that of its text, nothing if the text needs more. */
 export function savedRoom(field: number, text: number): number {
