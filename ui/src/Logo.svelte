@@ -56,11 +56,16 @@
 <style>
   .logo {
     display: inline-flex;
+    max-width: 100%;
   }
 
   img {
     display: block;
     height: var(--logo-height);
+    /* Smaller where there is less room than its height asks for. */
+    min-width: 0;
+    max-width: 100%;
+    object-fit: contain;
   }
 
   .on-dark,

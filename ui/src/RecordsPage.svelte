@@ -159,7 +159,7 @@
           .filter(Boolean)
           .join(' · ')}
       </span>
-      <a href={analysisUrl(fastest.result)}>{t('records.open_run')}</a>
+      <a class="alone" href={analysisUrl(fastest.result)}>{t('records.open_run')}</a>
     </p>
 
     <Tabs

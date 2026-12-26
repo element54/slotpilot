@@ -326,6 +326,16 @@ input[aria-invalid='true'] {
   border-color: var(--button-danger);
 }
 
+/* A select inside its label is as wide as its choices, but never wider than
+   the place it has: on a phone a long choice (a series, a lane with its
+   driver) is cut short in the field and whole in the list. */
+.fields,
+label:has(> select),
+label > select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 a.button {
   display: inline-block;
   text-decoration: none;
@@ -607,6 +617,17 @@ a.title {
 
 a.title:hover {
   text-decoration: underline;
+}
+
+/* Links that stand alone in a list, a table or the facts of a page have
+   room around them for a finger. As padding of text it moves nothing. */
+@media (pointer: coarse) {
+  a.title,
+  a.alone,
+  .table-frame td a:not(.button),
+  dl.facts a:not(.button) {
+    padding-block: 4px;
+  }
 }
 
 /* A lane's colour as a small dot before its name or number in a table
@@ -1032,6 +1053,14 @@ label.check {
   cursor: pointer;
 }
 
+/* Rows to tick and sections to open are higher for a finger. */
+@media (pointer: coarse) {
+  label.check,
+  details.fold > summary {
+    min-height: 32px;
+  }
+}
+
 /* The row of a form's buttons (save, cancel). */
 .buttons {
   display: flex;
@@ -1391,6 +1420,13 @@ ul.warning {
     grid-template-areas: 'lead who act' 'car car car';
   }
 
+  /* Narrower still, a long name takes a line of its own. */
+  @container setup-table (width < 420px) {
+    .setup-table.entrants tbody tr:not(.new) {
+      grid-template-areas: 'lead . act' 'who who who' 'car car car';
+    }
+  }
+
   .setup-table.entrants tbody tr.new {
     grid-template-areas: 'who who who' 'car car car' 'act act act';
   }
@@ -1460,6 +1496,16 @@ ul.warning {
   justify-content: end;
 }
 
+/* Where a table is wider than its frame, its rows' buttons stay in sight at
+   its end; on a phone they would cover most of it. */
+@media screen and (min-width: 700px) {
+  .table-frame td:has(> .row-actions) {
+    position: sticky;
+    right: 0;
+    background: var(--surface);
+  }
+}
+
 /* Icon buttons that stay on one line however narrow the table gets. */
 .table-frame td .row-actions.nowrap {
   flex-wrap: nowrap;
@@ -1509,10 +1555,11 @@ ul.warning {
 
 /* A sound to listen to: a player as wide as the form allows. */
 .image-upload-preview.audio {
-  width: min(100%, 320px);
+  box-sizing: border-box;
+  width: min(100%, 338px);
   height: auto;
   grid-template: auto / minmax(0, 1fr);
-  min-height: 56px;
+  min-height: 74px;
   padding: 8px;
 }
 

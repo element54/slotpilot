@@ -222,7 +222,7 @@
     <fieldset class="filter">
       <legend>{t('log.filter.kinds')}</legend>
       {#each LOG_GROUPS as group (group)}
-        <label>
+        <label class="check">
           <input
             type="checkbox"
             checked={groups.includes(group)}
@@ -231,7 +231,7 @@
           {t(`log.group.${group}`)}
         </label>
       {/each}
-      <label>
+      <label class="check">
         <input type="checkbox" bind:checked={uncountedOnly} disabled={!groups.includes('passes')} />
         {t('log.filter.uncounted')}
       </label>

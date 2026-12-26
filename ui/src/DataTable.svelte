@@ -220,6 +220,18 @@
     display: inline-flex;
     gap: 4px;
     align-items: center;
+    position: relative;
+  }
+
+  /* A target larger than the text, for fingers, within its cell. */
+  .sort::after {
+    content: '';
+    position: absolute;
+    inset: -8px -6px;
+  }
+
+  :global(.compact) .sort::after {
+    inset-block: -4px;
   }
 
   .sort:hover,
