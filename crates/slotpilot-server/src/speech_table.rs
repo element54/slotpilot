@@ -36,8 +36,7 @@ pub struct Request<'a> {
     pub last: bool,
     /// When the request came in.
     pub asked: Instant,
-    /// Who asks, if it may go before the answer. Then it says nothing about
-    /// the entry.
+    /// Who asks, if it may go before the answer.
     pub caller: Option<&'a Caller>,
 }
 
@@ -199,9 +198,10 @@ impl SpeechTable {
         if last {
             seconds = seconds.max(LAST_ENTRY_S);
         }
+        let limit = Duration::from_secs(seconds.into());
         let patience = Patience::InAll {
             asked: request.asked,
-            limit: Duration::from_secs(seconds.into()),
+            limit,
         };
         let result = self
             .speech()
@@ -209,6 +209,10 @@ impl SpeechTable {
         let verdict = match &result {
             Ok(spoken) if spoken.reports => Verdict::Spoke,
             Err(SpeechError::Failed(failure)) if failure.reports => Verdict::Failed,
+            Err(SpeechError::Gone { worked, .. }) => Verdict::BrokenOff {
+                worked: *worked,
+                limit,
+            },
             _ => Verdict::Unknown,
         };
         let too_late = matches!(
@@ -222,7 +226,7 @@ impl SpeechTable {
         if record.basis == basis {
             let change = match &result {
                 // Those who still wait will tell.
-                Err(SpeechError::Gone { others: true }) => Change::None,
+                Err(SpeechError::Gone { others: true, .. }) => Change::None,
                 _ => record
                     .health
                     .note(&entry.id, language, text, verdict, Instant::now()),
@@ -612,7 +616,7 @@ pub mod tests {
     }
 
     #[test]
-    fn a_caller_who_has_gone_says_nothing_about_the_entry() {
+    fn a_caller_who_goes_is_neither_a_failure_nor_a_success() {
         let f = fixture();
         for text in ["one", "two"] {
             f.fail("de", text);
@@ -624,9 +628,8 @@ pub mod tests {
         assert_eq!(f.paused().len(), 1, "no success");
     }
 
-    #[test]
-    fn a_caller_who_goes_leaves_the_try_after_a_pause_to_the_next() {
-        let f = fixture();
+    /// Notes a pause of `piper` in German that has just ended.
+    fn pause_is_over(f: &Fixture) {
         let past = Instant::now().checked_sub(Duration::from_secs(61));
         let past = past.expect("the computer runs longer than that");
         for _ in 0..3 {
@@ -634,6 +637,73 @@ pub mod tests {
             let health = &mut record.health;
             health.note("piper", "de", "x", Verdict::Failed, past);
         }
+        assert_eq!(f.paused(), []);
+    }
+
+    /// Breaks off one text after the other, each before its time is up,
+    /// until `piper` is paused in German.
+    fn break_off_until_paused(f: &Fixture) {
+        let begun = Instant::now();
+        while f.paused().is_empty() {
+            assert!(begun.elapsed() < Duration::from_secs(60), "never paused");
+            let caller = Arc::new(Caller::default());
+            let (table, asking) = (f.table.clone(), caller.clone());
+            let answer = spawn(move || {
+                table.speak(&Request {
+                    caller: Some(&asking),
+                    // However slow the test is, its time is never up.
+                    asked: Instant::now() + Duration::from_secs(3600),
+                    ..request("piper", "de", "lap")
+                })
+            });
+            let step = f.steps.next();
+            std::thread::sleep(Duration::from_millis(50));
+            caller.leave();
+            assert_gone(answer);
+            step.wait_until_stopped();
+        }
+        assert!(begun.elapsed() >= Duration::from_secs(1), "paused too soon");
+        // The next one is told at once.
+        let next = f.table.speak(&request("piper", "de", "next"));
+        assert_eq!(reason(next), FailureReason::Paused);
+        assert!(f.steps.none_left());
+    }
+
+    #[test]
+    fn an_engine_that_hangs_is_paused_though_every_request_is_broken_off() {
+        let f = fixture();
+        f.settings.lock_or_recover().fallback_after_s = 1;
+        break_off_until_paused(&f);
+    }
+
+    #[test]
+    fn tries_broken_off_after_a_pause_lead_to_the_next_one() {
+        let f = fixture();
+        f.settings.lock_or_recover().fallback_after_s = 1;
+        pause_is_over(&f);
+        break_off_until_paused(&f);
+    }
+
+    #[test]
+    fn an_engine_that_speaks_between_break_offs_is_not_paused() {
+        let f = fixture();
+        for text in ["one", "two", "three", "four", "five"] {
+            // It has nearly failed three times when it is broken off.
+            for text in ["x", "y"] {
+                f.fail("de", text);
+            }
+            for _ in 0..5 {
+                go(&f, "lap");
+            }
+            assert_eq!(f.paused(), []);
+            f.speak(request("piper", "de", text));
+        }
+    }
+
+    #[test]
+    fn a_caller_who_goes_leaves_the_try_after_a_pause_to_the_next() {
+        let f = fixture();
+        pause_is_over(&f);
         go(&f, "one");
         // The next text tries, for two displays; one of them goes.
         let (caller, answer) = calling(&f, "two");

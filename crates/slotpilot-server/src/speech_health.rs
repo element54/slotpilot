@@ -3,6 +3,13 @@
 //! there for a minute, so the displays need not wait for it each time.
 //! After that one text tries it; if that fails too, the next minute begins.
 //!
+//! Displays may break off every request before the entry's time is up, e.g.
+//! when laps are shorter than that, and an engine that hangs would never
+//! fail. So the time it worked for texts broken off adds up until it speaks,
+//! and each time that makes up the entry's limit is a failure too. A try
+//! broken off passes to the next text, so all tries after a pause together
+//! have the limit once.
+//!
 //! Only kept in memory, and forgotten when the settings or the voices
 //! change (`speech_table.rs`).
 
@@ -15,13 +22,16 @@ const FAILURES: u32 = 3;
 pub const PAUSE: Duration = Duration::from_secs(60);
 
 /// How an entry does in each language, by entry and language; one that
-/// never failed since it last spoke is not in it.
+/// never failed nor was broken off since it last spoke is not in it.
 #[derive(Debug, Default)]
 pub struct Health(BTreeMap<(String, String), Trouble>);
 
 #[derive(Debug, Default)]
 struct Trouble {
     failures: u32,
+    /// How long it worked for texts broken off, since the last failure that
+    /// made up or the pause began.
+    broken_off: Duration,
     paused_until: Option<Instant>,
     /// The text that tries the entry after a pause.
     trying: Option<String>,
@@ -41,6 +51,11 @@ pub struct Paused {
 pub enum Verdict {
     Spoke,
     Failed,
+    /// Broken off after the entry `worked` so long of the `limit` it has.
+    BrokenOff {
+        worked: Duration,
+        limit: Duration,
+    },
     /// Others tell, or the entry had no chance to show.
     Unknown,
 }
@@ -87,6 +102,19 @@ impl Health {
         now: Instant,
     ) -> Change {
         let key = (entry.to_owned(), language.to_owned());
+        let verdict = match verdict {
+            Verdict::BrokenOff { worked, limit } if !worked.is_zero() => {
+                let trouble = self.0.entry(key.clone()).or_default();
+                trouble.broken_off += worked;
+                if trouble.broken_off >= limit {
+                    trouble.broken_off = Duration::ZERO;
+                    Verdict::Failed
+                } else {
+                    Verdict::Unknown
+                }
+            }
+            verdict => verdict,
+        };
         match verdict {
             Verdict::Spoke => match self.0.remove(&key) {
                 Some(trouble) if trouble.paused_until.is_some() => Change::SpeaksAgain,
@@ -99,12 +127,14 @@ impl Health {
                 if trouble.failures < FAILURES {
                     return Change::None;
                 }
+                // The tries after the pause have the whole limit.
+                trouble.broken_off = Duration::ZERO;
                 match trouble.paused_until.replace(now + PAUSE) {
                     None => Change::Paused,
                     Some(_) => Change::None,
                 }
             }
-            Verdict::Unknown => {
+            Verdict::BrokenOff { .. } | Verdict::Unknown => {
                 // The next text may try.
                 if let Some(trouble) = self.0.get_mut(&key)
                     && trouble.trying.as_deref() == Some(text)
@@ -217,6 +247,72 @@ mod tests {
         health.note("piper", "de", "one", Verdict::Unknown, later);
         assert!(health.admit("piper", "de", "two", later));
         assert!(!health.admit("piper", "de", "one", later));
+    }
+
+    const LIMIT: Duration = Duration::from_secs(3);
+
+    fn break_off(health: &mut Health, text: &str, worked: Duration, now: Instant) -> Change {
+        let limit = LIMIT;
+        let verdict = Verdict::BrokenOff { worked, limit };
+        health.note("piper", "de", text, verdict, now)
+    }
+
+    #[test]
+    fn work_broken_off_adds_up_to_failures() {
+        let now = Instant::now();
+        let mut health = Health::default();
+        // Two seconds each: every second text makes up the limit.
+        for _ in 0..5 {
+            let change = break_off(&mut health, "x", 2 * SECOND, now);
+            assert_eq!(change, Change::None);
+            assert!(health.admit("piper", "de", "x", now));
+        }
+        let change = break_off(&mut health, "x", 2 * SECOND, now);
+        assert_eq!(change, Change::Paused);
+        assert!(!health.admit("piper", "de", "x", now));
+        assert!(health.admit("piper", "en", "x", now));
+    }
+
+    #[test]
+    fn an_entry_that_speaks_is_never_paused_for_texts_broken_off() {
+        let now = Instant::now();
+        let mut health = Health::default();
+        for _ in 0..20 {
+            for _ in 0..5 {
+                let change = break_off(&mut health, "x", 2 * SECOND, now);
+                assert_eq!(change, Change::None);
+            }
+            health.note("piper", "de", "x", Verdict::Spoke, now);
+        }
+        // Nor when the engine had not even begun.
+        for _ in 0..100 {
+            break_off(&mut health, "x", Duration::ZERO, now);
+        }
+        assert!(health.0.is_empty());
+    }
+
+    #[test]
+    fn tries_broken_off_have_the_limit_together() {
+        let now = Instant::now();
+        let mut health = Health::default();
+        // What was broken off before the pause does not count after it.
+        break_off(&mut health, "x", 2 * SECOND, now);
+        for _ in 0..3 {
+            fail(&mut health, "de", now);
+        }
+        let later = now + PAUSE;
+        assert!(health.admit("piper", "de", "one", later));
+        assert!(!health.admit("piper", "de", "two", later));
+        break_off(&mut health, "one", 2 * SECOND, later);
+        assert!(health.admit("piper", "de", "two", later), "the next tries");
+        assert!(!health.admit("piper", "de", "three", later));
+        // Together they had the limit: the next minute begins.
+        break_off(&mut health, "two", 2 * SECOND, later);
+        assert!(!health.admit("piper", "de", "three", later + 59 * SECOND));
+        let later = later + PAUSE;
+        assert!(health.admit("piper", "de", "three", later));
+        let change = health.note("piper", "de", "three", Verdict::Spoke, later);
+        assert_eq!(change, Change::SpeaksAgain);
     }
 
     #[test]

@@ -127,6 +127,10 @@ pub enum SpeechError {
     Gone {
         /// Others still wait for the same text.
         others: bool,
+        /// How long the engine worked for the announcements of this text
+        /// that nobody waits for any more; told once, and nothing if
+        /// somebody was told already how the engine did.
+        worked: Duration,
     },
     /// The engine failed or took too long.
     Failed(Failure),
@@ -194,7 +198,7 @@ impl fmt::Display for SpeechError {
             SpeechError::UnknownEntry => write!(f, "no such speech entry"),
             SpeechError::Busy => write!(f, "too many announcements waiting"),
             SpeechError::Interrupted => write!(f, "an announcement came first"),
-            SpeechError::Gone { .. } => write!(f, "nobody waits for it any more"),
+            SpeechError::Gone { .. } => write!(f, "given up before it was spoken"),
             SpeechError::Failed(failure) => {
                 write!(f, "speech synthesis failed: {}", failure.message)
             }

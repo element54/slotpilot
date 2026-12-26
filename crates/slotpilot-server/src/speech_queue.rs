@@ -135,6 +135,8 @@ struct Run {
     order: Order,
     stop: Arc<Stop>,
     started: Option<Instant>,
+    /// Since when announcements have waited for it.
+    needed: Option<Instant>,
     /// Other announcements were before it when it was asked for.
     behind: bool,
     /// The announcements waiting for it.
@@ -162,6 +164,17 @@ impl Run {
     /// An announcement waits for it.
     fn urgent(&self) -> bool {
         self.outcome.is_none() && self.announcements > 0
+    }
+
+    /// How long the engine has worked for the announcements that wait for it,
+    /// if nobody was told yet how it did.
+    fn worked(&self, now: Instant) -> Duration {
+        match (self.started, self.needed) {
+            (Some(started), Some(needed)) if !self.reported && self.outcome.is_none() => {
+                now.saturating_duration_since(started.max(needed))
+            }
+            _ => Duration::ZERO,
+        }
     }
 
     /// Whether `order` is served by this run as well.
@@ -215,6 +228,7 @@ impl State {
                     order,
                     stop: Arc::default(),
                     started: None,
+                    needed: None,
                     behind: self.runs.iter().any(Run::urgent),
                     announcements: 0,
                     preparations: 0,
@@ -224,7 +238,11 @@ impl State {
                 self.next_id
             }
         };
-        *self.run(id).waiters(keep) += 1;
+        let run = self.run(id);
+        if keep.is_announcement() && run.announcements == 0 {
+            run.needed = Some(Instant::now());
+        }
+        *run.waiters(keep) += 1;
         self.give_way();
         id
     }
@@ -344,7 +362,8 @@ impl Queue {
         if gone() {
             let mut runs = state.runs.iter();
             let others = runs.any(|run| run.announcements > 0 && run.serves(&order));
-            return Err(SpeechError::Gone { others });
+            let worked = Duration::ZERO;
+            return Err(SpeechError::Gone { others, worked });
         }
         if keep.is_announcement() && state.announcements() >= max_announcements {
             return Err(SpeechError::Busy);
@@ -364,8 +383,13 @@ impl Queue {
             let run = state.run(id);
             if gone() {
                 let others = run.announcements > 1;
+                let worked = if others {
+                    Duration::ZERO
+                } else {
+                    run.worked(Instant::now())
+                };
                 state.leave(id, keep);
-                return Err(SpeechError::Gone { others });
+                return Err(SpeechError::Gone { others, worked });
             }
             // The outcome before the time: this thread may wake up late.
             if let Some(outcome) = run.outcome.clone() {
@@ -508,10 +532,11 @@ mod tests {
         (caller, answer)
     }
 
-    /// Whether others wait for the text of a caller who has gone.
-    fn others(answer: JoinHandle<Answer>) -> bool {
+    /// Whether others wait for the text of a caller who has gone, and how
+    /// long the engine worked for it.
+    fn gone(answer: JoinHandle<Answer>) -> (bool, Duration) {
         match answer.join().unwrap() {
-            Err(SpeechError::Gone { others }) => others,
+            Err(SpeechError::Gone { others, worked }) => (others, worked),
             other => panic!("not gone: {other:?}"),
         }
     }
@@ -636,11 +661,12 @@ mod tests {
         until(|| speech.announcements(Engine::Piper) == 3);
         // One who waits leaves the queue, and the engine goes on.
         second.leave();
-        assert!(!others(second_answer));
+        assert_eq!(gone(second_answer), (false, Duration::ZERO));
         assert_eq!(speech.announcements(Engine::Piper), 2);
         assert!(!running.stop.is_set());
         first.leave();
-        assert!(!others(first_answer));
+        let (others, worked) = gone(first_answer);
+        assert!(!others && !worked.is_zero());
         running.wait_until_stopped();
         let step = steps.next();
         assert_eq!(step.job.stdin, "third");
@@ -658,11 +684,54 @@ mod tests {
         let stays = asking(&speech, PIPER, "same", Keep::Cache, LONG);
         until(|| speech.announcements(Engine::Piper) == 2);
         caller.leave();
-        assert!(others(answer));
+        assert_eq!(gone(answer), (true, Duration::ZERO));
         assert!(!running.stop.is_set());
         running.succeed();
         assert!(stays.join().unwrap().unwrap().reports);
         assert!(steps.none_left());
+    }
+
+    #[test]
+    fn callers_who_all_go_count_the_work_once() {
+        let (speech, steps, _folder) = both();
+        let begun = Instant::now();
+        let (first, first_answer) = calling(&speech, "same", Keep::Cache);
+        let running = steps.next();
+        let (second, second_answer) = calling(&speech, "same", Keep::Cache);
+        until(|| speech.announcements(Engine::Piper) == 2);
+        first.leave();
+        assert_eq!(gone(first_answer), (true, Duration::ZERO));
+        second.leave();
+        let (others, worked) = gone(second_answer);
+        assert!(!others && !worked.is_zero() && worked <= begun.elapsed());
+        running.wait_until_stopped();
+    }
+
+    #[test]
+    fn work_that_was_reported_does_not_count_again() {
+        let (speech, steps, _folder) = both();
+        let (caller, answer) = calling(&speech, "same", Keep::Cache);
+        let _running = steps.next();
+        assert!(failure(ask(&speech, PIPER, "same", Keep::Cache, soon())).reports);
+        caller.leave();
+        assert_eq!(gone(answer), (false, Duration::ZERO));
+    }
+
+    #[test]
+    fn work_for_a_preparation_does_not_count() {
+        let (speech, steps, _folder) = both();
+        let ahead = asking(&speech, PIPER, "same", Keep::Prepared, LONG);
+        let preparing = steps.next();
+        // Were this counted, it would show below.
+        std::thread::sleep(Duration::from_millis(100));
+        let needed = Instant::now();
+        let (caller, answer) = calling(&speech, "same", Keep::Cache);
+        until(|| speech.announcements(Engine::Piper) == 1);
+        caller.leave();
+        let (others, worked) = gone(answer);
+        assert!(!others && worked <= needed.elapsed());
+        preparing.succeed();
+        ahead.join().unwrap().unwrap();
     }
 
     #[test]
@@ -676,7 +745,10 @@ mod tests {
         for text in ["ahead", "other"] {
             let answer =
                 speech.synthesize_voice(&voice, "de", text, Keep::Cache, LONG, Some(&caller));
-            assert!(matches!(answer, Err(SpeechError::Gone { others: false })));
+            assert!(matches!(
+                answer,
+                Err(SpeechError::Gone { others: false, .. })
+            ));
         }
         assert!(!preparing.stop.is_set());
         preparing.succeed();
