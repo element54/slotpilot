@@ -394,8 +394,9 @@ describe('browserSound', () => {
       (text) => ({ text }) as SpeechSynthesisUtterance,
     );
     const how = vi.fn();
-    void sound.play().then(how);
-    return { utterance: spoken[0], synth, how, sound };
+    const begun = vi.fn();
+    void sound.play(begun).then(how);
+    return { utterance: spoken[0], synth, how, begun, sound };
   };
 
   it('fails, and is cancelled, if it does not begin in time', async () => {
@@ -409,9 +410,11 @@ describe('browserSound', () => {
   });
 
   it('may speak longer than it had to begin', async () => {
-    const { utterance, synth, how, sound } = speak(3_000);
+    const { utterance, synth, how, begun, sound } = speak(3_000);
     await vi.advanceTimersByTimeAsync(2_000);
+    expect(begun).not.toHaveBeenCalled();
     utterance.onstart?.({} as SpeechSynthesisEvent);
+    expect(begun).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(10_000);
     expect(how).not.toHaveBeenCalled();
     utterance.onend?.({} as SpeechSynthesisEvent);
@@ -466,6 +469,22 @@ describe('blobSound', () => {
     audio.onended?.();
     expect(await played).toBe('spoken');
     expect(revoke).toHaveBeenCalledExactlyOnceWith('blob:a');
+  });
+
+  it('says when it begins, which it does not while the page may not sound', async () => {
+    const begun = vi.fn();
+    const { audio, sound } = make();
+    const played = sound.play(begun);
+    expect(begun).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(begun).toHaveBeenCalledOnce();
+    audio.onended?.();
+    await played;
+
+    begun.mockClear();
+    const refuse = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+    await make(refuse).sound.play(begun);
+    expect(begun).not.toHaveBeenCalled();
   });
 
   it('frees its file when stopped, played or not', async () => {

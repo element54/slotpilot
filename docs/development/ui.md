@@ -155,6 +155,7 @@ Who speaks it, `EntrySpeaker` in `ui/src/lib/speechEntries.ts` finds out for eac
 - An entry that answered `speech_unavailable` is not asked again for a minute, or until the entries or `fallback_after_s` change.
 - No entry begins later than 5 s past the time of one entry (8 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
 - If the browser allows no sound yet, no entry is to blame: none after it is asked, and nothing is counted. The click that turns sound on also unlocks the browser's speech (`unlockBrowserSpeech`).
+- An announcement that a newer one makes needless gives way until it is heard: also while the browser has been told to speak but has not begun (`onbegin` of `Sound.play`).
 - `EntrySpeaker.clip` gives `null` if nobody can speak on this display. Its `onstep` hears how it went with each entry (`EntryStep`).
 
 The view chooser says below the sound settings what to expect (`speechHint` in `ui/src/lib/speech.ts`, texts `view.voice.*`), from the entries for the view's language, the voices of the service (`GET /api/speech/voices`) and whether the chooser's own browser can speak:

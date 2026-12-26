@@ -247,7 +247,8 @@ export type Played = 'spoken' | 'failed' | 'blocked' | 'stopped';
 
 /** What says one announcement, and tells how that went. */
 export interface Sound {
-  play(): Promise<Played>;
+  /** `onbegin` hears when it begins to sound, which may be long after. */
+  play(onbegin?: () => void): Promise<Played>;
   /** Stops it and frees it; it will not play. */
   stop(): void;
   /** How long the browser took to begin speaking, or to fail; missing
@@ -279,7 +280,7 @@ export function blobSound(blob: Blob): Sound {
     finish(how);
   };
   return {
-    play: () =>
+    play: (onbegin) =>
       new Promise<Played>((resolve) => {
         if (ended !== null) {
           resolve(ended);
@@ -295,9 +296,12 @@ export function blobSound(blob: Blob): Sound {
         };
         audio.onended = () => end('spoken');
         audio.onerror = () => end('failed');
-        audio.play().catch((error: unknown) => {
-          end((error as Error | null)?.name === 'NotAllowedError' ? 'blocked' : 'failed');
-        });
+        audio.play().then(
+          () => onbegin?.(),
+          (error: unknown) => {
+            end((error as Error | null)?.name === 'NotAllowedError' ? 'blocked' : 'failed');
+          },
+        );
       }),
     stop: () => {
       audio.pause();
@@ -359,7 +363,7 @@ export function browserSound(
     get tookMs() {
       return tookMs;
     },
-    play: () =>
+    play: (onbegin) =>
       new Promise<Played>((resolve) => {
         if (stopped) {
           resolve('stopped');
@@ -383,6 +387,7 @@ export function browserSound(
           took();
           clearTimeout(timer);
           timer = setTimeout(() => finish?.('spoken', true), CLIP_TIMEOUT_MS);
+          onbegin?.();
         };
         utterance.onend = () => finish?.('spoken');
         utterance.onerror = (event) =>

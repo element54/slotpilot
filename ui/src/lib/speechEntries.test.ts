@@ -36,8 +36,9 @@ const never = 'never';
 /** How the fake service answers an entry: after `after` ms with speech or
  * an error, or never. */
 type Answer = { after?: number; error?: ApiError } | typeof never;
-/** How a fake sound goes: after `after` ms, or it lasts until stopped. */
-type Heard = { after?: number; how?: Played } | typeof never;
+/** How a fake sound goes: it begins after `begins` ms and ends after `after`
+ * ms, or it lasts until stopped. */
+type Heard = { begins?: number; after?: number; how?: Played } | typeof never;
 
 /** A display with a fake service and a fake browser. */
 function display({ hasBrowser = true } = {}) {
@@ -52,12 +53,14 @@ function display({ hasBrowser = true } = {}) {
   const sound = (name: string): Sound => {
     let finish = (_how: Played) => {};
     return {
-      play: () =>
+      play: (onbegin) =>
         new Promise<Played>((resolve) => {
           note(`play ${name}`);
           finish = resolve;
           const go = heard.get(name.split(' ')[0]) ?? {};
-          if (go !== never) setTimeout(() => resolve(go.how ?? 'spoken'), go.after ?? 0);
+          const { begins = 0, after = 0, how = 'spoken' as const } = go === never ? {} : go;
+          setTimeout(() => onbegin?.(), begins);
+          if (go !== never) setTimeout(() => resolve(how), after);
         }),
       stop: () => {
         freed++;
@@ -472,6 +475,24 @@ describe('announcements in the queue', () => {
     push('c', 'lead');
     await vi.advanceTimersByTimeAsync(5_000);
     expect(d.done()).toEqual(['ask piper a', 'ask piper b', 'play piper b', 'ask piper c']);
+  });
+
+  it('give way while the browser has not begun to speak, not after', async () => {
+    const { d, queue } = setup();
+    d.heard.set('browser', { begins: 2_000, after: 9_000 });
+    const push = (text: string) =>
+      queue.push(d.clip(table([browser]), text) as Clip, 'lap of Anna');
+    push('a');
+    await vi.advanceTimersByTimeAsync(1_000);
+    push('b');
+    await vi.advanceTimersByTimeAsync(2_500);
+    push('c');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(d.log.filter((line) => !line.includes(' de '))).toEqual([
+      '0 play browser a',
+      '1000 stop browser a',
+      '1000 play browser b',
+    ]);
   });
 
   it('go on after the queue was cleared', async () => {

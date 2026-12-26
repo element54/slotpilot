@@ -215,6 +215,7 @@ class EntryWalk implements Clip {
   readonly #abort = new AbortController();
   #walk: Promise<void> | null = null;
   #sound: Sound | null = null;
+  /** Something sounds. */
   #speaking = false;
   /** When it is too late to begin with another entry. */
   #late = 0;
@@ -350,9 +351,9 @@ class EntryWalk implements Clip {
     // The time behind others is not that of the entries.
     this.#late += performance.now() - waited;
     if (this.#stopped) return 'stopped';
-    this.#speaking = true;
     try {
-      const played = await sound.play();
+      // The browser may take seconds to begin; until then it gives way.
+      const played = await sound.play(() => (this.#speaking = true));
       return this.#stopped ? 'stopped' : played;
     } catch {
       return 'failed';
