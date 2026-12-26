@@ -12,6 +12,7 @@
 //! `ui/src/lib/api/speech.ts`).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use axum::Json;
@@ -26,6 +27,7 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode};
 use crate::speech::{FailureReason, Keep, SpeechError};
 use crate::speech_engine::Voice;
+use crate::speech_queue::Caller;
 use crate::speech_table::{Request, SpeechTable};
 
 pub fn router(table: SpeechTable) -> OpenApiRouter {
@@ -78,7 +80,10 @@ fn speech_error(error: SpeechError) -> ApiError {
         SpeechError::TooLong => ErrorCode::TextTooLong,
         SpeechError::UnknownEntry => ErrorCode::UnknownSpeechEntry,
         SpeechError::Unavailable => ErrorCode::SpeechUnavailable,
-        SpeechError::Busy | SpeechError::Interrupted => ErrorCode::SpeechBusy,
+        // Nobody gets the answer once the caller has gone.
+        SpeechError::Busy | SpeechError::Interrupted | SpeechError::Gone { .. } => {
+            ErrorCode::SpeechBusy
+        }
         SpeechError::Failed(failure) => {
             if failure.reason != FailureReason::Paused {
                 tracing::warn!("speech synthesis failed: {}", failure.message);
@@ -87,6 +92,16 @@ fn speech_error(error: SpeechError) -> ApiError {
         }
     };
     ApiError::Code(code)
+}
+
+/// Tells that the display has gone when dropped: axum drops the handler with
+/// it once the connection closes. After the answer that changes nothing.
+struct Connected(Arc<Caller>);
+
+impl Drop for Connected {
+    fn drop(&mut self) {
+        self.0.leave();
+    }
 }
 
 /// The answer if `work` on a thread that may block did not come to its end.
@@ -145,8 +160,10 @@ async fn speak(
     } else {
         "no-store"
     };
+    let caller = Arc::new(Caller::default());
+    let _connected = Connected(caller.clone());
     let wav = tokio::task::spawn_blocking(move || {
-        let path = spoken(&table, &query, asked)?;
+        let path = spoken(&table, &query, asked, &caller)?;
         std::fs::read(path).map_err(|error| SpeechError::Failed(error.into()))
     })
     .await
@@ -164,7 +181,12 @@ fn given(parameter: &Option<String>) -> Option<&str> {
     parameter.as_deref().filter(|value| !value.is_empty())
 }
 
-fn spoken(table: &SpeechTable, query: &SpeakQuery, asked: Instant) -> Result<PathBuf, SpeechError> {
+fn spoken(
+    table: &SpeechTable,
+    query: &SpeakQuery,
+    asked: Instant,
+    caller: &Caller,
+) -> Result<PathBuf, SpeechError> {
     let keep = if query.once.as_deref() == Some("1") {
         Keep::Once
     } else {
@@ -178,8 +200,12 @@ fn spoken(table: &SpeechTable, query: &SpeakQuery, asked: Instant) -> Result<Pat
             keep,
             last: query.last.as_deref() == Some("1"),
             asked,
+            caller: Some(caller),
         }),
-        None => table.speak_in(&query.lang, given(&query.voice), &query.text, keep),
+        None => {
+            let voice = given(&query.voice);
+            table.speak_in(&query.lang, voice, &query.text, keep, Some(caller))
+        }
     }
 }
 
@@ -203,16 +229,22 @@ async fn voices(State(table): State<SpeechTable>) -> ApiResult<Json<VoicesDto>> 
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpStream};
+    use std::time::Duration;
+
     use axum::Router;
     use axum::body::Body;
     use axum::extract::Request;
     use axum::http::StatusCode;
     use serde_json::{Value, json};
+    use slotpilot_core::LockExt;
     use tower::ServiceExt;
 
     use super::*;
     use crate::speech::Speech;
-    use crate::speech::tests::{FakeRunner, add_voice, speech};
+    use crate::speech::tests::{FakeRunner, add_voice, speech, step_speech, until};
+    use crate::speech_engine::Engine;
     use crate::speech_table::tests::table;
     use crate::test_support;
 
@@ -367,6 +399,51 @@ mod tests {
                 "error", "error", "error", "error", "error", "paused", "error"
             ]
         );
+    }
+
+    /// Asks eSpeak NG for `text` over a connection of its own.
+    fn ask_over_tcp(addr: SocketAddr, text: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(addr).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(60)))
+            .unwrap();
+        let uri = format!("/api/speech?lang=de&entry=espeak-ng&once=1&text={text}");
+        write!(
+            stream,
+            "GET {uri} HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        stream
+    }
+
+    /// The test's own thread blocks, the service runs on the others.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_closed_connection_stops_the_engine_for_the_next_text() {
+        let (speech, steps, _folder) = step_speech(false, true);
+        let (table, settings) = table(&speech);
+        // So only the closed connection can stop the engine.
+        settings.lock_or_recover().fallback_after_s = 600;
+        let service = super::router(table).split_for_parts().0;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, service).await });
+
+        let old = ask_over_tcp(addr, "old");
+        // The engine runs, so the request was read to its end.
+        let running = steps.next();
+        assert_eq!(running.job.stdin, "old");
+        let mut new = ask_over_tcp(addr, "new");
+        until(|| speech.announcements(Engine::EspeakNg) == 2);
+        assert!(!running.stop.is_set());
+        drop(old);
+        running.wait_until_stopped();
+        let step = steps.next();
+        assert_eq!(step.job.stdin, "new");
+        step.succeed();
+        let mut answer = String::new();
+        new.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
+        assert!(answer.ends_with("RIFF new"), "{answer}");
     }
 
     #[tokio::test]

@@ -19,14 +19,14 @@ use crate::speech::{Failure, FailureReason, Keep, Speech, SpeechError, checked};
 use crate::speech_engine::{Engine, Voice};
 use crate::speech_health::{Change, Health, Paused, Verdict};
 use crate::speech_late::{Late, LateText};
-use crate::speech_queue::Patience;
+use crate::speech_queue::{Caller, Patience};
 
 /// How long the last entry a display can ask may take, in seconds: nobody
 /// would speak in its place.
 pub const LAST_ENTRY_S: u32 = 15;
 
 /// What a display asks an entry to speak.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Request<'a> {
     pub entry: &'a str,
     pub language: &'a str,
@@ -36,6 +36,9 @@ pub struct Request<'a> {
     pub last: bool,
     /// When the request came in.
     pub asked: Instant,
+    /// Who asks, if it may go before the answer. Then it says nothing about
+    /// the entry.
+    pub caller: Option<&'a Caller>,
 }
 
 /// The speech entries of the settings and who speaks for them; cloned
@@ -162,6 +165,7 @@ impl SpeechTable {
             language,
             keep,
             last,
+            caller,
             ..
         } = *request;
         let text = &checked(language, request.text)?;
@@ -201,7 +205,7 @@ impl SpeechTable {
         };
         let result = self
             .speech()
-            .synthesize_voice(&voice, language, text, keep, patience);
+            .synthesize_voice(&voice, language, text, keep, patience, caller);
         let verdict = match &result {
             Ok(spoken) if spoken.reports => Verdict::Spoke,
             Err(SpeechError::Failed(failure)) if failure.reports => Verdict::Failed,
@@ -216,9 +220,13 @@ impl SpeechTable {
         let mut record = self.record();
         // How it did under other settings says nothing about these.
         if record.basis == basis {
-            let change = record
-                .health
-                .note(&entry.id, language, text, verdict, Instant::now());
+            let change = match &result {
+                // Those who still wait will tell.
+                Err(SpeechError::Gone { others: true }) => Change::None,
+                _ => record
+                    .health
+                    .note(&entry.id, language, text, verdict, Instant::now()),
+            };
             if make_later {
                 record.late.add(LateText {
                     voice: voice.clone(),
@@ -247,13 +255,15 @@ impl SpeechTable {
     /// The WAV file that says `text` for one who names no entry: in the
     /// voice of the id `voice` if that can, without one in the voice of the
     /// first entry of the service that can, else in the language's default.
-    /// Waits as long as it takes, and counts for no entry.
+    /// Waits as long as it takes unless `caller` goes, and counts for no
+    /// entry.
     pub fn speak_in(
         &self,
         language: &str,
         voice: Option<&str>,
         text: &str,
         keep: Keep,
+        caller: Option<&Caller>,
     ) -> Result<PathBuf, SpeechError> {
         let text = checked(language, text)?;
         let entries = match voice {
@@ -266,7 +276,17 @@ impl SpeechTable {
             .find_map(|entry| self.voice(entry, language))
             .or_else(|| self.speech().choose(language, voice))
             .ok_or(SpeechError::Unavailable)?;
-        self.speech().synthesize_as(&voice, language, &text, keep)
+        let speech = self.speech();
+        speech
+            .synthesize_voice(
+                &voice,
+                language,
+                &text,
+                keep,
+                speech.usual_patience(),
+                caller,
+            )
+            .map(|spoken| spoken.path)
     }
 
     /// The voice to prepare announcements in `language` with: that of the
@@ -364,6 +384,7 @@ pub mod tests {
             keep: Keep::Cache,
             last: false,
             asked: Instant::now(),
+            caller: None,
         }
     }
 
@@ -563,6 +584,84 @@ pub mod tests {
         first.join().unwrap().unwrap();
     }
 
+    /// Asks `piper` in German on a thread of its own for a caller who may go.
+    fn calling(f: &Fixture, text: &'static str) -> (Arc<Caller>, JoinHandle<Answer>) {
+        let caller = Arc::new(Caller::default());
+        let (table, asking) = (f.table.clone(), caller.clone());
+        let answer = spawn(move || {
+            table.speak(&Request {
+                caller: Some(&asking),
+                ..request("piper", "de", text)
+            })
+        });
+        (caller, answer)
+    }
+
+    fn assert_gone(answer: JoinHandle<Answer>) {
+        let answer = answer.join().unwrap();
+        assert!(matches!(answer, Err(SpeechError::Gone { .. })));
+    }
+
+    /// Has `piper` in German go away while it speaks `text`.
+    fn go(f: &Fixture, text: &'static str) {
+        let (caller, answer) = calling(f, text);
+        let step = f.steps.next();
+        caller.leave();
+        assert_gone(answer);
+        step.wait_until_stopped();
+    }
+
+    #[test]
+    fn a_caller_who_has_gone_says_nothing_about_the_entry() {
+        let f = fixture();
+        for text in ["one", "two"] {
+            f.fail("de", text);
+        }
+        go(&f, "gone");
+        assert_eq!(f.paused(), [], "no failure");
+        assert_eq!(f.table.late_text(), None, "not late");
+        f.fail("de", "three");
+        assert_eq!(f.paused().len(), 1, "no success");
+    }
+
+    #[test]
+    fn a_caller_who_goes_leaves_the_try_after_a_pause_to_the_next() {
+        let f = fixture();
+        let past = Instant::now().checked_sub(Duration::from_secs(61));
+        let past = past.expect("the computer runs longer than that");
+        for _ in 0..3 {
+            let mut record = f.table.record();
+            let health = &mut record.health;
+            health.note("piper", "de", "x", Verdict::Failed, past);
+        }
+        go(&f, "one");
+        // The next text tries, for two displays; one of them goes.
+        let (caller, answer) = calling(&f, "two");
+        let step = f.steps.next();
+        let stays = f.asking(request("piper", "de", "two"));
+        until(|| f.table.speech().announcements(Engine::Piper) == 2);
+        caller.leave();
+        assert_gone(answer);
+        let other = f.table.speak(&request("piper", "de", "three"));
+        assert_eq!(reason(other), FailureReason::Paused);
+        step.succeed();
+        stays.join().unwrap().unwrap();
+        assert_eq!(f.paused(), []);
+        f.speak(request("piper", "de", "three"));
+    }
+
+    #[test]
+    fn a_caller_who_names_no_entry_may_go_too() {
+        let f = fixture();
+        let caller = Arc::new(Caller::default());
+        let (table, asking) = (f.table.clone(), caller.clone());
+        let answer = spawn(move || table.speak_in("de", None, "one", Keep::Cache, Some(&asking)));
+        let step = f.steps.next();
+        caller.leave();
+        assert_gone(answer);
+        step.wait_until_stopped();
+    }
+
     #[test]
     fn other_settings_or_voices_end_every_pause() {
         let f = fixture();
@@ -591,7 +690,7 @@ pub mod tests {
         let f = fixture();
         let speak = |language: &'static str, voice: Option<&'static str>, text: &'static str| {
             let table = f.table.clone();
-            let asked = spawn(move || table.speak_in(language, voice, text, Keep::Cache));
+            let asked = spawn(move || table.speak_in(language, voice, text, Keep::Cache, None));
             let step = f.steps.next();
             let run = format!("{} {:?}", step.job.program.display(), step.job.args);
             (run, step, asked)

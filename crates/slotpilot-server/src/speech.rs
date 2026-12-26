@@ -50,7 +50,7 @@ use slotpilot_store::speech_entries::is_speech_language;
 use crate::bytes::hex;
 use crate::speech_engine::{Engine, SpeechEngine, Utterance, Voice};
 use crate::speech_programs::{EspeakNg, Piper, ProcessRunner, Pronunciations, Runner, locate};
-use crate::speech_queue::{Order, Patience, Queue};
+use crate::speech_queue::{Caller, Order, Patience, Queue};
 
 /// The longest text spoken, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
@@ -123,6 +123,11 @@ pub enum SpeechError {
     /// Speech prepared ahead gave way to an announcement; to be tried again.
     /// Announcements never get this.
     Interrupted,
+    /// Whoever asked has gone.
+    Gone {
+        /// Others still wait for the same text.
+        others: bool,
+    },
     /// The engine failed or took too long.
     Failed(Failure),
 }
@@ -189,6 +194,7 @@ impl fmt::Display for SpeechError {
             SpeechError::UnknownEntry => write!(f, "no such speech entry"),
             SpeechError::Busy => write!(f, "too many announcements waiting"),
             SpeechError::Interrupted => write!(f, "an announcement came first"),
+            SpeechError::Gone { .. } => write!(f, "nobody waits for it any more"),
             SpeechError::Failed(failure) => {
                 write!(f, "speech synthesis failed: {}", failure.message)
             }
@@ -472,8 +478,7 @@ impl Speech {
     }
 
     /// `text` in `language` spoken by just this `voice`, kept as `keep`
-    /// says. Waits for its turn however long that takes, then for the engine
-    /// up to its usual limit.
+    /// says, with the [`usual_patience`](Self::usual_patience).
     pub fn synthesize_as(
         &self,
         voice: &Voice,
@@ -481,13 +486,18 @@ impl Speech {
         text: &str,
         keep: Keep,
     ) -> Result<PathBuf, SpeechError> {
-        let patience = Patience::Engine(self.inner.timeout);
-        self.synthesize_voice(voice, language, text, keep, patience)
+        self.synthesize_voice(voice, language, text, keep, self.usual_patience(), None)
             .map(|spoken| spoken.path)
     }
 
+    /// Waits for its turn however long that takes, then for the engine up to
+    /// its usual limit.
+    pub fn usual_patience(&self) -> Patience {
+        Patience::Engine(self.inner.timeout)
+    }
+
     /// As [`synthesize_as`](Self::synthesize_as), waiting no longer than
-    /// `patience`.
+    /// `patience`, nor once `caller` has gone.
     pub fn synthesize_voice(
         &self,
         voice: &Voice,
@@ -495,6 +505,7 @@ impl Speech {
         text: &str,
         keep: Keep,
         patience: Patience,
+        caller: Option<&Caller>,
     ) -> Result<Spoken, SpeechError> {
         if let Some(path) = self.finished(voice, language, text, keep)? {
             return Ok(Spoken {
@@ -506,7 +517,7 @@ impl Speech {
         self.slot(voice.engine)
             .ok_or(SpeechError::Unavailable)?
             .queue
-            .make(order, patience, self.inner.max_pending)
+            .make(order, patience, caller, self.inner.max_pending)
     }
 
     /// The speech if it is there already; then it is kept longer.
@@ -1194,7 +1205,7 @@ pub mod tests {
 
         let voice = speech.choose("de", None).unwrap();
         let patience = Patience::Engine(Duration::from_millis(50));
-        let late = speech.synthesize_voice(&voice, "de", "slow", Keep::Cache, patience);
+        let late = speech.synthesize_voice(&voice, "de", "slow", Keep::Cache, patience, None);
         assert!(matches!(late, Err(SpeechError::Failed(_))));
         // It was stopped and speaks again.
         let next = speech.synthesize("de", None, "next").unwrap();

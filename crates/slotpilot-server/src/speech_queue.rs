@@ -5,7 +5,8 @@
 //! - Requests for the same text share one run, and also its failure.
 //! - Every request waits as long as its [`Patience`] lasts. The engine is
 //!   stopped once nobody waits for it any more, so a request that gave up
-//!   takes nothing from one with more patience.
+//!   takes nothing from one with more patience. One whose [`Caller`] has gone
+//!   gives up at once.
 //! - Announcements come before speech prepared ahead: they stop a
 //!   preparation under way, unless it makes the very text they need. The
 //!   preparation is told ([`SpeechError::Interrupted`]) and tries again.
@@ -33,6 +34,43 @@ pub enum Patience {
     Engine(Duration),
     /// So long in all since it was asked, waiting behind others included.
     InAll { asked: Instant, limit: Duration },
+}
+
+/// Who asked for speech and may go before it is there, e.g. a display that
+/// closes its connection.
+#[derive(Default)]
+pub struct Caller(Mutex<Presence>);
+
+#[derive(Default)]
+struct Presence {
+    gone: bool,
+    /// Where its request waits.
+    queue: Option<Arc<Queue>>,
+}
+
+impl Caller {
+    /// Takes its request out of the queue, or keeps it from getting there.
+    pub fn leave(&self) {
+        let queue = {
+            let mut presence = self.0.lock_or_recover();
+            presence.gone = true;
+            presence.queue.take()
+        };
+        if let Some(queue) = queue {
+            // With the lock, the request has either not looked yet whether
+            // its caller is there or waits already.
+            let _state = queue.state.lock_or_recover();
+            queue.changed.notify_all();
+        }
+    }
+
+    fn is_gone(&self) -> bool {
+        self.0.lock_or_recover().gone
+    }
+
+    fn waits_in(&self, queue: &Arc<Queue>) {
+        self.0.lock_or_recover().queue = Some(queue.clone());
+    }
 }
 
 /// A synthesis asked of an engine.
@@ -287,16 +325,27 @@ impl Queue {
     }
 
     /// Has `order` made and waits for it. Refused as busy when
-    /// `max_announcements` wait already; preparations are not counted.
+    /// `max_announcements` wait already; preparations are not counted. Ends
+    /// early once `caller` has gone.
     pub fn make(
         self: &Arc<Self>,
         order: Order,
         patience: Patience,
+        caller: Option<&Caller>,
         max_announcements: usize,
     ) -> Result<Spoken, SpeechError> {
         let asked = Instant::now();
         let keep = order.keep;
+        let gone = || caller.is_some_and(Caller::is_gone);
+        if let Some(caller) = caller {
+            caller.waits_in(self);
+        }
         let mut state = self.state.lock_or_recover();
+        if gone() {
+            let mut runs = state.runs.iter();
+            let others = runs.any(|run| run.announcements > 0 && run.serves(&order));
+            return Err(SpeechError::Gone { others });
+        }
         if keep.is_announcement() && state.announcements() >= max_announcements {
             return Err(SpeechError::Busy);
         }
@@ -312,8 +361,13 @@ impl Queue {
             }
         }
         loop {
-            // The outcome before the time: this thread may wake up late.
             let run = state.run(id);
+            if gone() {
+                let others = run.announcements > 1;
+                state.leave(id, keep);
+                return Err(SpeechError::Gone { others });
+            }
+            // The outcome before the time: this thread may wake up late.
             if let Some(outcome) = run.outcome.clone() {
                 let result = match outcome {
                     Outcome::Found(path) => Ok(Spoken {
@@ -436,7 +490,30 @@ mod tests {
 
     fn ask(speech: &Speech, voice: &str, text: &str, keep: Keep, patience: Patience) -> Answer {
         let voice = speech.choose("de", Some(voice)).unwrap();
-        speech.synthesize_voice(&voice, "de", text, keep, patience)
+        speech.synthesize_voice(&voice, "de", text, keep, patience, None)
+    }
+
+    /// Asks on a thread of its own for a caller who may go.
+    fn calling(
+        speech: &Speech,
+        text: &'static str,
+        keep: Keep,
+    ) -> (Arc<Caller>, JoinHandle<Answer>) {
+        let caller = Arc::new(Caller::default());
+        let (speech, asking) = (speech.clone(), caller.clone());
+        let answer = spawn(move || {
+            let voice = speech.choose("de", Some(PIPER)).unwrap();
+            speech.synthesize_voice(&voice, "de", text, keep, LONG, Some(&asking))
+        });
+        (caller, answer)
+    }
+
+    /// Whether others wait for the text of a caller who has gone.
+    fn others(answer: JoinHandle<Answer>) -> bool {
+        match answer.join().unwrap() {
+            Err(SpeechError::Gone { others }) => others,
+            other => panic!("not gone: {other:?}"),
+        }
     }
 
     /// Asks on a thread of its own.
@@ -546,6 +623,65 @@ mod tests {
         running.succeed();
         // Each run is reported once.
         assert!(!patient.join().unwrap().unwrap().reports);
+    }
+
+    #[test]
+    fn a_caller_who_goes_stops_the_engine_for_the_next_text() {
+        let (speech, steps, folder) = both();
+        let (first, first_answer) = calling(&speech, "first", Keep::Once);
+        let running = steps.next();
+        let (second, second_answer) = calling(&speech, "second", Keep::Once);
+        until(|| speech.announcements(Engine::Piper) == 2);
+        let third = asking(&speech, PIPER, "third", Keep::Once, LONG);
+        until(|| speech.announcements(Engine::Piper) == 3);
+        // One who waits leaves the queue, and the engine goes on.
+        second.leave();
+        assert!(!others(second_answer));
+        assert_eq!(speech.announcements(Engine::Piper), 2);
+        assert!(!running.stop.is_set());
+        first.leave();
+        assert!(!others(first_answer));
+        running.wait_until_stopped();
+        let step = steps.next();
+        assert_eq!(step.job.stdin, "third");
+        step.succeed();
+        let path = third.join().unwrap().unwrap().path;
+        assert_eq!(files(&folder.path().join(CACHE_FOLDER)), [path]);
+        assert!(steps.none_left());
+    }
+
+    #[test]
+    fn a_caller_who_goes_leaves_the_run_to_the_others() {
+        let (speech, steps, _folder) = both();
+        let (caller, answer) = calling(&speech, "same", Keep::Cache);
+        let running = steps.next();
+        let stays = asking(&speech, PIPER, "same", Keep::Cache, LONG);
+        until(|| speech.announcements(Engine::Piper) == 2);
+        caller.leave();
+        assert!(others(answer));
+        assert!(!running.stop.is_set());
+        running.succeed();
+        assert!(stays.join().unwrap().unwrap().reports);
+        assert!(steps.none_left());
+    }
+
+    #[test]
+    fn a_caller_gone_before_its_turn_to_ask_disturbs_nobody() {
+        let (speech, steps, _folder) = both();
+        let ahead = asking(&speech, PIPER, "ahead", Keep::Prepared, LONG);
+        let preparing = steps.next();
+        let caller = Caller::default();
+        caller.leave();
+        let voice = speech.choose("de", Some(PIPER)).unwrap();
+        for text in ["ahead", "other"] {
+            let answer =
+                speech.synthesize_voice(&voice, "de", text, Keep::Cache, LONG, Some(&caller));
+            assert!(matches!(answer, Err(SpeechError::Gone { others: false })));
+        }
+        assert!(!preparing.stop.is_set());
+        preparing.succeed();
+        ahead.join().unwrap().unwrap();
+        assert!(steps.none_left());
     }
 
     #[test]
