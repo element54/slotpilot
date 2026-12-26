@@ -130,7 +130,7 @@ The logic of a page that edits the table itself is ready in `ui/src/lib/speechTa
 
 Rows are moved with arrows by `ui/src/lib/reorder.ts` (`moveChoice`, as for the slide show); `arrowAfterMove` says which arrow then has the focus.
 
-`output` in the status is what comes closest to the table in the former terms; pages opened before an update read it, and `voices`, which is always empty. The displays go by `speak` and `entries`; only the view chooser's hint (`speechHint` in `ui/src/lib/speech.ts`) still reads `output`.
+`output` in the status is what comes closest to the table in the former terms; pages opened before an update read it, and `voices`, which is always empty. Nothing in the UI reads them any more: the displays and the view chooser go by `speak` and `entries`.
 
 ### Pronunciation
 
@@ -154,6 +154,15 @@ Who speaks it, `EntrySpeaker` in `ui/src/lib/speechEntries.ts` finds out for eac
 - No entry begins later than 5 s past the time of one entry (8 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
 - If the browser allows no sound yet, no entry is to blame: none after it is asked, and nothing is counted. The click that turns sound on also unlocks the browser's speech (`unlockBrowserSpeech`).
 - `EntrySpeaker.clip` gives `null` if nobody can speak on this display. Its `onstep` hears how it went with each entry (`EntryStep`).
+
+The view chooser says below the sound settings what to expect (`speechHint` in `ui/src/lib/speech.ts`, texts `view.voice.*`), from the entries for the view's language, the voices of the service (`GET /api/speech/voices`) and whether the chooser's own browser can speak:
+
+- `off`: speech is switched off;
+- `browser`: the browser speaks only because the entries before it have no voice;
+- `no_browser`: only the browser is to speak, and it cannot;
+- `none`: nobody can speak, also without an entry for the language.
+
+Otherwise it says nothing, also where the browser is first or alone and speaks. It does not know pauses, nor the voice an entry names, which the status leaves out: an entry whose own voice was deleted counts as speaking while Piper has another for the language.
 
 Events in `short` are spoken in their short form: the drivers' names but no times, positions or numbers (`shortKinds`, `hasShortForm`, the `spokenText` argument `short`, texts `announce_short.*`). The text notices stay in full.
 

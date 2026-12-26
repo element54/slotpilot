@@ -2992,9 +2992,9 @@ const de = {
   'view.sound_group.penalties': 'Strafen',
   'view.sound_group.technical': 'Technik',
   'view.voice.none':
-    'Der Dienst hat keine Stimme für diese Sprache (Piper oder eSpeak NG); die Anzeige spricht keine Ansagen.',
+    'Kein Eintrag der Sprachausgabe kann hier in dieser Sprache sprechen; die Anzeige spricht keine Ansagen.',
   'view.voice.browser':
-    'Der Dienst hat keine Stimme für diese Sprache; der Browser der Anzeige spricht.',
+    'Die Einträge der Sprachausgabe vor dem Browser haben keine Stimme für diese Sprache; der Browser der Anzeige spricht.',
   'view.voice.no_browser': 'Dieser Browser kann nicht sprechen; die Anzeige spricht keine Ansagen.',
   'view.voice.off': 'Die Sprachausgabe ist ausgeschaltet; die Anzeige spielt nur Töne.',
   'view.say': 'Ereignis',

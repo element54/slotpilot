@@ -5,13 +5,15 @@
 // `speechEntries.ts`. Announcements play one after the other, never on top
 // of each other.
 
+import { voicesFor, type Voice } from './api';
 import { limits } from './limits';
 import { formatNumber } from './format';
 import { changeIn } from './teams';
 import { announcementText } from './announcements';
 import type { Language, MessageKey, Params } from './i18n';
 import { spokenDriver } from './lanes';
-import type { Announcement, SessionKind, SpeechOutput } from './protocol';
+import type { Announcement, SessionKind, SpeechSettings } from './protocol';
+import { entriesFor } from './speechEntries';
 import { speedOf } from './timing';
 
 /** The longest text the service speaks, as `MAX_TEXT_CHARS` in the
@@ -393,19 +395,39 @@ export function browserClip(
   return clipOf(browserSound(text, language, synth, CLIP_TIMEOUT_MS, utter));
 }
 
-/** What a display's settings say about its speech, if anything: `off`
- * nobody speaks, `none` nobody can (`server`, or `auto` with neither),
- * `browser` the browser speaks for want of a voice in the service,
- * `no_browser` the browser should speak but cannot. `serverSpeaks`: whether
- * the service has a voice for the display's language (`null`: not known
- * yet), `browserSpeaks` whether the browser can speak at all. */
+/** What to say about the speech of a display for `language`, by the speech
+ * settings (`null`: not known yet):
+ *
+ * - `off`: announcements are not spoken at all;
+ * - `browser`: the browser speaks, but only because no entry before it has
+ *   a voice;
+ * - `no_browser`: only the browser is to speak, and it cannot;
+ * - `none`: nobody can speak;
+ * - `null`: nothing, the first who can speak is meant to, or it depends on
+ *   what is not known yet.
+ *
+ * `voices` are those of the service (`null`: not known yet),
+ * `browserSpeaks` is whether the browser can speak at all. The settings do
+ * not name the voice of an entry, so one whose own voice was deleted counts
+ * as speaking while its engine has another for the language. */
 export function speechHint(
-  output: SpeechOutput,
-  serverSpeaks: boolean | null,
+  table: SpeechSettings | null,
+  language: string,
+  voices: Voice[] | null,
   browserSpeaks: boolean,
 ): 'off' | 'none' | 'browser' | 'no_browser' | null {
-  if (output === 'off') return 'off';
-  if (output === 'browser') return browserSpeaks ? null : 'no_browser';
-  if (serverSpeaks !== false) return null;
-  return output === 'auto' && browserSpeaks ? 'browser' : 'none';
+  if (table === null) return null;
+  if (!table.speak) return 'off';
+  const entries = entriesFor(table, language);
+  let voiceMissing = false;
+  for (const entry of entries) {
+    if (entry.kind === 'browser') {
+      if (browserSpeaks) return voiceMissing ? 'browser' : null;
+      continue;
+    }
+    if (voices === null) return null;
+    if (voicesFor(voices, language).some((voice) => voice.engine === entry.kind)) return null;
+    voiceMissing = true;
+  }
+  return entries.length > 0 && !voiceMissing ? 'no_browser' : 'none';
 }

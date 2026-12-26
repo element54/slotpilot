@@ -905,7 +905,7 @@
         {language}
         {me}
         trackLanes={snapshot?.track.lanes ?? []}
-        speechOutput={status?.speech.output ?? null}
+        speech={status?.speech ?? null}
         initial={chooserStart}
         onpage={open}
       />

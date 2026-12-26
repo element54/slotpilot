@@ -50,13 +50,12 @@
     type Me,
     type Preset,
     type ThemeSummary,
-    voicesFor,
     type Voice,
   } from '../lib/api';
   import { browserSynth, speechHint } from '../lib/speech';
   import { labelText, languages, type Language, type Translate } from '../lib/i18n';
   import { laneLabel } from '../lib/lanes';
-  import type { Lane, SpeechOutput } from '../lib/protocol';
+  import type { Lane, SpeechSettings } from '../lib/protocol';
   import type { ColorScheme } from '../lib/theme';
   import {
     MAX_LANES,
@@ -85,7 +84,7 @@
     language: uiLanguage,
     me,
     trackLanes,
-    speechOutput,
+    speech,
     initial,
     onpage,
   }: {
@@ -97,8 +96,8 @@
     me: Me | null;
     /** The lanes of the chosen track; empty without a connection. */
     trackLanes: Lane[];
-    /** How the service speaks; `null` until known. */
-    speechOutput: SpeechOutput | null;
+    /** The speech settings with who speaks; `null` until known. */
+    speech: SpeechSettings | null;
     /** What the link that opened the page chose already. */
     initial: ViewDraft;
     /** Opens another page of the app in place. */
@@ -241,11 +240,7 @@
 
   /** What to say about the speech of the view, in the language it speaks. */
   const voiceHint = $derived(
-    speechHint(
-      speechOutput ?? 'auto',
-      voices === null ? null : voicesFor(voices, language ?? uiLanguage).length > 0,
-      browserSynth() !== null,
-    ),
+    speechHint(speech, language ?? uiLanguage, voices, browserSynth() !== null),
   );
 
   // Presets: anyone lists and opens them; race control and administrators

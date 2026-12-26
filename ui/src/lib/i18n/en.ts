@@ -2954,8 +2954,9 @@ const en: Record<keyof typeof de, Message> = {
   'view.sound_group.penalties': 'Penalties',
   'view.sound_group.technical': 'Technical',
   'view.voice.none':
-    'The service has no voice for this language (Piper or eSpeak NG); the display speaks no announcements.',
-  'view.voice.browser': "The service has no voice for this language; the display's browser speaks.",
+    'No entry of the speech output can speak this language here; the display speaks no announcements.',
+  'view.voice.browser':
+    "The entries of the speech output before the browser have no voice for this language; the display's browser speaks.",
   'view.voice.no_browser': 'This browser cannot speak; the display speaks no announcements.',
   'view.voice.off': 'Speech output is off; the display plays tones only.',
   'view.say': 'Event',

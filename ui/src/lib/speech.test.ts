@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Voice } from './api';
 import { translate, type MessageKey, type Params } from './i18n';
 import { laneSpokenLabel } from './lanes';
-import type { Announcement, Lane } from './protocol';
+import type { Announcement, Lane, SpeechEntry } from './protocol';
 import {
   blobSound,
   browserClip,
@@ -488,17 +489,78 @@ describe('blobSound', () => {
 });
 
 describe('speechHint', () => {
-  it('says when nobody will speak or the browser speaks instead', () => {
-    expect(speechHint('off', true, true)).toBe('off');
-    expect(speechHint('server', false, true)).toBe('none');
-    expect(speechHint('auto', false, true)).toBe('browser');
-    expect(speechHint('auto', false, false)).toBe('none');
-    expect(speechHint('browser', true, false)).toBe('no_browser');
+  const piper: SpeechEntry = { id: 'piper', kind: 'piper', language: null };
+  const espeak: SpeechEntry = { id: 'espeak-ng', kind: 'espeak-ng', language: null };
+  const browser: SpeechEntry = { id: 'browser', kind: 'browser', language: null };
+  const german: Voice = { id: 'de_DE-a', language: 'de', engine: 'piper' };
+  const every: Voice = { id: 'espeak-ng', language: null, engine: 'espeak-ng' };
+
+  /** The hint of a display that speaks German. */
+  const hint = (
+    entries: SpeechEntry[],
+    { voices = [] as Voice[] | null, browserSpeaks = true, speak = true } = {},
+  ) =>
+    speechHint(
+      {
+        speak,
+        entries,
+        fallback_after_s: 3,
+        output: 'auto',
+        muted: [],
+        short: [],
+        prepare: true,
+        voices: {},
+      },
+      'de',
+      voices,
+      browserSpeaks,
+    );
+
+  it('says nothing while the first who can speak is meant to', () => {
+    expect(hint([piper, espeak, browser], { voices: [german, every] })).toBeNull();
+    // Another entry of the service speaks for the first.
+    expect(hint([piper, espeak, browser], { voices: [every] })).toBeNull();
+    expect(hint([browser, piper])).toBeNull();
+    expect(hint([browser, piper], { voices: [german], browserSpeaks: false })).toBeNull();
   });
 
-  it('says nothing while the service speaks or before it is known', () => {
-    expect(speechHint('auto', true, true)).toBeNull();
-    expect(speechHint('server', null, true)).toBeNull();
-    expect(speechHint('browser', false, true)).toBeNull();
+  it('says nothing where only the browser is set up and speaks', () => {
+    expect(hint([browser])).toBeNull();
+    expect(hint([browser], { voices: [german, every] })).toBeNull();
+  });
+
+  it('says that speech is off', () => {
+    expect(hint([piper, browser], { voices: [german], speak: false })).toBe('off');
+    expect(hint([], { speak: false, voices: null })).toBe('off');
+  });
+
+  it('says that the browser speaks for want of a voice before it', () => {
+    expect(hint([piper, espeak, browser])).toBe('browser');
+    expect(hint([piper, browser, espeak], { voices: [every] })).toBe('browser');
+  });
+
+  it('says that nobody can speak', () => {
+    expect(hint([piper, espeak])).toBe('none');
+    expect(hint([piper, browser], { browserSpeaks: false })).toBe('none');
+    expect(hint([])).toBe('none');
+  });
+
+  it('says that only the browser is set up and cannot speak', () => {
+    expect(hint([browser], { voices: [german], browserSpeaks: false })).toBe('no_browser');
+  });
+
+  it('goes by the entries and voices of the language', () => {
+    const english: Voice = { id: 'en_GB-b', language: 'en', engine: 'piper' };
+    expect(hint([piper, browser], { voices: [english] })).toBe('browser');
+    expect(hint([{ ...espeak, language: 'en' }, browser], { voices: [every] })).toBeNull();
+    expect(hint([{ ...browser, language: 'en' }])).toBe('none');
+    // A voice of the other engine does not speak for an entry.
+    expect(hint([espeak], { voices: [german] })).toBe('none');
+  });
+
+  it('waits for the settings and, where they matter, the voices', () => {
+    expect(speechHint(null, 'de', [], false)).toBeNull();
+    expect(hint([piper, browser], { voices: null })).toBeNull();
+    expect(hint([browser], { voices: null, browserSpeaks: false })).toBe('no_browser');
   });
 });

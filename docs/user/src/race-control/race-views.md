@@ -136,7 +136,7 @@ Each display plays its own announcements and tones on its own speakers. Under **
 
 By default every event is announced except **Every lap time**, and every tone plays except the click of each lap. **Start light tones** are the beeps of the start lights and the horn of a Le Mans start, and in a pursuit race the beeps of each lane's own countdown.
 
-A line below says when this display does not speak: the service has no voice for its language, the browser cannot speak, or the speech output is off.
+A line below says when the display does not speak (nobody set up in the [speech output](announcements.md#speech-output-settings) can speak its language, this browser cannot speak, or the speech output is off), or when its browser speaks only because the service has no voice for the language.
 
 A browser plays sound only after a click on the page. So a display with sound asks first:
 
