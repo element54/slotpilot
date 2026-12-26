@@ -237,7 +237,8 @@
     max-width: 560px;
     min-height: 100dvh;
     margin: 0 auto;
-    padding: 20px 16px;
+    /* Below, clear of race control's buttons over the view (ViewPage.svelte). */
+    padding: 20px 16px calc(20px + var(--commands-height, 0px));
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -262,6 +263,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 12px;
   }
 
   .session,
@@ -431,6 +433,16 @@
     gap: 10px;
   }
 
+  /* In reach however many lanes there are to scroll through. */
+  .phone:not(.as-block) footer:has(button) {
+    position: sticky;
+    bottom: var(--commands-height, 0px);
+    z-index: 1;
+    margin-bottom: -20px;
+    padding-bottom: 20px;
+    background: var(--page-bg);
+  }
+
   .change {
     align-self: center;
     font-size: 14px;
@@ -462,5 +474,56 @@
   .chaos {
     background: var(--button-danger);
     color: var(--button-danger-fg);
+  }
+
+  /* A phone on its side: over its whole width, a lane's times beside its
+     driver and its tank beside its tires, so that a lane and the buttons
+     fit without scrolling. */
+  @media (max-height: 500px) and (min-width: 600px) {
+    .phone:not(.as-block) {
+      max-width: none;
+      padding-top: 10px;
+      padding-bottom: calc(10px + var(--commands-height, 0px));
+      gap: 8px;
+    }
+
+    .phone:not(.as-block) .card {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: center;
+      gap: 6px 16px;
+      padding-block: 32px 10px;
+    }
+
+    .phone:not(.as-block) .top {
+      margin-top: 0;
+    }
+
+    .phone:not(.as-block) .times > div {
+      padding-block: 6px;
+    }
+
+    .phone:not(.as-block) .warning {
+      padding-block: 8px;
+    }
+
+    .phone:not(.as-block) footer {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .phone:not(.as-block) footer:has(button) {
+      margin-bottom: -10px;
+      padding-bottom: 10px;
+    }
+
+    .phone:not(.as-block) .buttons {
+      flex: 1;
+    }
+
+    .phone:not(.as-block) .buttons button {
+      height: 48px;
+    }
   }
 </style>

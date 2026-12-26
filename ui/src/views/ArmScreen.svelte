@@ -42,6 +42,7 @@
 
   .big {
     flex: 1;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -56,7 +57,9 @@
   }
 
   .label {
-    font-size: clamp(36px, 11vw, 96px);
+    /* On a narrow phone no wider than its longest word fits. */
+    font-size: clamp(28px, min(11vw, (100vw - 72px) / 8), 96px);
+    overflow-wrap: anywhere;
     font-weight: 900;
     text-align: center;
   }

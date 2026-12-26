@@ -499,6 +499,12 @@
     };
   });
   let overlayHeight = $state(0);
+  /** The phone view leaves that much free at its end, within the window
+   * where it can (PhoneView.svelte). */
+  $effect(() => {
+    document.body.style.setProperty('--commands-height', `${shown.overlay ? overlayHeight : 0}px`);
+    return () => document.body.style.removeProperty('--commands-height');
+  });
 
   /** Whether the snapshot shown came over the connection as it is now: the
    * one kept from before a lost connection may be out of date. */
@@ -938,8 +944,11 @@
 {/if}
 
 {#if shown.overlay}
-  <!-- The phone scrolls: its last lines must come out from below. -->
-  {#if entry.shape === 'phone'}<div style:height="{overlayHeight}px"></div>{/if}
+  <!-- A plugin's view for the phone scrolls: its last lines must come out
+       from below. The phone view built in sees to that itself. -->
+  {#if entry.shape === 'phone'}
+    <div class="below-commands" style:height="{overlayHeight}px"></div>
+  {/if}
   <div class="commands-overlay" bind:offsetHeight={overlayHeight}>{@render raceCommands()}</div>
 {/if}
 
@@ -962,7 +971,7 @@
 
 {#if snapshot?.start_lights && lampsShown(snapshot.start_lights) && settings.startLights && !choosing && withLanes && entry.startLights === 'frame' && !settings.pending && lanes.length > 0}
   {@const size = lightsSize(snapshot.start_lights)}
-  <div class="start-lights" class:big={size === 'large'}>
+  <div class="start-lights" class:big={size === 'large'} class:slim={entry.shape === 'phone'}>
     <StartLightsPanel lights={snapshot.start_lights} {t} {size} />
   </div>
 {/if}
@@ -1037,9 +1046,22 @@
     pointer-events: none;
   }
 
-  /* On a phone the lights of a pause are smaller, and those of a pod side by
-     side (but the five-light start lights' two rows), so that they stay
-     beside or above the race clock and do not cover it. */
+  /* On a phone and over the phone view the lights of a pause are smaller,
+     and those of a pod side by side (but the five-light start lights' two
+     rows), so that they stay beside or above the race clock and do not
+     cover it. */
+  .start-lights.slim:not(.big) {
+    top: 6px;
+  }
+
+  .start-lights.slim:not(.big) :global(.lights) {
+    --lamp: min(16px, 3vw);
+  }
+
+  .start-lights.slim:not(.big) :global(.lights:not(.f1) .pod) {
+    flex-direction: row;
+  }
+
   @media (max-width: 560px) {
     .start-lights:not(.big) {
       top: 6px;
@@ -1052,6 +1074,35 @@
     .start-lights:not(.big) :global(.lights:not(.f1) .pod) {
       flex-direction: row;
     }
+  }
+
+  /* The phone view makes room above its head for the lights of a pause (two
+     rows of lamps), across there is room between the title and the clock;
+     and beside its title for the menu button while that shows. */
+  :global(body:has(.start-lights.slim:not(.big)) .phone:not(.as-block)) {
+    padding-top: calc(min(16px, 3vw) * 3.4 + 18px);
+  }
+
+  @media (max-height: 500px) and (min-width: 600px) {
+    :global(body:has(.start-lights.slim:not(.big)) .phone:not(.as-block)) {
+      padding-top: 10px;
+    }
+
+    :global(.phone:not(.as-block) > header > div:first-child) {
+      max-width: calc(50% - 70px);
+    }
+  }
+
+  @media (max-width: 640px), (max-height: 500px) {
+    :global(
+      body:has(.menu-button.awake, .menu-button:focus-visible) .phone:not(.as-block) > header
+    ) {
+      padding-left: 40px;
+    }
+  }
+
+  :global(.view-host:has(> .phone)) ~ .below-commands {
+    display: none;
   }
 
   .start-lights.big {
@@ -1188,6 +1239,40 @@
     height: 52px;
     font-size: 17px;
     font-weight: 700;
+  }
+
+  /* In a low window two lanes stand beside each other. */
+  @media (max-height: 700px) and (min-width: 600px) {
+    .picker {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 960px;
+    }
+
+    .picker > :not(.pick) {
+      grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-height: 500px) and (min-width: 600px) {
+    .picker {
+      gap: 6px 12px;
+      padding: 10px 16px;
+    }
+
+    .picker h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+
+    .pick {
+      padding: 8px 14px;
+      font-size: 16px;
+    }
+
+    .picker .primary {
+      height: 44px;
+    }
   }
 
   .sound-toggle {
