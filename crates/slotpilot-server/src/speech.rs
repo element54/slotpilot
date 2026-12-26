@@ -52,7 +52,7 @@ use slotpilot_store::speech_entries::is_speech_language;
 use crate::bytes::hex;
 use crate::speech_engine::{Engine, SpeechEngine, Utterance, Voice};
 use crate::speech_programs::{EspeakNg, Piper, ProcessRunner, Pronunciations, Runner, locate};
-use crate::speech_queue::{Caller, Order, Patience, Queue};
+use crate::speech_queue::{Caller, Order, Parts, Patience, Queue};
 
 /// The longest text spoken, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
@@ -259,6 +259,8 @@ struct Inner {
     cache_dir: PathBuf,
     /// Piper's.
     pronunciations: Arc<OnceLock<Pronunciations>>,
+    /// The files being written.
+    parts: Arc<Parts>,
     /// Held while the cache is cleared.
     clearing: Mutex<()>,
     /// Counts how often the cache was cleared.
@@ -331,6 +333,7 @@ impl Speech {
                 voices_dir: data_dir.join(VOICES_FOLDER),
                 cache_dir: data_dir.join(CACHE_FOLDER),
                 pronunciations,
+                parts: Arc::default(),
                 clearing: Mutex::new(()),
                 voices_revision: AtomicU64::new(0),
                 max_pending: MAX_PENDING,
@@ -577,6 +580,7 @@ impl Speech {
             engine: voice.engine,
             utterance,
             part: dir.join(format!("{key}.part")),
+            parts: inner.parts.clone(),
             path: dir.join(format!("{key}.wav")),
             prepared: self.prepared_path(&key),
             keep,
@@ -648,19 +652,22 @@ fn touch(path: &Path) {
 }
 
 /// Deletes the WAV files in `dir` beyond `limit`, those asked for longest
-/// ago first.
-pub(crate) fn prune(dir: &Path, limit: usize) {
+/// ago first, and what an engine left half-written when the service ended.
+pub(crate) fn prune(dir: &Path, limit: usize, parts: &Parts) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
-    let mut files: Vec<_> = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.path().extension() == Some(OsStr::new("wav")))
-        .filter_map(|entry| {
-            let modified = entry.metadata().and_then(|m| m.modified()).ok()?;
-            Some((modified, entry.path()))
-        })
-        .collect();
+    let mut files = Vec::new();
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.extension() == Some(OsStr::new("part")) {
+            parts.delete_left_behind(&path);
+        } else if path.extension() == Some(OsStr::new("wav"))
+            && let Ok(modified) = entry.metadata().and_then(|meta| meta.modified())
+        {
+            files.push((modified, path));
+        }
+    }
     if files.len() <= limit {
         return;
     }

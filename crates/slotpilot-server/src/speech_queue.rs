@@ -15,10 +15,11 @@
 //! is work. It also waits for the end of what was stopped and removes what
 //! that had written.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -84,6 +85,35 @@ impl Caller {
     }
 }
 
+/// The files engines write now, for all of them: they share the folders.
+#[derive(Default)]
+pub struct Parts(Mutex<HashSet<PathBuf>>);
+
+/// A file in [`Parts`] while it lives.
+struct Part<'a>(&'a Parts, &'a Path);
+
+impl Parts {
+    fn begin<'a>(&'a self, path: &'a Path) -> Part<'a> {
+        self.0.lock_or_recover().insert(path.to_owned());
+        Part(self, path)
+    }
+
+    /// Deletes `path` unless it is being written.
+    pub fn delete_left_behind(&self, path: &Path) {
+        // Held meanwhile, so nobody begins it.
+        let written = self.0.lock_or_recover();
+        if !written.contains(path) {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
+impl Drop for Part<'_> {
+    fn drop(&mut self) {
+        self.0.0.lock_or_recover().remove(self.1);
+    }
+}
+
 /// A synthesis asked of an engine.
 #[derive(Clone)]
 pub struct Order {
@@ -91,6 +121,7 @@ pub struct Order {
     pub utterance: Utterance,
     /// The file the engine writes, which becomes `path` once complete.
     pub part: PathBuf,
+    pub parts: Arc<Parts>,
     pub path: PathBuf,
     /// Where the same speech is if it was prepared ahead.
     pub prepared: PathBuf,
@@ -114,6 +145,7 @@ impl Order {
             fs::create_dir_all(dir)?;
         }
         let part = &self.part;
+        let _writing = self.parts.begin(part);
         let result = catch_unwind(AssertUnwindSafe(|| self.utterance.speak(part, stop)))
             .unwrap_or_else(|_| Err(io::Error::other("the engine panicked")))
             .and_then(|()| match fs::metadata(part) {
@@ -123,7 +155,7 @@ impl Order {
         if result.is_err() {
             let _ = fs::remove_file(part);
         } else if let (Some(limit), Some(dir)) = (self.limit, self.path.parent()) {
-            prune(dir, limit);
+            prune(dir, limit, &self.parts);
         }
         result
     }
@@ -535,7 +567,6 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
     use std::thread::{JoinHandle, spawn};
 
     use tempfile::TempDir;
@@ -997,6 +1028,29 @@ mod tests {
             steps.next().succeed();
             asked.join().unwrap().unwrap();
         }
+    }
+
+    #[test]
+    fn files_left_behind_are_removed_but_none_being_written() {
+        let (speech, steps, folder) = both();
+        let cache = folder.path().join(CACHE_FOLDER);
+        let piper = asking(&speech, PIPER, "one", Keep::Cache, long());
+        let hanging = steps.next();
+        // The service was ended while an engine wrote it.
+        let left = cache.join("left.part");
+        fs::write(&left, "RI").unwrap();
+        let other = cache.join("other.txt");
+        fs::write(&other, "").unwrap();
+        let espeak = asking(&speech, ESPEAK_VOICE, "one", Keep::Cache, long());
+        steps.next().succeed();
+        let spoken = espeak.join().unwrap().unwrap().path;
+        let mut there = files(&cache);
+        there.sort();
+        let mut expected = [spoken, other, hanging.job.output.clone()];
+        expected.sort();
+        assert_eq!(there, expected);
+        hanging.succeed();
+        piper.join().unwrap().unwrap();
     }
 
     #[test]

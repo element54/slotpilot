@@ -54,6 +54,7 @@ Speech is cached in `<data dir>/speech-cache/`:
 
 - It survives a restart and holds at most 2000 files.
 - Those asked for longest ago go first, as a hit refreshes the file's time.
+- Making room also removes the `.part` files left when the service ended while an engine wrote them, never one being written (`Parts`).
 
 Speech said once is asked for with `once=1` (`saidOnce` in `ui/src/lib/prepare.ts`: anything with a lap time) and goes to `speech-cache/once/` (the newest 50).
 
