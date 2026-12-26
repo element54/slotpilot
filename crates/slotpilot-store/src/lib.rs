@@ -35,6 +35,8 @@
 //! - the slide show of idle race views: its settings, the latest races and
 //!   highlights of the statistics it shows ([`slideshow`]), and the fun
 //!   facts and quiz questions for it ([`fun_facts`], [`race_moments`]);
+//! - who speaks the announcements, as a table of entries in the order they
+//!   are preferred ([`speech_entries`]);
 //! - the log of race control's commands, apart from the results
 //!   ([`LoggedCommand`]);
 //! - the journal of the run under way, to rebuild it after a crash
@@ -104,6 +106,7 @@ pub mod series_table;
 pub mod settings;
 pub mod signups;
 pub mod slideshow;
+pub mod speech_entries;
 pub mod statistics;
 pub mod svg;
 pub mod teams;
@@ -238,6 +241,7 @@ pub use slideshow::{
     SLIDE_SECONDS, SlideChoice, SlideKind, SlideshowProblem, SlideshowSettings, WAIT_SECONDS,
     highlights, period_starts, recent_results,
 };
+pub use speech_entries::{SpeechEntriesProblem, SpeechEntry, SpeechEntryKind};
 pub use statistics::{
     BestLap, CarRow, CarStatistics, CarUse, DriverRow, DriverStatistics, DriverUse, Duel, Figures,
     LapPoint, RunFacts, SpreadPoint, StatTeam, StatisticsFilter, StatisticsOverview, TeamRow,
