@@ -26,7 +26,8 @@
 //! keeps only the newest few, so displays asking for the same at the same
 //! time still share one synthesis. The endpoint is
 //! public and the service may run on a Raspberry Pi, so texts are short and
-//! only one synthesis runs at a time, with few others waiting.
+//! each engine makes one at a time, with few others waiting
+//! (`speech_queue.rs`).
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -35,9 +36,9 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -45,10 +46,12 @@ use slotpilot_core::LockExt;
 
 use crate::bytes::hex;
 use crate::pronunciation::pronounced;
+use crate::speech_queue::{Order, Patience, Queue};
 
 /// The longest text spoken, in characters.
 pub const MAX_TEXT_CHARS: usize = 200;
-/// Syntheses running or waiting at most; more are refused as busy.
+/// Announcements an engine speaks or has waiting at most; more are refused
+/// as busy.
 const MAX_PENDING: usize = 8;
 /// How long one synthesis may take before the engine is stopped. Piper on a
 /// Raspberry Pi loads its model first, which takes a few seconds.
@@ -127,10 +130,52 @@ pub enum SpeechError {
     TooLong,
     /// No engine can speak this language.
     Unavailable,
-    /// Too many syntheses wait already.
+    /// Too many announcements wait already.
     Busy,
+    /// Speech prepared ahead gave way to an announcement; to be tried again.
+    /// Announcements never get this.
+    Interrupted,
     /// The engine failed or took too long.
-    Failed(io::Error),
+    Failed(Failure),
+}
+
+/// Speech that is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Spoken {
+    pub path: PathBuf,
+    /// Whether this request is the one to tell how the engine did: of all
+    /// the announcements that share a run of the program, the first to
+    /// learn how it went. Never for speech that was there already.
+    pub reports: bool,
+}
+
+/// Why an engine did not speak.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failure {
+    pub reason: FailureReason,
+    pub message: String,
+    /// As [`Spoken::reports`]; not either if the time was up while others
+    /// were before it, which is not the engine's fault.
+    pub reports: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailureReason {
+    /// Not done in time.
+    Timeout,
+    /// The program failed.
+    Error,
+}
+
+/// A failure around the engine, nothing it is to blame for.
+impl From<io::Error> for Failure {
+    fn from(error: io::Error) -> Self {
+        Failure {
+            reason: FailureReason::Error,
+            message: error.to_string(),
+            reports: false,
+        }
+    }
 }
 
 impl fmt::Display for SpeechError {
@@ -141,7 +186,10 @@ impl fmt::Display for SpeechError {
             SpeechError::TooLong => write!(f, "the text is too long"),
             SpeechError::Unavailable => write!(f, "no speech engine for this language"),
             SpeechError::Busy => write!(f, "too many announcements waiting"),
-            SpeechError::Failed(error) => write!(f, "speech synthesis failed: {error}"),
+            SpeechError::Interrupted => write!(f, "an announcement came first"),
+            SpeechError::Failed(failure) => {
+                write!(f, "speech synthesis failed: {}", failure.message)
+            }
         }
     }
 }
@@ -156,16 +204,33 @@ pub struct Job {
     pub output: PathBuf,
 }
 
+/// Tells a run under way to stop, because its time is up or an
+/// announcement needs the engine.
+#[derive(Debug, Default)]
+pub struct Stop(AtomicBool);
+
+impl Stop {
+    pub fn set(&self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+
+    pub fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 /// Runs engine programs; replaced in tests.
 pub trait Runner: Send + Sync {
-    fn run(&self, job: &Job, timeout: Duration) -> io::Result<()>;
+    /// Runs `job` to its end, or until `stop` is set: then the program is
+    /// ended, which is an error. Returns only once the program is gone.
+    fn run(&self, job: &Job, stop: &Stop) -> io::Result<()>;
 }
 
 /// Runs the program as a child process, without a shell.
 pub struct ProcessRunner;
 
 impl Runner for ProcessRunner {
-    fn run(&self, job: &Job, timeout: Duration) -> io::Result<()> {
+    fn run(&self, job: &Job, stop: &Stop) -> io::Result<()> {
         let mut child = Command::new(&job.program)
             .args(&job.args)
             .stdin(Stdio::piped())
@@ -178,28 +243,32 @@ impl Runner for ProcessRunner {
             let _ = stdin.write_all(job.stdin.as_bytes());
             let _ = stdin.write_all(b"\n");
         }
-        let deadline = Instant::now() + timeout;
-        loop {
-            if let Some(status) = child.try_wait()? {
-                return if status.success() {
-                    Ok(())
-                } else {
-                    Err(io::Error::other(format!(
+        let error = loop {
+            // Looked at before the program, so one that is done counts.
+            let stopped = stop.is_set();
+            match child.try_wait() {
+                Ok(Some(status)) if status.success() => return Ok(()),
+                Ok(Some(status)) => {
+                    return Err(io::Error::other(format!(
                         "{} ended with {status}",
                         job.program.display()
-                    )))
-                };
+                    )));
+                }
+                Ok(None) if stopped => {
+                    break io::Error::new(
+                        io::ErrorKind::Interrupted,
+                        format!("{} was stopped", job.program.display()),
+                    );
+                }
+                Ok(None) => std::thread::sleep(Duration::from_millis(10)),
+                Err(error) => break error,
             }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    format!("{} took too long", job.program.display()),
-                ));
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        };
+        // Waiting for its end leaves no zombie, and closes the output file,
+        // which Windows would not let go before.
+        let _ = child.kill();
+        let _ = child.wait();
+        Err(error)
     }
 }
 
@@ -298,25 +367,16 @@ struct Inner {
     espeak: Option<PathBuf>,
     voices_dir: PathBuf,
     cache_dir: PathBuf,
-    runner: Box<dyn Runner>,
     pronunciations: OnceLock<Pronunciations>,
-    /// Held while an engine runs: one synthesis at a time.
-    engine_lock: Mutex<()>,
-    /// Syntheses running or waiting.
-    pending: AtomicUsize,
+    /// One queue per engine: a slow one does not hold up the other.
+    piper_queue: Arc<Queue>,
+    espeak_queue: Arc<Queue>,
+    /// Held while the cache is cleared.
+    clearing: Mutex<()>,
     max_pending: usize,
     max_cache_files: usize,
     max_once_files: usize,
     timeout: Duration,
-}
-
-/// Counts a synthesis as pending while it lives.
-struct Pending<'a>(&'a AtomicUsize);
-
-impl Drop for Pending<'_> {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
-    }
 }
 
 impl Speech {
@@ -337,16 +397,17 @@ impl Speech {
         data_dir: &Path,
         runner: Box<dyn Runner>,
     ) -> Self {
+        let runner: Arc<dyn Runner> = Arc::from(runner);
         Self {
             inner: Arc::new(Inner {
                 piper,
                 espeak,
                 voices_dir: data_dir.join(VOICES_FOLDER),
                 cache_dir: data_dir.join(CACHE_FOLDER),
-                runner,
                 pronunciations: OnceLock::new(),
-                engine_lock: Mutex::new(()),
-                pending: AtomicUsize::new(0),
+                piper_queue: Queue::new(runner.clone()),
+                espeak_queue: Queue::new(runner),
+                clearing: Mutex::new(()),
                 max_pending: MAX_PENDING,
                 max_cache_files: MAX_CACHE_FILES,
                 max_once_files: MAX_ONCE_FILES,
@@ -356,7 +417,7 @@ impl Speech {
     }
 
     #[cfg(test)]
-    fn with_limits(self, max_pending: usize, max_cache_files: usize) -> Self {
+    pub fn with_limits(self, max_pending: usize, max_cache_files: usize) -> Self {
         let inner = Arc::into_inner(self.inner).expect("not shared yet");
         Self {
             inner: Arc::new(Inner {
@@ -375,6 +436,13 @@ impl Speech {
                 max_once_files,
                 ..inner
             }),
+        }
+    }
+
+    fn queue(&self, engine: Engine) -> &Arc<Queue> {
+        match engine {
+            Engine::Piper => &self.inner.piper_queue,
+            Engine::EspeakNg => &self.inner.espeak_queue,
         }
     }
 
@@ -421,9 +489,11 @@ impl Speech {
 
     /// Throws the cached speech away, e.g. once a voice was installed or
     /// removed: a voice of the same name may speak differently now. Waits
-    /// for a synthesis under way.
+    /// for the syntheses under way; none begins meanwhile.
     pub fn forget_cache(&self) {
-        let _engine = self.inner.engine_lock.lock_or_recover();
+        let _clearing = self.inner.clearing.lock_or_recover();
+        let _piper = self.inner.piper_queue.hold();
+        let _espeak = self.inner.espeak_queue.hold();
         match fs::remove_dir_all(&self.inner.cache_dir) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -534,7 +604,8 @@ impl Speech {
         self.synthesize_as(language, voice, text, Keep::Cache)
     }
 
-    /// As `synthesize`, kept as `keep` says.
+    /// As `synthesize`, kept as `keep` says. Waits for its turn however long
+    /// that takes, then for the engine up to its usual limit.
     pub fn synthesize_as(
         &self,
         language: &str,
@@ -549,7 +620,48 @@ impl Speech {
         let voice = self
             .choose(language, voice)
             .ok_or(SpeechError::Unavailable)?;
-        let text = self.written_for(&voice, language, text);
+        let patience = Patience::Engine(self.inner.timeout);
+        self.synthesize_voice(&voice, language, &text, keep, patience)
+            .map(|spoken| spoken.path)
+    }
+
+    /// `text` in `language` spoken by just this `voice`, waiting no longer
+    /// than `patience`.
+    pub fn synthesize_voice(
+        &self,
+        voice: &Voice,
+        language: &str,
+        text: &str,
+        keep: Keep,
+        patience: Patience,
+    ) -> Result<Spoken, SpeechError> {
+        let order = self.order(voice, language, text, keep)?;
+        if let Some(path) = order.finished() {
+            if path == order.path {
+                touch(&path);
+            }
+            return Ok(Spoken {
+                path,
+                reports: false,
+            });
+        }
+        self.queue(voice.engine)
+            .make(order, patience, self.inner.max_pending)
+    }
+
+    /// What the engine of `voice` has to do to speak `text`, and where the
+    /// speech is once done ([`Order::finished`]).
+    fn order(
+        &self,
+        voice: &Voice,
+        language: &str,
+        text: &str,
+        keep: Keep,
+    ) -> Result<Order, SpeechError> {
+        if !is_language(language) {
+            return Err(SpeechError::BadLanguage);
+        }
+        let text = self.written_for(voice, language, clean_text(text)?);
         let inner = &self.inner;
         let key = cache_key(voice.engine, &voice.id, language, &text);
         let (dir, limit) = match keep {
@@ -558,52 +670,18 @@ impl Speech {
                 inner.cache_dir.join(ONCE_FOLDER),
                 Some(inner.max_once_files),
             ),
-            Keep::Prepared => (inner.cache_dir.join(PREPARED_FOLDER), None),
+            Keep::Prepared => (self.prepared_dir(), None),
         };
-        let path = dir.join(format!("{key}.wav"));
-        if path.is_file() {
-            touch(&path);
-            return Ok(path);
-        }
-        let prepared = self.prepared_path(&key);
-        if prepared.is_file() {
-            return Ok(prepared);
-        }
-
-        if inner.pending.fetch_add(1, Ordering::SeqCst) >= inner.max_pending {
-            inner.pending.fetch_sub(1, Ordering::SeqCst);
-            return Err(SpeechError::Busy);
-        }
-        let _pending = Pending(&inner.pending);
-        let _engine = inner.engine_lock.lock_or_recover();
-        // Someone else may have asked for the same text meanwhile.
-        if path.is_file() {
-            return Ok(path);
-        }
-        if prepared.is_file() {
-            return Ok(prepared);
-        }
-        fs::create_dir_all(&dir).map_err(SpeechError::Failed)?;
-        let part = dir.join(format!("{key}.part"));
         let job = self
-            .job(&voice, language, &text, &part)
+            .job(voice, language, &text, &dir.join(format!("{key}.part")))
             .ok_or(SpeechError::Unavailable)?;
-        let result =
-            inner
-                .runner
-                .run(&job, inner.timeout)
-                .and_then(|()| match fs::metadata(&part) {
-                    Ok(meta) if meta.len() > 0 => fs::rename(&part, &path),
-                    _ => Err(io::Error::other("the engine wrote no audio")),
-                });
-        if let Err(error) = result {
-            let _ = fs::remove_file(&part);
-            return Err(SpeechError::Failed(error));
-        }
-        if let Some(limit) = limit {
-            prune(&dir, limit);
-        }
-        Ok(path)
+        Ok(Order {
+            job,
+            path: dir.join(format!("{key}.wav")),
+            prepared: self.prepared_path(&key),
+            keep,
+            limit,
+        })
     }
 
     /// Where speech prepared ahead with cache key `key` is.
@@ -636,7 +714,21 @@ impl Speech {
     /// Whether no announcement waits to be spoken, so work done ahead may
     /// run.
     pub fn idle(&self) -> bool {
-        self.inner.pending.load(Ordering::SeqCst) == 0
+        [Engine::Piper, Engine::EspeakNg]
+            .into_iter()
+            .all(|engine| self.queue(engine).announcements() == 0)
+    }
+
+    /// The announcements waiting for `engine`.
+    #[cfg(test)]
+    pub fn announcements(&self, engine: Engine) -> usize {
+        self.queue(engine).announcements()
+    }
+
+    /// Whether `engine` is kept from beginning anything.
+    #[cfg(test)]
+    pub fn held(&self, engine: Engine) -> bool {
+        self.queue(engine).is_held()
     }
 
     /// The folder of speech prepared ahead.
@@ -655,7 +747,7 @@ fn touch(path: &Path) {
 
 /// Deletes the WAV files in `dir` beyond `limit`, those asked for longest
 /// ago first.
-fn prune(dir: &Path, limit: usize) {
+pub(crate) fn prune(dir: &Path, limit: usize) {
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -720,6 +812,7 @@ pub(crate) fn piper_voices(voices_dir: &Path) -> Vec<Voice> {
 #[cfg(test)]
 pub mod tests {
     use std::sync::mpsc;
+    use std::time::Instant;
 
     use tempfile::TempDir;
 
@@ -734,7 +827,7 @@ pub mod tests {
     }
 
     impl Runner for FakeRunner {
-        fn run(&self, job: &Job, _timeout: Duration) -> io::Result<()> {
+        fn run(&self, job: &Job, _stop: &Stop) -> io::Result<()> {
             self.jobs.lock().unwrap().push(job.clone());
             if self.fail {
                 return Err(io::Error::other("fake failure"));
@@ -747,11 +840,107 @@ pub mod tests {
     struct BlockingRunner(Mutex<mpsc::Receiver<()>>, mpsc::Sender<()>);
 
     impl Runner for BlockingRunner {
-        fn run(&self, job: &Job, _timeout: Duration) -> io::Result<()> {
+        fn run(&self, job: &Job, _stop: &Stop) -> io::Result<()> {
             self.1.send(()).unwrap();
             self.0.lock().unwrap().recv().unwrap();
             fs::write(&job.output, "RIFF")
         }
+    }
+
+    /// Waits until `condition` holds.
+    pub fn until(condition: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !condition() {
+            assert!(Instant::now() < deadline, "waited too long");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    /// One run of a [`step_speech`], which goes on as long as the test
+    /// wants. Dropped, it fails.
+    pub struct Step {
+        pub job: Job,
+        pub stop: Arc<Stop>,
+        /// Whether to succeed.
+        end: mpsc::Sender<bool>,
+        /// Closed once the run is over.
+        over: mpsc::Receiver<()>,
+    }
+
+    impl Step {
+        pub fn succeed(self) {
+            self.end.send(true).unwrap();
+        }
+
+        pub fn fail(self) {
+            self.end.send(false).unwrap();
+        }
+
+        pub fn wait_until_stopped(&self) {
+            let over = self.over.recv_timeout(Duration::from_secs(60));
+            assert_eq!(over, Err(mpsc::RecvTimeoutError::Disconnected));
+            assert!(self.stop.is_set());
+        }
+    }
+
+    /// The runs of a [`step_speech`] as they begin.
+    pub struct Steps(mpsc::Receiver<Step>);
+
+    impl Steps {
+        pub fn next(&self) -> Step {
+            self.0
+                .recv_timeout(Duration::from_secs(60))
+                .expect("an engine runs")
+        }
+
+        /// Whether every run that began was taken.
+        pub fn none_left(&self) -> bool {
+            self.0.try_recv().is_err()
+        }
+    }
+
+    /// Hands every run to the test. Unless it succeeds it leaves a file
+    /// written in part, as a program that is stopped does.
+    struct StepRunner(Mutex<mpsc::Sender<Step>>);
+
+    impl Runner for StepRunner {
+        fn run(&self, job: &Job, stop: &Stop) -> io::Result<()> {
+            fs::write(&job.output, "RI").unwrap();
+            let (end, ended) = mpsc::channel();
+            let (_running, over) = mpsc::channel();
+            let seen = Arc::new(Stop::default());
+            let step = Step {
+                job: job.clone(),
+                stop: seen.clone(),
+                end,
+                over,
+            };
+            let _ = self.0.lock_or_recover().send(step);
+            loop {
+                if stop.is_set() {
+                    seen.set();
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                match ended.recv_timeout(Duration::from_millis(2)) {
+                    Ok(true) => return fs::write(&job.output, format!("RIFF {}", job.stdin)),
+                    Err(mpsc::RecvTimeoutError::Timeout) => {}
+                    _ => return Err(io::Error::other("fake failure")),
+                }
+            }
+        }
+    }
+
+    /// Speech with fake engines whose runs the test ends one by one.
+    pub fn step_speech(piper: bool, espeak: bool) -> (Speech, Steps, TempDir) {
+        let folder = tempfile::tempdir().unwrap();
+        let (sender, steps) = mpsc::channel();
+        let speech = Speech::new(
+            piper.then(|| PathBuf::from("/opt/piper/piper")),
+            espeak.then(|| PathBuf::from("/usr/bin/espeak-ng")),
+            folder.path(),
+            Box::new(StepRunner(Mutex::new(sender))),
+        );
+        (speech, Steps(steps), folder)
     }
 
     pub fn add_voice(data_dir: &Path, language: &str, name: &str) {
@@ -1151,23 +1340,52 @@ pub mod tests {
     }
 
     #[test]
-    fn a_program_that_takes_too_long_is_stopped() {
+    fn a_program_told_to_stop_is_ended() {
         let Some(sleep) = find_program("sleep", std::env::var_os("PATH").as_deref()) else {
             eprintln!("skipped: no `sleep` program");
             return;
         };
         let job = Job {
             program: sleep,
-            args: vec!["5".into()],
+            args: vec!["600".into()],
             stdin: String::new(),
             output: PathBuf::from("unused"),
         };
-        let started = Instant::now();
-        let error = ProcessRunner
-            .run(&job, Duration::from_millis(100))
-            .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        assert!(started.elapsed() < Duration::from_secs(4));
+        let stop = Stop::default();
+        stop.set();
+        // Returns at all, long before the program would.
+        let error = ProcessRunner.run(&job, &stop).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    }
+
+    /// A process that ended but was not waited for is still in `/proc`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_stopped_program_is_reaped() {
+        let folder = tempfile::tempdir().unwrap();
+        let output = folder.path().join("pid");
+        let job = Job {
+            program: "/bin/sh".into(),
+            args: vec![
+                "-c".into(),
+                "echo $$ > \"$0\"; exec sleep 600".into(),
+                output.clone().into(),
+            ],
+            stdin: String::new(),
+            output: output.clone(),
+        };
+        let stop = Arc::new(Stop::default());
+        let run = {
+            let stop = stop.clone();
+            std::thread::spawn(move || ProcessRunner.run(&job, &stop))
+        };
+        let pid = || fs::read_to_string(&output).unwrap_or_default();
+        until(|| pid().ends_with('\n'));
+        let process = Path::new("/proc").join(pid().trim());
+        assert!(process.exists());
+        stop.set();
+        assert!(run.join().unwrap().is_err());
+        assert!(!process.exists());
     }
 
     /// Runs the real eSpeak NG if it is installed; skipped otherwise.

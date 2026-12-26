@@ -59,9 +59,9 @@ fn speech_error(error: SpeechError) -> ApiError {
         SpeechError::BadLanguage | SpeechError::EmptyText => ErrorCode::BadRequest,
         SpeechError::TooLong => ErrorCode::TextTooLong,
         SpeechError::Unavailable => ErrorCode::SpeechUnavailable,
-        SpeechError::Busy => ErrorCode::SpeechBusy,
-        SpeechError::Failed(error) => {
-            tracing::error!("speech synthesis failed: {error}");
+        SpeechError::Busy | SpeechError::Interrupted => ErrorCode::SpeechBusy,
+        SpeechError::Failed(failure) => {
+            tracing::error!("speech synthesis failed: {}", failure.message);
             ErrorCode::Internal
         }
     })
@@ -107,15 +107,15 @@ async fn speak(
         let path = speech
             .synthesize_as(&query.lang, voice, &query.text, keep)
             .map_err(speech_error)?;
-        std::fs::read(path).map_err(|error| speech_error(SpeechError::Failed(error)))
+        std::fs::read(path).map_err(|error| speech_error(SpeechError::Failed(error.into())))
     })
     .await;
     let wav = match result {
         Ok(wav) => wav?,
         Err(error) => {
-            return Err(speech_error(SpeechError::Failed(std::io::Error::other(
-                error,
-            ))));
+            return Err(speech_error(SpeechError::Failed(
+                std::io::Error::other(error).into(),
+            )));
         }
     };
     Ok((
@@ -146,9 +146,9 @@ async fn speak(
 async fn voices(State(speech): State<Speech>) -> ApiResult<Json<VoicesDto>> {
     match tokio::task::spawn_blocking(move || speech.voices()).await {
         Ok(voices) => Ok(Json(VoicesDto { voices })),
-        Err(error) => Err(speech_error(SpeechError::Failed(std::io::Error::other(
-            error,
-        )))),
+        Err(error) => Err(speech_error(SpeechError::Failed(
+            std::io::Error::other(error).into(),
+        ))),
     }
 }
 

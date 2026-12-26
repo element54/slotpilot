@@ -109,6 +109,7 @@ mod slideshow_api;
 mod speech;
 mod speech_api;
 mod speech_prepare;
+mod speech_queue;
 mod speech_settings_api;
 mod statistics_api;
 #[cfg(test)]

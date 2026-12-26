@@ -4,7 +4,8 @@
 //! track, in every language of the UI); the service keeps the list in
 //! `<data dir>/speech-prepared.json`, so it survives a restart, and speaks
 //! them on a thread of its own into the cache's `prepared/` folder, one at a
-//! time and only while no announcement waits. Files no longer on the list
+//! time and only while no announcement waits. An announcement that comes
+//! meanwhile stops the text being made, which is made up for later. Files no longer on the list
 //! are deleted. Administrators can switch it off (the speech settings'
 //! `prepare`); then nothing more is prepared or deleted, and what was
 //! prepared is still used.
@@ -19,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use slotpilot_core::LockExt;
 use slotpilot_store::write_atomic;
 
-use crate::speech::{Keep, Speech};
+use crate::speech::{Keep, Speech, SpeechError};
 
 /// The file of the list in the data folder.
 pub const PREPARED_LIST_FILE: &str = "speech-prepared.json";
@@ -194,22 +195,29 @@ impl Preparer {
         let mut done = wanted.iter().filter(|(_, _, exists)| *exists).count();
         self.set_status(generation, total, done);
         for (item, _, _) in wanted.iter().filter(|(_, _, exists)| !*exists) {
-            // Announcements of a run come first.
-            loop {
+            let result = loop {
+                // Announcements of a run come first.
+                while !speech.idle() {
+                    if self.outdated(generation) {
+                        return;
+                    }
+                    std::thread::sleep(YIELD);
+                }
                 if self.outdated(generation) {
                     return;
                 }
-                if speech.idle() {
-                    break;
+                let result = speech.synthesize_as(
+                    &item.language,
+                    item.voice.as_deref(),
+                    &item.text,
+                    Keep::Prepared,
+                );
+                // It gave way to an announcement: once more after that.
+                if !matches!(result, Err(SpeechError::Interrupted)) {
+                    break result;
                 }
-                std::thread::sleep(YIELD);
-            }
-            match speech.synthesize_as(
-                &item.language,
-                item.voice.as_deref(),
-                &item.text,
-                Keep::Prepared,
-            ) {
+            };
+            match result {
                 Ok(_) => done += 1,
                 Err(error) => tracing::debug!("cannot prepare “{}”: {error}", item.text),
             }
@@ -236,7 +244,7 @@ impl Preparer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::speech::tests::speech;
+    use crate::speech::tests::{speech, step_speech};
 
     fn item(language: &str, text: &str) -> PrepareItem {
         PrepareItem {
@@ -330,6 +338,35 @@ mod tests {
         preparer.set_items(vec![item("de", "Start!")]).unwrap();
         preparer.pass();
         assert_eq!(preparer.status().total, 0);
+    }
+
+    #[test]
+    fn a_preparation_that_gave_way_is_made_up_for() {
+        let (speech, steps, folder) = step_speech(false, true);
+        let preparer = Preparer::new(speech.clone(), folder.path(), true);
+        preparer.set_items(vec![item("de", "Max im Ziel")]).unwrap();
+        let pass = {
+            let preparer = preparer.clone();
+            std::thread::spawn(move || preparer.pass())
+        };
+        let preparing = steps.next();
+        assert_eq!(preparing.job.stdin, "Max im Ziel");
+        let announcement = {
+            let speech = speech.clone();
+            std::thread::spawn(move || speech.synthesize_as("de", None, "Start!", Keep::Cache))
+        };
+        preparing.wait_until_stopped();
+        let step = steps.next();
+        assert_eq!(step.job.stdin, "Start!");
+        assert_eq!(preparer.status().done, 0);
+        step.succeed();
+        announcement.join().unwrap().unwrap();
+        let again = steps.next();
+        assert_eq!(again.job.stdin, "Max im Ziel");
+        again.succeed();
+        pass.join().unwrap();
+        assert_eq!(preparer.status().done, 1);
+        assert_eq!(prepared_files(&speech.prepared_dir()), 1);
     }
 
     #[test]

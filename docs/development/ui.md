@@ -32,10 +32,20 @@ Announcements call a driver by the spoken name, else by the first name, never by
 
 ### Synthesis and cache
 
-`speech.rs` synthesises one at a time:
+`speech.rs` synthesises:
 
 - with Piper (`SLOTPILOT_PIPER` or PATH; voices as `<data dir>/voices/<lang>/*.onnx` with `.onnx.json`);
 - or else eSpeak NG (`SLOTPILOT_ESPEAK` or PATH).
+
+Each engine has a queue of its own (`speech_queue.rs`), so a slow or hanging one does not hold up the other:
+
+- It makes one text at a time, for at most 8 announcements running or waiting; more get `speech_busy`.
+- Requests for the same text share one run of the program, and its failure too: nobody tries again on their own.
+- How long a request waits is its `Patience`: `Engine` waits for its turn however long that takes and then so long for the program (today's requests, 30 s), `InAll` counts the waiting behind others as well.
+- The program is stopped when the last request that waits for it gives up. The queue's thread then waits for the program's end and removes the file written in part; a file gets its `.wav` name only once it is complete.
+- Announcements stop a preparation under way in the same engine, unless it is making the text they need; that they wait for.
+- Of all the announcements that share a run, one is told to report how it went (`reports` of `Spoken` and `Failure`), so a run counts once. Speech from the cache, and time that ran out behind others, is not reported.
+- `Speech::forget_cache` waits for both engines and lets neither begin until the cache is cleared.
 
 Speech is cached in `<data dir>/speech-cache/`:
 
@@ -52,7 +62,7 @@ Announcements without times are prepared ahead:
 
 - Race control's browser works out the list for the lanes with a driver in every UI language (`prepareItems`, sent by `PrepareSender` when it changes, `PUT /api/speech/prepare`, race control).
 - `speech_prepare.rs` (`Preparer`) keeps it in `<data dir>/speech-prepared.json`.
-  - It speaks it on a thread of its own into `speech-cache/prepared/`, outside the limit, only while no announcement waits (`Speech::idle`).
+  - It speaks it on a thread of its own into `speech-cache/prepared/`, outside the limit, only while no announcement waits (`Speech::idle`). A text that gave way to an announcement (`SpeechError::Interrupted`) is made after it.
   - It deletes files no longer listed.
 - A cleared cache comes back within a minute.
 
