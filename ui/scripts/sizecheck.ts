@@ -492,9 +492,12 @@ async function take(page: Page, folder: string, shot: Shot): Promise<Measured> {
      globalThis.sizecheckNumbers = ${JSON.stringify(pageNumbers)};
      ${checkScript}`,
   );
-  const findings = (await page.evaluate(
-    `sizecheck(${JSON.stringify({ touch: shot.size.touch, view: shot.view })})`,
-  )) as RawFinding[];
+  const checks = {
+    touch: shot.size.touch,
+    view: shot.view,
+    large: shot.size.class === 'large',
+  };
+  const findings = (await page.evaluate(`sizecheck(${JSON.stringify(checks)})`)) as RawFinding[];
   return { shot, picture, findings };
 }
 
@@ -551,22 +554,18 @@ async function takeInCountdown(club: Club, shots: Shot[], open: OpenShot, folder
 
 type OpenShot = (shot: Shot) => ReturnType<typeof openShot>;
 
-/** Goes through the phases of a race and takes the pictures of each. */
-async function takeAll(
-  club: Club,
-  seed: Seed,
-  browser: Browser,
-  base: string,
-  shots: Shot[],
+const during = (shots: Shot[], phase: Phase) =>
+  shots.filter((shot) => (shot.state.during ?? 'setup') === phase);
+
+/** Takes the pictures of a phase. One page that does not open must not cost
+ * the run: it is told at the end. */
+async function takePhase(
+  name: Phase,
+  due: Shot[],
+  open: OpenShot,
   folder: string,
   failed: Failed[],
 ): Promise<Measured[]> {
-  const { api, watch } = club;
-  const measured: Measured[] = [];
-  const logins = await logInBoth(browser, base);
-  const open: OpenShot = (shot) => openShot(browser, base, seed, logins, shot);
-  /** One page that does not open must not cost the run: it is told at the
-   * end. */
   const takeOne = async (shot: Shot): Promise<Measured | null> => {
     let opened: Awaited<ReturnType<OpenShot>> | null = null;
     try {
@@ -581,12 +580,28 @@ async function takeAll(
       await opened?.context.close();
     }
   };
-  const of = (phase: Phase) => shots.filter((shot) => (shot.state.during ?? 'setup') === phase);
+  console.log(`${name}: ${due.length} combinations …`);
+  const taken = await pool(due, takeOne);
+  return taken.filter((one) => one !== null);
+}
+
+/** Goes through the phases of a race and takes the pictures of each. */
+async function takeAll(
+  club: Club,
+  seed: Seed,
+  browser: Browser,
+  base: string,
+  shots: Shot[],
+  folder: string,
+  failed: Failed[],
+): Promise<Measured[]> {
+  const { api, watch } = club;
+  const measured: Measured[] = [];
+  const logins = await logInBoth(browser, base);
+  const open: OpenShot = (shot) => openShot(browser, base, seed, logins, shot);
+  const of = (phase: Phase) => during(shots, phase);
   const phase = async (name: Phase) => {
-    const due = of(name);
-    console.log(`${name}: ${due.length} combinations …`);
-    const taken = await pool(due, takeOne);
-    measured.push(...taken.filter((one) => one !== null));
+    measured.push(...(await takePhase(name, of(name), open, folder, failed)));
   };
   const any = (...names: Phase[]) => names.some((name) => of(name).length > 0);
 
@@ -662,8 +677,7 @@ async function takeAll(
     if (!signup.ok()) fail(`POST /api/signup: ${signup.status()} ${await signup.text()}`);
     await phase('signup');
   }
-  const order = new Map(shots.map((shot, i) => [shot.file, i]));
-  return measured.sort((a, b) => order.get(a.shot.file)! - order.get(b.shot.file)!);
+  return measured;
 }
 
 // ---------------------------------------------------------------------------
@@ -710,10 +724,21 @@ async function run(folder: string, chosen: Tier[]) {
     browser = await chromium.launch({ executablePath });
     const context = await browser.newContext({ baseURL: base });
     watch = new RaceWatch(base, 'sizecheck');
-    const { club, seed } = await seedClub(context.request, watch);
     const shots = shotsOf(chosen);
     const failed: Failed[] = [];
-    const measured = await takeAll(club, seed, browser, base, shots, folder, failed);
+    const measured: Measured[] = [];
+    const unclaimed = during(shots, 'unclaimed');
+    if (unclaimed.length > 0) {
+      // Nobody is logged in and nothing is seeded yet.
+      const nobody: Logins = { admin: [], race_control: [] };
+      const running = browser;
+      const open: OpenShot = (shot) => openShot(running, base, {} as Seed, nobody, shot);
+      measured.push(...(await takePhase('unclaimed', unclaimed, open, folder, failed)));
+    }
+    const { club, seed } = await seedClub(context.request, watch);
+    measured.push(...(await takeAll(club, seed, browser, base, shots, folder, failed)));
+    const order = new Map(shots.map((shot, i) => [shot.file, i]));
+    measured.sort((a, b) => order.get(a.shot.file)! - order.get(b.shot.file)!);
     const findings = mergeFindings(measured);
     writeFileSync(
       join(folder, 'report.json'),

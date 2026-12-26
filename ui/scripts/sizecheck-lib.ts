@@ -84,10 +84,12 @@ export function parseTiers(argument: string | undefined): Tier[] | null {
 // Pages
 
 /** What goes on at the track while a picture is taken, in the order the
- * script goes through them. `heats_setup` is the setup of a race in heats,
+ * script goes through them. `unclaimed` is before anything: a new service
+ * without a first administrator. `heats_setup` is the setup of a race in heats,
  * `between_heats` the pause after its first; `signup`: the guests' sign-up
  * is open and one waits, in setup. */
 export const phases = [
+  'unclaimed',
   'setup',
   'lights',
   'running',
@@ -125,7 +127,7 @@ export interface State {
 export interface PageSpec {
   tier: Tier;
   /** The page's name in `menu.ts`, the short name of a race view with
-   * `view-` before it, or `layout_editor`. */
+   * `view-` before it, `layout_editor` or `first_administrator`. */
   page: string;
   /** A race view: a display that is to fit the window without scrolling. */
   view?: BuiltinViewName;
@@ -340,6 +342,11 @@ export const pageSpecs: readonly PageSpec[] = [
         click: ['input[type="radio"][value="new"]'],
       },
     ],
+  },
+  {
+    tier: 'A',
+    page: 'first_administrator',
+    states: [{ name: 'page', path: '/', during: 'unclaimed' }],
   },
   { tier: 'A', page: 'login', states: [{ name: 'page', path: '/login' }] },
   { tier: 'A', page: 'account', states: [{ name: 'page', path: '/account', login: marshal }] },
@@ -589,6 +596,7 @@ export const checkNames = [
   'poking',
   'unreachable',
   'clipped',
+  'hidden',
   'covered',
   'overlaid',
   'crowding',
@@ -602,6 +610,7 @@ export const checkTitles: Record<Check, string> = {
   poking: 'Wider than the panel it is in',
   unreachable: 'Outside the window, out of reach',
   clipped: 'Cut off without an ellipsis',
+  hidden: 'A control out of sight in something that scrolls sideways',
   covered: 'Covered by something else',
   overlaid: 'Text of the race view under something that stays in place',
   crowding: 'Leaves little of the window while the page scrolls',
@@ -695,6 +704,7 @@ function fullSeverity(finding: RawFinding, scrolls: boolean): Severity {
   switch (finding.check) {
     case 'sideways':
     case 'unreachable':
+    case 'hidden':
       return 'error';
     case 'poking':
     case 'clipped':

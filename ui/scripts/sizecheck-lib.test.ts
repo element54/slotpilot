@@ -39,7 +39,7 @@ const { parseRoute } = (await import(routeModule)) as {
 const seed = Object.fromEntries(seedNames.map((name) => [name, `${name}-1`])) as Seed;
 
 /** What a page's name in the list stands for besides the menu's pages. */
-const otherPages = ['layout_editor'];
+const otherPages = ['layout_editor', 'first_administrator'];
 
 describe('the pages of the size check', () => {
   it('has every page of the menu and every race view built in, and no other', () => {
@@ -67,6 +67,10 @@ describe('the pages of the size check', () => {
         if (spec.view !== undefined) {
           expect(url.pathname, what).toBe(`/view/${builtinViewId(spec.view)}`);
           expect(route.page, what).toBe('view');
+        } else if (spec.page === 'first_administrator') {
+          // At every address, as long as there is none.
+          expect(url.pathname, what).toBe('/');
+          expect(state.during, what).toBe('unclaimed');
         } else if (url.pathname === '/signup') {
           expect(route.page, what).toBe('signup');
         } else {

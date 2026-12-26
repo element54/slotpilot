@@ -6,7 +6,7 @@
 
 /* global sizecheckReach, sizecheckNumbers */
 
-globalThis.sizecheck = ({ touch, view }) => {
+globalThis.sizecheck = ({ touch, view, large }) => {
   const root = document.documentElement;
   const { tolerance, touchGood } = sizecheckNumbers;
   const width = root.clientWidth;
@@ -219,6 +219,30 @@ globalThis.sizecheck = ({ touch, view }) => {
     }
   }
 
+  // 2a. On a large screen a table may scroll sideways, but not with its
+  // buttons out of sight: nobody looks for them there.
+  if (large) {
+    for (const el of interactive) {
+      if (!el.matches('button, a.button, input, select') || el.closest('thead')) continue;
+      const box = boxOf(el);
+      if (!has(box)) continue;
+      const { clips } = around(el, false);
+      const beyond = Math.max(
+        0,
+        ...clips.filter((clip) => clip.x === 'scroll').map((clip) => box.right - clip.right),
+      );
+      if (beyond > tolerance) {
+        const share = Math.min(beyond, box.width);
+        report(
+          'hidden',
+          el,
+          beyond,
+          `${px(share)} of ${px(box.width)} px of its width only seen by scrolling sideways`,
+        );
+      }
+    }
+  }
+
   // 2b. Something is wider than the panel, field or card it is in.
   const drawn = (el) => {
     const style = getComputedStyle(el);
@@ -313,15 +337,21 @@ globalThis.sizecheck = ({ touch, view }) => {
         const hit = document.elementFromPoint(x + dx, y + dy);
         return hit !== null && (hit === el || el.contains(hit));
       };
+      let half = false;
       const reachOf = (across, down) => {
         let far = 0;
         while (far < touchGood / 2 && hits(across * (far + 1), down * (far + 1))) far += 1;
+        const beyond = document.elementFromPoint(x + across * (far + 1), y + down * (far + 1));
+        const over = beyond?.closest(layers);
+        if (over && !over.contains(el)) half = true;
         return far;
       };
-      return {
+      const area = {
         width: Math.max(wide, reachOf(-1, 0) + reachOf(1, 0)),
         height: Math.max(high, reachOf(0, -1) + reachOf(0, 1)),
       };
+      // Partly behind an open menu: no measure of it.
+      return half ? null : area;
     };
     for (const el of interactive) {
       if (inText(el) || !has(boxOf(el))) continue;
