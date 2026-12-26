@@ -328,4 +328,16 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+
+  /* On a phone the name has a line of its own, the buttons stand below. */
+  @media (max-width: 480px) {
+    .members li {
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .members .name {
+      flex-basis: 100%;
+    }
+  }
 </style>
