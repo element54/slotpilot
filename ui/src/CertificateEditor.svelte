@@ -36,7 +36,7 @@
   } from './lib/api';
   import { choosePackage, type PackageOption } from './lib/packageChoice';
   import { designLogo } from './lib/certificateDesign/render';
-  import { MAX_FIELDS, MAX_FONTS, fieldKinds } from './lib/certificateDesign/validate';
+  import { MAX_FIELDS, MAX_FONTS, fieldKinds, pageSize } from './lib/certificateDesign/validate';
   import {
     MAX_NAME,
     addField,
@@ -498,6 +498,7 @@
   let sampleChoice = $state<SampleChoice>({ kind: 'race', team: false, longName: false });
   const sample = $derived(sampleCertificate(sampleChoice, language, t));
   const detail = $derived(draftDetail(draft));
+  const paper = $derived(pageSize(draft.design.page));
 
   /** Where the logos of printouts are; `null` while not known. */
   let printSettings = $state<PrintSettings | null>(null);
@@ -669,7 +670,11 @@
   {#if !loaded}
     <p class="hint">{t('certificate_designs.editor.loading')}</p>
   {:else}
-    <div class="certificate-editor" bind:this={editorElement}>
+    <div
+      class="certificate-editor"
+      style:--page-ratio={paper.width / paper.height}
+      bind:this={editorElement}
+    >
       <section class="certificate-page" aria-label={t('certificate.canvas.page')}>
         <CertificateCanvas
           design={detail}
@@ -1072,8 +1077,12 @@
   /* The page beside the form where there is room, staying in view while
      the form scrolls. */
   @media (min-width: 1200px) {
+    /* The page takes three fifths, or less where it would not fit the
+       window's height with what stands below it. */
     .certificate-editor {
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      grid-template-columns:
+        minmax(0, min(60%, max(480px, (100vh - 180px) * var(--page-ratio))))
+        minmax(0, 1fr);
     }
 
     .certificate-page {
@@ -1112,7 +1121,12 @@
     gap: 12px 20px;
   }
 
+  .sample label:has(select) {
+    flex: 1 1 12em;
+  }
+
   .sample .check {
+    flex: none;
     flex-direction: row;
     align-items: center;
     gap: 6px;
