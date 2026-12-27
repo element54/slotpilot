@@ -362,7 +362,7 @@
       <section class="card events">
         <h2>
           {t('analysis.events')}
-          <a class="full-log" href={logUrl(resultId)}>{t('analysis.full_log')}</a>
+          <a class="full-log alone" href={logUrl(resultId)}>{t('analysis.full_log')}</a>
         </h2>
         <ul>
           {#each events as event, index (index)}
@@ -408,11 +408,14 @@
     color: var(--muted);
   }
 
+  /* The keys of the lines beside the title, below it where the names are
+     too long for that. */
   header {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     justify-content: space-between;
-    gap: calc(24 * var(--v));
+    gap: calc(12 * var(--v)) calc(24 * var(--v));
   }
 
   .titles {
@@ -434,7 +437,7 @@
   .legend {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    min-width: 0;
     gap: calc(8 * var(--v)) calc(20 * var(--v));
     font-size: calc(15 * var(--v));
     font-weight: 600;
@@ -444,10 +447,10 @@
     display: flex;
     align-items: center;
     gap: calc(8 * var(--v));
-    white-space: nowrap;
   }
 
   .key svg {
+    flex: none;
     width: calc(24 * var(--v));
     height: calc(6 * var(--v));
   }
@@ -468,6 +471,12 @@
 
   .award dl {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A long name on a phone breaks rather than run out of its card. */
+  .award dd {
+    overflow-wrap: anywhere;
+    hyphens: auto;
   }
 
   .chart {
@@ -610,7 +619,9 @@
   }
 
   .stood {
+    display: inline-block;
     font-size: calc(14 * var(--v));
+    line-height: 1.3;
     font-weight: 400;
     color: var(--muted);
   }
