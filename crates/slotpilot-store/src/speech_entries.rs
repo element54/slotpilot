@@ -20,7 +20,7 @@ pub const MAX_SPEECH_ENTRY_ID_CHARS: usize = 40;
 /// seconds.
 pub const FALLBACK_AFTER_S: std::ops::RangeInclusive<u32> = 1..=15;
 /// How long an entry may take unless set otherwise.
-pub const DEFAULT_FALLBACK_AFTER_S: u32 = 3;
+pub const DEFAULT_FALLBACK_AFTER_S: u32 = 5;
 
 /// What the former settings called eSpeak NG among the voices.
 const FORMER_ESPEAK_VOICE: &str = "espeak-ng";

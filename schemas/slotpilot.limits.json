@@ -80,7 +80,7 @@
   "slide_wait_seconds_min": 0,
   "speech_entries": 32,
   "speech_entry_id_chars": 40,
-  "speech_fallback_s_default": 3,
+  "speech_fallback_s_default": 5,
   "speech_fallback_s_max": 15,
   "speech_fallback_s_min": 1,
   "speech_last_entry_s": 15,

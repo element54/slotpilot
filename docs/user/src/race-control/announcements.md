@@ -54,7 +54,7 @@ The column **Status** says how each entry does:
 | paused after errors | It failed or took too long three times in a row, and also when SlotPilot then had it say a short text to check. It is skipped until such a check goes well; SlotPilot repeats it every minute. What the entry spoke before and is still kept comes all the same. |
 | depends on the display | Only the display knows whether its browser can speak. |
 
-**Next entry speaks after (seconds)** is how long an entry may take, 1 to 15 seconds, 3 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.
+**Next entry speaks after (seconds)** is how long an entry may take, 1 to 15 seconds, 5 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.
 
 > **Note:** Without Piper on the service's computer, the next entry simply speaks; you need not delete the entry. Restart SlotPilot after installing Piper or eSpeak NG. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
 

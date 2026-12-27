@@ -42,7 +42,7 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
                 {"id": "espeak-ng", "kind": "espeak-ng", "language": null, "speaks": []},
                 {"id": "browser", "kind": "browser", "language": null, "speaks": null},
             ],
-            "fallback_after_s": 3,
+            "fallback_after_s": 5,
             "muted": [], "short": [], "prepare": true, "output": "auto", "voices": {},
         })
     );
@@ -53,7 +53,7 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
             &[("de".to_owned(), "espeak-ng".to_owned())].into(),
         )
         .1,
-        fallback_after_s: 5,
+        fallback_after_s: 8,
         muted: ["fastest_lap".to_owned()].into(),
         short: ["finished".to_owned()].into(),
         prepare: false,
@@ -72,7 +72,7 @@ fn speech_settings_reach_every_browser_and_survive_a_restart() {
                 {"id": "piper", "kind": "piper", "language": null, "speaks": []},
                 {"id": "espeak-ng", "kind": "espeak-ng", "language": null, "speaks": []},
             ],
-            "fallback_after_s": 5,
+            "fallback_after_s": 8,
             "muted": ["fastest_lap"], "short": ["finished"], "prepare": false,
             "output": "server", "voices": {},
         })

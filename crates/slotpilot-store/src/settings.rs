@@ -834,7 +834,7 @@ mod tests {
         assert_eq!(settings, SpeechSettings::default());
         assert!(settings.speak);
         assert_eq!(settings.entries, default_entries());
-        assert_eq!(settings.fallback_after_s, 3);
+        assert_eq!(settings.fallback_after_s, 5);
         let changed = SpeechSettings {
             speak: false,
             entries: default_entries().split_off(1),
@@ -883,7 +883,7 @@ mod tests {
     #[test]
     fn an_entry_of_an_unknown_kind_costs_only_itself() {
         let settings = speech_stored(
-            r#"{"speak": false, "fallback_after_s": 5, "entries": [
+            r#"{"speak": false, "fallback_after_s": 7, "entries": [
                 {"id": "parrot", "on": true, "language": null, "kind": "parrot"},
                 {"id": "espeak-ng", "on": true, "language": "de", "kind": "espeak-ng"},
                 7
@@ -892,14 +892,21 @@ mod tests {
         let ids: Vec<_> = settings.entries.iter().map(|e| e.id.as_str()).collect();
         assert_eq!(ids, ["espeak-ng"]);
         assert!(!settings.speak);
-        assert_eq!(settings.fallback_after_s, 5);
+        assert_eq!(settings.fallback_after_s, 7);
         // An empty table stays one.
         assert_eq!(speech_stored(r#"{"entries": []}"#).entries, []);
     }
 
     #[test]
+    fn a_time_saved_stays_when_the_default_changes() {
+        // 3 s was the default when tables were first saved.
+        let settings = speech_stored(r#"{"fallback_after_s": 3, "entries": []}"#);
+        assert_eq!(settings.fallback_after_s, 3);
+    }
+
+    #[test]
     fn a_time_out_of_range_is_brought_into_it() {
-        for (stored, seconds) in [("0", 1), ("99", 15), ("-1", 3), ("\"x\"", 3)] {
+        for (stored, seconds) in [("0", 1), ("99", 15), ("-1", 5), ("\"x\"", 5)] {
             let json = format!(r#"{{"fallback_after_s": {stored}}}"#);
             assert_eq!(speech_stored(&json).fallback_after_s, seconds, "{stored}");
         }

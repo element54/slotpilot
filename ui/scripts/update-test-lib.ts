@@ -348,7 +348,7 @@ export function speechProblem(output: FormerOutput, after: unknown): string | nu
   const problems = [
     ...(at(after, 'speak') === wanted.speak ? [] : [`speak ${String(at(after, 'speak'))}`]),
     ...(found === table(wanted.entries) ? [] : [`the table is ${found}`]),
-    ...(seconds === 3 ? [] : [`the next entry speaks after ${String(seconds)} s`]),
+    ...(seconds === 5 ? [] : [`the next entry speaks after ${String(seconds)} s`]),
     ...(lost.length + changed.length === 0
       ? []
       : [`not kept: ${[...lost, ...changed].join(', ')}`]),

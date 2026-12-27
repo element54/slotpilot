@@ -537,7 +537,7 @@ mod tests {
     /// Settings to save: the table `entries` and otherwise the defaults,
     /// without pronunciations.
     fn with_entries(entries: Value) -> Value {
-        json!({"speak": true, "entries": entries, "fallback_after_s": 3, "muted": [],
+        json!({"speak": true, "entries": entries, "fallback_after_s": 5, "muted": [],
                "short": [], "prepare": true, "pronunciations": {}})
     }
 
@@ -560,7 +560,7 @@ mod tests {
             json!({"speak": true,
                    "entries": [piper("piper", None, None), other("espeak-ng", "espeak-ng"),
                                other("browser", "browser")],
-                   "fallback_after_s": 3, "muted": [], "short": [], "prepare": true,
+                   "fallback_after_s": 5, "muted": [], "short": [], "prepare": true,
                    "pronunciations": SpeechSettings::default().pronunciations,
                    "engines": {"piper": true, "espeak": true}, "paused": []})
         );

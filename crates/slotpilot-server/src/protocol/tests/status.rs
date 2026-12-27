@@ -213,7 +213,7 @@ fn writes_the_status() {
                     {"id": "piper-de", "kind": "piper", "language": "de", "speaks": ["de"]},
                     {"id": "browser", "kind": "browser", "language": null, "speaks": null}
                 ],
-                "fallback_after_s": 3,
+                "fallback_after_s": 5,
                 "muted": ["lap_completed"],
                 "short": ["fastest_lap"],
                 "prepare": true,

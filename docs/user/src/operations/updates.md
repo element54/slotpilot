@@ -280,7 +280,7 @@ The muted events, the short forms, the pronunciations and **Prepare announcement
 
 What may sound different:
 
-- **On a slow computer**, such as a Raspberry Pi, the next entry may speak lap times in another voice. An entry now has 3 seconds; before, a display waited up to 15 seconds and nobody else spoke. If that happens often, raise **Next entry speaks after (seconds)**. Announcements prepared ahead are not affected.
+- **On a slow computer**, such as a Raspberry Pi, the next entry may speak lap times in another voice. An entry now has 5 seconds; before, a display waited up to 15 seconds and nobody else spoke. If that happens often, raise **Next entry speaks after (seconds)**. Announcements prepared ahead are not affected.
 - **When Piper or eSpeak NG fails**, the next entry speaks. Before, the display stayed silent.
 - **A voice you install** speaks on open displays at once. Before, they had to be loaded again.
 - **After Off**: 0.3.0 did not keep who had spoken before. Once you switch **Speak announcements** on, the whole table speaks, the browser last. Switch off the entries you do not want.

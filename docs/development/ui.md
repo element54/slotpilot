@@ -103,7 +103,7 @@ Administrators set the speech output for every display on the speech output page
 
 #### Speech table
 
-Who speaks is a table of entries in the order of preference (`speech_entries.rs` in the store): each is Piper (with a voice or the first of the language), eSpeak NG or the browser, for one language or all, on or off. `speak` switches them all off; `fallback_after_s` (1 to 15, default 3) is how long an entry may take before the next one speaks.
+Who speaks is a table of entries in the order of preference (`speech_entries.rs` in the store): each is Piper (with a voice or the first of the language), eSpeak NG or the browser, for one language or all, on or off. `speak` switches them all off; `fallback_after_s` (1 to 15, default 5; a time saved before the default was raised from 3 stays) is how long an entry may take before the next one speaks.
 
 The display goes through the table ([below](#what-a-display-speaks)), as only it knows whether its browser speaks. It asks the service for one entry at a time, `GET /api/speech?entry=<id>` (`SpeechTable::speak` in `speech_table.rs`), and learns from the answer why it should ask the next:
 
@@ -164,7 +164,7 @@ Who speaks it, `EntrySpeaker` in `ui/src/lib/speechEntries.ts` finds out for eac
 - **The last entry that can speak** on this display has 15 s, and the service is told so with `last=1`. Entries after it do not count if they cannot speak here: the browser without speech or paused, or an entry without a voice for the language (`speaks`).
 - An entry without a voice is not asked at all.
 - The answer to a request may be newer than the status: an entry that answered `speech_unavailable` is not asked again for a minute, or until the entries, what they speak or `fallback_after_s` change.
-- No entry begins later than 5 s past the time of one entry (8 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
+- No entry begins later than 5 s past the time of one entry (10 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
 - If the browser allows no sound yet, no entry is to blame: none after it is asked, and nothing is counted. The click that turns sound on also unlocks the browser's speech (`unlockBrowserSpeech`).
 - An announcement that a newer one makes needless gives way until it is heard: also while the browser has been told to speak but has not begun (`onbegin` of `Sound.play`).
 - `EntrySpeaker.clip` gives `null` if nobody can speak on this display. Its `onstep` hears how it went with each entry (`EntryStep`).

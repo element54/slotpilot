@@ -581,7 +581,7 @@ fn the_former_speech_settings_become_the_table() {
             voice: Some("de_DE-kerstin-low".to_owned()),
         };
         assert!(settings.entries.iter().any(|entry| entry.kind == kerstin));
-        assert_eq!(settings.fallback_after_s, 3);
+        assert_eq!(settings.fallback_after_s, 5);
         assert_eq!(settings.muted, ["penalty".to_owned()].into());
         assert_eq!(settings.short, ["finished".to_owned()].into());
         assert!(!settings.prepare);

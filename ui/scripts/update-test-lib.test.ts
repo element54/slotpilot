@@ -137,7 +137,7 @@ describe('the speech settings of the former form', () => {
     return {
       speak,
       entries: entries.map((entry, i) => ({ id: `entry-${i}`, ...entry })),
-      fallback_after_s: 3,
+      fallback_after_s: 5,
       ...{ muted, short, prepare, pronunciations },
       engines: { piper: true, espeak: true },
       paused: [],
