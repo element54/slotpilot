@@ -78,8 +78,12 @@
      that each component's own rules go first. */
 
   .screen {
-    /* One pixel of the 1600 × 900 draft, in the room the footer leaves. */
-    --v: min(100vw / 1600, (100vh - var(--footer)) / 900);
+    /* What the notice and the bar of a replay or the notice of a lost
+       connection take of the window (ViewPage.svelte), as for the views. */
+    --over: calc(var(--room-above, 0px) + var(--room-below, 0px));
+    /* One pixel of the 1600 × 900 draft, in the room these and the footer
+       leave. */
+    --v: min(100vw / 1600, (100vh - var(--footer) - var(--over)) / 900);
     --gold: var(--highlight);
     /* The big place digits: no tile, and no --digit-fg here, so that each
        digit takes its own lane's colour where it is shown (--lane-color is
@@ -91,6 +95,8 @@
     z-index: 4;
     box-sizing: border-box;
     padding: calc(32 * var(--v)) calc(40 * var(--v));
+    padding-top: max(calc(32 * var(--v)), var(--room-above, 0px));
+    padding-bottom: max(calc(32 * var(--v)), var(--room-below, 0px));
     display: flex;
     flex-direction: column;
     gap: calc(24 * var(--v));
@@ -318,7 +324,7 @@
   /* Taller than wide (a phone): the parts stack. */
   @media (orientation: portrait) {
     .screen {
-      --v: min(100vw / 800, 100vh / 1500);
+      --v: min(100vw / 800, (100vh - var(--over)) / 1500);
       overflow-y: auto;
     }
 

@@ -112,6 +112,8 @@
   import {
     heardLog,
     laneChoiceOf,
+    replayBarStays,
+    roomAbove,
     shownDesign,
     shownEntry,
     shownScreen,
@@ -501,6 +503,8 @@
     };
   });
   let overlayHeight = $state(0);
+  /** How far the notice of a lost connection stands from the window's top. */
+  const OFFLINE_TOP = 16;
   /** The start lights the frame shows over the view; `null`: none, or a
    * block of the layout shows them. */
   const frameLights = $derived.by(() => {
@@ -512,30 +516,51 @@
   });
   let lightsPanel = $state<HTMLElement | null>(null);
   let lightsHeight = $state(0);
-  /** What the view leaves free for the lamps and the buttons, as set last. */
-  let room: ViewRoom = { top: 0, bottom: 0 };
-  /** The phone view leaves the buttons' height free at its end, within the
-   * window where it can (PhoneView.svelte); the other views built in end
-   * above the buttons and begin below the lamps of a pause
-   * (`--commands-room`, `--lamps-room`, layoutRoots.css). */
+  let noticePanel = $state<HTMLElement | null>(null);
+  let noticeHeight = $state(0);
+  let offlineHeight = $state(0);
+  let replayBarHeight = $state(0);
+  /** Where the small lamps of a pause and the replay's notice, side by side
+   * at the top of the window, end; 0: neither shows. */
+  let aboveEnd = $state(0);
   $effect(() => {
-    const height = shown.overlay ? overlayHeight : 0;
     const small = frameLights !== null && lightsSize(frameLights) === 'compact';
     // Followed, but read anew below: when the lamps have just become small,
     // this is still the large ones' height.
-    void lightsHeight;
+    void [lightsHeight, noticeHeight];
+    const ends = [small ? lightsPanel : null, noticePanel].map((panel) =>
+      panel ? panel.offsetTop + panel.offsetHeight : 0,
+    );
+    aboveEnd = Math.max(...ends);
+  });
+  /** Whether the display says that its connection is lost, over the view. */
+  const offline = $derived(snapshot !== null && !connection.connected);
+  /** Where it says so: below the lamps and the replay's notice; the phone
+   * view has the lamps above its title and keeps it at the top. */
+  const offlineTop = $derived(
+    Math.max(OFFLINE_TOP, entry.shape === 'phone' ? 0 : roomAbove(aboveEnd)),
+  );
+  /** What the view leaves free at the top and the bottom, as set last. */
+  let room: ViewRoom = { top: 0, bottom: 0 };
+  /** The phone view leaves the height of the buttons or the replay's bar
+   * free at its end, within the window where it can (PhoneView.svelte); the
+   * other views built in end above them and begin below the lamps and the
+   * notices (`--room-below`, `--room-above`, layoutRoots.css). */
+  $effect(() => {
+    const bar = replayBar && replay !== null && replayBarStays(replay) ? replayBarHeight : 0;
+    const height = Math.max(shown.overlay ? overlayHeight : 0, bar);
     room = viewRoom(room, {
-      lampsEnd: small && lightsPanel ? lightsPanel.offsetTop + lightsPanel.offsetHeight : 0,
-      commands: height,
+      above: offline ? offlineTop + offlineHeight : aboveEnd,
+      below: height,
       starting: startUnderWay(snapshot?.start_lights),
     });
     const { style } = document.body;
     style.setProperty('--commands-height', `${height}px`);
-    style.setProperty('--commands-room', `${room.bottom}px`);
-    style.setProperty('--lamps-room', `${room.top}px`);
+    style.setProperty('--room-below', `${room.bottom}px`);
+    style.setProperty('--room-above', `${room.top}px`);
   });
   $effect(() => () => {
-    for (const name of ['--commands-height', '--commands-room', '--lamps-room']) {
+    for (const name of ['--commands-height', '--room-below', '--room-above']) {
       document.body.style.removeProperty(name);
     }
   });
@@ -987,13 +1012,13 @@
 {/if}
 
 {#if replay && !choosing && !preview}
-  <p class="replay-notice" role="status">
+  <p class="replay-notice" role="status" bind:this={noticePanel} bind:offsetHeight={noticeHeight}>
     {replay.paused ? t('replay.notice_paused') : t('replay.notice', { speed: replay.speed })}
   </p>
 {/if}
 
 {#if replayBar && replay}
-  <div class="replay-overlay">
+  <div class="replay-overlay" bind:offsetHeight={replayBarHeight}>
     <ReplayBar
       {replay}
       {send}
@@ -1064,8 +1089,10 @@
   </button>
 {/if}
 
-{#if snapshot && !connection.connected}
-  <p class="offline">{t('connection.lost')}</p>
+{#if offline}
+  <p class="offline" style:top="{offlineTop}px" bind:offsetHeight={offlineHeight}>
+    {t('connection.lost')}
+  </p>
 {/if}
 
 {#if lostShown}
@@ -1157,6 +1184,18 @@
     }
   }
 
+  /* And, but on a phone on its side, below the notice of a replay, which
+     stands below those lamps. */
+  @media (min-height: 501px), (max-width: 599px) {
+    :global(#app:has(> .replay-notice) .phone:not(.as-block)) {
+      padding-top: var(--room-above, 20px);
+    }
+
+    .replay-notice:has(~ .start-lights.slim:not(.big)) {
+      top: calc(min(16px, 3vw) * 3.4 + 18px);
+    }
+  }
+
   :global(.view-host:has(> .phone)) ~ .below-commands {
     display: none;
   }
@@ -1170,7 +1209,7 @@
   }
 
   /* Over the view and the start lights, which a button calls off.
-     `commandsRoom` in lib/views/host.ts knows its distance from below. */
+     `roomBelow` in lib/views/host.ts knows its distance from below. */
   .commands-overlay {
     position: fixed;
     left: 50%;
@@ -1196,6 +1235,7 @@
     z-index: 11;
     margin: 0;
     padding: 8px 16px;
+    white-space: nowrap;
     border-radius: 999px;
     background: var(--paused-bg);
     color: var(--paused-fg);
@@ -1205,7 +1245,19 @@
     pointer-events: none;
   }
 
-  /* As race control's buttons, over everything but the menu. */
+  /* The lamps of a pause beside it, not under it. */
+  .replay-notice:has(~ .start-lights:not(.big, .slim)) {
+    left: calc(50% + 6px);
+    transform: none;
+  }
+
+  .replay-notice ~ .start-lights:not(.big, .slim) {
+    left: calc(50% - 6px);
+    transform: translateX(-100%);
+  }
+
+  /* As race control's buttons, over everything but the menu. `roomBelow`
+     in lib/views/host.ts knows its distance from below. */
   .replay-overlay {
     position: fixed;
     left: 50%;
@@ -1367,7 +1419,6 @@
   .offline {
     position: fixed;
     left: 50%;
-    top: 16px;
     transform: translateX(-50%);
     z-index: 12;
     box-sizing: border-box;

@@ -203,11 +203,7 @@ Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a p
 Where race control's commands show:
 
 - over the view and over the message about the lanes (`overlay`) for views whose `controls` are `overlay` or `phone`;
-  - A view must not have values under them, nor under the small lamps of a pause (`.start-lights`), which the frame shows at the top. It measures both and sets on the page's body `--commands-height` (the buttons' height, for the phone), `--commands-room` and `--lamps-room` (`viewRoom` in `host.ts`: what they take from the window's edge and a gap; 0 while they do not show).
-  - Every root in `layoutRoots.css` has them as its least `padding-bottom` and `padding-top`, so that the eight views made of blocks lie between the lamps and the buttons and their parts shrink into the room left; without them they are as before. `host.test.ts` holds the roots to it. One rule for all: whether a view's head is free in the middle depends on the logo, the title and the weather.
-  - **A start moves nothing.** From the countdown until the green is off (`startUnderWay` in `lib/startLights.ts`), when the lights lie large over the view, the view keeps the room it had, also where the buttons go at green and after a pause; then the room goes. The room comes and goes in a quarter of a second (a transition of the two properties on the body), at once with reduced motion.
-  - In a window up to 800 px high the lamps are smaller and stand in one row.
-  - A layout or a plugin's view out of a package keeps the whole window: the buttons lie over its bottom, the lamps over its top (a block `start-lights` in every variant shows them instead).
+  - A view must not have values under them, nor under what else the frame lays over it ([The room for what lies over a view](#the-room-for-what-lies-over-a-view)).
 - in the footer of the result screens and the slide show, and in the bracket's own;
 - in place of the chaos button's button;
 - for a layout with a block of commands (`block`), in that block, never over it.
@@ -223,6 +219,17 @@ A guard test in `directory.test.ts` keeps the views' names out of the rest of th
   - `viewIds.ts` and `directory.ts`, which give them their names and entries;
   - `builtinViews.ts`, which mounts each through its adapter;
   - `DesignPreview.svelte`, which draws each one's sketch.
+
+### The room for what lies over a view
+
+The frame lays over a view, at the top, the small lamps of a pause (`.start-lights`), the notice of a replay and the notice of a lost connection, and at the bottom race control's buttons or the bar of a replay. It measures them and sets on the page's body `--room-above` and `--room-below` (`viewRoom` in `host.ts`: what they take from the window's edge and a gap; 0 while none shows), and `--commands-height`, the height of the buttons or the bar, for the phone.
+
+- **The views.** Every root in `layoutRoots.css` has them as its least `padding-top` and `padding-bottom`, so that the eight views made of blocks lie between them and their parts shrink into the room left; without them they are as before. The result screens (`ResultFrame`) take them the same way. `host.test.ts` holds both to it. One rule for all: whether a view's head is free in the middle depends on the logo, the title and the weather.
+- **At the top** the lamps and the replay's notice stand side by side, the lost connection below them. On the phone the lamps stand above the title, the replay's notice below them, but not on a phone on its side; the lost connection stays at the top.
+- **The bar of a replay** takes room while it stays (`replayBarStays`): for the display's own replay always, for race control's on every display while it is paused. The bar that only shows while the mouse moves lies over the view, which would jump with every move otherwise.
+- **A start moves nothing.** From the countdown until the green is off (`startUnderWay` in `lib/startLights.ts`), when the lights lie large over the view, the view keeps the room it had, also where the buttons go at green and after a pause; then the room goes. The room comes and goes in a quarter of a second (a transition of the two properties on the body), at once with reduced motion.
+- In a window up to 800 px high the lamps are smaller and stand in one row.
+- A layout or a plugin's view out of a package keeps the whole window: what is at the bottom lies over its bottom, the lamps and notices over its top (a block `start-lights` in every variant shows the lamps instead).
 
 ### The logo
 

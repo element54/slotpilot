@@ -97,35 +97,44 @@ function screenOf(input: ScreenInput): FrameScreen {
   return 'view';
 }
 
-/** How far race control's buttons over a view stand from the window's
- * bottom (`.commands-overlay` in ViewPage.svelte), and the gap a view
- * leaves to them and to the lamps of a pause, in CSS pixels. */
-const COMMANDS_BELOW = 16;
+/** How far race control's buttons and the bar of a replay over a view stand
+ * from the window's bottom (`.commands-overlay` and `.replay-overlay` in
+ * ViewPage.svelte), and the gap a view leaves to them and to what stands at
+ * the top, in CSS pixels. */
+const BELOW = 16;
 const GAP = 8;
 
-/** What a view leaves free at the window's bottom for race control's
- * buttons over it, `height` CSS pixels high; nothing while they do not show
+/** Where something ends, or a second one begins below it, `end` CSS pixels
+ * from the window's top; 0 where nothing stands (`end` 0). */
+export function roomAbove(end: number): number {
+  return end > 0 ? end + GAP : 0;
+}
+
+/** What a view leaves free at the window's bottom for the buttons or the
+ * bar over it, `height` CSS pixels high; nothing while they do not show
  * (`height` 0), so that the view is then as without them. */
-export function commandsRoom(height: number): number {
-  return height > 0 ? COMMANDS_BELOW + height + GAP : 0;
+export function roomBelow(height: number): number {
+  return height > 0 ? BELOW + height + GAP : 0;
 }
 
 /** What a view leaves free of the window for what the frame lays over it,
  * in CSS pixels. */
 export interface ViewRoom {
-  /** At the top for the lamps of a pause. */
+  /** At the top for the lamps of a pause, the notice of a replay and that
+   * of a lost connection. */
   top: number;
-  /** At the bottom for race control's buttons. */
+  /** At the bottom for race control's buttons or the bar of a replay. */
   bottom: number;
 }
 
 /** What the frame lays over a view now. */
 export interface OverView {
-  /** Where the small lamps of a pause end, from the window's top; 0: none
+  /** Where the lowest of what stands at the top ends (the small lamps of a
+   * pause, the notices), from the window's top; 0: nothing. */
+  above: number;
+  /** How high race control's buttons or the bar of a replay are; 0: none
    * show. */
-  lampsEnd: number;
-  /** How high race control's buttons are; 0: none show. */
-  commands: number;
+  below: number;
   /** Whether a start is under way: the lights count down or are green. */
   starting: boolean;
 }
@@ -133,12 +142,22 @@ export interface OverView {
 /** The room a view leaves, `before` the room it left until now. While a
  * start is under way the view stands still, also where the lamps of the
  * pause are gone and the buttons go at green: it keeps the room it has
- * until the lights are off. A view opened in the countdown takes the
- * buttons' as soon as they are measured. */
+ * until the lights are off. A view opened in the countdown takes that of
+ * the buttons and of a replay's notice and bar as soon as they are
+ * measured. */
 export function viewRoom(before: ViewRoom, over: OverView): ViewRoom {
-  const bottom = commandsRoom(over.commands);
-  if (over.starting) return { top: before.top, bottom: before.bottom || bottom };
-  return { top: over.lampsEnd > 0 ? over.lampsEnd + GAP : 0, bottom };
+  const top = roomAbove(over.above);
+  const bottom = roomBelow(over.below);
+  if (over.starting) return { top: before.top || top, bottom: before.bottom || bottom };
+  return { top, bottom };
+}
+
+/** Whether the bar of a replay over a view stays, so that the view leaves
+ * it room: always for the display's own replay, for race control's on every
+ * display while it is paused. The bar that only comes while the mouse moves
+ * lies over the view, which would jump with every move otherwise. */
+export function replayBarStays(replay: { scope: 'own' | 'all'; paused: boolean }): boolean {
+  return replay.scope === 'own' || replay.paused;
 }
 
 /** The lanes a view shows and the frame's choice of them. */
