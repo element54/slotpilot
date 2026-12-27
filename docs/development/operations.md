@@ -237,11 +237,11 @@ The tests run against a server of their own (`FakeGithub`). To try the page by h
 
 ### Keeping the computer awake
 
-While the service is not in setup (`busy`), `keep_awake.rs` (`KeepAwake`, a thread of its own, from the same watcher that tells the tray `busy`) keeps the computer from sleeping through the `keepawake` crate:
+While the service is not in setup (`busy`), `keep_awake.rs` (`KeepAwake`, a thread of its own, from the same watcher that tells the tray `busy`) keeps the computer from sleeping:
 
-- logind idle and sleep inhibitor, else idle only;
-- `SetThreadExecutionState`;
-- a power assertion.
+- Linux: logind's idle and sleep inhibitor, else idle only, asked for through zbus. logind keeps a lock until the file it gave for it is closed, so the connection to the bus is closed at once. `logind_keeps_the_locks_while_they_are_held` (`--ignored`) tries it with the real logind;
+- Windows: `SetThreadExecutionState`, through the `keepawake` crate;
+- macOS: a power assertion, through the same crate.
 
 A refusal is logged once and changes nothing else.
 

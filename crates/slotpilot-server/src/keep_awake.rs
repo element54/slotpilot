@@ -2,11 +2,11 @@
 //! is under way (anything but setup: a run, its start lights, a pause, a
 //! run offered for recovery), so a race is not cut short by the power
 //! settings of a laptop. On Linux a logind inhibitor lock (idle and
-//! sleep), on Windows `SetThreadExecutionState`, on macOS a power
-//! assertion, all through the `keepawake` crate; the display is left to
-//! the browsers' own wake locks. Where the system refuses (no logind, a
-//! policy that does not allow it), the run goes on and the service only
-//! logs it.
+//! sleep), asked for over D-Bus; on Windows `SetThreadExecutionState` and on
+//! macOS a power assertion, through the `keepawake` crate. The display is
+//! left to the browsers' own wake locks. Where the system refuses (no
+//! logind, a policy that does not allow it), the run goes on and the service
+//! only logs it.
 
 use std::sync::mpsc;
 
@@ -76,16 +76,52 @@ impl KeepAwake {
     }
 }
 
+/// Who keeps the computer awake and why, as the system shows it.
+const WHO: &str = "SlotPilot";
+const WHY: &str = "A race runs in SlotPilot";
+
 /// The system's own way to stay awake: from idling into sleep and, where
 /// the system lets a program, from being put to sleep; the former alone
 /// where only that is allowed.
+///
+/// logind gives a file for each lock and keeps the lock until the file is
+/// closed, so the connection is needed only to ask.
+#[cfg(target_os = "linux")]
+fn system_hold() -> Result<Hold, String> {
+    let locks = zbus::block_on(async {
+        let connection = zbus::Connection::system().await?;
+        let logind = zbus::Proxy::new(
+            &connection,
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+        )
+        .await?;
+        let lock = async |what: &str| -> zbus::Result<zbus::OwnedFd> {
+            logind.call("Inhibit", &(what, WHO, WHY, "block")).await
+        };
+        let mut locks = vec![lock("idle").await?];
+        match lock("sleep").await {
+            Ok(sleep) => locks.push(sleep),
+            Err(error) => tracing::debug!("only kept from idling into sleep: {error}"),
+        }
+        let _ = connection.close().await;
+        Ok(locks)
+    });
+    locks
+        .map(|locks| Box::new(locks) as Hold)
+        .map_err(|error: zbus::Error| error.to_string())
+}
+
+/// The system's own way to stay awake, as on Linux.
+#[cfg(not(target_os = "linux"))]
 fn system_hold() -> Result<Hold, String> {
     let builder = || {
         let mut builder = keepawake::Builder::default();
         builder
             .idle(true)
-            .reason("A race runs in SlotPilot")
-            .app_name("SlotPilot")
+            .reason(WHY)
+            .app_name(WHO)
             .app_reverse_domain("io.github.element54.slotpilot");
         builder
     };
@@ -143,6 +179,46 @@ mod tests {
         awake.set(true);
         until(|| *alive.lock().unwrap() == 1);
         assert_eq!(*asked.lock().unwrap(), 2);
+    }
+
+    /// The locks of this process that logind lists, and what they are for.
+    #[cfg(target_os = "linux")]
+    fn own_locks() -> Vec<String> {
+        type Lock = (String, String, String, String, u32, u32);
+        let locks: Vec<Lock> = zbus::block_on(async {
+            let connection = zbus::Connection::system().await?;
+            let path = "/org/freedesktop/login1";
+            let interface = Some("org.freedesktop.login1.Manager");
+            let answer = connection
+                .call_method(
+                    Some("org.freedesktop.login1"),
+                    path,
+                    interface,
+                    "ListInhibitors",
+                    &(),
+                )
+                .await?;
+            answer.body().deserialize()
+        })
+        .unwrap();
+        let own = locks
+            .into_iter()
+            .filter(|lock| lock.5 == std::process::id());
+        own.map(|(what, who, ..)| format!("{who}: {what}"))
+            .collect()
+    }
+
+    /// Asks the real logind; run with `--ignored`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs logind and a login session"]
+    fn logind_keeps_the_locks_while_they_are_held() {
+        let hold = system_hold().unwrap();
+        let mut locks = own_locks();
+        locks.sort();
+        assert_eq!(locks, ["SlotPilot: idle", "SlotPilot: sleep"]);
+        drop(hold);
+        until(|| own_locks().is_empty());
     }
 
     #[test]

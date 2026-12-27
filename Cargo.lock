@@ -3623,6 +3623,7 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "utoipa-swagger-ui",
+ "zbus 6.9.0",
  "zip",
 ]
 

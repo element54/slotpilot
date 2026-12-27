@@ -29,7 +29,6 @@ axum.workspace = true
 http-body-util.workspace = true
 jsonschema.workspace = true
 getrandom.workspace = true
-keepawake.workspace = true
 qrcode.workspace = true
 regex.workspace = true
 rust-embed.workspace = true
@@ -58,6 +57,13 @@ zip.workspace = true
 # The computer's name, and ending a speech program with its children.
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
+
+# Keeping the computer awake.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+keepawake.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
