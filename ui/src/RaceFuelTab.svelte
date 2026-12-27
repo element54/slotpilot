@@ -166,8 +166,16 @@
       )}
     {:else if row === 'level'}
       <span>{t('profiles.supply.low_from')}</span>
-      {@render shortNumber(t('profiles.fuel_low'), race.fuelLow, (v) => (race.fuelLow = v), 0, 100)}
-      <span class="muted">%</span>
+      <span class="group">
+        {@render shortNumber(
+          t('profiles.fuel_low'),
+          race.fuelLow,
+          (v) => (race.fuelLow = v),
+          0,
+          100,
+        )}
+        <span class="muted">%</span>
+      </span>
     {:else if row === 'pit'}
       <select bind:value={race.fuelRefuel} aria-label={t('profiles.fuel_refuel')}>
         <option value="rate">{t('profiles.fuel_refuel.rate')}</option>
@@ -274,26 +282,30 @@
     )}
   {:else if row === 'level'}
     <span>{t('profiles.supply.worn_below')}</span>
-    {@render shortNumber(
-      t('profiles.tire_worn_level'),
-      race.tireWornLevel,
-      (v) => (race.tireWornLevel = v),
-      0,
-      100,
-    )}
-    <span class="muted">%</span>
+    <span class="group">
+      {@render shortNumber(
+        t('profiles.tire_worn_level'),
+        race.tireWornLevel,
+        (v) => (race.tireWornLevel = v),
+        0,
+        100,
+      )}
+      <span class="muted">%</span>
+    </span>
   {:else if row === 'pit'}
     {#if race.rain}
       <!-- With rain the change time is the rain tab's, with or without wear. -->
       <span class="muted">{t('profiles.supply.change_in_rain')}</span>
     {:else}
       <span>{t('profiles.supply.change_takes')}</span>
-      {@render shortNumber(
-        t('profiles.tire_change'),
-        race.tireChangeS,
-        (v) => (race.tireChangeS = v),
-      )}
-      <span class="muted">{t('penalties.unit_seconds')}</span>
+      <span class="group">
+        {@render shortNumber(
+          t('profiles.tire_change'),
+          race.tireChangeS,
+          (v) => (race.tireChangeS = v),
+        )}
+        <span class="muted">{t('penalties.unit_seconds')}</span>
+      </span>
     {/if}
   {:else if row === 'consequence'}
     <select bind:value={race.tireWorn} aria-label={t('profiles.tire_worn')}>
@@ -412,13 +424,15 @@
   </legend>
   <div class="inline-fields">
     <span>{t('profiles.pit_counts_from')}</span>
-    {@render shortNumber(
-      t('profiles.pit_min_stand'),
-      race.pitMinStandS,
-      (v) => (race.pitMinStandS = v),
-      0.001,
-    )}
-    <span class="muted">{t('penalties.unit_seconds')}</span>
+    <span class="group">
+      {@render shortNumber(
+        t('profiles.pit_min_stand'),
+        race.pitMinStandS,
+        (v) => (race.pitMinStandS = v),
+        0.001,
+      )}
+      <span class="muted">{t('penalties.unit_seconds')}</span>
+    </span>
   </div>
   <div class="inline-fields">
     <label class="check">
