@@ -245,6 +245,12 @@
 {/snippet}
 
 <style>
+  /* A photo has no line of text to stand on: the lane and the car are level
+     with its middle, as the name is. */
+  tr:has(.shown) > td {
+    vertical-align: middle;
+  }
+
   .shown {
     display: flex;
     align-items: center;

@@ -142,7 +142,7 @@
   <section class="panel wide evening">
     <h2 class="section-head">
       <MoonStar />
-      <a href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>
+      <a class="alone" href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>
         {evening.name}
       </a>{#if mayManage && inSetup}<HelpTip {t} text={t('evening.setup_hint')} />{/if}
     </h2>
