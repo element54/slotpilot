@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitHeight, fitPlan } from './fit';
+import { fitHeight, fitLargest, fitPlan } from './fit';
 
 describe('fitting a line of print', () => {
   it('keeps the size of a line that fits', () => {
@@ -115,5 +115,65 @@ describe('fitting cards into a height', () => {
 
   it('leaves no boxes alone', () => {
     expect(fitHeight([])).toBe(1);
+  });
+});
+
+describe('fitting one element by itself', () => {
+  /** An element 100 wide and `available` high with a line 20 high at full
+   * size above words `words` wide, which wrap into lines 10 high. */
+  function cell(available: number, words: number[], longest = 0) {
+    let fit = 1;
+    return {
+      get fit() {
+        return fit;
+      },
+      get scrollHeight() {
+        let lines = words.length > 0 ? 1 : 0;
+        let used = 0;
+        for (const word of words) {
+          if (used + word * fit > 100) {
+            lines++;
+            used = 0;
+          }
+          used += word * fit;
+        }
+        return Math.ceil((20 + 10 * lines) * fit);
+      },
+      clientHeight: available,
+      get scrollWidth() {
+        return Math.max(100, Math.ceil(longest * fit));
+      },
+      clientWidth: 100,
+      style: {
+        setProperty(_: string, value: string) {
+          fit = Number(value);
+        },
+      },
+    };
+  }
+
+  it('keeps the size of what fits', () => {
+    const fits = cell(40, [60, 60]);
+    expect(fitLargest(fits)).toBe(1);
+    expect(fits.fit).toBe(1);
+  });
+
+  it('takes the largest share it fits in at, where lines no longer wrap', () => {
+    // 40 high at full size, but its words fit one line from 0.83 on.
+    const low = cell(24, [60, 60]);
+    expect(fitLargest(low)).toBeGreaterThan(0.75);
+    expect(low.scrollHeight).toBeLessThanOrEqual(25);
+    expect(low.fit).toBeLessThanOrEqual(0.84);
+  });
+
+  it('makes a line too wide for it smaller too', () => {
+    const wide = cell(40, [], 160);
+    fitLargest(wide);
+    expect(wide.scrollWidth).toBeLessThanOrEqual(101);
+    expect(wide.fit).toBeGreaterThan(0.58);
+  });
+
+  it('never goes below the smallest share', () => {
+    expect(fitLargest(cell(2, [60]), 0.3)).toBe(0.3);
   });
 });

@@ -4,7 +4,11 @@
   // lap colours below. Sizes follow the 1280 × 800 draft of the tower and
   // scale with `--v`; the columns are worked out for its area (lib/views/
   // tower.ts), in the tower the window, as the tower's root fills it. Rows
-  // shrink to fit 8 lanes, and more than 8 get dense rows (`denseRows`).
+  // shrink to fit 8 lanes, and more than 8 get dense rows (`denseRows`);
+  // all are as high as the highest needs, and where the board has no room
+  // for that, a gap with the notes below it and the tank with the tires get
+  // smaller by themselves (`fitAlone`) instead of being cut off, as does a
+  // word beside the tires that has no room.
   // Fewer rows grow to fill the board, and what they show with them as far
   // as the columns have room (`rowSizes`: `--grow`, and `--r` for the
   // values, `--n` for the name, the place and the lane). The block
@@ -15,6 +19,7 @@
   import FuelBar from '../../FuelBar.svelte';
   import TireBar from '../../TireBar.svelte';
   import WeatherBanner from '../../WeatherBanner.svelte';
+  import { fitAlone } from '../../lib/fit';
   import { formatLapTime } from '../../lib/format';
   import { penaltyBadges } from '../../lib/penalties';
   import { pitBadge } from '../../lib/pits';
@@ -175,22 +180,24 @@
           <span class="mono muted">{speeds ? formatSpeed(speeds.last) : ''}</span>
         {/if}
         {#if race}
-          <span class="mono muted">
+          <span class="mono muted fitted" use:fitAlone>
             {entry.consistency ? spreadText(entry.consistency) : gapLabel(entry.gap, t) || '–'}
-            {#if entry.penalty_ms > 0}
-              <span class="penalty">
-                {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
-              </span>
-            {/if}
-            {#each penaltyBadges(entry, t) as badge (badge)}
-              <span class="penalty">{badge}</span>
-            {/each}
-            {#if pitBadge(entry, t)}
-              <span class="pits">{pitBadge(entry, t)}</span>
-            {/if}
-            {#if changeBadge(entry, t)}
-              <span class="pits">{changeBadge(entry, t)}</span>
-            {/if}
+            <span class="notes">
+              {#if entry.penalty_ms > 0}
+                <span class="penalty">
+                  {t('standing.penalty', { time: formatLapTime(entry.penalty_ms) })}
+                </span>
+              {/if}
+              {#each penaltyBadges(entry, t) as badge (badge)}
+                <span class="penalty">{badge}</span>
+              {/each}
+              {#if pitBadge(entry, t)}
+                <span class="pits">{pitBadge(entry, t)}</span>
+              {/if}
+              {#if changeBadge(entry, t)}
+                <span class="pits">{changeBadge(entry, t)}</span>
+              {/if}
+            </span>
           </span>
         {/if}
         {#if withInterval}
@@ -201,7 +208,7 @@
           </span>
         {/if}
         {#if withFuel}
-          <span class="tank">
+          <span class="tank fitted" use:fitAlone>
             {#if raceMark(entry) && dense}
               <FinishMark mark={raceMark(entry) ?? undefined} {t} />
             {:else if start && dense}
@@ -284,27 +291,53 @@
     padding: 0 calc(16 * var(--v));
   }
 
-  .tank {
+  /* A cell of several lines, as high as its row; where they have no room,
+     they are drawn smaller (`fitAlone` sets --fit). */
+  .fitted {
+    --s: calc(var(--fit, 1) * var(--r));
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    gap: calc(2 * var(--r));
-    font-size: calc(14 * var(--r));
-    --fuel-bar-height: calc(8 * var(--r));
+    justify-content: safe center;
+    font-size: calc(1em * var(--fit, 1));
+  }
+
+  .tank {
+    gap: calc(2 * var(--s));
+    font-size: calc(14 * var(--s));
+    --fuel-bar-height: calc(8 * var(--s));
     /* Room for a word beside the percent. */
     --fuel-bar-min: 1.5em;
     white-space: nowrap;
   }
 
+  /* Side by side where they fit, if the rows are low: more than eight
+     lanes, or a low window. */
+  .rows.dense .notes {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 1ch;
+  }
+
+  @media (max-height: 800px) {
+    .notes {
+      display: flex;
+      flex-wrap: wrap;
+      column-gap: 1ch;
+    }
+  }
+
   .penalty {
     display: block;
-    font-size: calc(12 * var(--r));
+    font-size: calc(12 * var(--s));
     color: var(--highlight);
   }
 
   .pits {
     display: block;
-    font-size: calc(12 * var(--r));
+    font-size: calc(12 * var(--s));
     color: var(--muted);
   }
 
@@ -316,9 +349,11 @@
     text-transform: uppercase;
   }
 
+  /* All rows as high as the highest needs, and lower together where the
+     board has no room for that. */
   .rows {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
     gap: calc(12 * var(--v));
     min-height: 0;
     flex-shrink: 1;
@@ -326,11 +361,12 @@
 
   .rows .row {
     position: relative;
-    flex: 0 1 calc(84 * var(--grow) * var(--v));
-    min-height: calc(40 * var(--v));
+    --row: calc(84 * var(--grow) * var(--v));
+    grid-template-rows: minmax(0, 1fr);
     /* The values a little above the middle: room for the finish mark. */
     box-sizing: border-box;
-    padding-bottom: calc(10 * var(--v));
+    --below: calc(10 * var(--v));
+    padding-bottom: var(--below);
     background: var(--surface);
     border-radius: calc(10 * var(--v));
     font-size: calc(20 * var(--r));
@@ -356,9 +392,8 @@
   }
 
   .rows.dense .row {
-    flex-basis: calc(40 * var(--v));
-    min-height: calc(24 * var(--v));
-    padding-bottom: 0;
+    --row: calc(40 * var(--v));
+    --below: 0px;
     --finish-size: calc(13 * var(--v));
     border-radius: calc(6 * var(--v));
     font-size: calc(15 * var(--v));
@@ -379,8 +414,17 @@
   }
 
   .position {
+    align-self: stretch;
+    display: flex;
+    align-items: center;
     font-size: calc(28 * var(--n));
     font-weight: 700;
+  }
+
+  /* Makes the row as high as the draft has it, where there is room. */
+  .rows .position::before {
+    content: '';
+    height: calc(var(--row) - var(--below));
   }
 
   /* The leader, in the colour a theme may give position 1. */
@@ -394,6 +438,7 @@
     justify-content: center;
     width: calc(36 * var(--n));
     height: calc(36 * var(--n));
+    max-height: 100%;
     border-radius: calc(8 * var(--n));
     background: var(--lane-color);
     color: var(--on-lane);

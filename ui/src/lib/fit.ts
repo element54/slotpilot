@@ -146,10 +146,42 @@ export function fitHeight(boxes: readonly FitBox[], min = 0.3): number {
   return share;
 }
 
+/** How often `fitLargest` halves the range the share is in: to about a
+ * fiftieth of the full size. */
+const HALVINGS = 5;
+
+/** What `fitLargest` measures too: an element's widths. */
+export interface FitArea extends FitBox {
+  readonly scrollWidth: number;
+  readonly clientWidth: number;
+}
+
+/** Fits the content of `box` into its height and its width at the largest
+ * share of the full size it fits in at, at least `min`, and sets `--fit` on
+ * it to that; 1 if it fits as it is. Gives the share. Unlike `fitHeight` it
+ * tries shares between, as lines that wrap at the full size may not at a
+ * smaller one, which then need not be as small as the first measuring says. */
+export function fitLargest(box: FitArea, min = 0.3): number {
+  const fits = (share: number) => {
+    setFit([box], share);
+    return box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1;
+  };
+  if (fits(1)) return 1;
+  let share = min;
+  let tooLarge = 1;
+  for (let i = 0; i < HALVINGS; i++) {
+    const middle = (share + tooLarge) / 2;
+    if (fits(middle)) share = middle;
+    else tooLarge = middle;
+  }
+  setFit([box], share);
+  return share;
+}
+
 /** The elements that `fitCards` fits at one share, e.g. the card columns
  * of all lanes of a view. */
 export class FitGroup {
-  readonly #min: number;
+  readonly #fit: (nodes: HTMLElement[]) => void;
   readonly #nodes = new Map<HTMLElement, { width: number; height: number }>();
   readonly #resized =
     typeof ResizeObserver === 'undefined'
@@ -170,8 +202,8 @@ export class FitGroup {
       ? undefined
       : new MutationObserver(() => this.measure());
 
-  constructor(min = 0.3) {
-    this.#min = min;
+  constructor(fit: (nodes: HTMLElement[]) => void = (nodes) => fitHeight(nodes)) {
+    this.#fit = fit;
     const fonts = typeof document === 'undefined' ? undefined : document.fonts;
     void fonts?.ready.then(() => this.measure());
   }
@@ -197,7 +229,7 @@ export class FitGroup {
 
   measure() {
     const nodes = [...this.#nodes.keys()];
-    fitHeight(nodes, this.#min);
+    this.#fit(nodes);
     for (const node of nodes) {
       this.#nodes.set(node, { width: node.clientWidth, height: node.clientHeight });
     }
@@ -224,4 +256,12 @@ export function fitCards(node: HTMLElement, group: FitGroup) {
       current.remove(node);
     },
   };
+}
+
+/** A Svelte action: keeps the content of the element in its height and
+ * width by itself (`fitLargest`), e.g. one cell of a table's row, measured
+ * again as `fitCards` does. */
+export function fitAlone(node: HTMLElement) {
+  const group = new FitGroup((nodes) => nodes.forEach((each) => fitLargest(each)));
+  return { destroy: fitCards(node, group).destroy };
 }
