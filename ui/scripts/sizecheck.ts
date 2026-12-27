@@ -50,6 +50,7 @@ import {
 import { drive, RaceWatch, type Car, type DriveOptions } from './race.ts';
 import { activityYear } from './screenshotActivity.ts';
 import {
+  crowds,
   fillPath,
   mergeFindings,
   pageNumbers,
@@ -61,6 +62,7 @@ import {
   shotsOf,
   sizeName,
   tells,
+  tucked,
   type Failed,
   type Measured,
   type Phase,
@@ -491,6 +493,8 @@ async function take(page: Page, folder: string, shot: Shot): Promise<Measured> {
   await page.evaluate(
     `globalThis.sizecheckReach = ${reach.toString()};
      globalThis.sizecheckTells = ${tells.toString()};
+     globalThis.sizecheckTucked = ${tucked.toString()};
+     globalThis.sizecheckCrowds = ${crowds.toString()};
      globalThis.sizecheckNumbers = ${JSON.stringify(pageNumbers)};
      ${checkScript}`,
   );

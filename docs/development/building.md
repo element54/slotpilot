@@ -305,7 +305,7 @@ pnpm sizecheck <folder> B,A    # only the pages of these tiers, in this order
 
 A new page of the menu needs an entry in `pageSpecs`, with its states (a form, a tab, a moment of a race); a test fails until it has one. A new built-in race view is in tier D by itself. Views and layouts out of extension packages are left out.
 
-**A run** builds the UI and the service's debug binary (or takes `SLOTPILOT_SERVER_BINARY`) and starts the service as `pnpm viewshots` does, with a fresh data folder. Before it creates an administrator it takes the page of a new installation. It seeds a club with long names, races on six lanes, a race in heats, an evening and a series, then goes through the phases of a race, from setup over the start lights to the finish, and takes the pages that belong to each. The pages are in German, whose texts are longer, and in the light colour scheme. `SLOTPILOT_SIZECHECK_JOBS` says how many pages are open at the same time (4); tiers B and A take about ten minutes.
+**A run** builds the UI and the service's debug binary (or takes `SLOTPILOT_SERVER_BINARY`) and starts the service as `pnpm viewshots` does, with a fresh data folder. Before it creates an administrator it takes the page of a new installation. It seeds a club with long names, races on six lanes, a race in heats, an evening and a series, then goes through the phases of a race, from setup over the start lights to the finish, and takes the pages that belong to each. The race views are also taken in a replay of their own, while racing and at its end. The pages are in German, whose texts are longer, and in the light colour scheme. `SLOTPILOT_SIZECHECK_JOBS` says how many pages are open at the same time (4); tiers B and A take about ten minutes.
 
 **The folder** gets, for each page, state and size, the window as a picture (`<tier>_<page>_<number>-<state>_<size>.png`) and, if the page scrolls, the whole page (`…_full.png`), and the findings as `report.md` to read and `report.json`. The same finding at several states and sizes is one line. The same finding in other severities is a line of its own. Findings do not make the command fail: they are for a person to judge, with the picture. A page that could not be taken does, once the others are done; the report lists it.
 
@@ -314,9 +314,9 @@ A new page of the menu needs an entry in `pageSpecs`, with its states (a form, a
 - The page scrolls sideways, with the elements that stick out. A table that scrolls in its own container is fine.
 - On a large screen, a button or field lies out of sight in such a container, as the buttons at the end of a table's rows.
 - Text, controls or pictures lie outside the window where nothing scrolls to them, or are cut off without an ellipsis.
-- Something is wider than the panel, field or card it is in.
+- Something is wider than the panel, field or card it is in; in a race view also text that sticks out of its panel, row or card at any side.
 - A control is covered by something else wherever it is scrolled to, looked up at nine points; in a race view also text under something that stays in place, such as lamps or a button. An empty area there may be covered, and so may a dash or a sign where there is no value (`tells`).
-- A bar that stays in place while the page scrolls takes more than 35 % of the window's height.
+- A bar that stays in place while the page scrolls takes more than 35 % of the window's height (`crowds`; on a page that does not scroll it is in nobody's way).
 - A touch target is smaller than 24×24 pixels (an error) or 44×44 (a hint), at the sizes with touch. A field counts with its label, a link in a table with its row if that opens too; links within a text are left out, and a larger area around a button counts.
 - A race view scrolls.
 

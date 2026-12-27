@@ -1,10 +1,11 @@
 // The checks of `pnpm sizecheck` that run in the page (`sizecheck.ts` puts
 // this file into it): what sticks out, is cut off, covers something else or
 // is small for a finger. `sizecheck(options)` answers the findings
-// (`RawFinding` in `sizecheck-lib.ts`, which judges them). It gets `reach`
-// and the numbers from there: `sizecheckReach`, `sizecheckTells`, `sizecheckNumbers`.
+// (`RawFinding` in `sizecheck-lib.ts`, which judges them). It gets `reach`,
+// `tells`, `tucked`, `crowds` and the numbers from there: `sizecheckReach`,
+// `sizecheckTells`, `sizecheckTucked`, `sizecheckCrowds`, `sizecheckNumbers`.
 
-/* global sizecheckReach, sizecheckTells, sizecheckNumbers */
+/* global sizecheckReach, sizecheckTells, sizecheckTucked, sizecheckCrowds, sizecheckNumbers */
 
 globalThis.sizecheck = ({ touch, view, large }) => {
   const root = document.documentElement;
@@ -55,11 +56,11 @@ globalThis.sizecheck = ({ touch, view, large }) => {
     // parent is; the browser would call it not visible.
     const boxless = style.display === 'contents';
     let is = boxless || el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-    if (is && !boxless && el !== root) {
-      const box = el.getBoundingClientRect();
-      const tiny = box.width <= 1 || box.height <= 1;
-      if (tiny && style.overflow !== 'visible' && style.display !== 'inline') is = false;
-      if (style.clipPath === 'inset(50%)') is = false;
+    if (is && !boxless) {
+      const { width: wide, height: high } = el.getBoundingClientRect();
+      const { overflow, display, clipPath } = style;
+      const page = el === root || el === document.body;
+      is = !sizecheckTucked({ page, width: wide, height: high, overflow, display, clipPath });
     }
     if (is && el.parentElement) is = shown(el.parentElement);
     seen.set(el, is);
@@ -278,6 +279,48 @@ globalThis.sizecheck = ({ touch, view, large }) => {
     report('poking', el, more, `${px(more)} px beyond \`${selectorOf(panel)}\``);
   }
 
+  /** Whether `el` or something around it up to `panel` hides what sticks
+   * out at its side. */
+  const cutBeside = (el, panel) => {
+    for (let at = el; at; at = at.parentElement) {
+      if (getComputedStyle(at).overflowX !== 'visible') return true;
+      if (at === panel) return false;
+    }
+    return false;
+  };
+
+  // 2c. In a race view text sticks out of its panel, row or card, also where
+  // the element it is in does not: a page's grow with what is in them, a
+  // view's have their place.
+  if (view) {
+    for (const el of all) {
+      const text = [...el.childNodes].find(
+        (node) => node.nodeType === Node.TEXT_NODE && sizecheckTells(node.data),
+      );
+      if (text === undefined || drawn(el)) continue;
+      let panel = el.parentElement;
+      let placed = getComputedStyle(el).position !== 'static';
+      while (panel && panel !== document.body && !drawn(panel) && !placed) {
+        placed = getComputedStyle(panel).position === 'absolute';
+        panel = panel.parentElement;
+      }
+      if (!panel || panel === document.body || placed) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = range.getBoundingClientRect();
+      const outer = boxOf(panel);
+      if (!has(box)) continue;
+      const beside = Math.max(box.right - outer.right, outer.left - box.left);
+      if (beside > tolerance && !poking.has(el) && !cutBeside(el, panel)) {
+        report('poking', el, beside, `${px(beside)} px beyond \`${selectorOf(panel)}\``);
+      }
+      const more = Math.max(box.bottom - outer.bottom, outer.top - box.top);
+      // The box of a line of text is higher than its letters.
+      if (more <= Math.max(tolerance, box.height * 0.2)) continue;
+      report('poking', el, more, `${px(more)} px above or below \`${selectorOf(panel)}\``);
+    }
+  }
+
   // Bars that stay in place while the page scrolls: how much of the window
   // they leave.
   const layers = '.backdrop, dialog, [role="dialog"], .arm-screen, .menu, .lost-warning';
@@ -286,8 +329,8 @@ globalThis.sizecheck = ({ touch, view, large }) => {
       if (!['sticky', 'fixed'].includes(getComputedStyle(el).position) || el.closest(layers))
         continue;
       const box = boxOf(el);
-      const share = Math.round((100 * box.height) / height);
-      if (box.width > width / 2 && share > 35) {
+      const share = sizecheckCrowds(box, { width, height }, root.scrollHeight);
+      if (share !== null) {
         report('crowding', el, share, `${px(box.height)} px high, ${share} % of the window`);
       }
     }

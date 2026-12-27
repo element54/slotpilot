@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { builtinViewId, builtinViewNames } from '../src/lib/views/viewIds.ts';
 import {
+  crowds,
   fillPath,
   mergeFindings,
   pageSpecs,
@@ -15,6 +16,7 @@ import {
   sizeName,
   sizes,
   tells,
+  tucked,
   tierNames,
   worst,
   type Clip,
@@ -187,6 +189,42 @@ describe('what a covered text tells', () => {
       .filter(({ login }) => login === 'race_control')
       .map(({ during }) => during ?? 'setup');
     expect(phases).toEqual(['setup', 'paused', 'over']);
+  });
+});
+
+describe('what is there to see', () => {
+  const plain = {
+    page: false,
+    width: 1,
+    height: 1,
+    overflow: 'hidden',
+    display: 'block',
+    clipPath: 'none',
+  };
+
+  it('is not text for screen readers only', () => {
+    expect(tucked(plain)).toBe(true);
+    expect(tucked({ ...plain, width: 80, height: 20, clipPath: 'inset(50%)' })).toBe(true);
+    expect(tucked({ ...plain, width: 80, height: 20 })).toBe(false);
+    expect(tucked({ ...plain, overflow: 'visible' })).toBe(false);
+  });
+
+  it('is all of a screen that stands fixed over an empty page', () => {
+    expect(tucked({ ...plain, page: true, width: 1280, height: 0 })).toBe(false);
+  });
+});
+
+describe('what stays in place while a page scrolls', () => {
+  const window = { width: 1000, height: 1000 };
+
+  it('crowds it with more than about a third of its height', () => {
+    expect(crowds({ width: 900, height: 400 }, window, 3000)).toBe(40);
+    expect(crowds({ width: 900, height: 300 }, window, 3000)).toBeNull();
+    expect(crowds({ width: 400, height: 900 }, window, 3000)).toBeNull();
+  });
+
+  it('is in nobody’s way on a page that does not scroll', () => {
+    expect(crowds({ width: 900, height: 600 }, window, 1000)).toBeNull();
   });
 });
 

@@ -120,7 +120,7 @@ export interface State {
   /** Only at sizes of this class. */
   only?: SizeClass;
   /** A race view that is meant to scroll here, e.g. with more lanes than
-   * fit a phone. */
+   * fit a phone, or the winner screen on it. */
   scrolls?: boolean;
 }
 
@@ -220,6 +220,11 @@ const arm = '.arm-screen button';
 const lastRowAction = 'tbody .row-actions > :last-child';
 const phone = viewPath('phone');
 const chaos = viewPath('chaos');
+
+/** A display's own replay of the club race, paused while racing, and at its
+ * end (a replay stops there, however far the link says it stands). */
+const replayed = 'replay={race}&replay_at=20000&replay_paused=on';
+const replayedToEnd = 'replay={race}&replay_at=3600000&replay_paused=on';
 
 /** The views of tier D: all built in but those of tier B. */
 const displayViews = builtinViewNames.filter((view) => view !== 'phone' && view !== 'chaos');
@@ -376,10 +381,14 @@ export const pageSpecs: readonly PageSpec[] = [
     states: [
       { name: 'choose-lanes', path: phone },
       { name: 'no-lane-of-the-track', path: `${phone}?lanes=9` },
-      ...Object.entries(racePhases).flatMap(([name, during]): State[] => [
-        { name: `${name}-lane-1`, path: `${phone}?lanes=1`, during },
-        { name: `${name}-lane-1-race-control`, path: `${phone}?lanes=1`, login: marshal, during },
-      ]),
+      ...Object.entries(racePhases).flatMap(([name, during]): State[] => {
+        // The winner screen on a phone: its list scrolls above the buttons.
+        const shown = { path: `${phone}?lanes=1`, during, scrolls: during === 'over' };
+        return [
+          { name: `${name}-lane-1`, ...shown },
+          { name: `${name}-lane-1-race-control`, ...shown, login: marshal },
+        ];
+      }),
       {
         name: 'running-lane-1-chosen',
         path: phone,
@@ -395,7 +404,13 @@ export const pageSpecs: readonly PageSpec[] = [
         scrolls: true,
       },
       { name: 'running-touched', path: `${phone}?lanes=1`, during: 'running', touched: true },
-      { name: 'finished-all-lanes', path: `${phone}?lanes=1,2,3,4,5,6`, during: 'over' },
+      {
+        name: 'finished-all-lanes',
+        path: `${phone}?lanes=1,2,3,4,5,6`,
+        during: 'over',
+        scrolls: true,
+      },
+      { name: 'replay-lane-1', path: `${phone}?lanes=1&${replayed}` },
       { name: 'between-heats-lane-1', path: `${phone}?lanes=1`, during: 'between_heats' },
     ],
   },
@@ -551,6 +566,13 @@ export const pageSpecs: readonly PageSpec[] = [
         during: 'over',
       },
       { name: 'between-heats', path: viewPath(view), during: 'between_heats' },
+      // The bracket shows no single run, so no replay on its display alone.
+      ...(view === 'bracket'
+        ? []
+        : [
+            { name: 'replay', path: `${viewPath(view)}?${replayed}` },
+            { name: 'replay-finished', path: `${viewPath(view)}?${replayedToEnd}` },
+          ]),
     ],
   })),
   {
@@ -632,7 +654,7 @@ export type Check = (typeof checkNames)[number];
 
 export const checkTitles: Record<Check, string> = {
   sideways: 'The page scrolls sideways',
-  poking: 'Wider than the panel it is in',
+  poking: 'Sticks out of the panel it is in',
   unreachable: 'Outside the window, out of reach',
   clipped: 'Cut off without an ellipsis',
   hidden: 'A control out of sight in something that scrolls sideways',
@@ -699,6 +721,40 @@ export interface Clip extends Box {
  * page, so it uses nothing of this module. */
 export function tells(text: string): boolean {
   return /[\p{L}\p{N}]/u.test(text);
+}
+
+/** Whether an element, by its box and style, is text for screen readers
+ * only: shrunk to a pixel with the rest cut off. Never the page's body
+ * (`page`), which has no height of its own under a screen that stands fixed
+ * over it, such as the winner screen. Runs in the page, so it uses nothing
+ * of this module. */
+export function tucked(el: {
+  page: boolean;
+  width: number;
+  height: number;
+  overflow: string;
+  display: string;
+  clipPath: string;
+}): boolean {
+  if (el.page) return false;
+  const tiny = el.width <= 1 || el.height <= 1;
+  return (
+    (tiny && el.overflow !== 'visible' && el.display !== 'inline') || el.clipPath === 'inset(50%)'
+  );
+}
+
+/** The share of the window's height, in percent, that something takes which
+ * stays in place while the page scrolls; `null` where that leaves enough, it
+ * takes up to half of the width, or the page does not scroll at all. Runs in
+ * the page, so it uses nothing of this module. */
+export function crowds(
+  box: { width: number; height: number },
+  window: { width: number; height: number },
+  pageHeight: number,
+): number | null {
+  if (pageHeight <= window.height + 1 || box.width <= window.width / 2) return null;
+  const share = Math.round((100 * box.height) / window.height);
+  return share > 35 ? share : null;
 }
 
 /** How much of `box` can never be seen, in pixels: `cutX` and `cutY` cut
