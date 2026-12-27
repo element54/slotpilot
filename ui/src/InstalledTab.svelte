@@ -228,7 +228,7 @@
     {#if column.id === 'name'}
       <strong>{nameOf(extension)}</strong>
       {#if extension.name !== null}
-        <span class="cell-detail"><code>{extension.id}</code></span>
+        <span class="cell-detail id"><code>{extension.id}</code></span>
       {/if}
     {:else if column.id === 'version'}
       {extension.version ?? ''}
@@ -389,6 +389,11 @@
   .package-panel h4,
   .package-panel p {
     margin: 0;
+  }
+
+  /* An id breaks anywhere, but not into pieces of a few letters. */
+  .id {
+    min-width: 11em;
   }
 
   .package-panel code {

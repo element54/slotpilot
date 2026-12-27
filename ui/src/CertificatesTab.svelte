@@ -349,6 +349,7 @@
   .certificate-preview {
     width: 340px;
     min-width: 0;
+    max-width: 100%;
     margin-inline: 0;
   }
 

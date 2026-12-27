@@ -457,6 +457,7 @@
 
   /* The columns line up from one group to the next. */
   .theme-group :global(table) {
+    min-width: 30em;
     table-layout: fixed;
   }
 

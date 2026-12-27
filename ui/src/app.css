@@ -966,6 +966,11 @@ dl.facts dd {
   overflow-wrap: anywhere;
 }
 
+/* A number among them stands below the other values, not at the end. */
+dl.facts dd.num {
+  text-align: start;
+}
+
 /* Values with badges or buttons beside them (state, connect), in a row. */
 dl.facts.flow dd {
   display: flex;

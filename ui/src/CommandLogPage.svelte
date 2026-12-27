@@ -148,12 +148,14 @@
         {actionText(command, t)}
       {:else if column.id === 'run'}
         {@const run = commandRun(command.run, t)}
-        {#if command.run.result !== null && !deleted.has(command.run.result)}
-          <a href={pageUrl('results', { kind: 'view', id: String(command.run.result) })}>{run}</a>
-        {:else}
-          {run}
-        {/if}
-        <div class="muted">{place(entry)}</div>
+        <div class="run">
+          {#if command.run.result !== null && !deleted.has(command.run.result)}
+            <a href={pageUrl('results', { kind: 'view', id: String(command.run.result) })}>{run}</a>
+          {:else}
+            {run}
+          {/if}
+          <div class="muted">{place(entry)}</div>
+        </div>
       {:else if column.id === 'subject'}
         {commandSubject(command, t)}
       {:else}
@@ -174,5 +176,10 @@
 <style>
   .when {
     white-space: nowrap;
+  }
+
+  /* The longest value: rather than one word a line, the table scrolls. */
+  .run {
+    min-width: 14em;
   }
 </style>
