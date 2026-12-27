@@ -216,6 +216,8 @@ const wholeMenu = JSON.stringify(
 );
 
 const arm = '.arm-screen button';
+/** The last button of a table's first row that has any: Delete, as a rule. */
+const lastRowAction = 'tbody .row-actions > :last-child';
 const phone = viewPath('phone');
 const chaos = viewPath('chaos');
 
@@ -324,7 +326,14 @@ export const pageSpecs: readonly PageSpec[] = [
     ],
   },
   { tier: 'A', page: 'log', states: [{ name: 'race', path: '/log?result={race}' }] },
-  { tier: 'A', page: 'drivers', states: listPage('/drivers', '{driver}', marshal) },
+  {
+    tier: 'A',
+    page: 'drivers',
+    states: [
+      ...listPage('/drivers', '{driver}', marshal),
+      { name: 'delete-question', path: '/drivers', login: marshal, click: [lastRowAction] },
+    ],
+  },
   { tier: 'A', page: 'teams', states: listPage('/teams', '{team}', marshal) },
   { tier: 'A', page: 'cars', states: listPage('/cars', '{car}', marshal) },
   {
@@ -484,6 +493,7 @@ export const pageSpecs: readonly PageSpec[] = [
   adminPage('api_tokens', '/api-tokens', [{ name: 'new', path: '/api-tokens/new', login: admin }]),
   adminPage('extensions', '/extensions/installed', [
     { name: 'themes', path: '/extensions/themes', login: admin },
+    { name: 'themes-preview', path: '/extensions/themes', login: admin, click: [lastRowAction] },
     { name: 'themes-new', path: '/extensions/themes/new', login: admin },
     { name: 'certificates', path: '/extensions/certificates', login: admin },
     { name: 'certificates-new', path: '/extensions/certificates/new', login: admin },
@@ -499,7 +509,9 @@ export const pageSpecs: readonly PageSpec[] = [
   adminPage('data_import', '/data-import', [
     { name: 'new', path: '/data-import/new', login: admin },
   ]),
-  adminPage('service', '/service'),
+  adminPage('service', '/service', [
+    { name: 'stop-question', path: '/service', login: admin, click: ['.buttons button.danger'] },
+  ]),
   adminPage('login_settings', '/login-settings'),
   adminPage('browser_settings', '/browser-settings'),
   adminPage('network_settings', '/network-settings'),
