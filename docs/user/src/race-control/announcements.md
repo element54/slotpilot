@@ -56,6 +56,8 @@ The column **Status** says how each entry does:
 
 **Next entry speaks after (seconds)** is how long an entry may take, 1 to 15 seconds, 5 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.
 
+The first three entries that can speak on a display always have their turn, so with 5 seconds the third speaks after about 10 seconds if the two before it are too slow. An entry after them speaks only if those before it failed early enough: a late announcement is worse than none.
+
 > **Note:** Without Piper on the service's computer, the next entry simply speaks; you need not delete the entry. Restart SlotPilot after installing Piper or eSpeak NG. Set `SLOTPILOT_PIPER` or `SLOTPILOT_ESPEAK` if they are installed but not found (see [Running the service in a console](../operations/service-and-tray.md#running-the-service-in-a-console)).
 
 Also on the **General** tab:
@@ -130,6 +132,7 @@ Then it says who spoke. The list below shows each entry of the table: how long i
 | Piper not found, voice missing, no voice installed, skipped: same voice as place 1 | As in the column **Status** on the **General** tab. |
 | only for German, switched off | It is not for the language chosen, or not on. |
 | not asked | An entry before it spoke, or the test ended before its turn. |
+| not asked any more, too late | The entries before it took too long together. The first three always have their turn. |
 
 If the last entry that can speak took longer than **Next entry speaks after (seconds)**, the result says so: a display waits that long only where nobody else can speak.
 

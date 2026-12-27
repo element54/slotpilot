@@ -328,13 +328,30 @@ describe('the time of the entries', () => {
     expect(d.requests[1].signal.aborted).toBe(true);
   });
 
-  it('begins no entry more than 8 s after the first request', async () => {
+  it.each([1, 3, 5, 15])('lets the third entry speak after two that took %i s', async (seconds) => {
+    const d = display();
+    // The answers take their way through the network too.
+    const after = seconds * 1_000 + 900;
+    for (const id of ['piper', 'espeak']) d.answers.set(id, { after, error: failed('timeout') });
+    const settings = table([piper, espeak, browser], { fallback_after_s: seconds });
+    expect(await d.say(settings)).toEqual(['piper timeout', 'espeak timeout', 'browser spoken']);
+    expect(d.log).toEqual([
+      '0 ask piper a',
+      `${after} ask espeak a`,
+      `${2 * after} browser de 15000`,
+      `${2 * after} play browser a`,
+    ]);
+  });
+
+  it('begins no entry later than 5 s past the time of two', async () => {
     const d = display();
     const entries = ['a', 'b', 'c', 'd'].map((id) => entry(id));
-    for (const { id } of entries) d.answers.set(id, { after: 3_000, error: failed('timeout') });
-    expect(await d.say(table(entries))).toEqual(['a timeout', 'b timeout', 'c timeout', 'd late']);
-    d.answers.set('a', { after: 1_900, error: failed('error') });
-    expect((await d.say(table(entries))).at(-1)).toBe('d timeout');
+    const settings = table(entries, { fallback_after_s: 5 });
+    for (const { id } of entries) d.answers.set(id, { after: 5_100, error: failed('timeout') });
+    expect(await d.say(settings)).toEqual(['a timeout', 'b timeout', 'c timeout', 'd late']);
+    // Entries that fail sooner leave time for more.
+    d.answers.set('a', { after: 4_500, error: failed('error') });
+    expect((await d.say(settings)).at(-1)).toBe('d timeout');
   });
 
   it('does not count the time behind other announcements', async () => {
@@ -521,6 +538,37 @@ describe('announcements in the queue', () => {
       '1000 stop browser a',
       '1000 play browser b',
     ]);
+  });
+
+  it('are dropped for a newer one while the entries before the browser time out', async () => {
+    const { d, queue } = setup();
+    const after = 5_100;
+    for (const id of ['piper', 'espeak']) d.answers.set(id, { after, error: failed('timeout') });
+    const settings = table([piper, espeak, browser], { fallback_after_s: 5 });
+    const push = (text: string, tag: string) => queue.push(d.clip(settings, text) as Clip, tag);
+    push('a', 'lap of Anna');
+    push('b', 'lap of Ben');
+    await vi.advanceTimersByTimeAsync(7_000);
+    push('b2', 'lap of Ben');
+    push('a2', 'lap of Anna');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(d.log.filter((line) => line.includes('play'))).toEqual([
+      '17200 play browser b2',
+      '27400 play browser a2',
+    ]);
+    expect(d.done()).not.toContain('ask piper b');
+  });
+
+  it('do not pile up while the entries before the browser time out', async () => {
+    const { d, queue } = setup();
+    const after = 5_100;
+    for (const id of ['piper', 'espeak']) d.answers.set(id, { after, error: failed('timeout') });
+    const settings = table([piper, espeak, browser], { fallback_after_s: 5 });
+    for (let i = 0; i < 9; i++) queue.push(d.clip(settings, `${i}`) as Clip, `event ${i}`);
+    await vi.advanceTimersByTimeAsync(200_000);
+    // The one that was playing and the newest five.
+    const spoken = d.done().filter((line) => line.startsWith('play'));
+    expect(spoken).toEqual([0, 4, 5, 6, 7, 8].map((i) => `play browser ${i}`));
   });
 
   it('go on after the queue was cleared', async () => {

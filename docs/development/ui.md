@@ -164,7 +164,9 @@ Who speaks it, `EntrySpeaker` in `ui/src/lib/speechEntries.ts` finds out for eac
 - **The last entry that can speak** on this display has 15 s, and the service is told so with `last=1`. Entries after it do not count if they cannot speak here: the browser without speech or paused, or an entry without a voice for the language (`speaks`).
 - An entry without a voice is not asked at all.
 - The answer to a request may be newer than the status: an entry that answered `speech_unavailable` is not asked again for a minute, or until the entries, what they speak or `fallback_after_s` change.
-- No entry begins later than 5 s past the time of one entry (10 s with the default) after the first: a late announcement is worse than none. The time behind other announcements does not count.
+- The first three entries that can speak (a paused one does not count) always have their turn, even if the first two use up their time. No entry begins later than 5 s past the time of two entries (15 s with the default, 35 s with 15 s) after the first: a late announcement is worse than none. So a fourth has its turn only if those before it failed sooner.
+  - The time an announcement waits for others once it is ready does not count.
+  - Announcements do not pile up meanwhile: a newer one drops those it makes needless, also the one whose entries are being asked, and of the others at most five wait (`SpeechQueue`).
 - If the browser allows no sound yet, no entry is to blame: none after it is asked, and nothing is counted. The click that turns sound on also unlocks the browser's speech (`unlockBrowserSpeech`).
 - An announcement that a newer one makes needless gives way until it is heard: also while the browser has been told to speak but has not begun (`onbegin` of `Sound.play`).
 - `EntrySpeaker.clip` gives `null` if nobody can speak on this display. Its `onstep` hears how it went with each entry (`EntryStep`).

@@ -12,8 +12,11 @@ import type { Clip, Played, Sound } from './speech';
 /** How long past its time a display waits for the service's answer. After
  * that the network hangs. */
 const ANSWER_MARGIN_MS = 1_000;
-/** How long past the time of one entry a display still begins another: a
- * late announcement is worse than none. */
+/** How many entries may use up their time before another begins: the third
+ * always has its turn. */
+const TRIED_IN_FULL = 2;
+/** How long past the time of those a display still begins another: a late
+ * announcement is worse than none. */
 const LATE_MS = 5_000;
 /** How long an entry without a voice is not asked again. */
 const UNAVAILABLE_MS = 60_000;
@@ -284,7 +287,7 @@ class EntryWalk implements Clip {
   }
 
   async #go() {
-    this.#late = performance.now() + this.#limitMs(false) + LATE_MS;
+    this.#late = performance.now() + TRIED_IN_FULL * this.#limitMs(false) + LATE_MS;
     for (const [index, entry] of this.#entries.entries()) {
       if (this.#stopped) return;
       const last = !this.#entries
