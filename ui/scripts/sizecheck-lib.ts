@@ -443,8 +443,8 @@ export const pageSpecs: readonly PageSpec[] = [
     page: 'race_profiles',
     states: [
       ...listPage('/race-profiles', '{raceProfile}', marshal),
-      ...['race', 'practice', 'meeting', 'fuel', 'rain', 'lights', 'penalties'].map((name) =>
-        tab(name, '/race-profiles/{raceProfile}/edit', 'race', marshal),
+      ...['race', 'practice', 'meeting', 'fuel', 'rain', 'lights', 'penalties', 'changes'].map(
+        (name) => tab(name, '/race-profiles/{raceProfile}/edit', 'race', marshal),
       ),
     ],
   },
@@ -469,7 +469,12 @@ export const pageSpecs: readonly PageSpec[] = [
   {
     tier: 'C',
     page: 'track_profiles',
-    states: listPage('/track-profiles', '{trackProfile}', admin),
+    states: [
+      ...listPage('/track-profiles', '{trackProfile}', admin),
+      ...['devices', 'lanes'].map((name) =>
+        tab(name, '/track-profiles/{trackProfile}/edit', 'track', admin),
+      ),
+    ],
   },
   adminPage('osrp_devices', '/osrp-devices'),
   adminPage('users', '/users', [
@@ -501,7 +506,7 @@ export const pageSpecs: readonly PageSpec[] = [
   adminPage(
     'speech_settings',
     '/speech-settings',
-    ['events', 'voices', 'pronunciation', 'install', 'test'].map((name) =>
+    ['events', 'pronunciation', 'install', 'test'].map((name) =>
       tab(name, '/speech-settings', 'speech', admin),
     ),
   ),
