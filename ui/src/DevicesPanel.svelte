@@ -222,7 +222,7 @@
             </td>
           {/if}
           <td>
-            <div class="row-actions nowrap">
+            <div class="row-actions">
               <IconButton
                 icon={Settings}
                 label={t('profiles.devices.show_settings', { name })}

@@ -201,7 +201,7 @@
         <span class="warning">{stateText(layout)}</span>
       {/if}
     {:else}
-      <div class="row-actions nowrap">
+      <div class="row-actions">
         {#each layoutActions(layout, width, onedit !== undefined) as action (action)}
           {#if action === 'preview'}
             <IconButton

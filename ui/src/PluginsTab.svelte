@@ -217,7 +217,7 @@
         <span class="warning">{stateText(plugin)}</span>
       {/if}
     {:else}
-      <div class="row-actions nowrap">
+      <div class="row-actions">
         {#each pluginActions(plugin, width) as action (action)}
           {#if action === 'settings'}
             <IconButton

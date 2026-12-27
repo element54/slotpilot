@@ -252,7 +252,7 @@
           <span class="warning">{stateText(design)}</span>
         {/if}
       {:else}
-        <div class="row-actions nowrap">
+        <div class="row-actions">
           {#if !design.problem}
             {#if design.own}
               <IconButton

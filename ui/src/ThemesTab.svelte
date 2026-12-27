@@ -280,7 +280,7 @@
                 <span class="state-badge">{t('themes.default')}</span>
               {/if}
             {:else}
-              <div class="row-actions nowrap">
+              <div class="row-actions">
                 <IconButton icon={Eye} label={t('themes.preview')} onclick={() => void open(row)} />
               </div>
             {/if}

@@ -924,6 +924,8 @@ List pages (results, records, statistics, series, race evenings, the event log, 
     - up to 640 px, where the table scrolls anyway, such a text field grows to its whole value with `field-sizing: content`, so a long name is never cut off on a phone.
 - A second line below a cell's value (a device's connection below its kind) is a `.cell-detail`: smaller and muted, and it breaks anywhere, so a long address wraps instead of widening the table.
 - The track profile's lane table instead sizes its selects to the choice made (`field-sizing`), as its longest choices would make it needlessly wide.
+- A row's buttons stand in a `.row-actions` in the last cell. They stay on one line, and from 700 px on in sight at the table's end where the table is wider than its frame.
+- A checkbox or radio button that has a cell for itself (no `label` to tap) is larger with touch.
 - Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
 
 ### Global building blocks

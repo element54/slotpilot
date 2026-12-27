@@ -183,7 +183,7 @@
               </td>
               {#if roster}
                 <td class="act">
-                  <div class="row-actions nowrap">
+                  <div class="row-actions">
                     {#if meeting.order === 'manual'}
                       <IconButton
                         icon={ArrowUp}

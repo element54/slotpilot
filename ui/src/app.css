@@ -629,6 +629,13 @@ a.title:hover {
   dl.facts a:not(.button) {
     padding-block: 4px;
   }
+
+  /* So is a checkbox or radio button that has a cell for itself, with no
+     label to tap. */
+  .table-frame td > input:is([type='checkbox'], [type='radio']) {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 /* A lane's colour as a small dot before its name or number in a table
@@ -1233,6 +1240,7 @@ ul.warning {
 
 /* As wide as its columns need instead of the whole width. */
 .table-frame.fit {
+  box-sizing: border-box;
   align-self: flex-start;
   width: max-content;
   max-width: 100%;
@@ -1489,11 +1497,11 @@ ul.warning {
   color: var(--fuel-empty);
 }
 
-/* Buttons in a row are smaller. */
+/* Buttons in a row are smaller, and stay on one line however narrow the
+   table gets. */
 .table-frame td .row-actions {
   display: flex;
   gap: 6px;
-  flex-wrap: wrap;
   justify-content: end;
 }
 
@@ -1505,11 +1513,6 @@ ul.warning {
     right: 0;
     background: var(--surface);
   }
-}
-
-/* Icon buttons that stay on one line however narrow the table gets. */
-.table-frame td .row-actions.nowrap {
-  flex-wrap: nowrap;
 }
 
 .table-frame td .row-actions button,

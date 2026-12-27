@@ -348,7 +348,7 @@
                       <td>{formatWhen(backup.modified_at, language)}</td>
                       <td class="num">{formatSize(backup.size_bytes, language)}</td>
                       <td>
-                        <div class="row-actions nowrap">
+                        <div class="row-actions">
                           <IconButton
                             icon={Download}
                             label={t('backup.file_download')}

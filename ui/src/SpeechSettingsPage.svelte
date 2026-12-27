@@ -430,7 +430,7 @@
               />
             {:else if column.id === 'place'}
               {@const index = choice?.entries.indexOf(entry) ?? 0}
-              <div class="row-actions nowrap place" data-entry={entry.id} data-column="place">
+              <div class="row-actions place" data-entry={entry.id} data-column="place">
                 <span>{index + 1}</span>
                 <IconButton
                   icon={ArrowUp}
@@ -480,7 +480,7 @@
                 {statusText(status, entry, t, language)}
               </span>
             {:else}
-              <div class="row-actions nowrap" data-entry={entry.id} data-column="actions">
+              <div class="row-actions" data-entry={entry.id} data-column="actions">
                 <IconButton
                   icon={Play}
                   label={t('speech_settings.listen')}
@@ -662,7 +662,7 @@
     width: 4.5rem;
   }
 
-  .place.row-actions.nowrap {
+  .place.row-actions {
     align-items: center;
     justify-content: start;
   }

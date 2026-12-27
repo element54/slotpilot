@@ -637,7 +637,7 @@
           {:else if column.id === 'birth_date'}
             {bornOn(existing)}
           {:else}
-            <div class="row-actions nowrap">
+            <div class="row-actions">
               <ImageUpload
                 {t}
                 compact

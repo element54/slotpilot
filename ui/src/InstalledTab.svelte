@@ -248,7 +248,7 @@
         <span class="warning">{stateText(row)}</span>
       {/if}
     {:else}
-      <div class="row-actions nowrap">
+      <div class="row-actions">
         {#each packageActions(row) as action (action)}
           {#if action === 'details'}
             <IconButton icon={Info} label={t('installed.details')} onclick={() => toggle(row)} />
