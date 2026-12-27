@@ -1049,6 +1049,12 @@ code {
   --field-width: 6em;
 }
 
+/* As wide as its text, not as what is left of the line. */
+.form .inline-fields label {
+  flex: none;
+  max-width: 100%;
+}
+
 /* Fields side by side, level with each other also where one label takes
    more lines; below each other on a phone. */
 .pair {
