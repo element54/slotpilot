@@ -52,6 +52,8 @@
   const ahead = $derived(race && ranked ? carAhead(snapshot.standings, lane) : null);
   const speeds = $derived(lapSpeeds(snapshot, lane, entry, speed));
   const badges = $derived(entry ? penaltyBadges(entry, t) : []);
+  const aheadText = $derived(ahead ? gapLabel(ahead.gap, t) || '–' : '');
+  const leadingText = $derived(ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–');
 </script>
 
 {#snippet rivals()}
@@ -68,16 +70,14 @@
     {:else if race}
       <div class="driver-card-label">{t('cockpit.ahead')}</div>
       {#if ahead}
-        <div class="big mono">{gapLabel(ahead.gap, t) || '–'}</div>
+        <div class="big mono" style:--letters={aheadText.length}>{aheadText}</div>
         <div class="hint">
           {[name(ahead.lane), aheadLane && isDriven(info) ? laneNumber(t, ahead.lane + 1) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>
       {:else}
-        <div class="big">
-          {ranked && entry && entry.laps > 0 ? t('cockpit.leading') : '–'}
-        </div>
+        <div class="big" style:--letters={leadingText.length}>{leadingText}</div>
       {/if}
     {:else}
       <div class="driver-card-label">{t('cockpit.fastest_lap')}</div>
@@ -239,6 +239,13 @@
     --fuel-color: var(--fuel-ok);
     gap: calc(10 * var(--u));
     border: calc(2 * var(--u)) solid transparent;
+    /* In a narrow card the bar takes what the tires' icon leaves. */
+    --fuel-bar-min: 0;
+  }
+
+  /* As large as the bar beside it on a large screen. */
+  .tank :global(.tire-type) {
+    font-size: max(1em, calc(32 * var(--u)));
   }
 
   .tank.fuel-low {
@@ -276,5 +283,15 @@
   /* As high with a hint below as without, so the columns line up. */
   .pair .driver-card {
     min-height: calc(110 * var(--u));
+  }
+
+  /* A long gap ("+1 lap") smaller where half of the column is too narrow for
+     it: the column (100cqw) without the gap and the cards' padding, for
+     letters 0.6 of their size wide. */
+  .pair .driver-card:not(:only-child) .big {
+    font-size: min(
+      var(--card-big),
+      calc((100cqw - 102 * var(--u)) / 2 / (0.6 * var(--letters, 5)))
+    );
   }
 </style>
