@@ -45,7 +45,7 @@ env:
   # Exact versions, so a release is built with what was tried before; raise
   # them by hand (Dependabot only raises the actions).
   NODE_VERSION: "24.24.0"
-  RUST_VERSION: "1.100.1"
+  RUST_VERSION: "1.101.0"
 
 jobs:
   # Whether to build at all: a weekly run is skipped when the packages of

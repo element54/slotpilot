@@ -348,11 +348,11 @@ packaging/build.sh x86_64-unknown-linux-gnu
 
 It takes a Rust target triple. For your own machine, `rustc -vV` prints it as `host:`. It needs `jq`. It refuses to run when `ui/dist/index.html` or `docs/user/book/index.html` is missing, where a plain release build would only warn, and it runs `packaging/check-mdbook.sh` whenever an `mdbook` is on the path.
 
-Releases are built with Rust 1.100.1 (`RUST_VERSION` in `packages.yml`), not the latest stable. To build exactly like CI, use that toolchain:
+Releases are built with Rust 1.101.0 (`RUST_VERSION` in `packages.yml`), not the latest stable. To build exactly like CI, use that toolchain:
 
 ```sh
-rustup toolchain install 1.100.1
-RUSTUP_TOOLCHAIN=1.100.1 packaging/build.sh x86_64-unknown-linux-gnu
+rustup toolchain install 1.101.0
+RUSTUP_TOOLCHAIN=1.101.0 packaging/build.sh x86_64-unknown-linux-gnu
 ```
 
 ### Step 2: the packages

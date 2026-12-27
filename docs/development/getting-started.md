@@ -39,7 +39,7 @@ rustup update stable
 cargo --version
 ```
 
-Releases are built with one fixed version, 1.100.1 (`RUST_VERSION` in `.github/workflows/packages.yml`); see [building.md](building.md).
+Releases are built with one fixed version, 1.101.0 (`RUST_VERSION` in `.github/workflows/packages.yml`); see [building.md](building.md).
 
 You also need a C compiler: a few crates compile C code from bundled sources (SQLite, libdbus for Bluetooth LE on Linux, the cryptography of the voice downloads).
 
