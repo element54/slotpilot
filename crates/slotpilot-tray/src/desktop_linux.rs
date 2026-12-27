@@ -8,9 +8,9 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
+use futures_util::StreamExt;
 use ksni::blocking::{Handle, TrayMethods};
-use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::Value;
+use zbus::{Connection, Proxy, Variant, block_on, fdo};
 
 use crate::desktop::{Desktop, Message, Question};
 use crate::icon::ICONS;
@@ -58,7 +58,7 @@ impl ksni::Tray for Tray {
             }
             for entry in group {
                 let item = entry.item;
-                let activate = Box::new(move |tray: &mut Tray| tray.clicked(item));
+                let activate = Box::new(move |tray: &mut Tray, _token| tray.clicked(item));
                 // An underscore would mark the next letter as a shortcut.
                 let label = entry.label.replace('_', "__");
                 items.push(match entry.checked {
@@ -83,11 +83,11 @@ impl ksni::Tray for Tray {
         items
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         let _ = self.sender.send(Msg::Icon(true));
     }
 
-    fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+    fn tray_unavailable(&self, reason: ksni::Error) -> bool {
         tracing::info!("no tray on this desktop: {reason:?}");
         let _ = self.sender.send(Msg::Icon(false));
         // It may come yet, e.g. with the panel at login.
@@ -180,39 +180,42 @@ fn ask_in_dialog(question: &Question) -> Option<bool> {
 
 const NOTIFICATIONS: &str = "org.freedesktop.Notifications";
 
-fn notifications() -> zbus::Result<Proxy<'static>> {
+async fn notifications() -> zbus::Result<Proxy<'static>> {
     Proxy::new(
-        &Connection::session()?,
+        &Connection::session().await?,
         NOTIFICATIONS,
         "/org/freedesktop/Notifications",
         NOTIFICATIONS,
     )
+    .await
 }
 
 /// Shows a notification, with `actions` as pairs of key and label, and
 /// returns its number.
-fn notify(proxy: &Proxy, title: &str, text: &str, actions: &[&str]) -> zbus::Result<u32> {
-    let mut hints = HashMap::from([("desktop-entry", Value::from("slotpilot-tray"))]);
+async fn notify(proxy: &Proxy<'_>, title: &str, text: &str, actions: &[&str]) -> zbus::Result<u32> {
+    let mut hints = HashMap::from([("desktop-entry", Variant::from("slotpilot-tray"))]);
     // One that asks something stays until it is answered.
     let expires: i32 = if actions.is_empty() {
         -1
     } else {
-        hints.insert("urgency", Value::from(2_u8));
+        hints.insert("urgency", Variant::from(2_u8));
         0
     };
-    proxy.call(
-        "Notify",
-        &(
-            "SlotPilot",
-            0_u32,
-            ICON_NAME,
-            title,
-            text,
-            actions,
-            hints,
-            expires,
-        ),
-    )
+    proxy
+        .call(
+            "Notify",
+            &(
+                "SlotPilot",
+                0_u32,
+                ICON_NAME,
+                title,
+                text,
+                actions,
+                hints,
+                expires,
+            ),
+        )
+        .await
 }
 
 /// How long a question in a notification waits for its answer. Then it
@@ -228,20 +231,21 @@ enum Said {
     Closed(u32),
 }
 
-/// Asks with a notification with buttons.
+/// Asks with a notification with buttons. It waits for the answer outside of
+/// `block_on`: all threads share its runtime, which a waiting one holds up.
 fn ask_in_notification(question: &Question) -> zbus::Result<bool> {
-    let proxy = notifications()?;
-    let can: Vec<String> = proxy.call("GetCapabilities", &())?;
+    let proxy = block_on(notifications())?;
+    let can: Vec<String> = block_on(proxy.call("GetCapabilities", &()))?;
     if !can.iter().any(|can| can == "actions") {
         return Err(zbus::Error::Unsupported);
     }
     // Listens first, so that no answer is missed.
-    let signals = proxy.receive_all_signals()?;
+    let mut signals = block_on(proxy.receive_all_signals())?;
     let (said, heard) = channel();
     // Ends with the next signal after the answer, at the latest the one
     // that the notification closed.
     std::thread::spawn(move || {
-        for signal in signals {
+        while let Some(signal) = block_on(signals.next()) {
             let header = signal.header();
             let body = signal.body();
             let news = match header.member().map(|member| member.as_str()) {
@@ -260,12 +264,12 @@ fn ask_in_notification(question: &Question) -> zbus::Result<bool> {
         }
     });
     let actions = ["yes", &question.yes, "no", &question.no];
-    let id = notify(&proxy, &question.title, &question.text, &actions)?;
+    let id = block_on(notify(&proxy, &question.title, &question.text, &actions))?;
     match answer_of(&heard, id, ANSWER_WAIT) {
         Some(yes) => Ok(yes),
         None => {
             tracing::info!("“{}” was not answered in time: no", question.title);
-            let _: zbus::Result<()> = proxy.call("CloseNotification", &(id,));
+            let _: zbus::Result<()> = block_on(proxy.call("CloseNotification", &(id,)));
             Ok(false)
         }
     }
@@ -346,8 +350,10 @@ impl Desktop for LinuxDesktop {
         self.telling = Some(told);
         // Without a notification service this may take a minute to fail.
         std::thread::spawn(move || {
-            let told = notifications()
-                .and_then(|proxy| notify(&proxy, &message.title, &message.text, &[]));
+            let told = block_on(async {
+                let proxy = notifications().await?;
+                notify(&proxy, &message.title, &message.text, &[]).await
+            });
             if let Err(error) = told {
                 tracing::error!("cannot show a notification: {error}");
             }
@@ -372,25 +378,31 @@ pub fn quit_at_logout(sender: Sender<Msg>) {
         return;
     };
     let watch = move || {
-        let connection = Connection::system()?;
-        let manager = Proxy::new(
-            &connection,
-            "org.freedesktop.login1",
-            "/org/freedesktop/login1",
-            "org.freedesktop.login1.Manager",
-        )?;
-        let path: zbus::zvariant::OwnedObjectPath = manager.call("GetSession", &(&session,))?;
-        let state = || -> zbus::Result<String> {
+        let session = block_on(async {
+            let connection = Connection::system().await?;
+            let manager = Proxy::new(
+                &connection,
+                "org.freedesktop.login1",
+                "/org/freedesktop/login1",
+                "org.freedesktop.login1.Manager",
+            )
+            .await?;
+            let path: zbus::OwnedObjectPath = manager.call("GetSession", &(&session,)).await?;
             Proxy::new(
                 &connection,
                 "org.freedesktop.login1",
-                path.as_ref(),
+                path,
                 "org.freedesktop.DBus.Properties",
-            )?
-            .call("Get", &("org.freedesktop.login1.Session", "State"))
-            .map(|state: zbus::zvariant::OwnedValue| String::try_from(state).unwrap_or_default())
+            )
+            .await
+        })?;
+        let state = async || -> zbus::Result<String> {
+            session
+                .call("Get", &("org.freedesktop.login1.Session", "State"))
+                .await
+                .map(|state: zbus::OwnedVariant| String::try_from(state).unwrap_or_default())
         };
-        while !has_ended(state())? {
+        while !has_ended(block_on(state()))? {
             std::thread::sleep(SESSION_EVERY);
         }
         tracing::info!("the user logged out");
@@ -425,9 +437,8 @@ fn keep_watching(mut watch: impl FnMut() -> zbus::Result<()>, pause: Duration) {
 fn has_ended(state: zbus::Result<String>) -> zbus::Result<bool> {
     match state {
         Ok(state) => Ok(state == "closing"),
-        Err(zbus::Error::MethodError(name, ..)) => {
-            Ok(name.as_str() == "org.freedesktop.DBus.Error.UnknownObject")
-        }
+        Err(zbus::Error::FDO(error)) => Ok(matches!(*error, fdo::Error::UnknownObject(_))),
+        Err(zbus::Error::MethodError(..)) => Ok(false),
         Err(error) => Err(error),
     }
 }
@@ -438,11 +449,11 @@ mod tests {
 
     /// An error with this name as the answer to a call.
     fn refusal(name: &'static str) -> zbus::Error {
-        let call = zbus::message::Message::method_call("/", "Get")
-            .unwrap()
-            .build(&())
+        let call = zbus::Message::method_call("/", "Get").build(&()).unwrap();
+        let answer = zbus::Message::error(&call.header(), name)
+            .build(&("no",))
             .unwrap();
-        zbus::Error::MethodError(name.try_into().unwrap(), None, call)
+        answer.into()
     }
 
     fn question() -> Question {

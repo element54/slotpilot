@@ -100,8 +100,8 @@ keepawake = { version = "0.6", default-features = false }
 # The desktop tray. On Linux StatusNotifierItem over D-Bus in pure Rust, so no
 # GTK or other system library is needed; zbus also asks the notification
 # service and logind.
-ksni = { version = "0.3", default-features = false, features = ["blocking", "tokio"] }
-zbus = { version = "5", default-features = false, features = ["blocking-api", "tokio"] }
+ksni = { version = "0.4", default-features = false, features = ["blocking", "tokio"] }
+zbus = { version = "6.9", default-features = false, features = ["proxy", "tokio"] }
 # On Windows and macOS the native tray icon, the event loop it needs and
 # message boxes.
 tray-icon = { version = "0.28", default-features = false }

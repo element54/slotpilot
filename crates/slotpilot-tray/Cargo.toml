@@ -24,6 +24,7 @@ tracing-subscriber.workspace = true
 signal-hook.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+futures-util.workspace = true
 ksni.workspace = true
 zbus.workspace = true
 
