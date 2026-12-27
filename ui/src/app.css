@@ -1075,6 +1075,25 @@ code {
   }
 }
 
+/* On a very large screen the fields of a form as wide as the page (the
+   profile editors, the speech output) end where they are still easy to
+   take in; its tables use the whole width, and so does a box around one.
+   In :where, so that a field with a smaller limit of its own keeps it; a
+   label around a select only outdoes the 100 % it has further up. */
+:where(.panel.wide) label:has(> select),
+:where(
+  .panel.wide
+    :is(
+      label,
+      .labelled,
+      .combo-labelled,
+      .pair,
+      fieldset:not(.contents, :has(.table-frame:not(.fit) > table))
+    )
+) {
+  max-width: 1200px;
+}
+
 /* A form's fields in two columns; `.full` takes both. */
 .form.field-grid {
   display: grid;

@@ -939,7 +939,7 @@ List pages (results, records, statistics, series, race evenings, the event log, 
 
 Forms and pages share global building blocks in `app.css`; components add only what is their own.
 
-- `.panel.wide` for a panel as wide as the page's content, as on the OSRP devices page and the connector test;
+- `.panel.wide` for a panel as wide as the page's content, as on the OSRP devices page and the connector test: the fields in it (labels, `.pair`, a `fieldset` without a table over the whole width) are at most 1200 px wide and stand at the left, its tables use the whole width;
 - `.form`, `fieldset`, `fieldset.plain` and `fieldset.contents` (no box, only to switch its fields off together), `legend`, `label.check`, `.buttons`, `.muted`, `.hint` (no line longer than about 120 characters), `.num`, `.mono` (also every `code`);
 - `.pair` for fields side by side, level with each other also where one label takes two lines; below each other up to 480 px;
 - `.inline-fields` for words, fields and buttons that read as one line ("Counts from a stop of [1] s", a section of an evening template): a number is `6em` wide, a select as its choices, another field as `--field-width` says, where a form's fields otherwise take the whole width;
@@ -1033,7 +1033,7 @@ Creating and editing show the form instead of the table, always in the editor fr
 
 - its head is the back button ("Back to the list", `backLabel` where a page needs its own) and the heading;
 - its footer is Save (primary, check icon) and Cancel (cross icon);
-- `wide` for the profile editors;
+- `wide` for the profile editors: their tables use the page's whole width, while their fields end at 1200 px, as in every form in a `.panel.wide` (the editors of extensions, the speech output, [Global building blocks](#global-building-blocks));
 - `panel={false}` for a detail view outside a panel (the statistics of a driver, car or team), which then has no footer.
 
 `.panel.editor` and `.editor-head` are in `app.css`. Panels are centred on the page when narrower than it; notices above a form get `over-editor`.
