@@ -400,10 +400,10 @@
     flex: 1;
   }
 
-  /* As large as two lines have room for: beside the fuel bar too, where
-     long names shrink. */
+  /* As large as two lines have room for inside the row's border: beside the
+     fuel bar too, where long names shrink. */
   .side .name {
-    font-size: calc(min(0.46 * var(--row), 25) * var(--v));
+    font-size: calc(min(0.42 * var(--row), 25) * var(--v));
   }
 
   .left-out {
