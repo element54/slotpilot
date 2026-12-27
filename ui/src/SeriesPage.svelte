@@ -568,8 +568,9 @@
           bind:value={input.scheme.participation}
         />
       </label>
-      <div class="buttons">
+      <div class="inline-fields">
         <input
+          class="template-name"
           bind:value={templateName}
           placeholder={t('series.template_name')}
           aria-label={t('series.template_name')}
@@ -1027,6 +1028,11 @@
     flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
+  }
+
+  .template-name {
+    flex: 1 1 14em;
+    min-width: 0;
   }
 
   .templates {

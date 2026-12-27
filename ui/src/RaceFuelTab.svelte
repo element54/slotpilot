@@ -128,7 +128,7 @@
         {t(`profiles.supply.${row}`)}
       </span>
       <div
-        class="supply-cell"
+        class="supply-cell inline-fields"
         class:empty
         class:last
         style:grid-row={index + 2}
@@ -410,7 +410,7 @@
   <legend>
     {t('profiles.pit_stops')}<HelpTip {t} text={t('profiles.pit_stops_hint')} />
   </legend>
-  <div class="pit-line">
+  <div class="inline-fields">
     <span>{t('profiles.pit_counts_from')}</span>
     {@render shortNumber(
       t('profiles.pit_min_stand'),
@@ -420,7 +420,7 @@
     )}
     <span class="muted">{t('penalties.unit_seconds')}</span>
   </div>
-  <div class="pit-line">
+  <div class="inline-fields">
     <label class="check">
       <input type="checkbox" bind:checked={race.pitMaxOn} />
       <span>{t('profiles.pit_max_on')}</span>
@@ -451,7 +451,7 @@
       )}
     {/if}
   </div>
-  <div class="pit-line">
+  <div class="inline-fields">
     <label class="check">
       <input type="checkbox" bind:checked={race.pitMinOn} />
       <span>{t('profiles.pit_min_on')}</span>
@@ -537,15 +537,13 @@
     display: none;
   }
 
-  .supply-cell {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-
   .supply-cell .error {
     flex-basis: 100%;
+  }
+
+  /* A list of levels: "50, 25, 10". */
+  .reminders {
+    --field-width: 12em;
   }
 
   .supply .last {
@@ -558,15 +556,7 @@
     gap: 6px;
   }
 
-  /* A pit stop rule on one line, its fields after the words. */
-  .pit-line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-  }
-
-  @container (max-width: 640px) {
+  @container (max-width: 720px) {
     .supply-grid {
       display: flex;
       flex-direction: column;

@@ -933,7 +933,9 @@ List pages (results, records, statistics, series, race evenings, the event log, 
 Forms and pages share global building blocks in `app.css`; components add only what is their own.
 
 - `.panel.wide` for a panel as wide as the page's content, as on the OSRP devices page and the connector test;
-- `.form`, `fieldset`, `fieldset.plain` and `fieldset.contents` (no box, only to switch its fields off together), `legend`, `label.check`, `.pair`, `.buttons`, `.muted`, `.hint`, `.num`, `.mono` (also every `code`);
+- `.form`, `fieldset`, `fieldset.plain` and `fieldset.contents` (no box, only to switch its fields off together), `legend`, `label.check`, `.buttons`, `.muted`, `.hint` (no line longer than about 120 characters), `.num`, `.mono` (also every `code`);
+- `.pair` for fields side by side, level with each other also where one label takes two lines; below each other up to 480 px;
+- `.inline-fields` for words, fields and buttons that read as one line ("Counts from a stop of [1] s", a section of an evening template): a number is `6em` wide, a select as its choices, another field as `--field-width` says, where a form's fields otherwise take the whole width;
 - `dl.facts` with `flow` for values with buttons beside them;
 - `dl.figures` for key figures as tiles, `wide` for those with longer lines (the statistics);
 - `.fields` for labels outside a panel;

@@ -380,7 +380,7 @@
       <legend>{t('evening.sections')}<HelpTip {t} text={t('evening.template_hint')} /></legend>
       <ol class="sections">
         {#each input.sections as section, index (index)}
-          <li>
+          <li class="inline-fields">
             <select bind:value={section.kind} aria-label={t('evening.section_kind')}>
               {#each kinds as kind (kind)}
                 <option value={kind}>{t(`kind.${kind}`)}</option>
@@ -644,6 +644,13 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  /* The race profiles take the rest of the line, so the buttons of all
+     sections line up. */
+  .sections select:last-of-type {
+    flex: 1 1 14em;
+    min-width: 0;
   }
 
   @media print {

@@ -282,8 +282,10 @@
     gap: 10px;
   }
 
+  /* These wrap by their own width, also on a phone. */
   .wrap {
-    flex-wrap: wrap;
+    flex-flow: row wrap;
+    align-items: end;
   }
 
   .wrap > label {

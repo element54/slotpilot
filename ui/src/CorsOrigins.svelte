@@ -83,7 +83,7 @@
       </table>
     </div>
   {/if}
-  <form class="add" onsubmit={add}>
+  <form class="add with-button" onsubmit={add}>
     <label>
       <span class="visually-hidden">{t('cors.address')}</span>
       <input
@@ -104,16 +104,17 @@
   }
 
   .add {
-    display: flex;
-    gap: 8px;
+    flex-wrap: wrap;
     margin-top: 8px;
   }
 
   .add label {
-    flex: 1;
+    flex: 1 1 14em;
+    min-width: 0;
   }
 
   .add input {
+    box-sizing: border-box;
     width: 100%;
     font-family: var(--font-mono);
   }

@@ -604,6 +604,8 @@ button.danger {
 
 .hint {
   margin: 0;
+  /* On a large screen a line stays short enough to read. */
+  max-width: 120ch;
   color: var(--muted);
   font-size: 0.9em;
 }
@@ -1021,10 +1023,45 @@ code {
   padding: 4px;
 }
 
-/* Fields side by side. */
+/* Words, fields and buttons that read as one line ("Counts from a stop of
+   [1] s"): a number is as wide as numbers are, a select as its choices,
+   while a form's fields otherwise take the whole width. */
+.inline-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 6px 8px;
+}
+
+.form .inline-fields input:not([type='checkbox']):not([type='radio']):not([type='color']),
+.form .inline-fields select {
+  width: var(--field-width, auto);
+  max-width: 100%;
+}
+
+.inline-fields input[type='number'] {
+  --field-width: 6em;
+}
+
+/* Fields side by side, level with each other also where one label takes
+   more lines; below each other on a phone. */
 .pair {
   display: flex;
+  align-items: end;
   gap: 12px;
+}
+
+/* A field with its problem below it is higher than its neighbour. */
+.pair:has(.error) {
+  align-items: start;
+}
+
+@media (max-width: 480px) {
+  .pair {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 
 /* A form's fields in two columns; `.full` takes both. */
