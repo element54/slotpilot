@@ -27,6 +27,9 @@ DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
+; The setup program itself stays a 32-bit one, as Inno Setup 6 made it: it
+; runs on every Windows that SlotPilot runs on. It installs in 64-bit mode.
+SetupArchitecture=x86
 SetupIconFile={#Icon}
 UninstallDisplayIcon={app}\slotpilot-tray.exe
 UninstallDisplayName={#Name}

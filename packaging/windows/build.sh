@@ -9,10 +9,12 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 target=x86_64-pc-windows-msvc
-inno=6.7.4
-setup=$(packaging/fetch.sh "innosetup-$inno.exe" \
-  a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c \
-  "https://github.com/jrsoftware/issrc/releases/download/is-${inno//./_}/innosetup-$inno.exe")
+inno=7.1.1
+# The 64-bit edition of the compiler; what it builds is chosen in
+# slotpilot.iss (SetupArchitecture).
+setup=$(packaging/fetch.sh "innosetup-$inno-x64.exe" \
+  8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0 \
+  "https://github.com/jrsoftware/issrc/releases/download/is-${inno//./_}/innosetup-$inno-x64.exe")
 
 if command -v cygpath > /dev/null; then
   native() { cygpath -w "$1"; }
