@@ -266,7 +266,7 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 **A result's race evening.** `GET /api/results/{id}` gives `evening`, the race evening whose section counts the result's run, as `{"id": 3, "name": "Club night", "section": 2}` (the section counted from 0), or `null`. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. `GET /api/evenings/{id}` gives that evening.
 
-**Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([of the newest release](https://element54.github.io/slotpilot/latest/api/); each release has its own beside its handbook) only shows the reference.
+**Trying requests out.** The Swagger UI at `/api/docs` of your running service (e.g. http://localhost:8080/api/docs) sends the requests you try to that service, with your browser's login or a token entered under Authorize; the copy on GitHub Pages ([of the newest release](https://element54.github.io/slotpilot/latest/api/); each release has its own beside its handbook) only shows the reference. To find an operation, type a part of its path or of its group's name (e.g. `laps`) into **Filter by tag or path** above the list: the page holds only the operations in sight, so the browser's own search does not find the others.
 
 Read the run under way and the saved results, without a login (`no_run` with 404 while nothing runs):
 

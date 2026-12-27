@@ -182,6 +182,8 @@ Swagger UI is at `/api/docs` (`utoipa-swagger-ui` with `vendored`):
 
 - Its files are built into the binary, no download while building. They come from Swagger UI's release archive in `crates/slotpilot-server/third-party/swagger-ui/`, a crate that stands in for the one on crates.io, which carries an older Swagger UI; its README says how to raise it.
 - The online validator is off, `validator_url("none")`, so the page loads nothing from the internet.
+- Its filter is on (`filter(true)`), by tag or a part of the path, not by summary. From 150 operations on, Swagger UI keeps only those in sight in the page, so the browser's own search does not find the others.
+- The API page of the online docs has the same settings in `docs/user/online/swagger-initializer.js`; `the_online_docs_set_up_swagger_ui_alike` checks them.
 
 How a module is described:
 

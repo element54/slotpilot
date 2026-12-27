@@ -230,11 +230,13 @@ pub fn serve(described: OpenApiRouter) -> Router {
         .merge(described)
         .split_for_parts();
     let json = finish(spec).to_string();
-    // Extensions shown: each operation's `x-stability`.
+    // Extensions shown: each operation's `x-stability`. A filter, as the page
+    // holds only the operations in sight, so the browser finds no others.
     let docs = SwaggerUi::new(DOCS_PATH).config(
         Config::new([SPEC_PATH])
             .validator_url("none")
-            .show_extensions(true),
+            .show_extensions(true)
+            .filter(true),
     );
     router.merge(docs).route(
         SPEC_PATH,
@@ -707,9 +709,25 @@ mod tests {
         // No online validator: the page loads nothing from the internet.
         assert!(init.contains("\"validatorUrl\": \"none\""), "{init}");
         assert!(init.contains("\"showExtensions\": true"), "{init}");
+        assert!(init.contains("\"filter\": true"), "{init}");
 
         let missing = fetch(service(ui.path()), "/api/docs/nothing.js", false).await;
         assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    }
+
+    /// The API page of the online docs has settings of its own
+    /// (`docs/user/online/`), which are to be those of the service's.
+    #[test]
+    fn the_online_docs_set_up_swagger_ui_alike() {
+        let online = include_str!("../../../docs/user/online/swagger-initializer.js");
+        for setting in [
+            "deepLinking: true",
+            "filter: true",
+            "showExtensions: true",
+            "validatorUrl: 'none'",
+        ] {
+            assert!(online.contains(setting), "{setting}");
+        }
     }
 
     #[tokio::test]

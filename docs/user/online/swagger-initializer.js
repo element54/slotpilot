@@ -10,6 +10,7 @@ window.onload = function () {
     layout: 'StandaloneLayout',
     validatorUrl: 'none',
     showExtensions: true,
+    filter: true,
     presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
     plugins: [SwaggerUIBundle.plugins.DownloadUrl],
   });
