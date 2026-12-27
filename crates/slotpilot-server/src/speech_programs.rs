@@ -318,7 +318,9 @@ pub(crate) fn piper_voices(voices_dir: &Path) -> Vec<Voice> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::speech::tests::{add_voice, speech, until};
+    #[cfg(target_os = "linux")]
+    use crate::speech::tests::until;
+    use crate::speech::tests::{add_voice, speech};
 
     #[test]
     fn programs_are_found_in_the_path() {
