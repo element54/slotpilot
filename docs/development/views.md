@@ -707,7 +707,7 @@ The vintage board is made of its old root's two children ([Views built in made o
   - While the run has rain, the type of the tires (`TireType.svelte`) stands on a small plate of the board, ringed in brass, beside the lane's number (`--tire-type` the board's ink).
   - The board takes the room left in the root's row (`flex: 1`) and fills its field in a grid, as a column.
   - It sets the board's ink (`--vintage-ink`) itself, the colour it has from the root in the view, so that a copy keeps it.
-- `vintage-clock` (`ui/src/views/blocks/VintageClock.svelte`): the race clock beside it (`aside.board`), its dial of the time or laps done (`clockFace` in `lib/views/vintage.ts`), the time or laps as numbers and the fastest lap (snapshot, `t`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the view, where it stretches to the row anyway, and fills its field in a grid.
+- `vintage-clock` (`ui/src/views/blocks/VintageClock.svelte`): the race clock beside it (`aside.board`), its dial of the time or laps done (`clockFace` in `lib/views/vintage.ts`), the time or laps as numbers and the fastest lap (snapshot, `t`), drawn smaller together where they are too high for it (`fitAlone`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the view, where it stretches to the row anyway, and fills its field in a grid.
 
 Both keep the board's palette (`--vintage-*`) and read no leader colour; the winner screen in the vintage look (`resultLook`, `.screen.vintage` in `ResultFrame.svelte`) and the bracket's prop `vintage` are as before.
 

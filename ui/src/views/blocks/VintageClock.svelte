@@ -4,7 +4,9 @@
   // laps as numbers and the fastest lap. The block `vintage-clock`, the
   // second part of the vintage board; its panels are `vintage-board`
   // (VintageBoard.svelte). Sizes count in pixels of the 1600 × 900 draft
-  // (`--v`, set by the view around it).
+  // (`--v`, set by the view around it); what is on the board is drawn
+  // smaller where it is too high for it (`fitAlone`).
+  import { fitAlone } from '../../lib/fit';
   import { formatClock, formatLapTime } from '../../lib/format';
   import { laneLabel } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
@@ -45,37 +47,39 @@
 </script>
 
 <aside class="board">
-  <div class="caption">{t('vintage.race_clock')}</div>
-  <svg class="clock" viewBox="0 0 280 280" aria-hidden="true">
-    <circle class="clock-face" cx={K} cy={K} r="134" />
-    {#if dial.done && dial.angle > 0}
-      <path class="done" d={arcPath(K, K, 112, 0, Math.min(dial.angle, 359.9))} />
+  <div class="parts" use:fitAlone>
+    <div class="caption">{t('vintage.race_clock')}</div>
+    <svg class="clock" viewBox="0 0 280 280" aria-hidden="true">
+      <circle class="clock-face" cx={K} cy={K} r="134" />
+      {#if dial.done && dial.angle > 0}
+        <path class="done" d={arcPath(K, K, 112, 0, Math.min(dial.angle, 359.9))} />
+      {/if}
+      <path class="minor" d={clockMinor} />
+      <path class="major" d={clockMajor} />
+      {#each clockLabels as label, index (index)}
+        <text class="clock-label" x={label.x} y={label.y}>{label.text}</text>
+      {/each}
+      <line
+        class="needle"
+        x1={K}
+        y1={K}
+        x2={K}
+        y2={K - 112}
+        transform="rotate({dial.angle} {K} {K})"
+      />
+      <circle class="pivot" cx={K} cy={K} r="9" />
+    </svg>
+    <div class="caption small-caption">{clockCaption}</div>
+    <div class="clock-value mono">{clockValue}</div>
+    {#if fastest}
+      <div class="fastest">
+        {t('view.fastest_lap')}<br />
+        <span class="mono">
+          {formatLapTime(fastest.ms)} · {laneLabel(snapshot.track.lanes, fastest.lane, t)}
+        </span>
+      </div>
     {/if}
-    <path class="minor" d={clockMinor} />
-    <path class="major" d={clockMajor} />
-    {#each clockLabels as label, index (index)}
-      <text class="clock-label" x={label.x} y={label.y}>{label.text}</text>
-    {/each}
-    <line
-      class="needle"
-      x1={K}
-      y1={K}
-      x2={K}
-      y2={K - 112}
-      transform="rotate({dial.angle} {K} {K})"
-    />
-    <circle class="pivot" cx={K} cy={K} r="9" />
-  </svg>
-  <div class="caption small-caption">{clockCaption}</div>
-  <div class="clock-value mono">{clockValue}</div>
-  {#if fastest}
-    <div class="fastest">
-      {t('view.fastest_lap')}<br />
-      <span class="mono">
-        {formatLapTime(fastest.ms)} · {laneLabel(snapshot.track.lanes, fastest.lane, t)}
-      </span>
-    </div>
-  {/if}
+  </div>
 </aside>
 
 <style>
@@ -112,28 +116,39 @@
     width: calc(320 * var(--v));
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: calc(16 * var(--v));
     border-radius: calc(16 * var(--v));
     background: var(--vintage-board);
     color: var(--vintage-board-fg);
   }
 
+  /* `safe`: what is too high sticks out below alone, where `fitAlone`
+     measures it. */
+  .parts {
+    --p: calc(var(--v) * var(--fit, 1));
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: safe center;
+    gap: calc(16 * var(--p));
+    padding: calc(10 * var(--v)) 0;
+  }
+
   .caption {
-    font-size: calc(20 * var(--v));
-    letter-spacing: calc(3 * var(--v));
+    font-size: calc(20 * var(--p));
+    letter-spacing: calc(3 * var(--p));
     text-transform: uppercase;
     color: var(--vintage-board-muted);
   }
 
   .small-caption {
-    font-size: calc(16 * var(--v));
+    font-size: calc(16 * var(--p));
   }
 
   .clock {
-    width: calc(280 * var(--v));
-    height: calc(280 * var(--v));
+    width: calc(280 * var(--p));
+    height: calc(280 * var(--p));
   }
 
   .clock-face {
@@ -159,20 +174,20 @@
   }
 
   .clock-value {
-    font-size: calc(52 * var(--v));
+    font-size: calc(52 * var(--p));
     font-weight: 800;
   }
 
   .fastest {
-    padding: 0 calc(20 * var(--v));
+    padding: 0 calc(20 * var(--p));
     text-align: center;
-    font-size: calc(16 * var(--v));
+    font-size: calc(16 * var(--p));
     line-height: 1.4;
     color: var(--vintage-board-muted);
   }
 
   .fastest span {
-    font-size: calc(22 * var(--v));
+    font-size: calc(22 * var(--p));
     color: var(--vintage-board-fg);
   }
 </style>
