@@ -27,9 +27,17 @@ pub mod fake;
 pub mod host;
 pub mod outputs;
 
+use slotpilot_cc::Describe;
+
 pub use codec::MAX_PINS;
 pub use connection::{
     Bepfe, BepfeController, OpenError, Options, device_id, open, open_port, start, start_at,
 };
 pub use host::{BoxInfo, Notice, Timing, Unsupported};
 pub use outputs::{RelayVariant, StartLight};
+
+/// A box while nothing is connected to it. Every box has the same inputs
+/// and outputs ([`MAX_PINS`] each), so it is not asked for them.
+pub struct Unconnected;
+
+impl Describe for Unconnected {}

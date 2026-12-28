@@ -47,7 +47,7 @@ mod linux;
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
-use slotpilot_cc::PinName;
+use slotpilot_cc::{Describe, PinName};
 use slotpilot_cc_wiring::{ConfigError, WiringConfig};
 
 pub use device::{RpiGpio, RpiGpioController, make_safe, start};
@@ -86,6 +86,13 @@ pub fn open(config: WiringConfig) -> Result<RpiGpio, OpenError> {
         Err(OpenError::NotAvailable)
     }
 }
+
+/// The header while nothing is connected to it. It has nothing to be asked:
+/// its pins are always the same ([`PINS`]), so the service knows them
+/// without a description.
+pub struct Unconnected;
+
+impl Describe for Unconnected {}
 
 /// Every pin offered, as the service lists them.
 fn pin_names() -> Vec<PinName> {

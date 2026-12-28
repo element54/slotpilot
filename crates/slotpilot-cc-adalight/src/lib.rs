@@ -32,7 +32,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serialport::SerialPort;
-use slotpilot_cc::{Connection, Controller, ControllerInfo, Features, Lights, TrackEvent};
+use slotpilot_cc::{
+    Connection, Controller, ControllerInfo, Describe, Features, Lights, TrackEvent,
+};
 use slotpilot_cc_wiring::{Ended, InputEvent, LedLight, Tap};
 use slotpilot_core::{CondvarExt, LockExt, Timestamp};
 
@@ -44,6 +46,12 @@ const NAME: &str = "LED start light";
 
 /// How long [`AdalightController::close`] waits for the LEDs to go dark.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
+
+/// A light while nothing is connected to it. It has no pins, and it says
+/// nothing about itself, so it cannot be described.
+pub struct Unconnected;
+
+impl Describe for Unconnected {}
 
 /// A serial port whose speed can be changed while it is open.
 pub trait Port: Read + Write + Send {

@@ -18,7 +18,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{
-    ClockSample, Connection, Controller, ControllerInfo, Drive, Features, Lanes, Lights, TrackEvent,
+    ClockSample, Connection, Controller, ControllerInfo, Describe, Drive, Features, Lanes, Lights,
+    TrackEvent,
 };
 use slotpilot_core::{LockExt, Timestamp};
 
@@ -50,6 +51,12 @@ pub struct SimOptions {
 /// have, which is enough to try things out and to test.
 pub const SIMULATOR_LANES: usize = 8;
 const _: () = assert!(SIMULATOR_LANES <= slotpilot_core::MAX_LANES);
+
+/// The simulator before a track uses it. It has no pins, so there is
+/// nothing to describe.
+pub struct Unconnected;
+
+impl Describe for Unconnected {}
 
 /// How far apart the simulator's own red lights come on.
 const LIGHT_INTERVAL: Duration = Duration::from_secs(1);

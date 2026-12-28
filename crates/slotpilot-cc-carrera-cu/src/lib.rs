@@ -26,8 +26,16 @@ pub mod serial;
 #[cfg(test)]
 mod tests;
 
+use slotpilot_cc::Describe;
+
 pub use link::{SerialLink, Transport};
 pub use poll::{Cu, CuController, CuState, LANES, OpenError, Options, Timing, start};
+
+/// A Control Unit while nothing is connected to it. It tells its lanes
+/// apart itself and has no pins to wire, so it is not described.
+pub struct Unconnected;
+
+impl Describe for Unconnected {}
 
 // Only for its `vendored` feature, which builds libdbus for btleplug
 // from source, so no system package is needed on Linux.
