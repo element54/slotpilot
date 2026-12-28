@@ -249,6 +249,10 @@ A controller describes itself so the service knows which pins it has and what it
 
 The snapshot's `track.power_relays` and `track.chaos_buttons` follow them, and the track test page lists them (`info` in the diagnostics).
 
+### Describing a device before it is connected
+
+A `Controller` exists only once connected with a wiring that fits. `Describe` (`crates/slotpilot-cc/src/describe.rs`) is for a device that is not: a connector implements it for a value that says where the device is, and `describe` gives the `ControllerInfo` a connection would, without features, as those depend on the wiring. `can_describe` says without I/O whether a connector supports it; both defaults say no, so a connector that cannot, or that knows nothing of it, stays valid. The trait's docs have the rules: nothing is configured, no output set, no lasting mode switched, the port or link is free again when it returns, also with an error, and it returns in bounded time. A `DescribeError` has a `DescribeErrorKind`, which the service turns into its own error codes, and the cause in the system's words.
+
 ### Pin names
 
 Track profiles keep pin numbers; names are only shown. The track test and the connector test show the pins a controller names (only those, with their names; `pinCells`, `pinText` in `ui/src/lib/wiring.ts`).

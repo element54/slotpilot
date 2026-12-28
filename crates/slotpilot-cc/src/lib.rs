@@ -250,6 +250,16 @@
 //! has it, except start lights of its own and timing, which only the main
 //! device's count.
 //!
+//! # Describing a device before it is connected
+//!
+//! A [`Controller`] exists only once its device is connected with a
+//! wiring. A connector that can ask its device for its inputs and outputs
+//! without one also implements [`Describe`], for a value that says where
+//! the device is. The track profile editor then reads the real pins of a
+//! device while its wiring is still being filled in, or does not fit. It
+//! changes nothing on the device and lets go of it again; the trait has
+//! the rules.
+//!
 //! # Plugging a connector into the service
 //!
 //! A connector is a library crate depending on this one. To let a track
@@ -258,6 +268,7 @@
 //! `slotpilot-server`); a new kind of controller is added there and in the
 //! track profile format.
 
+mod describe;
 mod lanes;
 
 use std::sync::mpsc::Receiver;
@@ -267,6 +278,7 @@ use std::time::{Duration, Instant};
 use slotpilot_core::Timestamp;
 pub use slotpilot_core::start_lights::{Lamps, LightType};
 
+pub use describe::{Describe, DescribeError, DescribeErrorKind};
 pub use lanes::Lanes;
 
 /// Something that happened on the track, as reported by the controller,
@@ -632,6 +644,8 @@ pub struct ControllerInfo {
     /// How many inputs and outputs the controller has, if it says.
     pub inputs: Option<usize>,
     pub outputs: Option<usize>,
+    /// What it can do with its wiring; none of a device only described
+    /// ([`Describe::describe`]).
     pub features: Features,
     /// The device's own unique id, if it has one (e.g. an OSRP device's
     /// uid), else what tells it apart where it is connected (a Cockpit-XP

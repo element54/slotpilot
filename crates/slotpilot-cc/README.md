@@ -175,6 +175,124 @@ assert_eq!(
 assert!(connection.controller.now() >= Timestamp::from_millis(6100));
 ```
 
+## Describing a device before it is connected
+
+A `Controller` exists only once its device is connected with the wiring of a
+track profile. While somebody fills that profile in, its editor would like to
+offer the inputs and outputs the device really has. A connector that can ask
+its device for them without a wiring implements the trait `Describe` for a
+value that says where the device is:
+
+- `can_describe`: whether it can, answered at once and without looking for
+  the device. The editor shows its button for reading the pins only then.
+- `describe`: asks the device and gives the same `ControllerInfo` as
+  `Controller::info` of a connection, but with no `features`, since those
+  depend on the wiring.
+
+Both have defaults that say “not supported”. A connector that cannot do it
+needs no more than `impl Describe for … {}`.
+
+`describe` configures nothing on the device, sets no output and switches no
+mode that outlives the call. It lets go of the port or link before it returns,
+also with an error, and it answers in bounded time. A `DescribeError` has a
+kind (`Port`, `Access`, `NotFound`, `NoAnswer`, `UnknownDevice`, `Io` …), for
+which the service has a text that says what to do, and the system's own words.
+
+This one asks a device that answers `I` with its firmware and its numbers of
+inputs and outputs, e.g. `1.4 8 2`. How to open it is handed in, so that a
+test can open a fake:
+
+```rust
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+
+use slotpilot_cc::{ControllerInfo, Describe, DescribeError, DescribeErrorKind, PinName};
+
+/// A device that is not connected, opened with `open`.
+struct Unconnected<O> {
+    open: O,
+}
+
+impl<P: Read + Write, O: Fn() -> io::Result<P>> Describe for Unconnected<O> {
+    fn can_describe(&self) -> bool {
+        true
+    }
+
+    fn describe(&self) -> Result<ControllerInfo, DescribeError> {
+        let mut port = (self.open)().map_err(|e| match e.kind() {
+            ErrorKind::PermissionDenied => DescribeErrorKind::Access.because(e),
+            _ => DescribeErrorKind::Port.because(e),
+        })?;
+        // The port has a read timeout, so this ends.
+        let failed = |e: io::Error| match e.kind() {
+            ErrorKind::TimedOut => DescribeErrorKind::NoAnswer.into(),
+            _ => DescribeErrorKind::Io.because(e),
+        };
+        port.write_all(b"I\n").map_err(failed)?;
+        let mut answer = String::new();
+        BufReader::new(port).read_line(&mut answer).map_err(failed)?;
+        let unknown = || DescribeErrorKind::UnknownDevice.because(answer.trim());
+        let words: Vec<&str> = answer.split_whitespace().collect();
+        let [firmware, inputs, outputs] = words[..] else {
+            return Err(unknown());
+        };
+        let (Ok(inputs), Ok(outputs)) = (inputs.parse::<u8>(), outputs.parse::<u8>()) else {
+            return Err(unknown());
+        };
+        Ok(ControllerInfo {
+            firmware: Some(firmware.to_owned()),
+            inputs: Some(inputs.into()),
+            outputs: Some(outputs.into()),
+            // The names on the board, if it has any, go into the labels.
+            pins: (1..=inputs.max(outputs))
+                .map(|number| PinName {
+                    number,
+                    label: String::new(),
+                    output_label: None,
+                    input: number <= inputs,
+                    output: number <= outputs,
+                    pull_up: false,
+                    pull_down: false,
+                })
+                .collect(),
+            // Also set `device_id`, as the connection does: the service
+            // remembers the pins under it.
+            ..ControllerInfo::default()
+        })
+        // `port` is dropped by now: the device is free again.
+    }
+}
+
+/// A fake device: reads its answer and ignores what is written.
+struct Fake(io::Cursor<&'static str>);
+
+impl Read for Fake {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer)
+    }
+}
+
+impl Write for Fake {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+let device = Unconnected { open: || Ok(Fake(io::Cursor::new("1.4 8 2\n"))) };
+let info = device.describe().unwrap();
+assert_eq!((info.inputs, info.outputs), (Some(8), Some(2)));
+
+let stranger = Unconnected { open: || Ok(Fake(io::Cursor::new("hello\n"))) };
+assert_eq!(
+    stranger.describe().unwrap_err().kind,
+    DescribeErrorKind::UnknownDevice
+);
+```
+
+## Plugging it into the service
+
 To let a track profile choose a new connector, the service maps a device's
 `connection` in the track profile to it in `slotpilot-server`'s
 `connector.rs`.
