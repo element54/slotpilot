@@ -329,6 +329,28 @@ fn a_lanes_chaos_button_can_cost_a_penalty() {
     assert_eq!(snapshot.penalties[0].penalty, PenaltyDto::StopAndGo);
 }
 
+/// One input as the chaos button of two lanes presses both at once.
+#[test]
+fn a_chaos_button_of_two_lanes_counts_for_the_first() {
+    let mut profile = race_profile("r", RaceMode::Laps(10));
+    profile.penalties.chaos = Some(Penalty::StopAndGo);
+    let mut setup = with_profile(profile);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.take_result_changes_and_announcements();
+    chaos(&mut setup, 0, 2_000);
+    chaos(&mut setup, 1, 2_000);
+    let snapshot = setup.session.snapshot();
+    assert_eq!(snapshot.state, RaceStatus::Paused);
+    let lanes: Vec<_> = snapshot.penalties.iter().map(|p| p.lane).collect();
+    assert_eq!(lanes, [0]);
+    let called = setup.session.take_announcements();
+    let called: Vec<_> = called
+        .iter()
+        .filter(|a| matches!(a, AnnouncementDto::ChaosCalled { .. }))
+        .collect();
+    assert_eq!(called, [&AnnouncementDto::ChaosCalled { lane: Some(0) }]);
+}
+
 #[test]
 fn the_snapshot_lists_the_penalty_catalog() {
     let mut profile = race_profile("r", RaceMode::Laps(10));

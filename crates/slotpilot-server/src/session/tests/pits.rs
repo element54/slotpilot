@@ -1048,3 +1048,134 @@ fn a_recovered_run_uses_fuel_by_driving_style_as_before() {
     assert_eq!(again.fuel, expected.fuel);
     assert_eq!(again.tires, expected.tires);
 }
+
+impl Setup {
+    /// The car on `lane` passes start/finish at `millis`, whose sensor is
+    /// also the exit of the lane's refuel zone.
+    fn pass_out(&mut self, lane: usize, millis: u64) {
+        self.refuel_exit(lane, millis);
+        self.pass(lane, millis);
+        self.leave(lane, millis + 10);
+    }
+}
+
+fn kinds_logged(setup: &Setup, kinds: &[ResultEventKind]) -> Vec<(ResultEventKind, f64)> {
+    let (_, result) = setup.session.run_result().unwrap();
+    let events = result.events.iter();
+    events
+        .filter(|event| kinds.contains(&event.kind))
+        .map(|event| (event.kind, event.at_s))
+        .collect()
+}
+
+/// Laps through start/finish as the exit of the refuel zone, one with a
+/// stop: its fuel, pit stop and stop-and-go are right and every lap
+/// counts. A recovered run stands the same.
+#[test]
+fn start_finish_as_the_exit_of_the_refuel_zone_ends_a_stop_with_the_lap() {
+    use ResultEventKind as K;
+    let profile = || {
+        let mut profile = pit_profile(Default::default());
+        profile.rules.mode = RaceMode::Laps(20);
+        profile.rules.stop_and_go.stand = Duration::from_secs(3);
+        profile
+    };
+    let mut before = Setup::with(vec![refuel_track()], vec![profile()]);
+    let mut journal = Vec::new();
+    before.command_at(0, Command::Start).unwrap();
+    before.pass_out(0, 4_000); // 55 % left
+    before.pass_out(0, 8_000); // 10 % left
+    assert_eq!(before.tank(0).percent, 10);
+    assert_eq!(pit_stops(&before, 0), (0, None));
+    before
+        .session
+        .give_penalty(0, None, PenaltyDto::StopAndGo, None)
+        .unwrap();
+    before.refuel_enter(0, 10_000);
+    before.pass_out(0, 16_000); // 5 s of fuel: 60 %, then the lap
+    assert_eq!(before.tank(0).percent, 15);
+    before.at(17_000);
+    assert!(!before.tank(0).refuelling);
+    assert_eq!(before.tank(0).percent, 15);
+    before.pass_out(0, 20_000);
+    let check = |setup: &Setup| {
+        let snapshot = setup.session.snapshot();
+        assert_eq!(snapshot.standings[0].laps, 4);
+        assert_eq!(snapshot.standings[0].stop_and_go, None);
+        assert_eq!(snapshot.penalties[0].status, ResultPenaltyStatus::Served);
+        assert_eq!(pit_stops(setup, 0), (1, None));
+        // The laps without a stop leave nothing but their pass.
+        assert_eq!(
+            kinds_logged(
+                setup,
+                &[K::RefuelEnter, K::RefuelExit, K::PitStop, K::Refuel]
+            ),
+            [
+                (K::RefuelEnter, 10.0),
+                (K::PitStop, 10.0),
+                (K::Refuel, 10.0),
+                (K::RefuelExit, 16.0),
+            ]
+        );
+    };
+    check(&before);
+    journal_of(&mut before, &mut journal);
+    let (_, expected) = before.session.run_result().unwrap();
+
+    let mut after = Setup::with(vec![refuel_track()], vec![profile()]);
+    after.session.offer_recovery(journal, Some(20_010));
+    after.session.recover().unwrap();
+    check(&after);
+    assert_eq!(after.tank(0).percent, before.tank(0).percent);
+    let (_, result) = after.session.run_result().unwrap();
+    assert_eq!(result.events[..expected.events.len()], expected.events[..]);
+    assert_eq!(result.entries[0].pit_stops, expected.entries[0].pit_stops);
+}
+
+/// The stop that ends with the last lap still counts for the least pit
+/// stops the race asks for.
+#[test]
+fn a_stop_that_ends_with_the_finishing_pass_counts() {
+    let mut setup = Setup::with(
+        vec![refuel_track()],
+        vec![pit_profile(slotpilot_store::PitStopSettings {
+            min: Some(slotpilot_store::PitMinimum {
+                stops: 1,
+                penalty: Penalty::Time(Duration::from_secs(10)),
+            }),
+            ..Default::default()
+        })],
+    );
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass_out(0, 4_000);
+    setup.pass_out(0, 8_000);
+    setup.refuel_enter(0, 9_000);
+    setup.pass_out(0, 18_000);
+    setup.refuel_enter(0, 19_000);
+    setup.pass_out(0, 28_000);
+    let snapshot = setup.session.snapshot();
+    assert!(snapshot.standings[0].finished);
+    assert_eq!(snapshot.standings[0].pit_stops, 2);
+    assert!(snapshot.penalties.is_empty(), "{:?}", snapshot.penalties);
+}
+
+#[test]
+fn start_finish_as_the_entry_of_the_refuel_zone_begins_a_stop_with_the_pass() {
+    let mut setup = Setup::with(vec![refuel_track()], vec![pit_profile(Default::default())]);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 4_000); // 55 % left
+    setup.refuel_enter(0, 4_000);
+    setup.leave(0, 4_010);
+    assert_eq!(setup.session.snapshot().standings[0].laps, 1);
+    setup.at(7_000);
+    assert!(setup.tank(0).refuelling);
+    assert_eq!(setup.tank(0).percent, 75);
+    setup.refuel_exit(0, 8_000);
+    setup.at(9_000);
+    assert_eq!(setup.tank(0).percent, 85);
+    assert_eq!(pit_stops(&setup, 0), (1, None));
+    setup.pass(0, 12_000);
+    setup.refuel_enter(0, 12_000);
+    assert_eq!(setup.session.snapshot().standings[0].laps, 2);
+    assert_eq!(setup.tank(0).percent, 40);
+}

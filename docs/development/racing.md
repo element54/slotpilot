@@ -111,6 +111,11 @@ Core's `FuelWatch` (`fuel.rs`) decides what a driver is told:
 
 Where a lane refuels is set per lane in the track profile: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone between an entry and an exit sensor, or not at all.
 
+Start/finish may be an end of the lane's refuel zone (an input may have several purposes):
+
+- As the exit, every lap brings a `RefuelExit` and then the `Pass` at the same time ([controllers.md](controllers.md#inputs-with-several-purposes)). A stop under way ends with its fuel, tires, pit stop and stop-and-go before the lap counts; an exit without an entry changes nothing.
+- As the entry, the lap counts and the stop begins with the same pass.
+
 ## Races in heats
 
 A race in heats lets more drivers race than there are lanes: each heat is a race of its own on the track, and standings over all heats decide the result.
@@ -807,7 +812,7 @@ How the device is named and shown:
 
 What happens before a start (a countdown, a run thrown away just before, a false start) waits as pending and is placed before the start at a negative time once it comes. Changing the choices in setup forgets it.
 
-Cars reaching and leaving a refuel point apart from start/finish are logged (`refuel_enter`, `refuel_exit`). Refuelling stops, those too, carry where they happened (`place`: `start_finish`, `sensor`, `zone`).
+Cars reaching and leaving a refuel point apart from start/finish are logged (`refuel_enter`, `refuel_exit`); an exit only if the car had reached the refuel point (`RunLog::departed`), or every lap would log one where start/finish is the exit of the refuel zone. Refuelling stops, those too, carry where they happened (`place`: `start_finish`, `sensor`, `zone`).
 
 ### Feeding and replay
 

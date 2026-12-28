@@ -18,6 +18,7 @@
 //! crash rebuilds it; what a replay cannot rebuild, the session journals
 //! as it is logged.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use slotpilot_core::Timestamp;
@@ -103,6 +104,9 @@ pub struct RunLog {
     entries: Vec<Entry>,
     /// By track lane.
     stops: Vec<Option<Stop>>,
+    /// The track lanes whose car reached its refuel point apart from
+    /// start/finish and has not left it since.
+    entered: BTreeSet<usize>,
     /// The track power as last logged; `None` until first seen.
     power: Option<bool>,
 }
@@ -192,6 +196,7 @@ impl RunLog {
                 .filter(|entry| entry.pending)
                 .collect(),
             stops: Vec::new(),
+            entered: BTreeSet::new(),
             power: self.power,
         }
     }
@@ -584,6 +589,7 @@ impl RunLog {
         moment: &Moment,
     ) {
         if place != RefuelPlace::StartFinish {
+            self.entered.insert(lane);
             self.push_refuel_point(lane, ResultEventKind::RefuelEnter, place, device, moment);
         }
         if self.stops.len() <= lane {
@@ -603,7 +609,8 @@ impl RunLog {
 
     /// The car on track lane `lane` left its refuel point at `place`: a
     /// refuelling stop if its tank filled up meanwhile. `device`
-    /// reported it.
+    /// reported it. A car that had not reached it left nothing: where
+    /// start/finish is the exit of the refuel zone, every lap passes it.
     pub fn departed(
         &mut self,
         lane: usize,
@@ -611,7 +618,7 @@ impl RunLog {
         device: Option<ResultDevice>,
         moment: &Moment,
     ) {
-        if place != RefuelPlace::StartFinish {
+        if self.entered.remove(&lane) && place != RefuelPlace::StartFinish {
             self.push_refuel_point(lane, ResultEventKind::RefuelExit, place, device, moment);
         }
         let Some(stop) = self.stops.get_mut(lane).and_then(Option::take) else {
@@ -873,6 +880,24 @@ mod tests {
                     None
                 ),
                 (ResultEventKind::RefuelExit, 24.0, Some(1), Some(zone), None),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_exit_without_an_entry_is_not_logged() {
+        let mut log = RunLog::default();
+        let zone = RefuelPlace::Zone;
+        log.departed(0, zone, None, &moment(4_000, &[0]));
+        // Without fuel too.
+        log.arrived(0, zone, None, &moment(5_000, &[1]));
+        log.departed(0, zone, None, &moment(8_000, &[1]));
+        log.departed(0, zone, None, &moment(12_000, &[2]));
+        assert_eq!(
+            kinds(&log),
+            [
+                (ResultEventKind::RefuelEnter, 1, Some(1)),
+                (ResultEventKind::RefuelExit, 1, Some(1)),
             ]
         );
     }
