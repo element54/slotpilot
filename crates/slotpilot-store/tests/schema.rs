@@ -3125,8 +3125,8 @@ fn the_track_schema_states_the_parsers_led_lights() {
 }
 
 /// What only the parser checks: unique ids and names, one device per
-/// connection, devices that pins name, pins within their device's range
-/// used once, and lane power only on a device that pauses the race.
+/// connection, devices that pins name, pins within their device's range,
+/// outputs used once, and lane power only on a device that pauses the race.
 #[test]
 fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
     let schema = track().validator;
@@ -3136,7 +3136,16 @@ fn only_the_parser_checks_devices_against_each_other_and_their_pins() {
         set(&two, "devices/1/name", json!("main")),
         set(&two, "lanes/0/sensor/device", json!("nowhere")),
         set(&two, "lanes/0/sensor/input", json!(65)),
-        set(&two, "buttons/2/input", json!(1)),
+        // An output that is a relay and a lamp.
+        set(
+            &set(
+                &two,
+                "devices/0/start_lights",
+                json!([{"kind": "outputs", "green": {"output": 5, "on": "high"}}]),
+            ),
+            "lanes/0/power",
+            json!({"device": "main", "output": 5, "on": "high"}),
+        ),
         // A lane the track does not have.
         set(&two, "buttons/0/lane", json!(3)),
         set(

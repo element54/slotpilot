@@ -374,9 +374,11 @@ pub struct OutputPin {
     pub on: Level,
 }
 
-/// Checks that every input and output is on a device of the track, in that
-/// device's range and used once (only lanes may share a power relay, one
-/// switched on at the same level for all of them), and that a main device
+/// Checks that every input and output is on a device of the track and in
+/// that device's range, and every output used once (only lanes may share a
+/// power relay, one switched on at the same level for all of them; an input
+/// may serve any number of purposes, e.g. start/finish as the exit of the
+/// refuel zone too), and that a main device
 /// other than the simulator and a Control Unit has a sensor on every lane
 /// and the inputs of every refuel point, timing point and speed trap, and
 /// that only devices that pause the race when they fail switch lane power.
@@ -450,12 +452,6 @@ pub(super) fn check_wiring(
                 pin.device,
                 range.start(),
                 range.end()
-            )));
-        }
-        if inputs.contains(&(pin.device, pin.input)) {
-            return Err(invalid(format!(
-                "input {} of device \"{}\" is used twice",
-                pin.input, pin.device
             )));
         }
         inputs.push((pin.device, pin.input));
@@ -883,13 +879,13 @@ mod tests {
         assert!(!written.contains("lane\""), "{written}");
         assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
 
-        // Their inputs are not shared with the lanes' either.
+        // They may share a lane's input.
         let mut shared = wired_track_json();
         add_button(
             &mut shared,
             json!({"device": "main", "input": 1, "active": "low", "action": "chaos"}),
         );
-        assert!(invalid(track(shared)));
+        assert!(track(shared).is_ok());
         let mut out_of_range = wired_track_json();
         add_button(
             &mut out_of_range,
@@ -1035,15 +1031,10 @@ mod tests {
         let mut other_lane = value.clone();
         other_lane["buttons"][2]["lane"] = json!(3);
         assert!(invalid(track(other_lane)));
-        // Its input is its own.
-        let mut twice = value;
-        twice["buttons"][2]["input"] = json!(3);
-        assert_eq!(
-            track(twice),
-            Err(ProfileError::Invalid(
-                "input 3 of device \"main\" is used twice".into()
-            ))
-        );
+        // Its input may be another button's too.
+        let mut shared = value;
+        shared["buttons"][2]["input"] = json!(3);
+        assert!(track(shared).is_ok());
     }
 
     #[test]
@@ -1118,7 +1109,7 @@ mod tests {
     }
 
     #[test]
-    fn a_start_button_takes_an_input_of_its_own() {
+    fn a_start_button_takes_any_input_of_a_device_with_inputs() {
         let start = |input: u8| json!({"device": "main", "input": input, "active": "low", "action": "start"});
         for (input, used) in [
             (1, "a sensor"),
@@ -1128,13 +1119,7 @@ mod tests {
             let mut value = wired_track_json();
             add_button(&mut value, start(9));
             add_button(&mut value, start(input));
-            assert_eq!(
-                track(value),
-                Err(ProfileError::Invalid(format!(
-                    "input {input} of device \"main\" is used twice"
-                ))),
-                "{used}"
-            );
+            assert!(track(value).is_ok(), "{used}");
         }
         let mut out_of_range = wired_track_json();
         add_button(&mut out_of_range, start(65));
@@ -1165,10 +1150,7 @@ mod tests {
 
     #[test]
     fn rejects_wiring_that_cannot_work() {
-        // An input or output used twice.
-        let mut shared_input = wired_track_json();
-        shared_input["buttons"][1]["input"] = json!(1);
-        assert!(invalid(track(shared_input)));
+        // An output used twice.
         let mut lamp_on_a_relay = wired_track_json();
         lamp_on_a_relay["devices"][0]["start_lights"] =
             json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
@@ -1222,13 +1204,53 @@ mod tests {
                 "output 1 of device \"main\" is used twice".into()
             ))
         );
-        // Inputs are never shared.
-        let mut input = value;
-        input["lanes"][1]["sensor"]["input"] = json!(1);
+    }
+
+    #[test]
+    fn an_input_may_serve_several_purposes() {
+        let pin =
+            |input: u8, active: &str| json!({"device": "main", "input": input, "active": active});
+        let mut value = wired_track_json();
+        // Start/finish is the exit of the refuel zone and a timing point.
+        value["lanes"][0]["refuel"] =
+            json!({"kind": "zone", "entry": pin(9, "low"), "exit": pin(1, "low")});
+        value["lanes"][0]["timing_points"] = json!([{"sensor": pin(1, "low")}]);
+        // Another lane's sensor, a speed trap and a button, one of them
+        // active at the other level.
+        value["lanes"][1]["sensor"]["input"] = json!(1);
+        value["lanes"][1]["speed_trap"] = json!({"kind": "sensors", "entry": pin(9, "high"),
+            "exit": pin(1, "low"), "distance_cm": 30});
+        value["buttons"][1]["input"] = json!(1);
+        let profile = track(value.clone()).unwrap();
+        let LaneRefuel::Zone { exit, .. } = profile.lanes[0].refuel else {
+            panic!("a zone");
+        };
+        assert_eq!(exit.unwrap().input, 1);
+        let written = profile.to_json();
+        assert_eq!(TrackProfile::from_json("home", &written), Ok(profile));
+        // Still each in the range of its device.
+        value["lanes"][0]["refuel"]["exit"]["input"] = json!(65);
+        assert!(invalid(track(value)));
+    }
+
+    #[test]
+    fn a_shared_input_of_the_raspberry_pi_is_still_no_output() {
+        let mut value = wired_track_json();
+        value["devices"][0]["connection"] = json!({"kind": "rpi_gpio"});
+        for (lane, pin) in [(0, 17), (1, 17)] {
+            value["lanes"][lane]["sensor"]["input"] = json!(pin);
+        }
+        value["lanes"][0]["power"]["output"] = json!(22);
+        value["lanes"][1]["power"]["output"] = json!(23);
+        for (button, pin) in [(0, 17), (1, 24)] {
+            value["buttons"][button]["input"] = json!(pin);
+        }
+        assert!(track(value.clone()).is_ok());
+        value["lanes"][1]["power"]["output"] = json!(17);
         assert_eq!(
-            track(input),
+            track(value),
             Err(ProfileError::Invalid(
-                "input 1 of device \"main\" is used twice".into()
+                "pin 17 of device \"main\" is used as an input and an output".into()
             ))
         );
     }
@@ -1333,7 +1355,7 @@ mod tests {
     }
 
     #[test]
-    fn each_pin_of_a_device_is_used_once() {
+    fn each_output_of_a_device_is_used_once() {
         // The same number on two devices is fine.
         let mut value = two_devices_json();
         add_button(
@@ -1343,14 +1365,9 @@ mod tests {
         value["devices"][1]["start_lights"] =
             json!([{"kind": "outputs", "green": {"output": 1, "on": "high"}}]);
         assert!(track(value.clone()).is_ok());
-        // Twice on one is not.
+        // An input also twice on one, an output not.
         value["buttons"][2]["device"] = json!("main");
-        assert_eq!(
-            track(value),
-            Err(ProfileError::Invalid(
-                "input 1 of device \"main\" is used twice".into()
-            ))
-        );
+        assert!(track(value).is_ok());
         let mut lamp = two_devices_json();
         lamp["lanes"][0]["power"]["device"] = json!("relays");
         lamp["devices"][1]["start_lights"] =

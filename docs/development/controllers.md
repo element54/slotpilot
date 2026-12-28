@@ -104,6 +104,24 @@ A ready button is reported once per press, with no hold time: a short tap at the
 - The connectors read it like a start button: the Cockpit-XP connectors like any input, the Raspberry Pi's pins with the buttons' debounce, an OSRP device as a plain `CFG IN` without `chaos=` with the buttons' debounce.
 - The simulator presses one with `Simulator::ready(lane)`.
 
+#### Inputs with several purposes
+
+An input may have several roles, of one lane or several, buttons included ([profiles.md](profiles.md#checks-of-the-parser)). The `WiringConfig` lists it once per role, and the tracker reports a change once for each (`Tracker::sample`), each by its own active level.
+
+- **Order.** What ends at start/finish comes before the pass, as it belongs to the lap the pass completes: `RefuelExit` of a zone, the lane's last timing point, a speed trap. All else (`RefuelEnter`, other timing points) comes after it, at the same time. So a stop that ends with the finishing pass still counts and still serves a stop-and-go.
+- **A zone with one input for entry and exit** is a refuel sensor for the tracker: the car is in it while it stands there. A Bepfe-Impulselektronik only reports passes, so such a zone never holds a car there.
+- **A ready button listed twice for one lane** counts once, or the second would take the ready back.
+- **A chaos button of two lanes** gives `TrackEvent::Chaos` for each; the first pauses and names its lane (and gets it the chaos penalty), the second finds the run paused and does nothing.
+- **A chaos button that is a start button too** pauses when pressed and, held for the hold time, resumes.
+
+A device that sets its pins up gets one setup per pin, merged from the roles (`cfg::plan` for OSRP, `Plan::new` for the Raspberry Pi):
+
+- the debounce is a sensor's if one of the roles is a sensor, as a button's 20 ms would lose passes;
+- the pull is that of the first role, in the order sensors, chaos, start and ready buttons, for roles active at different levels;
+- an OSRP pin is a chaos input (`chaos=`) if one of the roles is chaos, at that role's level: the device then switches the lanes' relays off by itself, also when a car on a sensor sharing the pin makes it active.
+
+After lost edges the Raspberry Pi's connector knows that a car is on a sensor but not since when: that makes no pass, but a refuel point on the same input is still reached or left (`Tracker::untimed`), or the stop would go on while the car drives.
+
 The `Link` also keeps the connected OSRP device's `OsrpController` for the OSRP devices page (`Opened::osrp`, `Link::osrp`).
 
 - It is kept only while connected, held weakly and forgotten as soon as something else is wanted or a connector test runs.

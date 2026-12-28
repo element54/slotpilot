@@ -15416,7 +15416,7 @@ export interface components {
     };
     /**
      * SlotPilot track profile, format version 2
-     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Cockpit-XP USB-Box has no input or output above 16, a Cockpit-XP Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no input or output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them); and all devices together have at most 16 start lights.
+     * @description Everything about the track: lanes, minimum lap time per lane, grid position, the devices the track is wired to and how. One profile per file in <data dir>/tracks/; the file name without .json is the profile's id. Times are in seconds, rounded to milliseconds. Every input and output names the device it is on. The service also checks what this schema cannot: device ids and names are unique; every pin names a device of the list and lies within that device's range (a Cockpit-XP USB-Box has no input or output above 16, a Cockpit-XP Arduino Due no output above 16, an LED light none at all); a matrix of LEDs has at most 1024, and a lamp names only LEDs that are there; no output of a device is used twice, except that lanes may share a power relay (switched on at the same level by all of them), while an input may serve several purposes (versions up to 0.3.0 refuse that); and all devices together have at most 16 start lights.
      */
     TrackProfile: {
       /** @description The buttons and switches at the track, on any device with inputs, each with what it does: chaos buttons of a lane (a driver's) or of none (e.g. a marshal's or race control's), which pause the race, and start buttons (e.g. one at race control's desk and one at the start line). Missing: none. It replaces chaos_buttons, start_buttons and the lanes' chaos_button: a file with it has none of those. */
@@ -15470,7 +15470,7 @@ export interface components {
       active?: components['schemas']['TrackProfileLevel'];
       /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
       device: components['schemas']['TrackProfileDeviceId'];
-      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
+      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. An input may serve several purposes, e.g. start/finish as the exit of the refuel zone too. */
       input?: number;
       /**
        * @description A key of the device itself instead of an input: start, the start key of a Carrera Digital Control Unit. With action chaos it pauses what runs (the Control Unit stops every car); with start it starts in setup and between heats or qualifying runs. Either way, pressed during a pause it resumes, as the Control Unit then counts down and lets the cars go, and during a run it pauses, as the Control Unit stops every car.
@@ -15496,7 +15496,7 @@ export interface components {
       active: components['schemas']['TrackProfileLevel'];
       /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
       device: components['schemas']['TrackProfileDeviceId'];
-      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
+      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. An input may serve several purposes, e.g. start/finish as the exit of the refuel zone too. */
       input: number;
       /**
        * @description button: pressing it pauses what runs and race control resumes. switch: switching it on pauses what runs; switching it off resumes as race control would, once no switch is on and a switch made the pause; race control cannot start or resume while one is on. Missing: button.
@@ -15671,7 +15671,7 @@ export interface components {
       active: components['schemas']['TrackProfileLevel'];
       /** @description The id of the device the input is on; it must be one of the profile's devices (checked by the service). */
       device: components['schemas']['TrackProfileDeviceId'];
-      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. Each input of a device is used once. */
+      /** @description Input number on that device, counting from 1; it must lie within the device's range, and whether the device has it is checked when connecting. An input may serve several purposes, e.g. start/finish as the exit of the refuel zone too. */
       input: number;
     };
     /** @description An output of the device the start light belongs to. */

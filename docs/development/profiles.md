@@ -210,7 +210,7 @@ Besides the lanes, `buttons` lists every button and switch at the track, any num
 
 A key of a device itself, the start key of a Carrera Control Unit, is an entry with `key` instead of `input` and `active`: `{"device": "cu", "key": "start", "action": "chaos"}`. It is a button of no lane, at most one per key and device, and only on a Control Unit (`ControllerKey`, `KeyButton`, kept apart in `TrackProfile::keys` and written first in `buttons`). Its `action` is `chaos` or `start`, never `ready` (`TrackProfile::key_action`, `chaos` without an entry, `KeyButton::DEFAULT_ACTION`); what each does is in [racing.md](racing.md#carrera-digital-control-unit). Older versions refuse such an entry, as they refuse every field they do not know.
 
-The parser refuses a start switch, a start button with a lane, a ready switch, a ready button without a lane, a key that is ready and a lane the track does not have. The wiring check gives each button an input of its own like every other input. `TrackProfile::chaos_buttons`, `start_buttons`, `ready_buttons`, `chaos_button(lane)` and `has_ready_button(lane)` pick from the list; the connectors get its chaos, start and ready buttons apart ([Controller connection](controllers.md#controller-connection)).
+The parser refuses a start switch, a start button with a lane, a ready switch, a ready button without a lane, a key that is ready and a lane the track does not have. A button's input may serve other purposes too, like every other input. `TrackProfile::chaos_buttons`, `start_buttons`, `ready_buttons`, `chaos_button(lane)` and `has_ready_button(lane)` pick from the list; the connectors get its chaos, start and ready buttons apart ([Controller connection](controllers.md#controller-connection)).
 
 `start_button_hold_s` is how long a start button is held before it fires, one value for all (0.5 to 5 s, `MIN_START_BUTTON_HOLD`/`MAX_START_BUTTON_HOLD` in `track.rs`, which the limits file gives the UI; left out at the default, 1 s).
 
@@ -225,7 +225,8 @@ These are checked by the parser only, not the schema:
 - A main device other than the simulator needs a sensor on every lane and the inputs of every refuel point, timing point and speed trap.
 - Each of these inputs may be on any device (a lane's timing points may be on several), but a speed trap's two sensors and a refuel zone's entry and exit must be on one device.
 - Every pin must name a device of the list and lie in its range.
-- No input or output of a device may be used twice, also across start lights (ambers included). Only lanes may share a power relay (`check_wiring`): the same output of the same device, switched on at the same level by all of them; such an output is still no lamp, and a pin of the Raspberry Pi still no input. Lanes sharing a relay are switched together, see [Lane off at the finish](racing.md#lane-off-at-the-finish).
+- An input may serve any number of purposes, of one lane or several, buttons included, also at different levels: start/finish as the exit of the lane's refuel zone, say. Versions up to 0.3.0 refuse a file with a shared input ("input 3 of device \"main\" is used twice"); the format version stays 2, as no older file reads differently. How the connectors handle one is in [controllers.md](controllers.md#inputs-with-several-purposes).
+- No output of a device may be used twice, also across start lights (ambers included). Only lanes may share a power relay (`check_wiring`): the same output of the same device, switched on at the same level by all of them; such an output is still no lamp, and a pin of the Raspberry Pi is still never both an input and an output. Lanes sharing a relay are switched together, see [Lane off at the finish](racing.md#lane-off-at-the-finish).
 - All devices together have at most `MAX_START_LIGHTS` 16 start lights.
 - A device other than the main one that switches lane power must `pause` on failure.
 - No two devices may share a connection (`same_connection`):
@@ -309,8 +310,9 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
   - timing inputs on a Cockpit-XP USB-Box other than the main device (matched only to about ±30 ms);
   - input 12 of a Cockpit-XP USB-Box used for anything but chaos (its relay card with 12 inputs and 4 relays switches all relays off while that input is low), a start button included;
   - chaos inputs on a device that only warns;
-  - a chaos button of a lane and the lane's power on different devices.
-- Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with its number and name ([Pin names](controllers.md#pin-names)) and what it is for; those used twice are flagged. An output that only lanes' power uses is no pin used twice: it is listed once as a relay the lanes share (`sharedRelay`, `purposeTexts`), and the editor's check (`wiringProblems` in `profiles/track.ts`) lets lanes share it as the parser does, at one level (`profiles.occupancy.problem.relay_levels`).
+  - a chaos button of a lane and the lane's power on different devices;
+  - an input with several purposes, naming them (`profiles.occupancy.warning.input_shared`): it is allowed, but may be a slip.
+- Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with its number and name ([Pin names](controllers.md#pin-names)) and what it is for. Outputs used twice are flagged (`twice`), and so is a pin of the Raspberry Pi that is input and output; an input with several purposes is marked as allowed but worth a check (`shared`). An output that only lanes' power uses is no pin used twice: it is listed once as a relay the lanes share (`sharedRelay`, `purposeTexts`), and the editor's check (`wiringProblems` in `profiles/track.ts`) lets lanes share it as the parser does, at one level (`profiles.occupancy.problem.relay_levels`).
 
 The lanes tab has one row per lane: tables for the settings, the wiring and, once a lane has any, its further sensors. The lane's heading stays in view when a table scrolls sideways.
 

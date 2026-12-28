@@ -794,12 +794,12 @@ mod tests {
             assert_eq!(track(value).unwrap().buttons.len(), 2, "{field}");
         }
         // Still checked as every pin is.
-        let mut twice = older_buttons_json();
-        twice["start_buttons"][0]["input"] = json!(3);
+        let mut outside = older_buttons_json();
+        outside["start_buttons"][0]["input"] = json!(65);
         assert_eq!(
-            track(twice),
+            track(outside),
             Err(ProfileError::Invalid(
-                "input 3 of device \"main\" is used twice".into()
+                "button 5: inputs of device \"main\" are 1 to 64".into()
             ))
         );
     }

@@ -363,12 +363,15 @@ mod tests {
             value["lanes"][0]["refuel"] = refuel;
             track(value)
         };
-        // No input is used twice.
-        assert!(invalid(with_refuel(
-            json!({"kind": "sensor", "sensor": {"device": "main", "input": 1, "active": "low"}})
-        )));
-        assert!(invalid(with_refuel(json!({"kind": "zone",
-            "entry": {"device": "main", "input": 10, "active": "low"}, "exit": {"device": "main", "input": 10, "active": "high"}}))));
+        // They may share an input, also with start/finish.
+        assert!(
+            with_refuel(
+                json!({"kind": "sensor", "sensor": {"device": "main", "input": 1, "active": "low"}})
+            )
+            .is_ok()
+        );
+        assert!(with_refuel(json!({"kind": "zone",
+            "entry": {"device": "main", "input": 10, "active": "low"}, "exit": {"device": "main", "input": 10, "active": "high"}})).is_ok());
         // The Cockpit-XP controller has no input above 64.
         assert!(invalid(with_refuel(
             json!({"kind": "sensor", "sensor": {"device": "main", "input": 65, "active": "low"}})
@@ -451,16 +454,22 @@ mod tests {
             track(value)
         };
         let one = json!([{"sensor": {"device": "main", "input": 9, "active": "low"}}]);
-        // No input is used twice.
-        assert!(invalid(with(
-            json!([{"sensor": {"device": "main", "input": 1, "active": "low"}}]),
-            Value::Null
-        )));
-        assert!(invalid(with(
-            one.clone(),
-            json!({"kind": "sensors", "entry": {"device": "main", "input": 9, "active": "low"},
-                "exit": {"device": "main", "input": 12, "active": "low"}, "distance_cm": 5})
-        )));
+        // They may share an input, also with start/finish.
+        assert!(
+            with(
+                json!([{"sensor": {"device": "main", "input": 1, "active": "low"}}]),
+                Value::Null
+            )
+            .is_ok()
+        );
+        assert!(
+            with(
+                one.clone(),
+                json!({"kind": "sensors", "entry": {"device": "main", "input": 9, "active": "low"},
+                    "exit": {"device": "main", "input": 12, "active": "low"}, "distance_cm": 5})
+            )
+            .is_ok()
+        );
         // The sector must exist, and a lane without timing points has none to measure.
         assert!(invalid(with(
             one.clone(),
