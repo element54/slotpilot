@@ -15,11 +15,12 @@ import {
   type TrackFile,
   type TrackForm,
 } from './profiles';
-import { validBoxNumber } from './controllerConnection';
+import { validBoxNumber, type ConnectionKind } from './controllerConnection';
 import type { MessageKey, Params } from './i18n';
 import { lampSlots } from './lamps';
 import { purposeText } from './occupancy';
 import { isOsrp, validUid } from './osrp';
+import { knownPinLabel, pinLabel, type PinDirection } from './pinNames';
 
 type Schemas = components['schemas'];
 
@@ -384,7 +385,7 @@ interface PinCell {
 /** The inputs or outputs to show: every number `levels` covers, or, if
  * the controller lists its pins, only those it offers for that use, with
  * their names, if any. */
-export function pinCells(levels: boolean[], pins: PinName[], use: 'input' | 'output'): PinCell[] {
+export function pinCells(levels: boolean[], pins: PinName[], use: PinDirection): PinCell[] {
   if (pins.length === 0) {
     return levels.map((high, index) => ({ number: index + 1, high, label: null }));
   }
@@ -393,19 +394,14 @@ export function pinCells(levels: boolean[], pins: PinName[], use: 'input' | 'out
     .map((pin) => ({
       number: pin.number,
       high: levels[pin.number - 1] ?? false,
-      label: pin.label === '' ? null : pin.label,
+      label: pinLabel(pins, pin.number, use),
     }));
 }
 
-/** The name the controller gives pin `number`, if any (a Cockpit-XP
- * controller's pins have none, an empty label). */
-export function pinLabel(pins: PinName[], number: number): string | null {
-  return pins.find((pin) => pin.number === number)?.label || null;
-}
-
-/** A pin's number with its name, if it has one: `4 (DI1)`. */
-export function pinText(pins: PinName[], number: number): string {
-  const label = pinLabel(pins, number);
+/** The number of an input or output with its name, if it has one:
+ * `4 (DI1)`. */
+export function pinText(pins: PinName[], number: number, use: PinDirection): string {
+  const label = pinLabel(pins, number, use);
   return label === null ? String(number) : `${number} (${label})`;
 }
 
@@ -471,16 +467,19 @@ export function pinQueries(
 
 /** What the editor says beside a pin number: the device's name for it,
  * or that the device has no such pin for this use (also for text that
- * names no pin, `NaN`); `null` while nothing is typed, the pins are
- * unknown or the pin has no name. */
+ * names no pin, `NaN`); `null` while nothing is typed or the pin has no
+ * name, also as the pins of the device, of the kind `kind`, are unknown. */
 export function pinHint(
+  kind: ConnectionKind | undefined,
   pins: PinName[],
   number: number | null,
-  use: 'input' | 'output',
+  use: PinDirection,
 ): { label: string } | { missing: true } | null {
-  if (number !== null && Number.isNaN(number)) return { missing: true };
-  if (number === null || pins.length === 0) return null;
-  const pin = pins.find((pin) => pin.number === number && pin[use]);
-  if (!pin) return { missing: true };
-  return pin.label === '' ? null : { label: pin.label };
+  if (number === null) return null;
+  if (Number.isNaN(number)) return { missing: true };
+  if (pins.length > 0 && !pins.some((pin) => pin.number === number && pin[use])) {
+    return { missing: true };
+  }
+  const label = kind === undefined ? null : knownPinLabel(kind, pins, number, use);
+  return label === null ? null : { label };
 }

@@ -15,7 +15,6 @@ import {
   pinHint,
   pinQueries,
   pinsQuery,
-  pinLabel,
   pinText,
   refuelStates,
   startButtonStates,
@@ -543,11 +542,21 @@ describe('named pins', () => {
   });
 
   it('names a pin by its number', () => {
-    expect(pinLabel(pins, 49)).toBe('RELAY1');
-    expect(pinLabel(pins, 7)).toBeNull();
-    expect(pinText(pins, 4)).toBe('4 (DI1)');
-    expect(pinText(pins, 7)).toBe('7');
-    expect(pinText([], 4)).toBe('4');
+    expect(pinText(pins, 49, 'output')).toBe('49 (RELAY1)');
+    expect(pinText(pins, 4, 'input')).toBe('4 (DI1)');
+    expect(pinText(pins, 7, 'input')).toBe('7');
+    expect(pinText([], 4, 'input')).toBe('4');
+  });
+
+  it('names an input and the output of the same number apart', () => {
+    const due: PinName[] = [
+      { number: 1, label: 'D3', output_label: 'D25', input: true, output: true },
+      { number: 2, label: 'D9', input: true, output: false },
+    ];
+    expect(pinCells([true, false], due, 'input').map((cell) => cell.label)).toEqual(['D3', 'D9']);
+    expect(pinCells([true], due, 'output')).toEqual([{ number: 1, high: true, label: 'D25' }]);
+    expect(pinText(due, 1, 'input')).toBe('1 (D3)');
+    expect(pinText(due, 1, 'output')).toBe('1 (D25)');
   });
 
   it('shows the numbered pins of a Cockpit-XP controller without names', () => {
@@ -560,8 +569,7 @@ describe('named pins', () => {
       { number: 2, high: true, label: null },
     ]);
     expect(pinCells([true], cockpitXp, 'output')).toEqual([{ number: 1, high: true, label: null }]);
-    expect(pinLabel(cockpitXp, 1)).toBeNull();
-    expect(pinText(cockpitXp, 2)).toBe('2');
+    expect(pinText(cockpitXp, 2, 'input')).toBe('2');
   });
 });
 
@@ -636,13 +644,13 @@ describe('pins in the track profile editor', () => {
   });
 
   it('names the pin typed, or says the device has no such pin', () => {
-    expect(pinHint(pins, 4, 'input')).toEqual({ label: 'DI1' });
-    expect(pinHint(pins, 49, 'input')).toEqual({ missing: true });
-    expect(pinHint(pins, 7, 'output')).toEqual({ missing: true });
-    expect(pinHint(pins, null, 'input')).toBeNull();
-    expect(pinHint([], 4, 'input')).toBeNull();
-    expect(pinHint(pins, NaN, 'input')).toEqual({ missing: true });
-    expect(pinHint([], NaN, 'input')).toEqual({ missing: true });
+    expect(pinHint('osrp_serial', pins, 4, 'input')).toEqual({ label: 'DI1' });
+    expect(pinHint('osrp_serial', pins, 49, 'input')).toEqual({ missing: true });
+    expect(pinHint('osrp_serial', pins, 7, 'output')).toEqual({ missing: true });
+    expect(pinHint('osrp_serial', pins, null, 'input')).toBeNull();
+    expect(pinHint('osrp_serial', [], 4, 'input')).toBeNull();
+    expect(pinHint('osrp_serial', pins, NaN, 'input')).toEqual({ missing: true });
+    expect(pinHint('osrp_serial', [], NaN, 'input')).toEqual({ missing: true });
   });
 
   it('says nothing beside a Cockpit-XP pin the device has, only of one it lacks', () => {
@@ -650,9 +658,23 @@ describe('pins in the track profile editor', () => {
       { number: 1, label: '', input: true, output: true },
       { number: 2, label: '', input: true, output: false },
     ];
-    expect(pinHint(cockpitXp, 1, 'output')).toBeNull();
-    expect(pinHint(cockpitXp, 2, 'output')).toEqual({ missing: true });
-    expect(pinHint(cockpitXp, 3, 'input')).toEqual({ missing: true });
+    expect(pinHint('cockpitxp_usb_box', cockpitXp, 1, 'output')).toBeNull();
+    expect(pinHint('cockpitxp_usb_box', cockpitXp, 2, 'output')).toEqual({ missing: true });
+    expect(pinHint('cockpitxp_usb_box', cockpitXp, 3, 'input')).toEqual({ missing: true });
+  });
+
+  it('names the pins of a Cockpit-XP Arduino Due by direction, as far as known', () => {
+    const kind = 'cockpitxp_arduino_due';
+    const due: PinName[] = [
+      { number: 3, label: 'D8', output_label: 'D27', input: true, output: true },
+    ];
+    expect(pinHint(kind, due, 3, 'input')).toEqual({ label: 'D8' });
+    expect(pinHint(kind, due, 3, 'output')).toEqual({ label: 'D27' });
+    expect(pinHint(kind, due, 4, 'input')).toEqual({ missing: true });
+    // Never connected: what every variant shares.
+    expect(pinHint(kind, [], 3, 'input')).toEqual({ label: 'D8' });
+    expect(pinHint(kind, [], 3, 'output')).toBeNull();
+    expect(pinHint(kind, [], 40, 'input')).toBeNull();
   });
 });
 

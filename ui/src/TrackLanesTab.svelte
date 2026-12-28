@@ -111,6 +111,7 @@
     pins={seen[form.device]?.pins ?? []}
     number={form.number}
     {use}
+    named={track.devices.length > 1}
   />
 {/snippet}
 

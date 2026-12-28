@@ -74,14 +74,48 @@ describe('pinOptions', () => {
       { number: 4, label: null },
     ]);
     // The Due with 47 inputs has no outputs at all.
-    const due: PinName[] = Array.from({ length: 47 }, (_, index) => ({
+    const due: PinName[] = Array.from({ length: 48 }, (_, index) => ({
       number: index + 1,
-      label: '',
+      label: `D${index + 100}`,
       input: true,
       output: false,
-    }));
-    expect(pinOptions('cockpitxp_arduino_due', due, 'input')).toHaveLength(47);
+    })).filter((pin) => pin.number !== 27);
+    const offered = pinOptions('cockpitxp_arduino_due', due, 'input') ?? [];
+    expect(offered).toHaveLength(47);
+    expect(offered.slice(25, 27).map((option) => option.number)).toEqual([26, 28]);
+    expect(offered.at(-1)).toEqual({ number: 48, label: 'D147' });
     expect(pinOptions('cockpitxp_arduino_due', due, 'output')).toBeNull();
+  });
+
+  it('names a Cockpit-XP Arduino Due’s pins by direction', () => {
+    const due: PinName[] = [
+      { number: 3, label: 'D8', output_label: 'D27', input: true, output: true },
+      { number: 26, label: 'D17', input: true, output: false },
+    ];
+    expect(pinOptions('cockpitxp_arduino_due', due, 'input')).toEqual([
+      { number: 3, label: 'D8' },
+      { number: 26, label: 'D17' },
+    ]);
+    expect(pinOptions('cockpitxp_arduino_due', due, 'output')).toEqual([
+      { number: 3, label: 'D27' },
+    ]);
+  });
+
+  it('names inputs 1 to 25 of a Cockpit-XP Arduino Due that told no names yet', () => {
+    const older: PinName[] = [
+      { number: 25, label: '', input: true, output: false },
+      { number: 26, label: '', input: true, output: false },
+    ];
+    expect(pinOptions('cockpitxp_arduino_due', older, 'input')).toEqual([
+      { number: 25, label: 'D44' },
+      { number: 26, label: null },
+    ]);
+    const unseen = pinOptions('cockpitxp_arduino_due', [], 'input') ?? [];
+    expect(unseen).toHaveLength(64);
+    expect(unseen.filter((option) => option.label !== null)).toHaveLength(25);
+    expect(unseen[2]).toEqual({ number: 3, label: 'D8' });
+    const outputs = pinOptions('cockpitxp_arduino_due', [], 'output') ?? [];
+    expect(outputs.every((option) => option.label === null)).toBe(true);
   });
 
   it('has no list for the simulator', () => {
@@ -138,6 +172,21 @@ describe('pinFromText', () => {
   it('resolves a name of the direction, in any case', () => {
     expect(pinFromText('di2', inputs)).toBe(5);
     expect(pinFromText(' GPIO40 ', inputs)).toBe(40);
+  });
+
+  it('takes a pin as the list shows it', () => {
+    for (const option of inputs ?? []) {
+      expect(pinFromText(pinOptionText(option), inputs)).toBe(option.number);
+    }
+    expect(pinFromText('4·di1', inputs)).toBe(4);
+    expect(pinFromText('4 · DI2', inputs)).toBeNaN();
+  });
+
+  it('takes a plain number of a Cockpit-XP Arduino Due as its own, not the Arduino’s', () => {
+    const due = pinOptions('cockpitxp_arduino_due', [], 'input');
+    expect(pinFromText('3', due)).toBe(3);
+    expect(pinFromText('D3', due)).toBe(1);
+    expect(pinFromText('d8', due)).toBe(3);
   });
 
   it('is NaN for text that names no pin', () => {
@@ -253,5 +302,56 @@ describe('pins of every device', () => {
       const shown = devicePinFieldText(form, options, pin);
       expect(devicePinFromText(shown, form, options, 'esp')).toEqual(pin);
     }
+  });
+});
+
+describe('pins of a Cockpit-XP Arduino Due among several devices', () => {
+  const form = newTrackForm();
+  form.devices.push(newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'));
+  form.devices.push(newDeviceForm('esp', 'ESP', 'osrp_tcp'));
+  const due: PinName[] = [
+    { number: 1, label: 'D3', output_label: 'D25', input: true, output: true },
+    { number: 3, label: 'D8', output_label: 'D27', input: true, output: true },
+  ];
+  const seen = { due: { pins: due, seen: '' }, esp: { pins, seen: '' } };
+  const options = devicePinOptions(form, seen, 'input');
+
+  it('are listed with number and name, and shown in the field by name', () => {
+    expect(options.slice(0, 3).map((option) => option.text)).toEqual([
+      'Due · 1 · D3',
+      'Due · 3 · D8',
+      'ESP · DI1',
+    ]);
+    expect(devicePinFieldText(form, options, { device: 'due', number: 3 })).toBe('Due · D8');
+    const outputs = devicePinOptions(form, seen, 'output');
+    expect(devicePinFieldText(form, outputs, { device: 'due', number: 3 })).toBe('Due · D27');
+  });
+
+  it('are found by number, name and every text shown', () => {
+    for (const text of ['3', 'D8', 'd8', '3 · D8', 'Due · 3', 'Due · D8', 'due·3·d8']) {
+      expect(devicePinFromText(text, form, options, 'due'), text).toEqual({
+        device: 'due',
+        number: 3,
+      });
+      expect(
+        matchingDevicePins(options, text).map((option) => option.number),
+        text,
+      ).toContain(3);
+    }
+    for (const option of options) {
+      expect(devicePinFromText(option.text, form, options, 'due')).toEqual({
+        device: option.device,
+        number: option.number,
+      });
+    }
+    expect(devicePinFromText('D3', form, options, 'due')?.number).toBe(1);
+    expect(devicePinFromText('Due · 3 · D3', form, options, 'due')?.number).toBeNaN();
+  });
+
+  it('that has no name yet are listed and shown by number', () => {
+    const unseen = devicePinOptions(form, {}, 'input');
+    expect(unseen[2].text).toBe('Due · 3 · D8');
+    expect(unseen[25].text).toBe('Due · 26');
+    expect(devicePinFieldText(form, unseen, { device: 'due', number: 26 })).toBe('Due · 26');
   });
 });

@@ -310,7 +310,7 @@ The devices tab (`DevicesPanel.svelte`, `ui/src/lib/devicesPanel.ts`):
   - input 12 of a Cockpit-XP USB-Box used for anything but chaos (its relay card with 12 inputs and 4 relays switches all relays off while that input is low), a start button included;
   - chaos inputs on a device that only warns;
   - a chaos button of a lane and the lane's power on different devices.
-- Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with what it is for; those used twice are flagged. An output that only lanes' power uses is no pin used twice: it is listed once as a relay the lanes share (`sharedRelay`, `purposeTexts`), and the editor's check (`wiringProblems` in `profiles/track.ts`) lets lanes share it as the parser does, at one level (`profiles.occupancy.problem.relay_levels`).
+- Each device's occupancy below it (`OccupancyPanel.svelte`, `ui/src/lib/occupancy.ts`): every pin the form wires, by device, with its number and name ([Pin names](controllers.md#pin-names)) and what it is for; those used twice are flagged. An output that only lanes' power uses is no pin used twice: it is listed once as a relay the lanes share (`sharedRelay`, `purposeTexts`), and the editor's check (`wiringProblems` in `profiles/track.ts`) lets lanes share it as the parser does, at one level (`profiles.occupancy.problem.relay_levels`).
 
 The lanes tab has one row per lane: tables for the settings, the wiring and, once a lane has any, its further sensors. The lane's heading stays in view when a table scrolls sideways.
 

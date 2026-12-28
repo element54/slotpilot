@@ -200,6 +200,7 @@ pub(crate) fn numbered_pins(inputs: u8, outputs: u8) -> Vec<PinName> {
         .map(|number| PinName {
             number,
             label: String::new(),
+            output_label: None,
             input: number <= inputs,
             output: number <= outputs,
             pull_up: false,

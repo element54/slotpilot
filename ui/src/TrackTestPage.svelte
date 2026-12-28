@@ -31,6 +31,7 @@
   import { laneNumber } from './lib/lanes';
   import { occupancy, purposeTexts, type OccupiedPin } from './lib/occupancy';
   import { pinOptionText } from './lib/pinChoice';
+  import type { PinDirection } from './lib/pinNames';
   import { trackFormFrom, trackLights, type SeenDevicePins, type TrackFile } from './lib/profiles';
   import { poll } from './lib/poll';
   import { lampText, testLamps } from './lib/startLightList';
@@ -164,11 +165,11 @@
   const laneName = (lane: number) => track?.lanes[lane]?.name || laneNumber(t, lane + 1);
   const deviceName = (entry: DeviceDiagnostics) => entry.device.name.trim() || entry.device.id;
 
-  /** Pin `number` of the device `device`, by its name where the device
-   * names it, with the device's name when the track has several. */
-  function pinOf(device: string, number: number): string {
+  /** Input or output `number` of the device `device`, by its name where the
+   * device names it, with the device's name when the track has several. */
+  function pinOf(device: string, use: PinDirection, number: number): string {
     const entry = devices.find((each) => each.device.id === device);
-    const text = pinText(entry?.info?.pins ?? [], number);
+    const text = pinText(entry?.info?.pins ?? [], number, use);
     return several && entry ? `${deviceName(entry)} · ${text}` : text;
   }
 
@@ -418,7 +419,7 @@
       {#if stray.length > 0}
         <p class="error" role="alert">
           {t('wiring.strays', {
-            inputs: stray.map((number) => pinOf(device.id, number)).join(', '),
+            inputs: stray.map((number) => pinOf(device.id, 'input', number)).join(', '),
           })}
           <button onclick={() => (strays = { ...strays, [device.id]: [] })}>
             <Eraser />{t('wiring.strays_clear')}
@@ -454,7 +455,9 @@
             <dd>
               {#if lane.sensor}
                 <span class="pin">
-                  {t('wiring.input', { number: pinOf(lane.sensor.device, lane.sensor.input) })}
+                  {t('wiring.input', {
+                    number: pinOf(lane.sensor.device, 'input', lane.sensor.input),
+                  })}
                 </span>
                 <span class="state-badge" class:paused={state?.sensor}>
                   {yesNo(state?.sensor ?? null, 'wiring.occupied', 'wiring.free')}
@@ -468,7 +471,7 @@
               {#if chaos.length > 0}
                 {#each chaos as button (`${button.device}:${button.input}`)}
                   <span class="pin">
-                    {t('wiring.input', { number: pinOf(button.device, button.input) })}
+                    {t('wiring.input', { number: pinOf(button.device, 'input', button.input) })}
                   </span>
                 {/each}
                 <span class="state-badge" class:paused={state?.chaos}>
@@ -483,7 +486,7 @@
               <dd>
                 {#each ready as button (`${button.device}:${button.input}`)}
                   <span class="pin">
-                    {t('wiring.input', { number: pinOf(button.device, button.input) })}
+                    {t('wiring.input', { number: pinOf(button.device, 'input', button.input) })}
                   </span>
                 {/each}
                 <span class="state-badge" class:running={readyStates?.[index]}>
@@ -497,7 +500,7 @@
               <dt>{t(`wiring.input.${pin.kind}`)}</dt>
               <dd>
                 <span class="pin">
-                  {t('wiring.input', { number: pinOf(pin.device, pin.input) })}
+                  {t('wiring.input', { number: pinOf(pin.device, 'input', pin.input) })}
                 </span>
                 <span class="state-badge" class:paused={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
@@ -508,7 +511,7 @@
               <dt>{t(`wiring.input.${pin.kind}`, { point: pin.point ?? 1 })}</dt>
               <dd>
                 <span class="pin">
-                  {t('wiring.input', { number: pinOf(pin.device, pin.input) })}
+                  {t('wiring.input', { number: pinOf(pin.device, 'input', pin.input) })}
                 </span>
                 <span class="state-badge" class:paused={pin.active}>
                   {yesNo(pin.active, 'wiring.occupied', 'wiring.free')}
@@ -519,7 +522,9 @@
             <dd>
               {#if lane.power}
                 <span class="pin">
-                  {t('wiring.output', { number: pinOf(lane.power.device, lane.power.output) })}
+                  {t('wiring.output', {
+                    number: pinOf(lane.power.device, 'output', lane.power.output),
+                  })}
                 </span>
                 <span class="state-badge" class:running={state?.power}>
                   {yesNo(state?.power ?? null, 'wiring.on', 'wiring.off')}
@@ -557,7 +562,7 @@
             <dt>{t('wiring.use.start', { button: button.button })}</dt>
             <dd>
               <span class="pin">
-                {t('wiring.input', { number: pinOf(button.device, button.input) })}
+                {t('wiring.input', { number: pinOf(button.device, 'input', button.input) })}
               </span>
               <span class="state-badge" class:paused={button.pressed}>
                 {yesNo(button.pressed, 'wiring.pressed', 'wiring.released')}
@@ -575,7 +580,7 @@
             <dt>{lampName(lamp)}</dt>
             <dd>
               <span class="pin">
-                {t('wiring.output', { number: pinOf(lamp.device, lamp.output) })}
+                {t('wiring.output', { number: pinOf(lamp.device, 'output', lamp.output) })}
               </span>
               {yesNo(lamp.on, 'wiring.on', 'wiring.off')}
             </dd>

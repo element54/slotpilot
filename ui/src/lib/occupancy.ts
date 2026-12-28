@@ -7,6 +7,7 @@
 import { isCarreraCu } from './controllerConnection';
 import type { MessageKey, Params } from './i18n';
 import { lampOf, lampSlots } from './lamps';
+import { knownPinLabel } from './pinNames';
 import { gpioLabel } from './rpiGpio';
 import type {
   ButtonAction,
@@ -181,7 +182,7 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
         const label =
           device.kind === 'rpi_gpio'
             ? gpioLabel(pin.number)
-            : known.find((p) => p.number === pin.number)?.label || null;
+            : knownPinLabel(device.kind, known, pin.number, pin.use);
         byPin.set(key, {
           use: pin.use,
           number: pin.number,

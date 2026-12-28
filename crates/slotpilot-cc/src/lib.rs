@@ -633,8 +633,9 @@ pub struct ControllerInfo {
     pub device_id: Option<String>,
     /// The pins the controller offers, by number, with the names it gives
     /// them, in ascending order; empty if it does not say. A Cockpit-XP
-    /// controller's inputs and outputs are simply numbered from 1 and
-    /// have no names (empty labels).
+    /// controller numbers its inputs and its outputs from 1 each, so input
+    /// `n` and output `n` are different lines; those of the USB box have
+    /// no names (empty labels).
     pub pins: Vec<PinName>,
 }
 
@@ -646,6 +647,10 @@ pub struct ControllerInfo {
 pub struct PinName {
     pub number: u8,
     pub label: String,
+    /// The name of output `number` where that is another line than input
+    /// `number`, which `label` names then; `None` where one pin is both, or
+    /// neither has a name.
+    pub output_label: Option<String>,
     pub input: bool,
     pub output: bool,
     /// As an input, it can be pulled up or down.

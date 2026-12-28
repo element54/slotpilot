@@ -1092,6 +1092,7 @@ mod tests {
             pins: vec![slotpilot_cc::PinName {
                 number: 49,
                 label: "RELAY1".into(),
+                output_label: None,
                 input: false,
                 output: true,
                 pull_up: false,
@@ -1142,6 +1143,7 @@ mod tests {
             pins: vec![slotpilot_cc::PinName {
                 number: 4,
                 label: "DI1".into(),
+                output_label: None,
                 input: true,
                 output: false,
                 pull_up: true,

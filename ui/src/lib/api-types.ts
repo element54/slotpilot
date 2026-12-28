@@ -11441,6 +11441,12 @@ export interface components {
       /** Format: int32 */
       number: number;
       output: boolean;
+      /**
+       * @description The name of output `number` where that is another line than input
+       *     `number`, which `label` names then (the Cockpit-XP Arduino Due);
+       *     missing where `label` is the name of both.
+       */
+      output_label?: string;
     };
     /** @description A plugin as administrators see it. */
     Plugin: {

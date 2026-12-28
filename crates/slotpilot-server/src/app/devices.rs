@@ -199,6 +199,7 @@ impl App {
             .map(|pin| DevicePin {
                 number: pin.number,
                 label: pin.label.clone(),
+                output_label: pin.output_label.clone(),
                 input: pin.input,
                 output: pin.output,
             })

@@ -305,7 +305,7 @@ export function logLine(entry: ConnectorLogEntry, t: Translate, pins: PinName[] 
       return line(t('connector_test.log.chaos_lane', { lane: lane(entry.lane) }), 'event');
     case 'inputs': {
       const changed = entry.changed
-        .map((pin) => `${pinText(pins, pin.input)}→${pin.high ? 'H' : 'L'}`)
+        .map((pin) => `${pinText(pins, pin.input, 'input')}→${pin.high ? 'H' : 'L'}`)
         .join(' ');
       return line(t('connector_test.log.inputs', { pins: changed }), 'input');
     }

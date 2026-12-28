@@ -16,7 +16,7 @@ Every device in the track profile is connected on its own, and race control show
 
 ## Wiring across devices
 
-In the track profile editor every pin field is a device · pin field. Type e.g. `Due · 4` or `Due · DI1`, or pick from the list, which holds the pins of every device.
+In the track profile editor every pin field is a device · pin field. Type e.g. `Due · 3`, `Due · D8` or `ESP32 · DI1`, or pick from the list, which holds the pins of every device.
 
 A pin typed alone stays on the field's device. With a single device it is a plain pin field.
 

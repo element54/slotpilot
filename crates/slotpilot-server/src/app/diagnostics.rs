@@ -109,6 +109,12 @@ pub struct ControllerInfoDto {
 pub struct PinNameDto {
     pub number: u8,
     pub label: String,
+    /// The name of output `number` where that is another line than input
+    /// `number`, which `label` names then (the Cockpit-XP Arduino Due);
+    /// missing where `label` is the name of both.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub output_label: Option<String>,
     pub input: bool,
     pub output: bool,
 }
@@ -118,6 +124,7 @@ impl From<slotpilot_cc::PinName> for PinNameDto {
         PinNameDto {
             number: pin.number,
             label: pin.label,
+            output_label: pin.output_label,
             input: pin.input,
             output: pin.output,
         }
@@ -129,6 +136,7 @@ impl From<DevicePin> for PinNameDto {
         PinNameDto {
             number: pin.number,
             label: pin.label,
+            output_label: pin.output_label,
             input: pin.input,
             output: pin.output,
         }

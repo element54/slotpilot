@@ -14557,6 +14557,10 @@
           },
           "output": {
             "type": "boolean"
+          },
+          "output_label": {
+            "description": "The name of output `number` where that is another line than input\n`number`, which `label` names then (the Cockpit-XP Arduino Due);\nmissing where `label` is the name of both.",
+            "type": "string"
           }
         },
         "required": [

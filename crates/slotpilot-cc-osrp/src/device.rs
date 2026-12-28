@@ -408,6 +408,7 @@ where
                 .map(|pin| PinName {
                     number: pin.id,
                     label: pin.label.clone(),
+                    output_label: None,
                     input: pin.input,
                     output: pin.output,
                     pull_up: pin.pull_up,

@@ -216,6 +216,26 @@ describe('occupancy', () => {
     const relays = occupancy(wired(), { relays: { pins, seen: '' } })[1];
     expect(relays.pins.map((pin) => pin.label)).toEqual([null, 'RO1', null, null, null]);
   });
+
+  it('names input and output of a Cockpit-XP Arduino Due by their own pins', () => {
+    const form = newTrackForm();
+    form.devices.push(newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'));
+    form.lanes[0].sensor = { device: 'due', number: 3, level: 'low' };
+    form.lanes[0].power = { device: 'due', number: 3, level: 'high' };
+    const labels = (seen = {}) =>
+      occupancy(form, seen)
+        .find((entry) => entry.device.id === 'due')
+        ?.pins.map((pin) => [pin.use, pin.label]);
+    const pins = [{ number: 3, label: 'D8', output_label: 'D27', input: true, output: true }];
+    expect(labels({ due: { pins, seen: '' } })).toEqual([
+      ['input', 'D8'],
+      ['output', 'D27'],
+    ]);
+    expect(labels()).toEqual([
+      ['input', 'D8'],
+      ['output', null],
+    ]);
+  });
 });
 
 describe("the Raspberry Pi's pins", () => {

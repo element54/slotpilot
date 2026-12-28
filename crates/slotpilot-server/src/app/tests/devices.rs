@@ -132,6 +132,20 @@ fn the_pins_of_a_cockpitxp_controller_are_known_after_it_connected() {
     assert_eq!(known.pins.len(), 47);
     assert!(known.pins.iter().all(|pin| pin.input && !pin.output));
     assert_eq!(known.pins.last().map(|pin| pin.number), Some(48));
+    // With outputs, each direction has its own name.
+    let (board, _) = due::fake::FakeBoard::new();
+    let wiring = WiringConfig::new(vec![]);
+    let with_outputs = due::start_at("COM3", board, wiring, due::Timing::default()).unwrap();
+    app.attach(&main_id(&app), with_outputs.controller.clone());
+    let known = app.known_pins(None, Some("cockpitxp-due:COM3")).unwrap();
+    assert_eq!(
+        serde_json::to_value(&known.pins[2]).unwrap(),
+        json!({"number": 3, "label": "D8", "output_label": "D27", "input": true, "output": true})
+    );
+    assert_eq!(
+        serde_json::to_value(&known.pins[31]).unwrap(),
+        json!({"number": 32, "label": "D43", "input": true, "output": false})
+    );
 }
 
 #[test]

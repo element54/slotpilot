@@ -218,11 +218,12 @@ A controller describes itself so the service knows which pins it has and what it
 
 ### Controller info and features
 
-`Controller::info` gives `ControllerInfo` (firmware, inputs, outputs, the device's own id and the pins it names, `PinName`: number, label such as `DI1`, input, output) and its `Features` (lane power, start light lamps, timing points, refuel points, chaos).
+`Controller::info` gives `ControllerInfo` (firmware, inputs, outputs, the device's own id and the pins it names, `PinName`: number, label such as `DI1`, input, output, and `output_label` where output n is another line than input n) and its `Features` (lane power, start light lamps, timing points, refuel points, chaos).
 
 - The Cockpit-XP connectors:
   - take the features from their wiring (`WiringConfig::features`);
-  - list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0, the 47 being the numbers 1 to 48 without 27, where nothing is connected: `Board::has_input`);
+  - list their pins numbered from 1, inputs and outputs each (input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0, the 47 being the numbers 1 to 48 without 27, where nothing is connected: `Board::has_input`);
+  - name them as follows: the Due's by the Arduino pin (`due/pins.rs`, after the Cockpit-XP wiki), the input in `label` and the output in `output_label`; the USB box's not at all (empty labels);
   - are told apart by their id where they are connected: `cockpitxp-usb-box:<box number>`, 1 for a box that knows none; `cockpitxp-due:<port>`, given when opened by port (`due::open`/`due::start_at`), none from `due::start`.
 - The simulator has every feature.
 - An OSRP device gives its uid and the pins of `PINS`.
@@ -234,11 +235,15 @@ The snapshot's `track.power_relays` and `track.chaos_buttons` follow them, and t
 
 Track profiles keep pin numbers; names are only shown. The track test and the connector test show the pins a controller names (only those, with their names; `pinCells`, `pinText` in `ui/src/lib/wiring.ts`).
 
+Every place asks for the name of an input or of an output (`pinLabel`, `knownPinLabel` in `ui/src/lib/pinNames.ts`), since on the Cockpit-XP Arduino Due the two differ: `output_label`, which the API and the remembered pins leave out where `label` names both.
+
+A Due never connected, or last by a version that kept no names, shows those of the inputs both variants share. The UI has them from `schemas/slotpilot.cockpitxp-due-pins.json`, made from the connector's table by the test `the_pins_file_is_up_to_date`; after a change there: `UPDATE_PINS=1 cargo test -p slotpilot-cc-cockpitxp the_pins_file`.
+
 ### Pins remembered per device
 
 The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
 
-The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]|port=<port>[&track=…&device=…]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<number>` from the device's fields, an OSRP device on a serial port by `port=<port>`, else, for the main device only, the saved track. It asks again whenever the form opens or its browser tab is shown again. (`PinHint.svelte`, `pinHint`: nothing beside a pin without a name; for a name typed while an OSRP device's pins are unknown, what to do.)
+The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]|port=<port>[&track=…&device=…]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<number>` from the device's fields, an OSRP device on a serial port by `port=<port>`, else, for the main device only, the saved track. It asks again whenever the form opens or its browser tab is shown again. (`PinHint.svelte`, `pinHint`: the name, for a Due among several devices with the number, `3 · D8`; nothing beside a pin without a name; for a name typed while an OSRP device's pins are unknown, what to do.)
 
 A track profile names an OSRP device on a serial port by the port alone. So the service also keeps which device it saw on which port when it connects there: for the chosen track, in the connector test and on the OSRP devices page (`App::remember_osrp_device`, `remember_port`; the setting `serial_port_devices` in the store, the latest 64). `port_devices.rs` in the server finds the device on a port:
 
@@ -261,8 +266,8 @@ A device's settings on the devices tab say how many inputs and outputs a Cockpit
 
 Every pin field of the editor is a device · pin combo box (`ui/src/DevicePinInput.svelte`):
 
-- typed as `Due · 4` or `Due · DI1`, a pin alone staying on the field's device;
-- the list holding every device's pins (`devicePinOptions`, `devicePinFromText`, `devicePinFieldText`);
+- typed as `Due · 3`, `Due · D8` or as the list shows it, a pin alone staying on the field's device;
+- the list holding every device's pins (`devicePinOptions`, `devicePinFromText`, `devicePinFieldText`), by name, those of a Cockpit-XP Arduino Due by number and name (`Due · 3 · D8`; the field then shows `Due · D8`);
 - with a single device it is the plain pin field.
 
 It is built on `ui/src/PinInput.svelte` and `ComboBox.svelte` (logic in `ui/src/lib/pinChoice.ts`).
@@ -270,11 +275,11 @@ It is built on `ui/src/PinInput.svelte` and `ComboBox.svelte` (logic in `ui/src/
 Its list (`pinOptions`) offers:
 
 - an OSRP device's known pins of the field's direction as number and name (`4 · DI1`);
-- a Cockpit-XP controller's numbers as last seen (else 1 to the limit);
+- a Cockpit-XP controller's numbers as last seen (else 1 to the limit), the Due's with their names (`3 · D8`);
 - the Raspberry Pi's pins always (`ui/src/lib/rpiGpio.ts`, also their second jobs, each a warning `profiles.devices.warning.gpio_*`);
 - no list for an OSRP device whose pins are unknown.
 
-Typing narrows it by number prefix or name (`matchingPins`), and a number or a pin name (any case) may be typed (`pinFromText`). The form keeps the number, `NaN` for text that names no pin (flagged beside the field and reported as `profiles.problem.pin_name`).
+Typing narrows it by number prefix or name (`matchingPins`), and a number or a pin name (any case) may be typed (`pinFromText`; a plain number is always the number the profile keeps, never the digits of a name). The form keeps the number, `NaN` for text that names no pin (flagged beside the field and reported as `profiles.problem.pin_name`).
 
 ## LED start light
 

@@ -92,6 +92,7 @@ fn pin_names() -> Vec<PinName> {
     PINS.map(|number| PinName {
         number,
         label: format!("GPIO{number}"),
+        output_label: None,
         input: true,
         output: true,
         pull_up: true,

@@ -94,6 +94,7 @@ impl Controller for NamedPins {
             pins: vec![slotpilot_cc::PinName {
                 number: 4,
                 label: "DI1".into(),
+                output_label: None,
                 input: true,
                 output: false,
                 pull_up: true,

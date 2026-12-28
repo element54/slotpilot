@@ -252,6 +252,7 @@ fn controller_info(
             .map(|number| PinName {
                 number,
                 label: String::new(),
+                output_label: None,
                 input: number <= inputs,
                 output: number <= relays,
                 pull_up: false,

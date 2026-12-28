@@ -1,0 +1,4 @@
+{
+  "$comment": "The names of the Cockpit-XP Arduino Due's inputs from 1 on, as far as they are the same on every variant, for the UI. Made by the test the_pins_file_is_up_to_date of slotpilot-cc-cockpitxp; never edited by hand.",
+  "common_inputs": ["D3", "D9", "D8", "D7", "D6", "D5", "D4", "D10", "D33", "D34", "D35", "D36", "D37", "D38", "D39", "D40", "D41", "D51", "D50", "D49", "D48", "D47", "D46", "D45", "D44"]
+}

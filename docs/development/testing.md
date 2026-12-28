@@ -182,6 +182,8 @@ The UI checks a form against the service's limits before it sends it: the most l
   UPDATE_LIMITS=1 cargo test -p slotpilot-server the_limits_file
   ```
 
+The names of the Cockpit-XP Arduino Due's pins that the UI needs come from a file made the same way, `schemas/slotpilot.cockpitxp-due-pins.json` ([controllers.md](controllers.md#pin-names)).
+
 ### Timing-safe tests
 
 Tests run many at a time, on busy machines and on slower CI runners (Windows above all), where any thread may not run for a while. A test that passes only when things happen quickly enough fails now and then. So:

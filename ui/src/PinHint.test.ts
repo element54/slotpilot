@@ -31,7 +31,26 @@ describe('the hint at a pin field', () => {
     expect(text(null, [])).toBe('');
   });
 
-  it('refuses a name for a device whose pins have none', () => {
+  it('has the number too where a field shows a Cockpit-XP Arduino Due’s pin by name', () => {
+    const hint = (kind: 'cockpitxp_arduino_due' | 'osrp_serial', named: boolean) =>
+      render(PinHint, {
+        props: {
+          t,
+          device: newDeviceForm('dev', 'Device', kind),
+          pins: [{ number: 3, label: 'D8', input: true, output: false }],
+          number: 3,
+          use: 'input',
+          named,
+        },
+      })
+        .body.replace(/<[^>]*>/g, '')
+        .trim();
+    expect(hint('cockpitxp_arduino_due', false)).toBe('D8');
+    expect(hint('cockpitxp_arduino_due', true)).toBe('3 · D8');
+    expect(hint('osrp_serial', true)).toBe('D8');
+  });
+
+  it('refuses a name for a device that has no such pin', () => {
     expect(text(NaN, [], newDeviceForm('due', 'Due', 'cockpitxp_arduino_due'))).toBe(
       'not on the device',
     );

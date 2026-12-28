@@ -13,6 +13,7 @@
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod link;
+mod pins;
 pub mod protocol;
 
 use std::io::{self, Read, Write};
@@ -308,7 +309,10 @@ impl CockpitXpDevice for Identity {
     fn pins(&self) -> Vec<PinName> {
         let mut pins = numbered_pins(self.board.last_input(), self.board.outputs());
         for pin in &mut pins {
-            pin.input = self.board.has_input(pin.number);
+            let input = pins::input(self.board, pin.number);
+            pin.input = input.is_some();
+            pin.label = input.unwrap_or_default().to_owned();
+            pin.output_label = pins::output(self.board, pin.number).map(str::to_owned);
         }
         pins.retain(|pin| pin.input || pin.output);
         pins
@@ -594,11 +598,13 @@ mod tests {
             Some("cockpitxp-due:/dev/ttyACM0")
         );
         assert_eq!(info.pins.len(), 32);
-        assert!(
-            info.pins
-                .iter()
-                .all(|pin| pin.input && pin.label.is_empty())
-        );
+        // Input and output 3 are different pins of the Arduino.
+        let third = &info.pins[2];
+        assert_eq!((third.number, third.label.as_str()), (3, "D8"));
+        assert_eq!(third.output_label.as_deref(), Some("D27"));
+        let last = &info.pins[31];
+        assert!(last.input && !last.output);
+        assert_eq!((last.label.as_str(), &last.output_label), ("D43", &None));
         let outputs: Vec<u8> = info
             .pins
             .iter()
@@ -621,6 +627,8 @@ mod tests {
         let pins = cockpitxp.controller.info().pins;
         assert_eq!(pins.len(), 47);
         assert!(pins.iter().all(|pin| pin.input && !pin.output));
+        assert!(pins.iter().all(|pin| pin.output_label.is_none()));
+        assert_eq!(pins.last().map(|pin| pin.label.as_str()), Some("D43"));
         // Input 27 is wired to nothing; the last one is 48.
         assert!(
             pins.iter()

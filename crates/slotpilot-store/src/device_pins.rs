@@ -15,6 +15,11 @@ use crate::profile::DeviceId;
 pub struct DevicePin {
     pub number: u8,
     pub label: String,
+    /// The name of output `number` where that is another line than input
+    /// `number`; missing where `label` names both, and in rows from before
+    /// it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_label: Option<String>,
     pub input: bool,
     pub output: bool,
 }
@@ -210,9 +215,38 @@ mod tests {
         DevicePin {
             number,
             label: label.to_owned(),
+            output_label: None,
             input: true,
             output: false,
         }
+    }
+
+    #[test]
+    fn the_name_of_an_output_is_kept_and_may_be_missing() {
+        let db = Database::open_in_memory().unwrap();
+        let due = DevicePin {
+            output_label: Some("D27".to_owned()),
+            output: true,
+            ..pin(3, "D8")
+        };
+        let pins = [due, pin(16, "D40")];
+        db.remember_device_pins("cockpitxp-due:COM3", &pins, 100, None)
+            .unwrap();
+        let known = db.device_pins("cockpitxp-due:COM3").unwrap().unwrap();
+        assert_eq!(known.pins, pins);
+        // As 0.3.0 and earlier wrote them.
+        db.conn()
+            .execute(
+                r#"UPDATE device_pins SET pins =
+                    '[{"number":3,"label":"","input":true,"output":true}]'"#,
+                [],
+            )
+            .unwrap();
+        let known = db.device_pins("cockpitxp-due:COM3").unwrap().unwrap();
+        assert_eq!(
+            (known.pins[0].number, &known.pins[0].output_label),
+            (3, &None)
+        );
     }
 
     #[test]
