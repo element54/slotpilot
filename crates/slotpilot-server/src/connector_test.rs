@@ -13,6 +13,9 @@
 //! connected; a simulator test takes none. The OSRP devices page lets go
 //! of the device too ([`FoundDevices::take_for_test`]).
 //! A test nobody looks at any more ends by itself.
+//!
+//! Reading the pins of a device ([`ConnectorTest::read_pins`]) takes it in
+//! the same way, only for as long as the device is asked.
 
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,7 +43,8 @@ use slotpilot_store::{ControllerChoice, ControllerKind, SimulatorOptions};
 
 use crate::app::{IoDto, PinNameDto};
 use crate::bytes::spaced_hex;
-use crate::connector::{Device, Failure, Links, OsrpBluetooth, OsrpNetwork};
+use crate::connector::{Attach, Device, Failure, Link, Links, OsrpBluetooth, OsrpNetwork};
+use crate::describe::{Describer, ReadError, readable_kinds};
 use crate::devices::DeviceId;
 use crate::openapi::TrackControllerFormat;
 use crate::osrp_devices::{FoundDevices, TakeError};
@@ -56,6 +60,8 @@ const PAGE_LIMIT: usize = 1_000;
 const MESSAGE_LIMIT: usize = 200;
 /// How often the test looks for news from the connector.
 const POLL: Duration = Duration::from_millis(5);
+/// How long to wait before trying a device again that may still be held.
+const HELD_PAUSE: Duration = Duration::from_millis(100);
 
 /// How long to wait at most for a hardware controller to close its port.
 const CLOSE_WAIT: Duration = Duration::from_secs(2);
@@ -166,6 +172,32 @@ impl TestSpec {
         config.pin_setup = pins.clone();
         Some(config)
     }
+}
+
+/// Whether `device` says where it is: a port or a uid that is not blank,
+/// a box number that exists.
+fn names_a_place(device: &Device) -> bool {
+    match device {
+        Device::CockpitXpDue(port) | Device::Osrp(port) | Device::Bepfe { port, .. } => {
+            !port.trim().is_empty()
+        }
+        Device::OsrpTcp(_)
+        | Device::Adalight(_)
+        | Device::CarreraCu(_)
+        | Device::CarreraCuBle(_)
+        | Device::RpiGpio => true,
+        Device::OsrpBle(uid) => !uid.trim().is_empty(),
+        Device::CockpitXpUsbBox(number) => *number != Some(0),
+    }
+}
+
+/// Whether opening a device failed as it does while the service's own
+/// connection still holds it, so that trying again may help.
+fn may_be_held(error: ControllerError) -> bool {
+    matches!(
+        error,
+        ControllerError::Port | ControllerError::Io | ControllerError::GpioInUse
+    )
 }
 
 /// Why a test cannot be started or used.
@@ -964,12 +996,61 @@ pub struct ConnectorTest {
     opener: TestOpener,
     timing: TestTiming,
     connected: Option<Seen>,
+    /// Asks a device for its pins without a test; without one, no pins
+    /// are read.
+    describer: Option<Describer>,
     /// The OSRP devices page's connection, which may hold the device.
     page: Option<FoundDevices>,
 }
 
-/// Told what a controller is once a test connected it, e.g. to keep the
-/// names of its pins.
+/// Holds the connector test, so that no other begins, and the device it
+/// took from the rest of the service. Dropped, it gives both back.
+struct Claim {
+    test: ConnectorTest,
+    /// The OSRP devices page left the device to the test.
+    from_page: bool,
+    /// The service's own connections that may be to the device.
+    suspended: Vec<Link>,
+}
+
+impl Claim {
+    /// Has the OSRP devices page let go of `device`; refused if it cannot
+    /// now.
+    fn take_from_page(&mut self, device: &Device) -> Result<(), TestError> {
+        if let Some(page) = &self.test.page {
+            page.take_for_test(device)
+                .map_err(|refused| match refused {
+                    TakeError::Updating => TestError::UpdateRunning,
+                    TakeError::Working => TestError::DeviceBusy,
+                })?;
+            self.from_page = true;
+        }
+        Ok(())
+    }
+
+    /// Suspends the service's own connections that may be to `device`.
+    fn suspend_links(&mut self, device: &Device) {
+        self.suspended = self.test.links.suspend_matching(device);
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        for link in &self.suspended {
+            link.suspend(false);
+        }
+        if let Some(page) = &self.test.page
+            && self.from_page
+        {
+            page.test_over();
+        }
+        self.test.lock().running = false;
+        self.test.finished.notify_all();
+    }
+}
+
+/// Told what a controller is once a test connected it, or its pins were
+/// read, e.g. to keep the names of its pins.
 pub type Seen = Arc<dyn Fn(&Device, &ControllerInfo) + Send + Sync>;
 
 impl ConnectorTest {
@@ -999,6 +1080,7 @@ impl ConnectorTest {
             opener,
             timing,
             connected: None,
+            describer: None,
             page: None,
         }
     }
@@ -1010,7 +1092,14 @@ impl ConnectorTest {
         self
     }
 
-    /// Tells `seen` what each controller a test connects is.
+    /// Reads the pins of devices with `describer`.
+    pub fn describing(mut self, describer: Describer) -> ConnectorTest {
+        self.describer = Some(describer);
+        self
+    }
+
+    /// Tells `seen` what each controller a test connects, or whose pins
+    /// are read, is.
     pub fn on_connected(mut self, seen: Seen) -> ConnectorTest {
         self.connected = Some(seen);
         self
@@ -1038,43 +1127,14 @@ impl ConnectorTest {
         }
         let valid = match &spec {
             TestSpec::Simulator { lanes, .. } => (1..=MAX_SIM_LANES).contains(lanes),
-            TestSpec::Hardware { device, .. } => match device {
-                Device::CockpitXpDue(port) | Device::Osrp(port) | Device::Bepfe { port, .. } => {
-                    !port.trim().is_empty()
-                }
-                Device::OsrpTcp(_)
-                | Device::Adalight(_)
-                | Device::CarreraCu(_)
-                | Device::CarreraCuBle(_) => true,
-                Device::OsrpBle(uid) => !uid.trim().is_empty(),
-                Device::CockpitXpUsbBox(number) => *number != Some(0),
-                Device::RpiGpio => true,
-            },
+            TestSpec::Hardware { device } => names_a_place(device),
         };
         if !valid {
             return Err(TestError::Invalid);
         }
-        {
-            let mut inner = self.lock();
-            if inner.state.active() {
-                return Err(TestError::Running);
-            }
-            // The last test has ended but may still be giving its device
-            // back.
-            inner = self.until_finished(inner);
-            if inner.running {
-                return Err(TestError::Running);
-            }
-            inner.running = true;
-        }
-        if let (TestSpec::Hardware { device }, Some(page)) = (&spec, &self.page)
-            && let Err(refused) = page.take_for_test(device)
-        {
-            self.over();
-            return Err(match refused {
-                TakeError::Updating => TestError::UpdateRunning,
-                TakeError::Working => TestError::DeviceBusy,
-            });
+        let mut claim = self.claim()?;
+        if let TestSpec::Hardware { device } = &spec {
+            claim.take_from_page(device)?;
         }
         {
             let mut inner = self.lock();
@@ -1122,18 +1182,80 @@ impl ConnectorTest {
             .spawn(move || {
                 match events {
                     Some(connection) => test.run_simulator(&connection),
-                    None => test.run_hardware(&spec),
+                    None => test.run_hardware(&spec, &mut claim),
                 }
-                test.over();
+                drop(claim);
             })
             .expect("the connector test thread starts");
         Ok(())
     }
 
-    /// The test is over, or did not begin: another may start.
-    fn over(&self) {
-        self.lock().running = false;
-        self.finished.notify_all();
+    /// Holds the connector test for one test or one reading of pins;
+    /// refused while a test runs.
+    fn claim(&self) -> Result<Claim, TestError> {
+        let mut inner = self.lock();
+        if inner.state.active() {
+            return Err(TestError::Running);
+        }
+        // The last test has ended but may still be giving its device back.
+        inner = self.until_finished(inner);
+        if inner.running {
+            return Err(TestError::Running);
+        }
+        inner.running = true;
+        drop(inner);
+        Ok(Claim {
+            test: self.clone(),
+            from_page: false,
+            suspended: Vec::new(),
+        })
+    }
+
+    /// The kinds of device whose pins [`read_pins`](Self::read_pins) can
+    /// read.
+    pub fn readable_kinds(&self) -> Vec<ControllerKind> {
+        self.describer
+            .as_ref()
+            .map(readable_kinds)
+            .unwrap_or_default()
+    }
+
+    /// Asks the device `attach` leads to which inputs and outputs it has,
+    /// without connecting it to a track. Like a test it takes the device
+    /// from the service's own connections and the OSRP devices page, gives
+    /// it back before it returns, and is refused while a test runs; the
+    /// last test's log stays. Blocks until the device has answered or is
+    /// given up.
+    pub fn read_pins(&self, attach: &Attach) -> Result<ControllerInfo, ReadError> {
+        let Attach::Device(device) = attach else {
+            return Err(TestError::Unsupported.into());
+        };
+        let unconnected = self.describer.as_ref().map(|describer| describer(attach));
+        let Some(unconnected) = unconnected.filter(|device| device.can_describe()) else {
+            return Err(TestError::Unsupported.into());
+        };
+        if !names_a_place(device) {
+            return Err(TestError::Invalid.into());
+        }
+        let mut claim = self.claim()?;
+        claim.take_from_page(device)?;
+        claim.suspend_links(device);
+        let deadline = Instant::now() + self.timing.port_retry;
+        let info = loop {
+            match unconnected.describe().map_err(ReadError::from) {
+                Ok(info) => break info,
+                Err(ReadError::Failed(failure))
+                    if may_be_held(failure.error) && Instant::now() < deadline =>
+                {
+                    thread::sleep(HELD_PAUSE);
+                }
+                Err(error) => return Err(error),
+            }
+        };
+        if let Some(seen) = &self.connected {
+            seen(device, &info);
+        }
+        Ok(info)
     }
 
     /// Ends the test under way and waits until it is over: its port
@@ -1363,11 +1485,11 @@ impl ConnectorTest {
     /// that may be to it suspended meanwhile. An OSRP device allows one
     /// session at a time, so its links are suspended as a Cockpit-XP
     /// controller's port is.
-    fn run_hardware(&self, spec: &TestSpec) {
+    fn run_hardware(&self, spec: &TestSpec, claim: &mut Claim) {
         let TestSpec::Hardware { device } = spec else {
             return;
         };
-        let suspended = self.links.suspend_matching(device);
+        claim.suspend_links(device);
         loop {
             let pins = self.lock().pin_setup.clone();
             let Some(config) = spec.config(&pins) else {
@@ -1382,12 +1504,6 @@ impl ConnectorTest {
                 port,
                 box_number,
             });
-        }
-        for link in suspended {
-            link.suspend(false);
-        }
-        if let Some(page) = &self.page {
-            page.test_over();
         }
     }
 
@@ -1417,11 +1533,12 @@ impl ConnectorTest {
             match (self.opener)(device, config.clone(), sink) {
                 Ok(opened) => break opened,
                 // The service's own connection may still hold the device.
-                Err(Failure {
-                    error: ControllerError::Port | ControllerError::Io | ControllerError::GpioInUse,
-                    ..
-                }) if Instant::now() < deadline && self.should_stop().is_none() => {
-                    thread::sleep(Duration::from_millis(100));
+                Err(failure)
+                    if may_be_held(failure.error)
+                        && Instant::now() < deadline
+                        && self.should_stop().is_none() =>
+                {
+                    thread::sleep(HELD_PAUSE);
                 }
                 Err(failure) => {
                     self.end(
@@ -2649,6 +2766,188 @@ pub(crate) mod tests {
         };
         assert_eq!(test.start(spec, false, None), Err(TestError::Invalid));
     }
+
+    /// Asks the fake board behind `board` on any port of an Arduino Due,
+    /// after calling `opening`, which may refuse to open it; every other
+    /// device as the real connectors do.
+    fn describing_due(
+        board: &Arc<Mutex<FakeState>>,
+        opening: impl Fn() -> Result<(), OpenError> + Send + Sync + 'static,
+    ) -> Describer {
+        let board = board.clone();
+        let opening = Arc::new(opening);
+        let hardware = crate::describe::hardware_describer(
+            crate::controller_log::ControllerLog::default(),
+            OsrpNetwork::default(),
+            crate::osrp_ble::tests::fake(&Arc::default()),
+        );
+        Arc::new(move |attach| match attach {
+            Attach::Device(Device::CockpitXpDue(path)) => {
+                let (board, opening) = (board.clone(), opening.clone());
+                let open = move || {
+                    opening()?;
+                    Ok(FakeBoard(board.clone()))
+                };
+                let due = slotpilot_cc_cockpitxp::due::Unconnected::new(path, open);
+                Box::new(due.timed(timing()))
+            }
+            other => hardware(other),
+        })
+    }
+
+    fn due_at(port: &str) -> Attach {
+        Attach::Device(Device::CockpitXpDue(port.into()))
+    }
+
+    #[test]
+    fn reading_pins_takes_the_device_only_while_it_is_asked() {
+        let (test, links, _boards) = fixture(WAIT);
+        let (_, board) = FakeBoard::new();
+        // A Due without outputs, whatever the profile wires.
+        board.lock().unwrap().board = [0x0E, 0x0E];
+        let seen_testing = Arc::new(Mutex::new(Vec::new()));
+        let (watched, noted) = (links.clone(), seen_testing.clone());
+        let describer = describing_due(&board, move || {
+            noted.lock().unwrap().extend(testing(&watched));
+            Ok(())
+        });
+        let remembered = Arc::new(Mutex::new(Vec::new()));
+        let seen = remembered.clone();
+        let test = test
+            .describing(describer)
+            .on_connected(Arc::new(move |device, info| {
+                seen.lock().unwrap().push((device.clone(), info.clone()));
+            }));
+        let info = test.read_pins(&due_at("/dev/ttyACM0")).unwrap();
+        assert_eq!((info.inputs, info.outputs), (Some(47), Some(0)));
+        assert_eq!(*seen_testing.lock().unwrap(), ["due"]);
+        assert!(testing(&links).is_empty());
+        assert_eq!(
+            *remembered.lock().unwrap(),
+            [(Device::CockpitXpDue("/dev/ttyACM0".into()), info)]
+        );
+        assert!(board.lock().unwrap().outputs.is_empty());
+        // No test was run, so none is shown.
+        let status = test.status(0);
+        assert_eq!(status.state, TestState::Idle);
+        assert!(status.entries.is_empty());
+        // A device of no link leaves every link connected.
+        test.read_pins(&due_at("/dev/ttyACM9")).unwrap();
+        assert_eq!(seen_testing.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_device_that_does_not_say_its_pins_is_given_back_too() {
+        let (test, links, _boards) = fixture(WAIT);
+        let (_, board) = FakeBoard::new();
+        board.lock().unwrap().unplugged = true;
+        let test = test.describing(describing_due(&board, || Ok(())));
+        for _ in 0..2 {
+            assert!(matches!(
+                test.read_pins(&due_at("/dev/ttyACM0")),
+                Err(ReadError::Failed(Failure {
+                    error: ControllerError::NoAnswer,
+                    ..
+                }))
+            ));
+            assert!(testing(&links).is_empty());
+        }
+        assert_eq!(test.start(simulator(2), false, None), Ok(()));
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn a_connector_that_panics_gives_the_device_back() {
+        let (test, links, _boards) = fixture(WAIT);
+        let (_, board) = FakeBoard::new();
+        let test = test.describing(describing_due(&board, || panic!("a broken connector")));
+        let reading = test.clone();
+        let reading = thread::spawn(move || reading.read_pins(&due_at("/dev/ttyACM0")));
+        assert!(reading.join().is_err());
+        assert!(testing(&links).is_empty());
+        assert_eq!(test.start(simulator(2), false, None), Ok(()));
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn pins_are_read_once_the_port_is_free() {
+        let (test, _links, _boards) = fixture(WAIT);
+        let (_, board) = FakeBoard::new();
+        let busy = std::sync::atomic::AtomicUsize::new(2);
+        let still_held = move || {
+            let left = busy.try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+            match left {
+                Ok(_) => Err(OpenError::Port(serialport::Error::new(
+                    serialport::ErrorKind::NoDevice,
+                    "busy",
+                ))),
+                Err(_) => Ok(()),
+            }
+        };
+        let test = test.describing(describing_due(&board, still_held));
+        assert!(test.read_pins(&due_at("/dev/ttyACM0")).is_ok());
+    }
+
+    #[test]
+    fn a_test_and_reading_pins_wait_for_each_other() {
+        let (test, _links, _boards) = fixture(WAIT);
+        let (_, board) = FakeBoard::new();
+        let (opened, opening) = std::sync::mpsc::channel();
+        let opened = Mutex::new(opened);
+        let test = test.describing(describing_due(&board, move || {
+            let _ = opened.lock().unwrap().send(());
+            thread::sleep(Duration::from_millis(100));
+            Ok(())
+        }));
+        test.start(simulator(2), false, None).unwrap();
+        assert_eq!(
+            test.read_pins(&due_at("/dev/ttyACM0")),
+            Err(ReadError::Refused(TestError::Running))
+        );
+        test.stop().unwrap();
+        let reading = test.clone();
+        let reading = thread::spawn(move || reading.read_pins(&due_at("/dev/ttyACM0")));
+        opening.recv_timeout(WAIT).unwrap();
+        // It starts once the pins are read.
+        test.start(simulator(2), false, None).unwrap();
+        assert_eq!(Arc::strong_count(&board), 2, "the port is still open");
+        assert!(reading.join().unwrap().is_ok());
+        test.stop().unwrap();
+    }
+
+    #[test]
+    fn devices_without_pins_to_read_and_nowhere_to_be_are_refused() {
+        let (test, links, _boards) = fixture(WAIT);
+        let (_, board) = FakeBoard::new();
+        let refused = |test: &ConnectorTest, attach| match test.read_pins(&attach) {
+            Err(ReadError::Refused(refused)) => refused,
+            other => panic!("not refused: {other:?}"),
+        };
+        // Without a describer nothing can be asked.
+        assert!(test.readable_kinds().is_empty());
+        assert_eq!(
+            refused(&test, due_at("/dev/ttyACM0")),
+            TestError::Unsupported
+        );
+        let test = test.describing(describing_due(&board, || Ok(())));
+        assert!(
+            test.readable_kinds()
+                .contains(&ControllerKind::CockpitXpDue)
+        );
+        for attach in [
+            Attach::Simulator(SimOptions::default()),
+            Attach::Device(Device::RpiGpio),
+            Attach::Device(Device::Adalight("/dev/ttyACM0".into())),
+        ] {
+            assert_eq!(refused(&test, attach), TestError::Unsupported);
+        }
+        assert_eq!(refused(&test, due_at(" ")), TestError::Invalid);
+        assert_eq!(
+            refused(&test, Attach::Device(Device::CockpitXpUsbBox(Some(0)))),
+            TestError::Invalid
+        );
+        assert!(testing(&links).is_empty());
+    }
 }
 
 /// The test beside the OSRP devices page, whose connection may hold the
@@ -2772,5 +3071,32 @@ mod page_tests {
         updating.store(false, Ordering::SeqCst);
         test.start(osrp_on("COM7"), false, None).unwrap();
         wait_for(&test, |s| s.state == TestState::Connected);
+    }
+
+    #[test]
+    fn reading_pins_takes_the_device_from_the_devices_page() {
+        let (test, found, fake) = beside_the_page("COM7");
+        let port = fake.clone();
+        let test = test.describing(Arc::new(move |_| {
+            let port = port.clone();
+            Box::new(slotpilot_cc_osrp::Unconnected::new(move || {
+                let stream = FakeDevice::connect(&port).unwrap();
+                Ok((stream, slotpilot_cc_osrp::Options::default()))
+            }))
+        }));
+        let page = DeviceTarget::Serial("COM7".into());
+        let attach = Attach::Device(Device::Osrp("com7".into()));
+        let working = found.open(&page).unwrap();
+        assert_eq!(
+            test.read_pins(&attach),
+            Err(ReadError::Refused(TestError::DeviceBusy))
+        );
+        assert!(working.controller.ended().is_none());
+        drop(working);
+        let info = test.read_pins(&attach).unwrap();
+        assert_eq!(info.device_id.as_deref(), Some("5BA2"));
+        assert!(fake.lock().unwrap().received_starting("CFG").is_empty());
+        // It can be managed again at once.
+        assert!(found.open(&page).is_ok());
     }
 }

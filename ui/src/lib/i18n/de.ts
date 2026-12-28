@@ -3805,6 +3805,7 @@ const de = {
     'Diesen Namen nimmt die Zentrale nicht: höchstens {device_name_bytes} Byte, ohne Anführungszeichen, Backslash und Steuerzeichen.',
   'api_error.invalid_setting_value': 'Diesen Wert nimmt die Einstellung nicht.',
   'api_error.device_refused': 'Die Zentrale hat abgelehnt oder nicht geantwortet.',
+  'api_error.device_not_read': 'Das Gerät hat seine Pins nicht genannt.',
   'api_error.device_in_test':
     'Ein Connector-Test nutzt diese Zentrale oder eine, die dieselbe sein kann. Sie erscheint hier wieder, sobald der Test beendet ist.',
   'api_error.device_busy':

@@ -12,17 +12,18 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::middleware;
 use serde::{Deserialize, Serialize};
 use slotpilot_cc_wiring::serial::{self, PortName};
-use slotpilot_store::{ControllerChoice, DeviceId, Role};
+use slotpilot_store::{ControllerChoice, ControllerKind, DeviceId, Role};
 use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
-use crate::app::{App, Diagnostics, KnownPinsDto, LampTestError, PowerTestError};
-use crate::auth::Auth;
+use crate::app::{App, Diagnostics, KnownPinsDto, LampTestError, PinNameDto, PowerTestError};
+use crate::auth::{Auth, unix_now};
 use crate::carrera_cu::CuSearchDto;
 use crate::connector::{Attach, OsrpBluetooth, OsrpNetwork};
 use crate::connector_test::{ConnectorTest, PinChoice, SimAction, TestError, TestSpec, TestStatus};
+use crate::describe::ReadError;
 use crate::openapi::{NeedsLogin, TrackControllerFormat};
 use crate::osrp_ble::SearchDto;
 use crate::protocol::LampDto;
@@ -54,7 +55,7 @@ pub(crate) fn routes() -> OpenApiRouter<DiagState> {
         .routes(routes!(osrp_devices))
         .routes(routes!(ble_search, ble_search_start))
         .routes(routes!(cu_search, cu_search_start))
-        .routes(routes!(known_pins))
+        .routes(routes!(known_pins, read_pins))
         .routes(routes!(switch_latency, clear_latency))
         .routes(routes!(test_status, test_start, test_stop))
         .routes(routes!(test_raw))
@@ -152,6 +153,108 @@ async fn known_pins(
         Ok(Json(match query.port.as_deref().map(str::trim) {
             None | Some("") => state.app.known_pins(track, device),
             Some(port) => state.app.known_pins_on_port(port, track, device),
+        }))
+    })
+    .await
+}
+
+/// The device whose pins to read.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+#[schema(as = PinsRead)]
+struct ReadPinsBody {
+    /// Where the device is, as a track profile's device names it.
+    #[schema(value_type = TrackControllerFormat)]
+    connection: ControllerChoice,
+}
+
+/// What a device said about itself when it was asked for its pins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = DevicePins)]
+struct DevicePinsDto {
+    /// The device's own id, as for `GET /api/diagnostics/pins`; empty if
+    /// nothing tells it apart.
+    device_id: String,
+    /// Every pin the device has, by number, as an input, an output or
+    /// both.
+    pins: Vec<PinNameDto>,
+    /// When the device answered, in seconds since the Unix epoch.
+    seen_at_s: i64,
+    /// Its firmware version, as it gives it; `null` if it does not say.
+    #[schema(required = true)]
+    firmware: Option<String>,
+}
+
+fn read_error(error: ReadError) -> ApiError {
+    match error {
+        ReadError::Refused(refused) => test_error(refused),
+        ReadError::Failed(failure) => {
+            let reason = serde_json::to_value(failure.error).unwrap_or_default();
+            let problem = ApiError::Code(ErrorCode::DeviceNotRead)
+                .with_reason(reason.as_str().unwrap_or_default());
+            match failure.detail {
+                Some(detail) => problem.with_detail(detail),
+                None => problem,
+            }
+        }
+    }
+}
+
+/// Read a device's pins
+///
+/// Asks a device which inputs and outputs it has, for the track profile
+/// editor, also if no track profile uses it yet or its wiring does not
+/// fit. The device is not configured and no output is set; what a board
+/// does by itself when its port opens (an Arduino Due restarts, which
+/// takes a few seconds) is up to the board. The answer is kept, so `GET`
+/// gives it from now on. Which kinds of device can be asked is in
+/// `reads_pins` of `GET /api/diagnostics/host`.
+///
+/// Only in setup, since it takes the service's connections to the device
+/// meanwhile, as a connector test does; they are resumed afterwards.
+///
+/// Role: administrator.
+#[utoipa::path(
+    post,
+    path = "/api/diagnostics/pins",
+    tag = "diagnostics",
+    operation_id = "readPins",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = ReadPinsBody,
+    responses(
+        (status = OK, description = "The pins", body = DevicePinsDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON, or a connection that leads \
+                                              nowhere (`bad_request`)"),
+        (status = CONFLICT, description = "Not in setup (`not_in_setup`), a connector test runs or \
+                                           another device is being asked (`test_running`), the \
+                                           pins of this kind of device cannot be read \
+                                           (`unsupported`), a firmware update runs \
+                                           (`update_running`), or a request is still working \
+                                           with an OSRP device found (`device_busy`)"),
+        (status = BAD_GATEWAY, description = "The device could not be opened or did not say \
+                                              (`device_not_read`); `reason` names why"),
+        NeedsLogin,
+    )
+)]
+async fn read_pins(
+    State(state): State<DiagState>,
+    headers: HeaderMap,
+    body: Result<Json<ReadPinsBody>, JsonRejection>,
+) -> ApiResult<Json<DevicePinsDto>> {
+    let Json(body) = body?;
+    admin(&state, &headers, move |state| {
+        if !state.app.waits_in_setup() {
+            return Err(ApiError::Code(ErrorCode::NotInSetup));
+        }
+        let info = state
+            .test
+            .read_pins(&Attach::of(&body.connection))
+            .map_err(read_error)?;
+        Ok(Json(DevicePinsDto {
+            device_id: info.device_id.unwrap_or_default(),
+            pins: info.pins.into_iter().map(PinNameDto::from).collect(),
+            seen_at_s: unix_now(),
+            firmware: info.firmware,
         }))
     })
     .await
@@ -359,20 +462,25 @@ async fn ports(
     .await
 }
 
-/// What the service machine has that a device kind needs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+/// What the service machine has that a device kind needs, and what the
+/// service can do with a device kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = ServiceHost)]
 pub struct HostDto {
     /// It is a Raspberry Pi, so a track may be wired to its own GPIO pins
     /// (`rpi_gpio`). Elsewhere such a track profile can be edited, but not
     /// connected.
     pub rpi_gpio: bool,
+    /// The kinds of device whose pins can be read without connecting them
+    /// for a track (`POST /api/diagnostics/pins`), as a track profile's
+    /// `connection` names them in `kind`.
+    pub reads_pins: Vec<ControllerKind>,
 }
 
 /// What the service machine offers
 ///
 /// Which kinds of device that are part of the machine itself the service
-/// could connect to here.
+/// could connect to here, and which kinds it can ask for their pins.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -384,9 +492,10 @@ pub struct HostDto {
     responses((status = OK, description = "What it offers", body = HostDto), NeedsLogin)
 )]
 async fn host(State(state): State<DiagState>, headers: HeaderMap) -> ApiResult<Json<HostDto>> {
-    admin(&state, &headers, |_| {
+    admin(&state, &headers, |state| {
         Ok(Json(HostDto {
             rpi_gpio: slotpilot_cc_rpigpio::available(),
+            reads_pins: state.test.readable_kinds(),
         }))
     })
     .await
@@ -1010,7 +1119,14 @@ mod tests {
                 Err(slotpilot_cc_cockpitxp::due::OpenError::NoAnswer.into())
             }),
             crate::connector_test::TestTiming::default(),
-        );
+        )
+        .describing(describer())
+        .on_connected({
+            let app = app.clone();
+            std::sync::Arc::new(move |device: &crate::connector::Device, info: &_| {
+                app.remember_tested(device, info)
+            })
+        });
         Fixture {
             service: router(DiagState {
                 auth,
@@ -1133,6 +1249,130 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    /// An Arduino Due without outputs on `/dev/ttyDUE`; every other port
+    /// leads to none.
+    fn describer() -> crate::describe::Describer {
+        use crate::connector::Device;
+        use slotpilot_cc_cockpitxp::due::{OpenError, Unconnected, fake::FakeBoard};
+        std::sync::Arc::new(|attach| match attach {
+            Attach::Device(Device::CockpitXpDue(path)) => {
+                let there = path == "/dev/ttyDUE";
+                Box::new(Unconnected::new(path, move || {
+                    if !there {
+                        return Err(OpenError::NoAnswer);
+                    }
+                    let (board, state) = FakeBoard::new();
+                    state.lock().unwrap().board = [0x0E, 0x0E];
+                    Ok(board)
+                }))
+            }
+            _ => Box::new(slotpilot_cc_sim::Unconnected),
+        })
+    }
+
+    #[tokio::test]
+    async fn administrators_read_the_pins_of_a_device_no_profile_connects() {
+        use crate::openapi::assert_matches;
+        let schema = |name: &str| json!({"$ref": format!("#/components/schemas/{name}")});
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let (status, host) = f
+            .send(admin, Method::GET, "/api/diagnostics/host", None)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_matches(schema("ServiceHost"), &host);
+        assert_eq!(host["reads_pins"], json!(["cockpitxp_arduino_due"]));
+
+        let path = "/api/diagnostics/pins";
+        let due =
+            |port: &str| json!({"connection": {"kind": "cockpitxp_arduino_due", "port": port}});
+        assert_matches(schema("PinsRead"), &due("/dev/ttyDUE"));
+        let (status, json) = f
+            .send(admin, Method::POST, path, Some(due("/dev/ttyDUE")))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{json}");
+        assert_matches(schema("DevicePins"), &json);
+        assert_eq!(json["device_id"], "cockpitxp-due:/dev/ttyDUE");
+        assert_eq!(json["firmware"], "1.5");
+        assert_eq!(json["pins"].as_array().unwrap().len(), 47);
+        assert_eq!(json["pins"][2]["label"], "D8");
+        assert_eq!(json["pins"][2]["output"], false);
+        // Kept, so the editor finds them later on.
+        let known = "/api/diagnostics/pins?device=cockpitxp-due:/dev/ttyDUE";
+        let (_, known) = f.send(admin, Method::GET, known, None).await;
+        assert_eq!(known["pins"], json["pins"]);
+
+        let (status, problem) = f
+            .send(admin, Method::POST, path, Some(due("/dev/ttyOTHER")))
+            .await;
+        assert_eq!(status, StatusCode::BAD_GATEWAY);
+        assert_eq!(test_support::code_of(&problem), "device_not_read");
+        assert_eq!(problem["reason"], "no_answer");
+        assert_eq!(problem["detail"], "the controller does not answer");
+    }
+
+    #[tokio::test]
+    async fn pins_are_not_read_when_a_connector_test_would_not_start() {
+        let f = fixture();
+        let admin = Some(f.admin.as_str());
+        let path = "/api/diagnostics/pins";
+        let due = json!({"connection": {"kind": "cockpitxp_arduino_due", "port": "/dev/ttyDUE"}});
+        for (token, expected) in [
+            (None, StatusCode::UNAUTHORIZED),
+            (Some(f.race_control.as_str()), StatusCode::FORBIDDEN),
+        ] {
+            let (status, _) = f.send(token, Method::POST, path, Some(due.clone())).await;
+            assert_eq!(status, expected);
+        }
+        for (body, status, code) in [
+            (
+                json!({"connection": {"kind": "cockpitxp_arduino_due", "port": " "}}),
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+            ),
+            (
+                json!({"connection": {"kind": "nothing"}}),
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+            ),
+            (
+                json!({"connection": {"kind": "rpi_gpio"}}),
+                StatusCode::CONFLICT,
+                "unsupported",
+            ),
+            (
+                json!({"connection": {"kind": "simulator"}}),
+                StatusCode::CONFLICT,
+                "unsupported",
+            ),
+        ] {
+            let (answered, json) = f.send(admin, Method::POST, path, Some(body.clone())).await;
+            assert_eq!(answered, status, "{body}");
+            assert_eq!(test_support::code_of(&json), code, "{body}");
+        }
+        let test = "/api/diagnostics/connector";
+        let start = json!({"connection": {"kind": "simulator"}, "lanes": 2});
+        f.send(admin, Method::POST, test, Some(start)).await;
+        let (status, json) = f.send(admin, Method::POST, path, Some(due.clone())).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&json), "test_running");
+        f.send(admin, Method::DELETE, test, None).await;
+
+        // Never while a run is under way.
+        f.app
+            .command(
+                crate::protocol::ClientMessage::Start {
+                    name: None,
+                    anyway: false,
+                },
+                Some(Role::Admin),
+            )
+            .unwrap();
+        let (status, json) = f.send(admin, Method::POST, path, Some(due)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&json), "not_in_setup");
     }
 
     #[tokio::test]

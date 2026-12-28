@@ -540,6 +540,10 @@ error_codes! {
     SerialOnly = (CONFLICT, "Serial link only"),
     /// The device refused or did not answer.
     DeviceRefused = (BAD_GATEWAY, "Device refused"),
+    /// The device was asked for its inputs and outputs, but could not be
+    /// opened or did not say; `reason` names why, as a device's `error`
+    /// does in the status, e.g. `port` or `no_answer`.
+    DeviceNotRead = (BAD_GATEWAY, "Device not read"),
     /// A firmware update, or the upload of an image, runs already.
     UpdateRunning = (CONFLICT, "Update running"),
     /// The OSRP device runs a firmware of an older OSRP, which SlotPilot

@@ -1200,7 +1200,7 @@ export interface paths {
     /**
      * What the service machine offers
      * @description Which kinds of device that are part of the machine itself the service
-     *     could connect to here.
+     *     could connect to here, and which kinds it can ask for their pins.
      *
      *     Role: administrator.
      */
@@ -1281,7 +1281,22 @@ export interface paths {
      */
     get: operations['getKnownPins'];
     put?: never;
-    post?: never;
+    /**
+     * Read a device's pins
+     * @description Asks a device which inputs and outputs it has, for the track profile
+     *     editor, also if no track profile uses it yet or its wiring does not
+     *     fit. The device is not configured and no output is set; what a board
+     *     does by itself when its port opens (an Arduino Due restarts, which
+     *     takes a few seconds) is up to the board. The answer is kept, so `GET`
+     *     gives it from now on. Which kinds of device can be asked is in
+     *     `reads_pins` of `GET /api/diagnostics/host`.
+     *
+     *     Only in setup, since it takes the service's connections to the device
+     *     meanwhile, as a connector test does; they are resumed afterwards.
+     *
+     *     Role: administrator.
+     */
+    post: operations['readPins'];
     delete?: never;
     options?: never;
     head?: never;
@@ -7808,6 +7823,26 @@ export interface components {
     };
     /** @description The id of a device of a track profile: 1 to 32 characters, lower-case letters, digits, '-' and '_', starting with a letter or digit. */
     DeviceId: string;
+    /** @description What a device said about itself when it was asked for its pins. */
+    DevicePins: {
+      /**
+       * @description The device's own id, as for `GET /api/diagnostics/pins`; empty if
+       *     nothing tells it apart.
+       */
+      device_id: string;
+      /** @description Its firmware version, as it gives it; `null` if it does not say. */
+      firmware: string | null;
+      /**
+       * @description Every pin the device has, by number, as an input, an output or
+       *     both.
+       */
+      pins: components['schemas']['PinNameDto'][];
+      /**
+       * Format: int64
+       * @description When the device answered, in seconds since the Unix epoch.
+       */
+      seen_at_s: number;
+    };
     /** @description A start light the track profile gives a device. */
     DeviceStartLight: {
       /**
@@ -8304,6 +8339,7 @@ export interface components {
      *     - `invalid_device_name` (400): A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.
      *     - `serial_only` (409): Only over a serial link (USB): a firmware update.
      *     - `device_refused` (502): The device refused or did not answer.
+     *     - `device_not_read` (502): The device was asked for its inputs and outputs, but could not be opened or did not say; `reason` names why, as a device's `error` does in the status, e.g. `port` or `no_answer`.
      *     - `update_running` (409): A firmware update, or the upload of an image, runs already.
      *     - `old_firmware` (409): The OSRP device runs a firmware of an older OSRP, which SlotPilot no longer speaks: update it over USB with the firmware's own tool.
      *     - `foreign_configuration` (409): The OSRP device holds a configuration that is not SlotPilot's, e.g. of another program: it is left as it is.
@@ -8475,6 +8511,7 @@ export interface components {
       | 'invalid_device_name'
       | 'serial_only'
       | 'device_refused'
+      | 'device_not_read'
       | 'update_running'
       | 'old_firmware'
       | 'foreign_configuration'
@@ -11454,6 +11491,11 @@ export interface components {
        */
       output_label?: string;
     };
+    /** @description The device whose pins to read. */
+    PinsRead: {
+      /** @description Where the device is, as a track profile's device names it. */
+      connection: components['schemas']['TrackProfileController'];
+    };
     /** @description A plugin as administrators see it. */
     Plugin: {
       /**
@@ -12029,6 +12071,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_device_name'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#serial_only'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_refused'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_not_read'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#old_firmware'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#foreign_configuration'
@@ -13849,8 +13892,17 @@ export interface components {
           /** @enum {string} */
           type: 'error';
         };
-    /** @description What the service machine has that a device kind needs. */
+    /**
+     * @description What the service machine has that a device kind needs, and what the
+     *     service can do with a device kind.
+     */
     ServiceHost: {
+      /**
+       * @description The kinds of device whose pins can be read without connecting them
+       *     for a track (`POST /api/diagnostics/pins`), as a track profile's
+       *     `connection` names them in `kind`.
+       */
+      reads_pins: components['schemas']['ControllerKind'][];
       /**
        * @description It is a Raspberry Pi, so a track may be wired to its own GPIO pins
        *     (`rpi_gpio`). Elsewhere such a track profile can be edited, but not
@@ -20562,6 +20614,98 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  readPins: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PinsRead'];
+      };
+    };
+    responses: {
+      /** @description The pins */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DevicePins'];
+        };
+      };
+      /** @description Not the expected JSON, or a connection that leads nowhere (`bad_request`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`), a connector test runs or another device is being asked (`test_running`), the pins of this kind of device cannot be read (`unsupported`), a firmware update runs (`update_running`), or a request is still working with an OSRP device found (`device_busy`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#test_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unsupported'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#update_running'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_busy';
+          };
+        };
+      };
+      /** @description The device could not be opened or did not say (`device_not_read`); `reason` names why */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#device_not_read';
           };
         };
       };

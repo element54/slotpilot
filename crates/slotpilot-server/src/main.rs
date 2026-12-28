@@ -52,6 +52,7 @@ mod controller_log;
 mod cors;
 mod crews;
 mod data_import_api;
+mod describe;
 mod devices;
 mod diag_api;
 mod diagnostics_package;
@@ -919,6 +920,11 @@ async fn run(
                 ),
                 TestTiming::default(),
             )
+            .describing(describe::hardware_describer(
+                logs.controller.clone(),
+                osrp_network.clone(),
+                osrp_bluetooth.clone(),
+            ))
             .beside(found_devices)
             .on_connected({
                 let app = app.clone();

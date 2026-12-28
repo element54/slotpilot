@@ -253,6 +253,15 @@ The snapshot's `track.power_relays` and `track.chaos_buttons` follow them, and t
 
 A `Controller` exists only once connected with a wiring that fits. `Describe` (`crates/slotpilot-cc/src/describe.rs`) is for a device that is not: a connector implements it for a value that says where the device is, and `describe` gives the `ControllerInfo` a connection would, without features, as those depend on the wiring. `can_describe` says without I/O whether a connector supports it; both defaults say no, so a connector that cannot, or that knows nothing of it, stays valid. The trait's docs have the rules: nothing is configured, no output set, no lasting mode switched, the port or link is free again when it returns, also with an error, and it returns in bounded time. A `DescribeError` has a `DescribeErrorKind`, which the service turns into its own error codes, and the cause in the system's words.
 
+Each connector has a type `Unconnected` for it:
+
+- The Cockpit-XP Arduino Due (`due::Unconnected`) opens the port as when connecting and only asks what the board is (`identify`, shared with `start`). The board restarts when its port opens, so it waits as long as a connection does; what its outputs do meanwhile is up to the board.
+- The Cockpit-XP USB-Box (`usbbox::Unconnected`): its kind tells its inputs and outputs (`identify_known`, shared with `start`).
+- An OSRP device over serial, TCP or Bluetooth LE (`osrp::Unconnected`) is connected to with `manage`, so without a configuration, `START` or `OUT`. The configuration in force and the outputs stay as they are; `BYE` is said only to a device without a configuration. It returns once the connection's thread has let go of the stream.
+- The simulator, the LED start light and the Control Unit have no pins, those of the Raspberry Pi and the Bepfe-Impulselektronik are always the same: they keep the defaults.
+
+`describe.rs` in the server makes the `Unconnected` of each kind of device (`hardware_describer`, its bytes going to the controller log) and maps the errors (`ReadError`). `readable_kinds` asks every connector whether it can describe, so a further one needs no list; see [Reading the pins](#reading-the-pins).
+
 ### Pin names
 
 Track profiles keep pin numbers; names are only shown. The track test and the connector test show the pins a controller names (only those, with their names; `pinCells`, `pinText` in `ui/src/lib/wiring.ts`).
@@ -263,7 +272,7 @@ A Due never connected, or last by a version that kept no names, shows those of t
 
 ### Pins remembered per device
 
-The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
+The service keeps each device's pins by its id when it connects, for the chosen track or in the connector test, and when its pins are read without connecting it ([Reading the pins](#reading-the-pins)) (`App::remember_pins`, `device_pins.rs` in the store, with the track profile and its device that last used it, `track_device_pins`). So the track profile editor names the pins typed and flags numbers the device lacks even while it is away.
 
 The editor asks `GET /api/diagnostics/pins?device=<id>|track=<id>[&device=<profile device id>]|port=<port>[&track=…&device=…]` (administrators) per device of the form (`pinQueries`/`pinsQuery`): an OSRP device's uid, `cockpitxp-due:<port>` or `cockpitxp-usb-box:<number>` from the device's fields, an OSRP device on a serial port by `port=<port>`, else, for the main device only, the saved track. It asks again whenever the form opens or its browser tab is shown again. (`PinHint.svelte`, `pinHint`: the name, for a Due among several devices with the number, `3 · D8`; nothing beside a pin without a name; for a name typed while an OSRP device's pins are unknown, what to do.)
 
@@ -516,9 +525,21 @@ What follows:
 - The connections resume once the port is closed again; stopping a test (`ConnectorTest::stop`) waits until that is done, so another may start at once.
 - A test no page asks about for 30 s ends.
 
+The test holds all this with a `Claim`, which gives everything back when it is dropped, also when a connector panics.
+
+### Reading the pins
+
+`POST /api/diagnostics/pins` with `connection` (as for the connector test) asks a device for its pins through its connector's `Describe`, with no wiring involved (`ConnectorTest::read_pins`). So the track profile editor gets them for a profile not saved, or one whose wiring the device refuses.
+
+- It takes the device with the same `Claim` as a test and is refused for the same reasons: `not_in_setup`, `test_running`, `update_running`, `device_busy`, `unsupported`, `bad_request`. A test and a reading wait for each other for up to 5 s, then the later one is refused as `test_running`.
+- While the service's own connection may still hold the device, it is tried again as in a test (`may_be_held`, up to 3 s).
+- A device that cannot be opened or does not say is `device_not_read` (502), its `reason` a `ControllerError`.
+- The answer (`DevicePins`: the known pins plus the firmware) is kept as after a connector test (`App::remember_tested`). The connector test's status and log stay as they were.
+- The request blocks until the device has answered, on a thread for blocking work.
+
 ### Host
 
-`GET /api/diagnostics/host` (`ServiceHost`) says whether the service runs on a Raspberry Pi (`rpi_gpio`); only then, or where it is chosen already, the UI offers that kind (`offeredKinds`).
+`GET /api/diagnostics/host` (`ServiceHost`) says whether the service runs on a Raspberry Pi (`rpi_gpio`); only then, or where it is chosen already, the UI offers that kind (`offeredKinds`). It also lists the kinds whose pins can be read (`reads_pins`, from `readable_kinds`).
 
 ### OSRP devices on the network
 

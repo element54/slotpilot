@@ -90,6 +90,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **409 Conflict.** A connector test has the OSRP device found, or one that may be it: it can be managed again once the test is over.
 
+### device_not_read
+
+**502 Bad Gateway.** The device was asked for its inputs and outputs, but could not be opened or did not say; `reason` names why, as a device's `error` does in the status, e.g. `port` or `no_answer`.
+
 ### device_refused
 
 **502 Bad Gateway.** The device refused or did not answer.

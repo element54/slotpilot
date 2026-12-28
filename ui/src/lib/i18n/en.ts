@@ -3756,6 +3756,7 @@ const en: Record<keyof typeof de, Message> = {
     'The controller does not take this name: at most {device_name_bytes} bytes, without quotes, backslashes and control characters.',
   'api_error.invalid_setting_value': 'The setting does not take this value.',
   'api_error.device_refused': 'The controller refused or did not answer.',
+  'api_error.device_not_read': 'The device did not say which pins it has.',
   'api_error.device_in_test':
     'A connector test is using this controller, or one that may be the same. It shows here again once the test has ended.',
   'api_error.device_busy':
