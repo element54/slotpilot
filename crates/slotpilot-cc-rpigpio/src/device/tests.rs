@@ -243,6 +243,78 @@ fn every_input_of_a_lane_is_reported() {
     );
 }
 
+/// The first lane's start/finish sensor is also the exit of its refuel
+/// zone, which begins at pin 18, and a chaos and a start button.
+fn shared_wiring() -> WiringConfig {
+    let mut config = wiring();
+    config.lanes[0].refuel = Some(RefuelInputs::Zone {
+        entry: low(18),
+        exit: low(4),
+    });
+    config.chaos_buttons.push(chaos(4, false));
+    config.start_buttons = vec![low(4)];
+    config
+}
+
+#[test]
+fn an_input_with_several_roles_reports_each() {
+    let bench = Bench::new(shared_wiring());
+    assert_eq!(bench.pi.pull(4), Some(Pull::Up));
+    bench.pi.advance(ms(5));
+    // Shorter than a button's debounce, long enough for a sensor's.
+    bench.pi.set(4, false);
+    bench.pi.advance(ms(5));
+    let at = Timestamp::from_millis(5);
+    assert_eq!(
+        [bench.event(), bench.event(), bench.event()],
+        [
+            TrackEvent::RefuelExit { lane: 0, at },
+            TrackEvent::Pass { lane: 0, at },
+            TrackEvent::Chaos { lane: None, at },
+        ]
+    );
+    bench.pi.advance(ms(1_100));
+    let at = Timestamp::from_millis(1_005);
+    assert_eq!(bench.event(), TrackEvent::StartButton { button: 0, at });
+}
+
+#[test]
+fn an_input_is_pulled_for_its_first_role() {
+    let mut config = wiring();
+    config.chaos_buttons = vec![ChaosButton {
+        input: Input {
+            number: 4,
+            active: Level::High,
+        },
+        lane: None,
+        switch: false,
+    }];
+    let bench = Bench::new(config);
+    assert_eq!(bench.pi.pull(4), Some(Pull::Up));
+}
+
+#[test]
+fn an_overflow_on_a_shared_input_ends_the_stop_but_invents_no_pass() {
+    let mut config = shared_wiring();
+    config.chaos_buttons.pop();
+    config.start_buttons.clear();
+    let bench = Bench::new(config);
+    bench.pi.advance(ms(10));
+    bench.pi.set_unseen(4, false);
+    // The next edge, of any input, tells that one is missing.
+    bench.pi.set(6, false);
+    bench.pi.set(6, true);
+    for _ in 0..100 {
+        bench.pi.advance(ms(1));
+        thread::sleep(ms(1));
+    }
+    assert!(matches!(
+        bench.event(),
+        TrackEvent::RefuelExit { lane: 0, .. }
+    ));
+    bench.quiet();
+}
+
 #[test]
 fn a_lost_release_does_not_leave_a_chaos_switch_on() {
     let bench = Bench::new(wiring());

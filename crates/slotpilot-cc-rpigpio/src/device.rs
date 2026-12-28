@@ -84,13 +84,19 @@ impl Plan {
             if !PINS.contains(&input.number) {
                 return Err(OpenError::Config(ConfigError::NoSuchInput(input.number)));
             }
-            // An open input then reads as inactive.
+            // An open input then reads as inactive; one with several roles
+            // for its first.
             let pull = match input.active {
                 Level::Low => Pull::Up,
                 Level::High if PULLED_UP.contains(&input.number) => Pull::None,
                 Level::High => Pull::Down,
             };
-            inputs.insert(input.number, (pull, debounce));
+            // A sensor that is a button too is debounced as a sensor: a
+            // button's longer time would lose passes.
+            inputs
+                .entry(input.number)
+                .and_modify(|(_, known): &mut (Pull, Duration)| *known = debounce.min(*known))
+                .or_insert((pull, debounce));
         }
         let mut outputs = BTreeMap::new();
         for (&pin, &high) in &levels(config, &[], Lights::default()) {
@@ -510,7 +516,11 @@ impl Reader {
             } else {
                 self.inputs &= !bit;
             }
-            events.extend(self.sample(now, change.at, !self.untimed(&change), 0));
+            events.extend(if self.untimed(&change) {
+                self.tracker.untimed(&self.record(now, change.at, false, 0))
+            } else {
+                self.sample(now, change.at, true, 0)
+            });
         }
         *self.shared.inputs.lock_or_recover() = self.inputs;
         // Also without news, so that the tracker's clock never falls behind
@@ -532,7 +542,8 @@ impl Reader {
 
     /// Whether `change` is a car reaching a sensor that times it, at a
     /// time nobody knows: that is no pass. A car leaving a sensor and all
-    /// else counts from when it was seen.
+    /// else, also what shares the sensor's input, counts from when it was
+    /// seen.
     fn untimed(&self, change: &Change) -> bool {
         change.unsure
             && self.config.lanes.iter().any(|lane| {
@@ -547,13 +558,18 @@ impl Reader {
 
     /// Hands the debounced levels to the tracker.
     fn sample(&mut self, now: Duration, at: Duration, event: bool, lost: u8) -> Vec<InputEvent> {
-        self.tracker.sample(&Sample {
+        self.tracker.sample(&self.record(now, at, event, lost))
+    }
+
+    /// The debounced levels as the tracker takes them.
+    fn record(&self, now: Duration, at: Duration, event: bool, lost: u8) -> Sample {
+        Sample {
             polled_at: self.shared.ticks(now),
             happened_at: self.shared.ticks(at),
             inputs: self.inputs,
             event,
             lost,
-        })
+        }
     }
 
     /// Hands on what the tracker reported; `false` once nobody listens for
