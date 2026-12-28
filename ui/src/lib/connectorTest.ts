@@ -20,7 +20,7 @@ import { pageUrl } from './menu';
 import { DEVICE_ID, connectionFormFrom } from './profiles';
 import type { components } from './api-types';
 import { pad } from './format';
-import { pinText, type PinName } from './wiring';
+import { pinCells, pinText, type PinName } from './wiring';
 import type { Translate } from './i18n';
 import { laneNumber } from './lanes';
 
@@ -138,7 +138,7 @@ export type PinDraft = Record<number, { mode: PinMode; pull: PinPull }>;
 
 /** The pin table: an OSRP device's pins as the test set them up, else a
  * Cockpit-XP controller's inputs and then its outputs, fixed. */
-export function pinRows(status: Pick<ConnectorTestStatus, 'pin_setup' | 'io'>): PinRow[] {
+export function pinRows(status: Pick<ConnectorTestStatus, 'pin_setup' | 'pins' | 'io'>): PinRow[] {
   const io = status.io;
   if (io === null) return [];
   if (status.pin_setup.length > 0) {
@@ -166,11 +166,11 @@ export function pinRows(status: Pick<ConnectorTestStatus, 'pin_setup' | 'io'>): 
       };
     });
   }
-  const fixed = (mode: PinMode, levels: boolean[], prefix: string): PinRow[] =>
-    levels.map((high, index) => ({
-      key: `${prefix}${index + 1}`,
-      number: index + 1,
-      label: null,
+  const fixed = (mode: 'input' | 'output', levels: boolean[], prefix: string): PinRow[] =>
+    pinCells(levels, status.pins, mode).map(({ number, high, label }) => ({
+      key: `${prefix}${number}`,
+      number,
+      label,
       modes: [mode],
       pulls: [],
       mode,

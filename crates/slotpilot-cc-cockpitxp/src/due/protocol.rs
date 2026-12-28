@@ -73,7 +73,8 @@ impl Command {
 pub enum Board {
     /// 32 inputs and 15 outputs.
     Inputs32Outputs15,
-    /// 47 inputs and no outputs.
+    /// 47 inputs, numbered 1 to 48 without [`Board::NOT_CONNECTED`], and no
+    /// outputs.
     Inputs47,
     /// An answer this connector does not know.
     Unknown([u8; 2]),
@@ -88,13 +89,33 @@ impl Board {
         }
     }
 
-    /// Number of inputs; input `n` is bit `n - 1` of the input state.
+    /// The one number up to the last input of [`Board::Inputs47`] that is no
+    /// input: nothing is connected there.
+    const NOT_CONNECTED: u8 = 27;
+
+    /// How many inputs it has, for showing it; not always the number of the
+    /// last one ([`Board::last_input`]).
     pub fn inputs(self) -> u8 {
         match self {
             Board::Inputs32Outputs15 => 32,
             Board::Inputs47 => 47,
             Board::Unknown(_) => 0,
         }
+    }
+
+    /// The number of its last input; input `n` is bit `n - 1` of the input
+    /// state.
+    pub fn last_input(self) -> u8 {
+        match self {
+            Board::Inputs47 => 48,
+            other => other.inputs(),
+        }
+    }
+
+    /// Whether it has an input of this number.
+    pub fn has_input(self, number: u8) -> bool {
+        (1..=self.last_input()).contains(&number)
+            && !(self == Board::Inputs47 && number == Board::NOT_CONNECTED)
     }
 
     /// Number of outputs; output `n` is bit `n - 1` of the output mask.
@@ -422,7 +443,21 @@ pub(crate) mod tests {
         }
         assert_eq!(Board::Inputs32Outputs15.outputs(), 15);
         assert_eq!(Board::Inputs47.outputs(), 0);
-        assert_eq!(Board::Inputs47.inputs(), 47);
+    }
+
+    #[test]
+    fn the_47_inputs_go_up_to_48_and_leave_out_27() {
+        let numbers = |board: Board| (0..=u8::MAX).filter(move |&n| board.has_input(n));
+        let board = Board::Inputs47;
+        assert_eq!(numbers(board).count(), usize::from(board.inputs()));
+        assert_eq!(board.inputs(), 47);
+        assert_eq!(numbers(board).next_back(), Some(48));
+        assert_eq!(board.last_input(), 48);
+        assert!(!board.has_input(27));
+        let board = Board::Inputs32Outputs15;
+        assert!(numbers(board).eq(1..=32));
+        assert_eq!((board.inputs(), board.last_input()), (32, 32));
+        assert_eq!(numbers(Board::Unknown([1, 1])).count(), 0);
     }
 
     #[test]

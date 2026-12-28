@@ -211,10 +211,15 @@ pub(crate) fn numbered_pins(inputs: u8, outputs: u8) -> Vec<PinName> {
 /// What a Cockpit-XP controller says about itself, as far as its handle needs
 /// it.
 pub trait CockpitXpDevice: Copy + Send + Sync + 'static {
-    /// Number of inputs; input `n` is bit `n - 1` of the input state.
+    /// How many inputs it has; input `n` is bit `n - 1` of the input state.
     fn inputs(&self) -> u8;
     /// Number of outputs; output `n` is bit `n - 1` of the output mask.
     fn outputs(&self) -> u8;
+    /// Its pins: every number up to its inputs and outputs, unless it
+    /// leaves some out.
+    fn pins(&self) -> Vec<PinName> {
+        numbered_pins(self.inputs(), self.outputs())
+    }
     /// The firmware version reported, as shown to the user.
     fn firmware(&self) -> Option<String>;
 }
@@ -230,6 +235,8 @@ pub struct CockpitXpHandle<D> {
     device: D,
     lanes: Vec<LaneConfig>,
     info: ControllerInfo,
+    /// The number of the last input, up to which `io` gives the levels.
+    last_input: u8,
 }
 
 impl<D: CockpitXpDevice> CockpitXpHandle<D> {
@@ -242,9 +249,12 @@ impl<D: CockpitXpDevice> CockpitXpHandle<D> {
         config: &WiringConfig,
         device_id: Option<String>,
     ) -> CockpitXpHandle<D> {
+        let pins = device.pins();
+        let inputs = pins.iter().filter(|pin| pin.input);
         CockpitXpHandle {
             shared,
             device,
+            last_input: inputs.map(|pin| pin.number).max().unwrap_or(0),
             lanes: config.lanes.clone(),
             info: ControllerInfo {
                 firmware: device.firmware(),
@@ -252,7 +262,7 @@ impl<D: CockpitXpDevice> CockpitXpHandle<D> {
                 outputs: Some(usize::from(device.outputs())),
                 features: config.features(),
                 device_id,
-                pins: numbered_pins(device.inputs(), device.outputs()),
+                pins,
             },
         }
     }
@@ -333,7 +343,7 @@ impl<D: CockpitXpDevice> Controller for CockpitXpHandle<D> {
 
     fn io(&self) -> Option<Io> {
         Some(Io {
-            inputs: levels(self.inputs(), self.device.inputs()),
+            inputs: levels(self.inputs(), self.last_input),
             outputs: levels(u64::from(self.outputs()), self.device.outputs()),
         })
     }
@@ -349,8 +359,8 @@ impl<D: CockpitXpDevice> Controller for CockpitXpHandle<D> {
     }
 }
 
-/// The first 64 inputs of `inputs`: no Cockpit-XP controller has more (the
-/// Arduino Due at most 47, a USB box 16).
+/// The first 64 inputs of `inputs`: no Cockpit-XP controller has one above
+/// (the Arduino Due's last is 48, a USB box's 16).
 pub(crate) fn cockpitxp_inputs(inputs: Inputs) -> u64 {
     inputs as u64
 }

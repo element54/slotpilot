@@ -222,7 +222,7 @@ A controller describes itself so the service knows which pins it has and what it
 
 - The Cockpit-XP connectors:
   - take the features from their wiring (`WiringConfig::features`);
-  - list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0);
+  - list their pins numbered from 1 without names (empty labels; input up to the inputs and output up to the outputs their variant reports: USB box 8/8, 16/0, 12/4 or 0/16, Due 32/15 or 47/0, the 47 being the numbers 1 to 48 without 27, where nothing is connected: `Board::has_input`);
   - are told apart by their id where they are connected: `cockpitxp-usb-box:<box number>`, 1 for a box that knows none; `cockpitxp-due:<port>`, given when opened by port (`due::open`/`due::start_at`), none from `due::start`.
 - The simulator has every feature.
 - An OSRP device gives its uid and the pins of `PINS`.

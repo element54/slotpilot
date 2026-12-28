@@ -21,13 +21,13 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use slotpilot_cc::{ClockSample, Connection, TrackEvent};
+use slotpilot_cc::{ClockSample, Connection, PinName, TrackEvent};
 use slotpilot_core::Timestamp;
 
 pub use link::Timing;
 pub use protocol::{Board, Firmware};
 
-use crate::shared::{CHAOS_SETTLE, Shared, cockpitxp_inputs, forward};
+use crate::shared::{CHAOS_SETTLE, Shared, cockpitxp_inputs, forward, numbered_pins};
 use crate::{CockpitXpDevice, CockpitXpHandle};
 use link::{Link, is_timeout};
 use protocol::Command;
@@ -203,9 +203,7 @@ fn set_up<P: Read + Write>(
         Err(e) if is_timeout(&e) || e.kind() == io::ErrorKind::InvalidData => None,
         Err(e) => return Err(e.into()),
     };
-    config
-        .validate(board.inputs(), board.outputs())
-        .map_err(OpenError::Config)?;
+    check_wiring(&config, board).map_err(OpenError::Config)?;
     tracing::info!(
         "{NAME}: {} inputs, {} outputs, firmware {}",
         board.inputs(),
@@ -247,6 +245,15 @@ fn set_up<P: Read + Write>(
     };
     worker.send_outputs()?;
     Ok((worker, controller, switched_on))
+}
+
+/// Checks that `board` has every input and output `config` wires.
+fn check_wiring(config: &WiringConfig, board: Board) -> Result<(), ConfigError> {
+    config.validate(board.last_input(), board.outputs())?;
+    match config.inputs().find(|input| !board.has_input(input.number)) {
+        Some(input) => Err(ConfigError::NoSuchInput(input.number)),
+        None => Ok(()),
+    }
 }
 
 /// Asks for the board until it answers or `timeout` passes.
@@ -296,6 +303,15 @@ impl CockpitXpDevice for Identity {
 
     fn outputs(&self) -> u8 {
         self.board.outputs()
+    }
+
+    fn pins(&self) -> Vec<PinName> {
+        let mut pins = numbered_pins(self.board.last_input(), self.board.outputs());
+        for pin in &mut pins {
+            pin.input = self.board.has_input(pin.number);
+        }
+        pins.retain(|pin| pin.input || pin.output);
+        pins
     }
 
     fn firmware(&self) -> Option<String> {
@@ -605,7 +621,35 @@ mod tests {
         let pins = cockpitxp.controller.info().pins;
         assert_eq!(pins.len(), 47);
         assert!(pins.iter().all(|pin| pin.input && !pin.output));
-        assert_eq!(pins.last().map(|pin| pin.number), Some(47));
+        // Input 27 is wired to nothing; the last one is 48.
+        assert!(
+            pins.iter()
+                .map(|pin| pin.number)
+                .eq((1..=26).chain(28..=48))
+        );
+        assert_eq!(cockpitxp.controller.info().inputs, Some(47));
+    }
+
+    #[test]
+    fn takes_every_input_of_a_board_without_outputs_but_27() {
+        let open = |number| {
+            let (board, state) = fake();
+            lock(&state).board = [0x0E, 0x0E];
+            let config = WiringConfig::new(vec![LaneConfig::new(low(number), None)]);
+            start(board, config, timing()).map(|_| ())
+        };
+        for number in [26, 28, 48] {
+            assert!(open(number).is_ok(), "input {number}");
+        }
+        for number in [27, 49] {
+            assert!(
+                matches!(
+                    open(number),
+                    Err(OpenError::Config(ConfigError::NoSuchInput(n))) if n == number
+                ),
+                "input {number}"
+            );
+        }
     }
 
     #[test]
@@ -1076,12 +1120,15 @@ mod tests {
     fn a_board_without_outputs_shows_none() {
         let (board, state) = fake();
         lock(&state).board = [0x0E, 0x0E];
+        lock(&state).inputs = IDLE & !(1 << 47);
         let mut config = config();
         config.lanes[0].power = None;
         config.lanes[1].power = None;
         let cockpitxp = start(board, config, timing()).unwrap();
         let io = cockpitxp.connection.controller.io().unwrap();
-        assert_eq!((io.inputs.len(), io.outputs.len()), (47, 0));
+        // The levels are by number, so up to input 48.
+        assert_eq!((io.inputs.len(), io.outputs.len()), (48, 0));
+        assert_eq!(io.inputs[46..], [true, false]);
     }
 
     #[test]

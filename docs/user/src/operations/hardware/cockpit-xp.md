@@ -11,7 +11,7 @@ SlotPilot works with two Cockpit-XP controllers, the Cockpit-XP Arduino Due and 
 | **Cockpit-XP Arduino Due** | USB serial port | 32 inputs and 15 outputs, or 47 inputs without outputs |
 | **Cockpit-XP USB-Box** | USB | 8 inputs and 8 outputs, 12 inputs and 4 relays, 16 inputs, or 16 outputs |
 
-The controller reports its variant when SlotPilot connects. Its pins are numbered from 1 and have no names.
+The controller reports its variant when SlotPilot connects. Its pins are numbered from 1 and have no names. The Cockpit-XP Arduino Due with 47 inputs has the inputs 1 to 26 and 28 to 48: there is no input 27.
 
 Once a controller has been connected (with the track profile or on **Test connector**), the track profile editor knows it: the device's settings say how many inputs and outputs it had then, and the pin fields offer those numbers.
 

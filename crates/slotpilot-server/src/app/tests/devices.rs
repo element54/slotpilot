@@ -131,6 +131,7 @@ fn the_pins_of_a_cockpitxp_controller_are_known_after_it_connected() {
     assert_eq!(known.device_id, "cockpitxp-due:/dev/ttyACM0");
     assert_eq!(known.pins.len(), 47);
     assert!(known.pins.iter().all(|pin| pin.input && !pin.output));
+    assert_eq!(known.pins.last().map(|pin| pin.number), Some(48));
 }
 
 #[test]

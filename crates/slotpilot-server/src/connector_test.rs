@@ -519,6 +519,15 @@ impl Hardware {
         }
     }
 
+    /// Whether it has an input of this number: up to its inputs, unless it
+    /// leaves some out.
+    fn has_input(&self, number: u8) -> bool {
+        match self {
+            Hardware::CockpitXpDue(due) => due.board().has_input(number),
+            _ => (1..=self.input_count()).contains(&number),
+        }
+    }
+
     fn output_count(&self) -> u8 {
         match self {
             Hardware::CockpitXpDue(due) => due.board().outputs(),
@@ -1426,7 +1435,6 @@ impl ConnectorTest {
                 }
             }
         };
-        let input_count = opened.hardware.input_count();
         let mut inputs = opened.hardware.inputs();
         if let Some(seen) = &self.connected {
             seen(device, &opened.hardware.controller().info());
@@ -1439,7 +1447,7 @@ impl ConnectorTest {
             inner.hardware = Some(opened.hardware.clone());
             inner.state = TestState::Connected;
             inner.push(LogItem::Connected {
-                inputs: usize::from(input_count),
+                inputs: usize::from(opened.hardware.input_count()),
                 outputs: usize::from(opened.hardware.output_count()),
                 box_number: opened.hardware.box_number(),
             });
@@ -1477,7 +1485,9 @@ impl ConnectorTest {
                 }
             }
             while let Ok(event) = extra.try_recv() {
-                if let Some(item) = hardware_item(event, &mut inputs, input_count) {
+                if let Some(item) =
+                    hardware_item(event, &mut inputs, |number| hardware.has_input(number))
+                {
                     self.log(item);
                 }
             }
@@ -1615,11 +1625,15 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
 
 /// The log entry for an event of a hardware controller's extra stream;
 /// `inputs` is the input state before, kept up to date.
-fn hardware_item(event: InputEvent, inputs: &mut Inputs, count: u8) -> Option<LogItem> {
+fn hardware_item(
+    event: InputEvent,
+    inputs: &mut Inputs,
+    has_input: impl Fn(u8) -> bool,
+) -> Option<LogItem> {
     match event {
         InputEvent::InputsChanged { inputs: now, at } => {
-            let changed = (0..count)
-                .filter(|bit| (*inputs ^ now) >> bit & 1 == 1)
+            let changed = (0..Inputs::BITS as u8)
+                .filter(|bit| (*inputs ^ now) >> bit & 1 == 1 && has_input(bit + 1))
                 .map(|bit| PinLevel {
                     input: bit + 1,
                     high: now >> bit & 1 == 1,
@@ -1653,6 +1667,7 @@ pub(crate) mod tests {
     use slotpilot_cc_cockpitxp::due::{OpenError, Timing, start};
     use slotpilot_cc_cockpitxp::usbbox::fake::{FakeBox, FakeBoxState};
     use slotpilot_cc_wiring::Tap;
+    use slotpilot_core::Timestamp;
 
     use super::*;
     use crate::protocol::DeviceState;
@@ -1986,6 +2001,30 @@ pub(crate) mod tests {
             item,
             LogItem::Lost { detail: Some(detail) } if detail.contains("no answer")
         )));
+    }
+
+    #[test]
+    fn a_cockpitxp_due_without_outputs_logs_its_last_input_and_none_it_lacks() {
+        let (board, state) = FakeBoard::new();
+        state.lock().unwrap().board = [0x0E, 0x0E];
+        let opened = Opened::from(start(board, WiringConfig::new(Vec::new()), timing()).unwrap());
+        assert_eq!(opened.hardware.input_count(), 47);
+        let event = InputEvent::InputsChanged {
+            // Inputs 27 and 48.
+            inputs: Inputs::from(IDLE & !(1 << 26) & !(1 << 47)),
+            at: Timestamp::from_millis(5),
+        };
+        let has_input = |number| opened.hardware.has_input(number);
+        assert_eq!(
+            hardware_item(event, &mut Inputs::from(IDLE), has_input),
+            Some(LogItem::Inputs {
+                changed: vec![PinLevel {
+                    input: 48,
+                    high: false
+                }],
+                at_ms: 5,
+            })
+        );
     }
 
     #[test]

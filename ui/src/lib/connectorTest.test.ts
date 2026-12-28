@@ -237,6 +237,7 @@ describe('pinRows', () => {
 
   it('offers what each pin of an OSRP device can be, with its level now', () => {
     const rows = pinRows({
+      pins: [],
       pin_setup: [
         osrpPin(4, true, false),
         { ...osrpPin(5, true, true), mode: 'off' },
@@ -258,7 +259,8 @@ describe('pinRows', () => {
   });
 
   it('lists the fixed inputs, then the outputs of a Cockpit-XP controller', () => {
-    const rows = pinRows({ pin_setup: [], io: { inputs: [true, false], outputs: [true] } });
+    const io = { inputs: [true, false], outputs: [true] };
+    const rows = pinRows({ pins: [], pin_setup: [], io });
     expect(rows.map((row) => [row.key, row.number, row.mode, row.high, row.fixed])).toEqual([
       ['in1', 1, 'input', true, true],
       ['in2', 2, 'input', false, true],
@@ -268,7 +270,17 @@ describe('pinRows', () => {
   });
 
   it('has no rows before the controller reports its levels', () => {
-    expect(pinRows({ pin_setup: [], io: null })).toEqual([]);
+    expect(pinRows({ pins: [], pin_setup: [], io: null })).toEqual([]);
+  });
+
+  it('leaves out a number a Cockpit-XP controller has no pin for', () => {
+    const pin = (number: number) => ({ number, label: '', input: true, output: false });
+    const io = { inputs: [true, true, false], outputs: [] };
+    const rows = pinRows({ pins: [pin(1), pin(3)], pin_setup: [], io });
+    expect(rows.map((row) => [row.key, row.number, row.high])).toEqual([
+      ['in1', 1, true],
+      ['in3', 3, false],
+    ]);
   });
 });
 
