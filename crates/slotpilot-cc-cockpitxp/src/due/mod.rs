@@ -9,12 +9,15 @@
 //! - [`start`] and [`open`] run the connection on a thread of its own and
 //!   hand out a [`CockpitXpDue`]: the common [`Connection`] plus the events and
 //!   controls specific to this controller.
+//! - [`Unconnected`] is the controller while nothing is connected to it: it
+//!   can say which inputs and outputs the board has.
 
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 mod link;
 mod pins;
 pub mod protocol;
+mod unconnected;
 
 use std::io::{self, Read, Write};
 use std::sync::Arc;
@@ -27,6 +30,7 @@ use slotpilot_core::Timestamp;
 
 pub use link::Timing;
 pub use protocol::{Board, Firmware};
+pub use unconnected::Unconnected;
 
 use crate::shared::{CHAOS_SETTLE, Shared, cockpitxp_inputs, forward, numbered_pins};
 use crate::{CockpitXpDevice, CockpitXpHandle};
@@ -194,16 +198,7 @@ fn set_up<P: Read + Write>(
     timing: Timing,
 ) -> Result<SetUp<P>, OpenError> {
     let mut link = Link::new(port, timing.response_timeout);
-    let board = wait_for_board(&mut link, timing.startup_timeout)?;
-    if let Board::Unknown(bytes) = board {
-        return Err(OpenError::UnknownBoard(bytes));
-    }
-    // Every firmware known answers; one that does not still works.
-    let firmware = match link.version() {
-        Ok(firmware) => Some(firmware),
-        Err(e) if is_timeout(&e) || e.kind() == io::ErrorKind::InvalidData => None,
-        Err(e) => return Err(e.into()),
-    };
+    let Identity { board, firmware } = identify(&mut link, timing.startup_timeout)?;
     check_wiring(&config, board).map_err(OpenError::Config)?;
     tracing::info!(
         "{NAME}: {} inputs, {} outputs, firmware {}",
@@ -246,6 +241,25 @@ fn set_up<P: Read + Write>(
     };
     worker.send_outputs()?;
     Ok((worker, controller, switched_on))
+}
+
+/// Asks the controller what it is, once it has started up: only its board
+/// and firmware version, which changes nothing on it.
+fn identify<P: Read + Write>(
+    link: &mut Link<P>,
+    startup_timeout: Duration,
+) -> Result<Identity, OpenError> {
+    let board = wait_for_board(link, startup_timeout)?;
+    if let Board::Unknown(bytes) = board {
+        return Err(OpenError::UnknownBoard(bytes));
+    }
+    // Every firmware known answers; one that does not still works.
+    let firmware = match link.version() {
+        Ok(firmware) => Some(firmware),
+        Err(e) if is_timeout(&e) || e.kind() == io::ErrorKind::InvalidData => None,
+        Err(e) => return Err(e.into()),
+    };
+    Ok(Identity { board, firmware })
 }
 
 /// Checks that `board` has every input and output `config` wires.

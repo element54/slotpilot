@@ -8,7 +8,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{
-    BestSample, ClockSample, Controller, ControllerInfo, Io, Lights, PinName, TrackEvent,
+    BestSample, ClockSample, Controller, ControllerInfo, Features, Io, Lights, PinName, TrackEvent,
 };
 use slotpilot_cc_wiring::{Ended, InputEvent, Inputs, LaneConfig, WiringConfig, track_event};
 use slotpilot_core::Timestamp;
@@ -225,6 +225,24 @@ pub trait CockpitXpDevice: Copy + Send + Sync + 'static {
     fn firmware(&self) -> Option<String>;
 }
 
+/// What `device` is, with the `features` its wiring gives it (none while
+/// it has no wiring); `device_id` is how the service tells it apart (see
+/// [`ControllerInfo::device_id`]), if it can.
+pub(crate) fn controller_info(
+    device: &impl CockpitXpDevice,
+    features: Features,
+    device_id: Option<String>,
+) -> ControllerInfo {
+    ControllerInfo {
+        firmware: device.firmware(),
+        inputs: Some(usize::from(device.inputs())),
+        outputs: Some(usize::from(device.outputs())),
+        features,
+        device_id,
+        pins: device.pins(),
+    }
+}
+
 /// The handle of a Cockpit-XP controller: its clock, its lane power relays,
 /// its outputs and the latest state of its inputs, kept up to date by the
 /// connection's reader thread. `D` is what the controller said about
@@ -250,21 +268,14 @@ impl<D: CockpitXpDevice> CockpitXpHandle<D> {
         config: &WiringConfig,
         device_id: Option<String>,
     ) -> CockpitXpHandle<D> {
-        let pins = device.pins();
-        let inputs = pins.iter().filter(|pin| pin.input);
+        let info = controller_info(&device, config.features(), device_id);
+        let inputs = info.pins.iter().filter(|pin| pin.input);
         CockpitXpHandle {
             shared,
             device,
             last_input: inputs.map(|pin| pin.number).max().unwrap_or(0),
             lanes: config.lanes.clone(),
-            info: ControllerInfo {
-                firmware: device.firmware(),
-                inputs: Some(usize::from(device.inputs())),
-                outputs: Some(usize::from(device.outputs())),
-                features: config.features(),
-                device_id,
-                pins,
-            },
+            info,
         }
     }
 

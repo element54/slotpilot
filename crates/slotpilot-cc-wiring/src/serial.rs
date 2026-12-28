@@ -7,6 +7,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serialport::{SerialPort, SerialPortType, UsbPortInfo};
+use slotpilot_cc::DescribeErrorKind;
 
 /// Opens the serial port `path` at `baud`, 8N1 without flow control, with
 /// reads giving up after 20 ms. With `raise_dtr` DTR goes high on opening
@@ -33,6 +34,18 @@ pub fn open(path: &str, baud: u32, raise_dtr: bool) -> serialport::Result<Box<dy
         lower_lines(&mut port);
     }
     Ok(port)
+}
+
+/// Why a device whose port could not be opened cannot be described:
+/// `Access` when the system refused the port to the service (on Linux the
+/// user not in the port's group), else `Port`.
+pub fn describe_failure(error: &serialport::Error) -> DescribeErrorKind {
+    match error.kind() {
+        serialport::ErrorKind::Io(std::io::ErrorKind::PermissionDenied) => {
+            DescribeErrorKind::Access
+        }
+        _ => DescribeErrorKind::Port,
+    }
 }
 
 /// The modem control lines of a serial port the host sets.
@@ -213,6 +226,21 @@ fn usb_by_name(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_port_refused_to_the_service_is_told_from_one_that_is_gone() {
+        let error = |kind| describe_failure(&serialport::Error::new(kind, "no"));
+        assert_eq!(
+            error(serialport::ErrorKind::Io(
+                std::io::ErrorKind::PermissionDenied
+            )),
+            DescribeErrorKind::Access
+        );
+        assert_eq!(
+            error(serialport::ErrorKind::NoDevice),
+            DescribeErrorKind::Port
+        );
+    }
 
     /// Lines that keep what was set, in order.
     #[derive(Default)]
