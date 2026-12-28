@@ -975,6 +975,47 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn an_input_with_several_roles_reports_each() {
+        let (fake, state) = FakeBox::new();
+        let mut config = config();
+        // Start/finish of lane 1 ends its refuel zone and is a chaos
+        // button of both lanes.
+        config.lanes[0].refuel = Some(slotpilot_cc_wiring::RefuelInputs::Zone {
+            entry: low(8),
+            exit: low(1),
+        });
+        config.chaos_buttons = [0, 1]
+            .map(|lane| ChaosButton {
+                input: low(1),
+                lane: Some(lane),
+                switch: false,
+            })
+            .to_vec();
+        let usb_box = start(fake, config, timing()).unwrap();
+        {
+            let mut state = lock(&state);
+            for inputs in [IDLE & !0b1, IDLE] {
+                state.event(inputs);
+                state.now += HELD;
+            }
+        }
+        let events = &usb_box.connection.events;
+        let next = || events.recv_timeout(WAIT).unwrap();
+        assert!(matches!(next(), TrackEvent::RefuelExit { lane: 0, .. }));
+        assert!(matches!(next(), TrackEvent::Pass { lane: 0, .. }));
+        // The buttons count once held long enough.
+        let mut chaos = Vec::new();
+        while chaos.len() < 2 {
+            match next() {
+                TrackEvent::Chaos { lane, .. } => chaos.push(lane),
+                TrackEvent::Leave { lane: 0, .. } => {}
+                other => panic!("not expected: {other:?}"),
+            }
+        }
+        assert_eq!(chaos, [Some(0), Some(1)]);
+    }
+
     /// Ticks an input is held long enough to count: 40 ms.
     const HELD: u32 = TICKS_PER_SECOND / 25;
 
