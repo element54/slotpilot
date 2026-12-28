@@ -101,10 +101,15 @@ pub fn off_level(on: Level) -> Level {
 /// The configuration `config` asks of a device with `pins`: every input
 /// of the wiring pulled so that an open input reads inactive, chaos
 /// buttons and switches as chaos inputs, start and ready buttons as plain
-/// inputs,
-/// every output off at its inactive
-/// level (only the lanes' relays switched off by chaos, never a lamp), and
-/// the extra pins `config.pin_setup` asks for.
+/// inputs, every output off at its inactive level (only the lanes' relays
+/// switched off by chaos, never a lamp), and the extra pins
+/// `config.pin_setup` asks for.
+///
+/// An input with several roles is a chaos input if one of them is chaos,
+/// at the level of the first that is, and is debounced as a sensor if one
+/// of them is a sensor, as a button's longer time would lose passes. It is
+/// pulled for its first role, in the order sensors, chaos buttons, start
+/// buttons, ready buttons.
 pub fn plan(config: &WiringConfig, pins: &[Pin]) -> Result<Setup, (u8, PinProblem)> {
     let pin = |id: u8| {
         pins.iter()
@@ -138,15 +143,14 @@ pub fn plan(config: &WiringConfig, pins: &[Pin]) -> Result<Setup, (u8, PinProble
             Level::High if found.pull_down => Pull::Down,
             _ => Pull::None,
         };
-        setup.inputs.insert(
-            number,
-            InputSetup {
-                pin: number,
-                pull,
-                debounce_us,
-                chaos: chaos.then_some(active),
-            },
-        );
+        let input = setup.inputs.entry(number).or_insert(InputSetup {
+            pin: number,
+            pull,
+            debounce_us,
+            chaos: None,
+        });
+        input.debounce_us = input.debounce_us.min(debounce_us);
+        input.chaos = input.chaos.or(chaos.then_some(active));
     }
     let relays: Vec<u8> = config
         .lanes
@@ -346,6 +350,45 @@ mod tests {
         assert_eq!(setup.chaos_inputs().collect::<Vec<_>>(), [(5, Level::Low)]);
         let id = plan(&self::config(), &pins()).unwrap().id();
         assert_ne!(setup.id(), id);
+    }
+
+    #[test]
+    fn an_input_with_several_roles_keeps_what_each_needs() {
+        let line = |config: &WiringConfig, pin: u8| {
+            let setup = plan(config, &pins()).unwrap();
+            texts(&setup)
+                .into_iter()
+                .find(|line| line.starts_with(&format!("CFG IN {pin} ")))
+                .unwrap()
+        };
+        // The chaos button is also a start and a ready button.
+        let mut buttons = config();
+        buttons.start_buttons = vec![low(5)];
+        buttons.ready_buttons = vec![slotpilot_cc_wiring::ReadyButton {
+            input: low(5),
+            lane: 0,
+        }];
+        assert_eq!(line(&buttons, 5), "CFG IN 5 pull=up debounce=20000 chaos=L");
+        assert_eq!(
+            plan(&buttons, &pins()).unwrap().id(),
+            plan(&config(), &pins()).unwrap().id(),
+            "nothing new for the device"
+        );
+        // A sensor that is a chaos and a start button too.
+        let mut sensor = config();
+        sensor.chaos_buttons[0].input = low(1);
+        sensor.start_buttons = vec![low(1)];
+        assert_eq!(line(&sensor, 1), "CFG IN 1 pull=up debounce=500 chaos=L");
+        // Active at different levels: pulled for the first role.
+        sensor.chaos_buttons[0].input.active = Level::High;
+        assert_eq!(line(&sensor, 1), "CFG IN 1 pull=up debounce=500 chaos=H");
+        // Start/finish is the exit of the refuel zone.
+        let mut zone = config();
+        zone.lanes[0].refuel = Some(slotpilot_cc_wiring::RefuelInputs::Zone {
+            entry: low(7),
+            exit: low(1),
+        });
+        assert_eq!(line(&zone, 1), "CFG IN 1 pull=up debounce=500");
     }
 
     #[test]

@@ -438,10 +438,12 @@ where
 }
 
 /// The input levels of the wiring when nothing is active: the start
-/// until the device's levels are read.
+/// until the device's levels are read. An input with several roles is as
+/// its first has it, for which it is pulled.
 fn inactive_mask(config: &WiringConfig) -> Inputs {
     let mut mask: Inputs = 0;
-    for input in config.inputs() {
+    let inputs: Vec<_> = config.inputs().collect();
+    for input in inputs.into_iter().rev() {
         set_bit(&mut mask, input.number, off_level(input.active));
     }
     mask
@@ -1764,6 +1766,55 @@ mod tests {
         ));
         assert!(!state(&fake).chaos_stands());
         assert_eq!(state(&fake).outputs.get(&5), Some(&Level::High));
+        osrp.controller.close();
+    }
+
+    #[test]
+    fn a_chaos_button_that_is_a_start_button_too_still_cuts_the_power() {
+        let mut config = config();
+        config.start_buttons = vec![Input {
+            number: 2,
+            active: Level::Low,
+        }];
+        config.start_hold = Duration::from_millis(30);
+        let (osrp, fake) = open_fake(config);
+        osrp.controller.set_power(&[true]);
+        wait_until("the relay", || {
+            state(&fake).outputs.get(&5) == Some(&Level::High)
+        });
+        state(&fake).set_input(2, Level::Low);
+        assert!(matches!(pressed(&osrp), TrackEvent::Chaos { .. }));
+        assert!(state(&fake).chaos_stands());
+        assert_eq!(state(&fake).outputs.get(&5), Some(&Level::Low));
+        assert!(matches!(
+            pressed(&osrp),
+            TrackEvent::StartButton { button: 0, .. }
+        ));
+        osrp.controller.close();
+    }
+
+    #[test]
+    fn start_finish_as_the_exit_of_the_refuel_zone_reports_both() {
+        let mut config = config();
+        let on_pin = |number| Input {
+            number,
+            active: Level::Low,
+        };
+        config.lanes[0].refuel = Some(slotpilot_cc_wiring::RefuelInputs::Zone {
+            entry: on_pin(3),
+            exit: on_pin(1),
+        });
+        let (osrp, fake) = open_fake(config);
+        state(&fake).set_input(3, Level::Low);
+        assert!(matches!(
+            pressed(&osrp),
+            TrackEvent::RefuelEnter { lane: 0, .. }
+        ));
+        state(&fake).set_input(1, Level::Low);
+        let TrackEvent::RefuelExit { lane: 0, at } = pressed(&osrp) else {
+            panic!("the exit first");
+        };
+        assert_eq!(pressed(&osrp), TrackEvent::Pass { lane: 0, at });
         osrp.controller.close();
     }
 
