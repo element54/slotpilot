@@ -664,6 +664,41 @@ mod tests {
     }
 
     #[test]
+    fn a_sensor_with_several_roles_reports_each() {
+        let mut config = config();
+        // Start/finish of lane 1 ends its refuel zone and is lane 2's too.
+        config.lanes[0].refuel = Some(RefuelInputs::Zone {
+            entry: input(5),
+            exit: input(1),
+        });
+        config.lanes[1].sensor = Some(input(1));
+        let config = wiring(config).unwrap();
+        let origin = Instant::now();
+        let mut host = Host::new(&config, Timing::default(), origin);
+        host.receive(ANSWER, origin);
+        host.opened(RelayVariant::Standard, StartLight::None);
+        let events = track_events(host.receive(b"S5000003E8;", origin + ms(1_000)), &config);
+        assert!(matches!(
+            events[..],
+            [TrackEvent::RefuelEnter { lane: 0, .. }]
+        ));
+        let events = track_events(host.receive(b"S100000BB8;", origin + ms(3_000)), &config);
+        assert!(
+            matches!(
+                events[..],
+                [
+                    TrackEvent::RefuelExit { lane: 0, .. },
+                    TrackEvent::Pass { lane: 0, .. },
+                    TrackEvent::Pass { lane: 1, .. },
+                    TrackEvent::Leave { lane: 0, .. },
+                    TrackEvent::Leave { lane: 1, .. },
+                ]
+            ),
+            "{events:?}"
+        );
+    }
+
+    #[test]
     fn the_same_sensor_reports_every_pass() {
         let (mut host, origin, config) = open();
         let events = track_events(
