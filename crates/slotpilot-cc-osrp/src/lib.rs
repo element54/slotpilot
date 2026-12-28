@@ -28,6 +28,7 @@ pub mod net;
 #[cfg(test)]
 mod sessions;
 pub mod settings;
+mod unconnected;
 
 pub use ble::{BleError, BleStream, Bluetooth, Search};
 pub use cfg::PinProblem;
@@ -40,6 +41,7 @@ pub use host::Guard;
 pub use message::{Cap, Hello, Pin};
 pub use net::{connect, connect_host, connect_until, lookup_until};
 pub use settings::Setting;
+pub use unconnected::Unconnected;
 
 // Only for its `vendored` feature, which builds libdbus for btleplug
 // from source, so no system package is needed on Linux.

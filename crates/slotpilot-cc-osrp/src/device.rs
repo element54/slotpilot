@@ -23,14 +23,14 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, ErrorKind, Read, Write};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use slotpilot_cc::{
-    BestSample, ClockSample, Connection, Controller, ControllerInfo, Interruption,
-    InterruptionFlag, Io, Lights, PinName, TrackEvent,
+    BestSample, ClockSample, Connection, Controller, ControllerInfo, DescribeError,
+    DescribeErrorKind, Interruption, InterruptionFlag, Io, Lights, PinName, TrackEvent,
 };
 use slotpilot_cc_wiring::clock::ControllerClock;
 use slotpilot_cc_wiring::serial;
@@ -38,6 +38,7 @@ use slotpilot_cc_wiring::tracker::{Sample, Tracker};
 use slotpilot_cc_wiring::{Ended, InputEvent, Inputs, Level, PinMode, WiringConfig, track_event};
 use slotpilot_core::{LockExt, Timestamp};
 
+use crate::ble::BleError;
 use crate::cfg::{self, PinProblem, off_level};
 use crate::host::{Failure, Host, HostTiming, Mode, Note};
 pub use crate::host::{Guard, RequestError, Response};
@@ -97,7 +98,7 @@ pub enum OpenError {
     /// No device with this uid was found on the network.
     NotFound(String),
     /// The device could not be reached over Bluetooth LE.
-    Ble(crate::ble::BleError),
+    Ble(BleError),
     /// Another device answered than the one asked for; left alone.
     WrongDevice { expected: String, found: String },
     /// Reading or writing failed.
@@ -168,6 +169,36 @@ impl From<Failure> for OpenError {
     }
 }
 
+impl From<OpenError> for DescribeError {
+    fn from(error: OpenError) -> DescribeError {
+        let kind = match &error {
+            OpenError::Port(e) => serial::describe_failure(e),
+            OpenError::Connect(_) => DescribeErrorKind::Unreachable,
+            OpenError::Ble(e) => match e {
+                BleError::Unavailable(_) => DescribeErrorKind::BluetoothUnavailable,
+                BleError::Subscribe(_) => DescribeErrorKind::NotPaired,
+                BleError::NotFound { .. } | BleError::NotNow => DescribeErrorKind::NotInRange,
+                BleError::Connect(_) => DescribeErrorKind::Unreachable,
+            },
+            OpenError::NotFound(_) => DescribeErrorKind::NotAnnounced,
+            OpenError::WrongDevice { .. } => DescribeErrorKind::WrongDevice,
+            OpenError::Io(e) if e.kind() == ErrorKind::PermissionDenied => {
+                DescribeErrorKind::Access
+            }
+            OpenError::NoAnswer => DescribeErrorKind::NoAnswer,
+            OpenError::OldFirmware => DescribeErrorKind::OldFirmware,
+            OpenError::Incompatible(_) => DescribeErrorKind::UnknownDevice,
+            // Nothing is wired while describing, so no wiring is refused.
+            OpenError::Io(_)
+            | OpenError::Refused(..)
+            | OpenError::Malformed(_)
+            | OpenError::Missing(_)
+            | OpenError::Pin(..) => DescribeErrorKind::Io,
+        };
+        kind.because(error)
+    }
+}
+
 /// An open connection to an OSRP device.
 pub struct Osrp {
     /// Passes and other track events on the device clock, as every
@@ -178,6 +209,28 @@ pub struct Osrp {
     /// Everything else the device reports (input changes, chaos buttons,
     /// lost events), as the Cockpit-XP connectors do. May be dropped.
     pub inputs: Receiver<InputEvent>,
+}
+
+impl Osrp {
+    /// Ends the connection as [`OsrpController::close`] does and waits a
+    /// moment until its stream is closed, so that the device can be opened
+    /// again at once.
+    pub(crate) fn close(self) {
+        self.controller.close();
+        let until = Instant::now() + CLOSE_WAIT;
+        // The thread closes the stream before it lets go of the events.
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match self.connection.events.recv_timeout(left) {
+                Ok(_) => {}
+                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => {
+                    tracing::warn!("{NAME}: the connection takes long to close");
+                    return;
+                }
+            }
+        }
+    }
 }
 
 /// Opens the byte stream to the device again, to go on after a break; it
