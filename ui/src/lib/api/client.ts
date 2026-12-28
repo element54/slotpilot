@@ -31,11 +31,13 @@ import {
   type FirmwareCheck,
   type FirmwareUpdate,
   type FoundDevice,
+  type DevicePins,
   type KnownPins,
   type Lamp,
   type OsrpDevice,
   type SerialPort,
   type ServiceHost,
+  type TrackController,
   type TrackDiagnostics,
   withDevice,
 } from './controllers';
@@ -1596,7 +1598,8 @@ export class Api {
   }
 
   /** Which devices that are part of the machine itself the service could
-   * connect to: whether it runs on a Raspberry Pi with its GPIO pins. */
+   * connect to: whether it runs on a Raspberry Pi with its GPIO pins; and
+   * the kinds of connection whose pins it can read (`readPins`). */
   serviceHost(): Promise<ServiceHost> {
     return this.#request('GET', '/api/diagnostics/host');
   }
@@ -1642,6 +1645,17 @@ export class Api {
    * connected to last; `null` if unknown. */
   knownPins(query: PinsQuery): Promise<KnownPins | null> {
     return this.#request('GET', `/api/diagnostics/pins?${new URLSearchParams(query)}`);
+  }
+
+  /** Asks a device for its inputs and outputs, `connection` as a track
+   * profile names it, without configuring it. Administrators, in setup
+   * only; it may take several seconds. A device that does not say is
+   * refused with `device_not_read`, `details.reason` a code of
+   * `controller.error.<code>`. */
+  readPins(connection: TrackController): Promise<DevicePins> {
+    return this.#request('POST', '/api/diagnostics/pins', {
+      connection,
+    } satisfies Schemas['PinsRead']);
   }
 
   /** How the connector test stands, with the log from `after` on. */

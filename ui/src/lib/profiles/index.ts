@@ -10,6 +10,7 @@ export {
   addStartLight,
   buttonDevice,
   connectionFile,
+  connectionProblems,
   connectionFormFrom,
   defaultDevice,
   DEVICE_ID,

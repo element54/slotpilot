@@ -47,6 +47,7 @@
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import Notice from './Notice.svelte';
+  import { PinReader } from './lib/readPins.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import Download from '@lucide/svelte/icons/download';
@@ -167,11 +168,25 @@
       current = false;
     };
   });
+  /** Reads the pins of a device on request; its answers go with the form
+   * and with the connection they came over. */
+  const pinReader = new PinReader(
+    { readPins: (connection) => api.readPins(connection) },
+    (key, params) => t(key, params),
+    () => onloginchange(),
+  );
+  $effect(() => {
+    if (formOpen && kind === 'tracks') pinReader.follow(track.devices);
+    else pinReader.clear();
+  });
+  const shownPins = $derived(
+    pinReader.over(track.devices, knownPins, JSON.parse(pinsKey) as Record<string, PinsQuery>),
+  );
   /** The pins last seen of each device, with when, for the fields and the
    * problems. */
   const seen = $derived<SeenDevicePins>(
     Object.fromEntries(
-      Object.entries(knownPins).map(([device, known]) => [
+      Object.entries(shownPins).map(([device, known]) => [
         device,
         { pins: known.pins, seen: formatWhen(known.seen_at_s * 1000, language) },
       ]),
@@ -578,7 +593,8 @@
     bind:track
     bind:trackTab
     {trackTabList}
-    {knownPins}
+    knownPins={shownPins}
+    {pinReader}
     {seen}
     {trackStatus}
     {shownTrackProblems}

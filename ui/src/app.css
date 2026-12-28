@@ -369,6 +369,24 @@ button.icon-only > svg.lucide,
   vertical-align: middle;
 }
 
+/* Working on what was asked (IconButton.svelte, `busy`): the circle turns,
+   but not where the system asks for less motion. */
+button.icon-only.busy > svg.lucide {
+  animation: busy-turn 1s linear infinite;
+}
+
+@keyframes busy-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.icon-only.busy > svg.lucide {
+    animation: none;
+  }
+}
+
 /* A section that opens and closes: `details.fold`, its summary with an
    arrow that points down while open (the side menu's groups, the track
    test's devices, the licences, the lap timing). Where the head holds

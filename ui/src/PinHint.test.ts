@@ -16,7 +16,7 @@ const text = (number: number | null, known: typeof pins, shown = device) =>
 describe('the hint at a pin field', () => {
   it('says what to do when a name is typed and the pins of the device are unknown', () => {
     const hint = text(NaN, []);
-    expect(hint).toContain('Test connector');
+    expect(hint).toContain('read the pins');
     expect(hint).toContain('number');
   });
 

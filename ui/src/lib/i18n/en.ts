@@ -1416,7 +1416,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.problem.pin_name':
     'A pin field holds neither a number nor a pin name the device knows: enter the number or pick the pin from the list.',
   'profiles.problem.pin_names_unknown':
-    '{device}: the names of its pins are not known yet. Enter the number of the pin, or connect the device once on the page “Test connector”.',
+    '{device}: the names of its pins are not known yet. Enter the number of the pin, or read the pins of the device on the “Devices” tab.',
   'profiles.controller.simulator': 'Simulator (no hardware)',
   'profiles.controller.cockpitxp_arduino_due': 'Cockpit-XP Arduino Due',
   'profiles.controller.cockpitxp_usb_box': 'Cockpit-XP USB-Box',
@@ -1592,15 +1592,14 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.pin_show': 'Show the pins',
   'profiles.pin_missing': 'not on the device',
   'profiles.pin_names_unknown':
-    'Pin names not known yet: enter the number, or connect the device once on “Test connector”.',
-  'profiles.pins_known':
-    'The names of the pins come from device {device}, last connected on {date}.',
+    'Pin names not known yet: enter the number, or read the pins of the device on the “Devices” tab.',
+  'profiles.pins_known': 'The names of the pins come from device {device}, last seen on {date}.',
   'profiles.pins_unknown':
-    'The names of the pins show here once the device has been connected (with this track profile or in the connector test).',
+    'The names of the pins show here once you have read them with “Read pins” or the device has been connected (with this track profile or in the connector test).',
   'profiles.cockpitxp_pins_known':
-    'When last connected on {date}, the controller had {inputs} inputs and {outputs} outputs.',
+    'When last seen on {date}, the controller had {inputs} inputs and {outputs} outputs.',
   'profiles.cockpitxp_pins_unknown':
-    'Which inputs and outputs the controller has is known once it has been connected (with this track profile or in the connector test).',
+    'Which inputs and outputs the controller has is known once you have read them with “Read pins” or it has been connected (with this track profile or in the connector test).',
   'profiles.devices.hint':
     'The devices the track is wired to. The main device keeps the race clock.',
   'profiles.devices.name': 'Name',
@@ -1625,6 +1624,19 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.show_settings': 'Show the settings of {name}',
   'profiles.devices.settings_of': 'Settings: {name}',
   'profiles.devices.test': 'Test {name}',
+  'profiles.devices.read_pins': 'Read pins: {name}',
+  'profiles.devices.read_pins_missing': 'Read pins: not possible yet. {reason}',
+  'profiles.devices.reading_pins': 'Reading the pins of {name}. This may take a few seconds.',
+  'profiles.devices.pins_read.inputs': { one: '{count} input', other: '{count} inputs' },
+  'profiles.devices.pins_read.no_inputs': 'no inputs',
+  'profiles.devices.pins_read.outputs': { one: '{count} output', other: '{count} outputs' },
+  'profiles.devices.pins_read.no_outputs': 'no outputs',
+  'profiles.devices.pins_read.either': {
+    one: '{count} pin can be either',
+    other: '{count} pins can be either',
+  },
+  'profiles.devices.pins_read.firmware': 'firmware {firmware}',
+  'profiles.devices.pins_not_read': 'The pins of {name} could not be read: {reason}',
   'profiles.devices.remove': 'Remove {name}',
   'profiles.devices.remove_last': 'The last device stays.',
   'profiles.devices.add': 'Add device',

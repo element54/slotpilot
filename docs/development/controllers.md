@@ -537,6 +537,13 @@ The test holds all this with a `Claim`, which gives everything back when it is d
 - The answer (`DevicePins`: the known pins plus the firmware) is kept as after a connector test (`App::remember_tested`). The connector test's status and log stay as they were.
 - The request blocks until the device has answered, on a thread for blocking work.
 
+The button in the editor's devices table (`DevicesPanel.svelte`, logic in `ui/src/lib/readPins.svelte.ts`):
+
+- `canReadPins`: it shows for the kinds in `reads_pins`, so a further connector that can describe its device needs no change in the UI.
+- `readPinsButton`: disabled, with what is missing in its label, while the connection's fields name no device; busy while its device is asked, when the other rows wait too.
+- `PinReader` belongs to `ProfilesPage.svelte`, so its answers outlast a change of tabs. Each is kept for its device as long as the connection in the form is the one asked (`follow`), and laid over the pins from `GET /api/diagnostics/pins` (`over`). That way they show where the `GET` cannot find them: a USB box without a number, or an OSRP device by its address, in a profile not saved. Newer pins of the same device from the service win.
+- Neither an answer nor a failure changes the form.
+
 ### Host
 
 `GET /api/diagnostics/host` (`ServiceHost`) says whether the service runs on a Raspberry Pi (`rpi_gpio`); only then, or where it is chosen already, the UI offers that kind (`offeredKinds`). It also lists the kinds whose pins can be read (`reads_pins`, from `readable_kinds`).

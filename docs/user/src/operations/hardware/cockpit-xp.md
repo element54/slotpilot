@@ -13,13 +13,15 @@ SlotPilot works with two Cockpit-XP controllers, the Cockpit-XP Arduino Due and 
 
 The controller reports its variant when SlotPilot connects. Its inputs and its outputs are each numbered from 1.
 
-Once a controller has been connected (with the track profile or on **Test connector**), the track profile editor knows it: the device's settings say how many inputs and outputs it had then, and the pin fields offer those numbers.
+Click **Read pins** in the controller's row on the track profile's **Devices** tab, and the track profile editor knows the variant: the device's settings say how many inputs and outputs it has, and the pin fields offer those numbers. It also works while the profile's wiring does not fit the controller. The same happens once the controller has been connected, with the track profile or on **Test connector**. See [Reading a device's pins](../../race-control/track-profiles.md#reading-a-devices-pins).
+
+> **Note:** The Cockpit-XP Arduino Due restarts when it is asked, which takes a few seconds, and what its outputs do meanwhile is up to the board. Read its pins only while nobody is racing. The Cockpit-XP USB-Box answers at once.
 
 ### Pins of the Cockpit-XP Arduino Due
 
 SlotPilot shows a pin of the Cockpit-XP Arduino Due with its Cockpit-XP number and the name of the pin on the Arduino board, e.g. `3 · D8` for input 3. In a pin field you can type either; a plain number is always the Cockpit-XP number. An input and an output with the same number are different pins. The [Cockpit-XP wiki](https://wiki.cockpit-xp.de/xpdashboard/doku/03_Hardware/Arduino-Due/) lists all of them.
 
-- Until the controller has been connected once, only inputs 1 to 25 show their board pin, as the others depend on the variant.
+- Until its pins have been read or the controller has been connected once, only inputs 1 to 25 show their board pin, as the others depend on the variant.
 - The variant with 47 inputs has no outputs and no input 27: its inputs are 1 to 26 and 28 to 48.
 
 The pins of the Cockpit-XP USB-Box have numbers only.
@@ -76,7 +78,7 @@ Race control shows a notice for each device that is not connected, with one of t
 | several Cockpit-XP USB-Boxes are plugged in; enter the box number in the track profile. | Enter the box number. |
 | the controller does not answer. | Check the cable, and that the controller has power and runs its original firmware. |
 | the controller reports an unknown board. | The controller is not one of the variants SlotPilot knows. |
-| the wiring in the track profile does not fit the controller. | The track profile uses a pin the controller does not have. Check the pin numbers against its inputs and outputs. |
+| the wiring in the track profile does not fit the controller. | The track profile uses a pin the controller does not have. Click **Read pins** in its row on the **Devices** tab, then check the pin numbers against its inputs and outputs. |
 
 ## Independence from Cockpit-XP
 

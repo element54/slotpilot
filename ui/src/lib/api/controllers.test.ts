@@ -15,6 +15,16 @@ describe('Api', () => {
       '/api/diagnostics/pins?port=%2Fdev%2FttyACM0',
     ]);
   });
+
+  it('asks a device for its pins by its connection', async () => {
+    const pins = { device_id: 'F00D', pins: [], seen_at_s: 1, firmware: '1.0' };
+    const { api, calls } = fakeApi(() => json(200, pins));
+    const connection = { kind: 'osrp_serial', port: 'COM3' } as const;
+    expect(await api.readPins(connection)).toEqual(pins);
+    expect(calls[0].url).toBe('/api/diagnostics/pins');
+    expect(calls[0].init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ connection });
+  });
 });
 
 describe('withDevice', () => {

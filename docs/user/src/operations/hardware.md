@@ -50,9 +50,10 @@ Only administrators edit track profiles.
 2. Go to the **Devices** tab.
 3. Under **Add device**, choose the **Kind of the new device**, type a **Name of the new device** (e.g. `Due` or `Relays`) and click **Add device**.
 4. Click the settings button of the device's row (**Show the settings of …**). Fill in its connection: the port, the box number, the network address or the uid, as its kind asks. A Bepfe-Impulselektronik also asks for its relays and its start light.
-5. Mark one device as the **Main device** and choose what happens **On failure**.
-6. Wire the lanes in the **Lanes** tab: every sensor, relay and button names the device it is on and its pin. The pin fields offer the pins the device has.
-7. Click **Save**.
+5. Click **Read pins** in the row, where it is offered, so the pin fields know what the device has.
+6. Mark one device as the **Main device** and choose what happens **On failure**.
+7. Wire the lanes in the **Lanes** tab: every sensor, relay and button names the device it is on and its pin. The pin fields offer the pins the device has.
+8. Click **Save**.
 
 The [Track profiles](../race-control/track-profiles.md) page explains the lanes, sensors and relays in detail.
 

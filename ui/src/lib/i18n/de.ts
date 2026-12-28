@@ -1440,7 +1440,7 @@ const de = {
   'profiles.problem.pin_name':
     'Ein Pin-Feld enthält weder eine Nummer noch einen Pin-Namen, den das Gerät kennt: Nummer eingeben oder den Pin aus der Liste wählen.',
   'profiles.problem.pin_names_unknown':
-    '{device}: Die Namen der Pins sind noch nicht bekannt. Die Nummer des Pins eingeben oder das Gerät einmal auf der Seite „Connector testen“ verbinden.',
+    '{device}: Die Namen der Pins sind noch nicht bekannt. Die Nummer des Pins eingeben oder die Pins des Geräts im Reiter „Geräte“ abrufen.',
   'profiles.controller.simulator': 'Simulator (ohne Hardware)',
   'profiles.controller.cockpitxp_arduino_due': 'Cockpit-XP Arduino Due',
   'profiles.controller.cockpitxp_usb_box': 'Cockpit-XP USB-Box',
@@ -1616,15 +1616,14 @@ const de = {
   'profiles.pin_show': 'Pins anzeigen',
   'profiles.pin_missing': 'nicht am Gerät',
   'profiles.pin_names_unknown':
-    'Pin-Namen noch unbekannt: Nummer eingeben oder das Gerät einmal unter „Connector testen“ verbinden.',
-  'profiles.pins_known':
-    'Die Namen der Pins kommen von Gerät {device}, zuletzt verbunden am {date}.',
+    'Pin-Namen noch unbekannt: Nummer eingeben oder die Pins des Geräts im Reiter „Geräte“ abrufen.',
+  'profiles.pins_known': 'Die Namen der Pins kommen von Gerät {device}, zuletzt gesehen am {date}.',
   'profiles.pins_unknown':
-    'Die Namen der Pins erscheinen hier, sobald das Gerät einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
+    'Die Namen der Pins erscheinen hier, sobald sie mit „Pins abrufen“ gelesen wurden oder das Gerät einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
   'profiles.cockpitxp_pins_known':
-    'Beim letzten Verbinden am {date} hatte die Zentrale {inputs} Eingänge und {outputs} Ausgänge.',
+    'Am {date}, als sie zuletzt gesehen wurde, hatte die Zentrale {inputs} Eingänge und {outputs} Ausgänge.',
   'profiles.cockpitxp_pins_unknown':
-    'Welche Eingänge und Ausgänge die Zentrale hat, ist bekannt, sobald sie einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
+    'Welche Eingänge und Ausgänge die Zentrale hat, ist bekannt, sobald sie mit „Pins abrufen“ gelesen wurden oder die Zentrale einmal verbunden war (mit diesem Bahnprofil oder im Verbindungstest).',
   'profiles.devices.hint':
     'Die Geräte, an denen die Bahn angeschlossen ist. Das Hauptgerät gibt die Rennuhr vor.',
   'profiles.devices.name': 'Name',
@@ -1648,6 +1647,20 @@ const de = {
   'profiles.devices.show_settings': 'Einstellungen von {name} anzeigen',
   'profiles.devices.settings_of': 'Einstellungen: {name}',
   'profiles.devices.test': '{name} testen',
+  'profiles.devices.read_pins': 'Pins abrufen: {name}',
+  'profiles.devices.read_pins_missing': 'Pins abrufen: noch nicht möglich. {reason}',
+  'profiles.devices.reading_pins':
+    'Die Pins von {name} werden abgerufen. Das kann einige Sekunden dauern.',
+  'profiles.devices.pins_read.inputs': { one: '{count} Eingang', other: '{count} Eingänge' },
+  'profiles.devices.pins_read.no_inputs': 'keine Eingänge',
+  'profiles.devices.pins_read.outputs': { one: '{count} Ausgang', other: '{count} Ausgänge' },
+  'profiles.devices.pins_read.no_outputs': 'keine Ausgänge',
+  'profiles.devices.pins_read.either': {
+    one: '{count} Pin kann beides sein',
+    other: '{count} Pins können beides sein',
+  },
+  'profiles.devices.pins_read.firmware': 'Firmware {firmware}',
+  'profiles.devices.pins_not_read': 'Die Pins von {name} ließen sich nicht abrufen: {reason}',
   'profiles.devices.remove': '{name} entfernen',
   'profiles.devices.remove_last': 'Das letzte Gerät bleibt.',
   'profiles.devices.add': 'Gerät hinzufügen',

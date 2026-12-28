@@ -43,8 +43,11 @@ export type ConnectorTestSpec = Schemas['ConnectorTestStart'];
 export type ConnectorLogEntry = Schemas['LogEntry'];
 
 /** The pins of a device as last seen; `seen_at_s`: when it was connected
- * last, in seconds since the Unix epoch. */
+ * or asked for them last, in seconds since the Unix epoch. */
 export type KnownPins = Schemas['KnownPinsDto'];
+
+/** The pins a device named when asked for them, with its firmware. */
+export type DevicePins = Schemas['DevicePins'];
 
 /** How the connector test stands; `next` is the `seq` to ask for next. */
 export type ConnectorTestStatus = Schemas['TestStatus'];

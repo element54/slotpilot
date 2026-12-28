@@ -1143,7 +1143,7 @@ Icons are Lucide (`@lucide/svelte`, ISC; imported one by one from `@lucide/svelt
 
 - `ui/src/lib/icons.ts` maps every page and race command to one (`pageIcons`, `commandIcon`); a race view's icon is `icon` of its entry in the directory ([views.md](views.md#the-directory)).
 - `app.css` sizes `svg.lucide` to the text and has `.icon-only` and `.visually-hidden`.
-- Icons go beside a text, never instead of it, except in table rows and similar small controls: `ui/src/IconButton.svelte` (icon only, the label as tooltip and accessible name).
+- Icons go beside a text, never instead of it, except in table rows and similar small controls: `ui/src/IconButton.svelte` (icon only, the label as tooltip and accessible name; `busy` turns a circle in its place while something takes long, `aria-busy`, still where less motion is asked for).
 - The race view designs themselves have no icons.
 
 ## About page

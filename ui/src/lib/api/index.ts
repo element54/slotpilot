@@ -297,6 +297,7 @@ export type {
   FirmwareCheck,
   FirmwareUpdate,
   FoundDevice,
+  DevicePins,
   KnownPins,
   Lamp,
   OsrpDevice,

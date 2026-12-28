@@ -41,6 +41,7 @@
   import type { EditorForm } from './lib/editorForm.svelte';
   import Plus from '@lucide/svelte/icons/plus';
   import type { DeviceStatuses } from './lib/devicesPanel';
+  import type { PinReader } from './lib/readPins.svelte';
   import { limitParams } from './lib/limits';
   import TrackLanesTab from './TrackLanesTab.svelte';
 
@@ -66,6 +67,8 @@
     /** The pins each device of the track named when it was last
      * connected, by device id. */
     knownPins: Record<string, KnownPins>;
+    /** Reads the pins of a device on request. */
+    pinReader: PinReader;
     /** The pins last seen of each device, with when. */
     seen: SeenDevicePins;
     /** The devices' connections as the service reports them, only for the
@@ -97,6 +100,7 @@
     trackTab = $bindable(),
     trackTabList,
     knownPins,
+    pinReader,
     seen,
     trackStatus,
     shownTrackProblems,
@@ -262,6 +266,7 @@
           bind:track
           known={knownPins}
           status={trackStatus}
+          {pinReader}
           ontest={testDevice}
           {onloginchange}
         />

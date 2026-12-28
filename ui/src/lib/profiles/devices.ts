@@ -586,7 +586,7 @@ function sharedConnections(devices: readonly DeviceForm[]): Problem[] {
 /** What is missing from a device's connection fields: the Cockpit-XP
  * controller's port, the USB box's box number, an OSRP device's address
  * or uid; or a speed WLED lacks. */
-function connectionProblems(device: DeviceForm): Problem[] {
+export function connectionProblems(device: DeviceForm): Problem[] {
   const problems: Problem[] = [];
   const params = { device: device.name.trim() || device.id };
   if (hasPort(device.kind) && !device.port.trim()) {

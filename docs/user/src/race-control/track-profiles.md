@@ -73,6 +73,7 @@ What you can do on the tab:
 
 - **Add device**: choose the **Kind of the new device**, type a **Name of the new device** and click **Add device**.
 - The settings button of a row shows that device's connection below the table: port, box number, network address or uid, as its kind asks.
+- The button **Read pins** asks the device which inputs and outputs it has (see [Reading a device's pins](#reading-a-devices-pins)).
 - The test button (**Test …**) opens **Test connector** with that device's settings, for administrators.
 - **Pin use** below each device lists every pin the profile uses on it and what for. It flags outputs used twice, and marks an input with several uses as allowed but worth a check (see [One input for several things](#one-input-for-several-things)). A power relay that lanes share is not flagged: it is listed once with its lanes, e.g. "Lanes 1, 2: shared power relay".
 
@@ -82,6 +83,19 @@ The simulator has two settings of its own:
 |---|---|
 | **Halt all cars at once, as a digital system** | It stops and releases every car at once instead of switching a relay per lane. |
 | **Start lights of its own, as a digital system** | It times the start lights itself. |
+
+### Reading a device's pins
+
+Click **Read pins** in a device's row to have SlotPilot ask the device for its inputs and outputs. The pin fields then offer exactly those. The profile need not be saved for that, and its wiring may still be wrong, e.g. name a relay the device does not have.
+
+- The button is there for the kinds of device that can be asked: the Cockpit-XP controllers and OSRP devices. The other kinds have no pins, or always the same ones.
+- It cannot be clicked until the device's connection is filled in; point at it to see what is missing.
+- A message says what the device has, e.g. "Due: 47 inputs, no outputs, firmware 1.5", or why it did not answer.
+- SlotPilot neither configures the device nor sets its outputs.
+- If the chosen track profile uses the device, SlotPilot disconnects it for this and connects it again afterwards.
+- It works in setup only, not during a run, and not while a connector test or a firmware update is running.
+
+> **Note:** A Cockpit-XP Arduino Due restarts when it is asked, so the answer takes a few seconds. What its outputs do meanwhile is up to the board: the track power may switch. Read its pins only while nobody is racing.
 
 How to choose and connect each kind of device is in the Operations chapter:
 

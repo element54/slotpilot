@@ -1,16 +1,18 @@
 <script lang="ts">
   // The devices tab of the track profile editor: a table of the track's
   // devices (name, id, kind with the connection below it, main device,
-  // what happens when it fails, status, test and remove), the settings of
+  // what happens when it fails, status, reading its pins, test and
+  // remove), the settings of
   // one device below it (its connection fields and what only a track
   // profile sets), and adding a device. The id is made from the name when
-  // a device is added and never changes. Logic in lib/devices.ts and
-  // lib/devicesPanel.ts.
+  // a device is added and never changes. Logic in lib/devices.ts,
+  // lib/devicesPanel.ts and lib/readPins.svelte.ts.
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import HelpTip from './HelpTip.svelte';
   import StatusDot from './StatusDot.svelte';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
+  import Notice from './Notice.svelte';
   import type { Api, KnownPins } from './lib/api';
   import { confirmDelete, confirmDialog } from './lib/confirm';
   import { hasClock, removeDevice, setMainDevice } from './lib/devices';
@@ -31,6 +33,8 @@
   import { LED_BAUDS, ledSize, pictureMs, wledBaud } from './lib/ledLight';
   import { isOsrp } from './lib/osrp';
   import { MAX_DEVICES, type DeviceForm, type TrackForm } from './lib/profiles';
+  import { canReadPins, readPinsButton, type PinReader } from './lib/readPins.svelte';
+  import ListRestart from '@lucide/svelte/icons/list-restart';
   import Plug from '@lucide/svelte/icons/plug';
   import Plus from '@lucide/svelte/icons/plus';
   import Settings from '@lucide/svelte/icons/settings';
@@ -47,6 +51,8 @@
     /** Each device's connection as the service reports it, by device id;
      * without it the table has no status column. */
     status?: DeviceStatuses;
+    /** Reads the pins of a device; without it no row has the button. */
+    pinReader?: PinReader;
     /** Tests a device; without it the rows have no test button. */
     ontest?: (device: DeviceForm) => void;
     /** Called when the login may have changed, e.g. it expired. */
@@ -60,6 +66,7 @@
     track = $bindable(),
     known = {},
     status,
+    pinReader,
     ontest,
     onloginchange = () => {},
   }: Props = $props();
@@ -69,11 +76,15 @@
   /** Whether the service runs on a Raspberry Pi, whose own pins may then be
    * chosen; `null` until it has said so. */
   let onPi = $state<boolean | null>(null);
+  /** The kinds of connection whose pins the service can read. */
+  let readsPins = $state<readonly ConnectionKind[]>([]);
   void (async () => {
     try {
-      onPi = (await api.serviceHost()).rpi_gpio;
+      const host = await api.serviceHost();
+      onPi = host.rpi_gpio;
+      readsPins = host.reads_pins;
     } catch {
-      // Not known: the pins are not offered.
+      // Not known: neither the Raspberry Pi's pins nor reading are offered.
     }
   })();
 
@@ -228,6 +239,16 @@
                 label={t('profiles.devices.show_settings', { name })}
                 onclick={() => (chosen = device.id)}
               />
+              {#if pinReader && canReadPins(device, readsPins)}
+                {@const button = readPinsButton(device, pinReader.reading, t)}
+                <IconButton
+                  icon={ListRestart}
+                  label={button.label}
+                  disabled={button.disabled}
+                  busy={button.busy}
+                  onclick={() => void pinReader.read(device)}
+                />
+              {/if}
               {#if ontest && device.kind !== 'adalight'}
                 <IconButton
                   icon={Plug}
@@ -249,6 +270,15 @@
     </tbody>
   </table>
 </div>
+
+{#if pinReader}
+  {#if pinReader.reading}
+    <p class="hint" role="status">
+      {t('profiles.devices.reading_pins', { name: pinReader.reading.name })}
+    </p>
+  {/if}
+  <Notice notice={pinReader.notice} />
+{/if}
 
 {#if shown}
   <fieldset>
