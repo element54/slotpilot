@@ -11,6 +11,8 @@
 //! - [`start`] and [`open`] run the connection on a thread of its own and
 //!   hand out a [`CockpitXpUsbBox`]: the common [`Connection`] plus the events and
 //!   controls specific to this controller.
+//! - [`Unconnected`] is a box while nothing is connected to it: it can say
+//!   which inputs and outputs it has.
 //!
 //! Each poll sends the outputs and fetches the buffered input events, each
 //! stamped by the box clock (46,875 ticks a second); the answer ends with a
@@ -22,6 +24,7 @@
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
 pub mod protocol;
+mod unconnected;
 pub mod usb;
 
 use std::io::{self, ErrorKind};
@@ -32,6 +35,8 @@ use std::time::{Duration, Instant};
 
 use slotpilot_cc::{ClockSample, Connection, TrackEvent};
 use slotpilot_core::Timestamp;
+
+pub use unconnected::Unconnected;
 
 use crate::shared::{CHAOS_SETTLE, Shared, cockpitxp_inputs, forward};
 use crate::{CockpitXpDevice, CockpitXpHandle};
@@ -191,10 +196,17 @@ pub fn open_with<T>(
 where
     T: Transport + Send + 'static,
 {
+    let transport = open_transport(box_number)?;
+    start(wrap(transport), config, Timing::default())
+}
+
+/// Opens the USB box that [`open`] takes for `box_number`, without setting
+/// it up.
+pub fn open_transport(box_number: Option<u8>) -> Result<usb::UsbTransport, OpenError> {
     let opened = usb::find()?
         .into_iter()
         .map(|found| found.open(RESPONSE_TIMEOUT));
-    start(wrap(pick(opened, box_number)?), config, Timing::default())
+    pick(opened, box_number)
 }
 
 /// The box with `box_number` among the boxes `opened` one by one, or the
@@ -289,6 +301,16 @@ pub fn identify<T: Transport>(transport: &mut T) -> Result<Identity, OpenError> 
     })
 }
 
+/// Asks the box what it is and refuses a kind this connector does not
+/// drive.
+fn identify_known<T: Transport>(transport: &mut T) -> Result<Identity, OpenError> {
+    let identity = identify(transport)?;
+    match identity.kind {
+        Kind::Unknown(code) => Err(OpenError::UnknownKind(code)),
+        _ => Ok(identity),
+    }
+}
+
 /// Sets up the box on an open transport and starts reading it on a thread
 /// of its own.
 ///
@@ -303,11 +325,8 @@ pub fn start<T>(
 where
     T: Transport + Send + 'static,
 {
-    let identity = identify(&mut transport)?;
+    let identity = identify_known(&mut transport)?;
     let kind = identity.kind;
-    if let Kind::Unknown(code) = kind {
-        return Err(OpenError::UnknownKind(code));
-    }
     config
         .validate(kind.inputs(), kind.outputs())
         .map_err(OpenError::Config)?;
