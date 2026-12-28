@@ -21,7 +21,7 @@ Each lane's refuel point is set in the track profile under **Refuelling** (see [
 
 - **Over the start/finish sensor**: the car stands on the start/finish sensor.
 - **Over a refuel sensor of its own**: the car stands on a sensor in the pit lane.
-- **In a refuel zone (entry and exit sensor)**: the car drives into a zone between two sensors and stands there.
+- **In a refuel zone (entry and exit sensor)**: the car drives into a zone between two sensors and stands there. The start/finish sensor may be one of the two (see [One input for several things](track-profiles.md#one-input-for-several-things)).
 - **Not at all**: the lane cannot refuel. The race views do not ask its driver to.
 
 The refuel point is where everything at the pit happens:

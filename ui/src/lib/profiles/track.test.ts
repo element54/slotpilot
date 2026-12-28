@@ -13,6 +13,7 @@ import {
   trackLights,
   type DeviceFile,
 } from './devices';
+import { translate } from '../i18n';
 import { newRaceForm, raceFileFrom, raceFormFrom } from './race';
 import { blocking } from './shared';
 import {
@@ -42,6 +43,7 @@ import {
   trackProblems,
   trackTabs,
   type TrackFile,
+  type TrackForm,
 } from './track';
 import {
   chaosButton,
@@ -52,6 +54,13 @@ import {
   olderWiredFile,
   wiredFile,
 } from './testFiles';
+
+/** The device and number of each input the form is warned of for having
+ * several purposes. */
+const shared = (form: TrackForm) =>
+  trackProblems(form)
+    .filter(({ key }) => key === 'profiles.occupancy.warning.input_shared')
+    .map(({ params }) => [params?.device, params?.input]);
 
 describe('track profiles', () => {
   it('survive the form unchanged', () => {
@@ -298,15 +307,19 @@ describe('track wiring', () => {
     expect(trackProblems(form, { due: { pins: [], seen: '' } })).toEqual([]);
     // Pins of another device do not count for this one.
     expect(trackProblems(form, { other: { pins, seen: '' } })).toEqual([]);
-    // A pin used twice warns once; one out of range is an error, not a warning.
+    // A pin missing that is used twice is missing once; one out of range is
+    // an error, not a warning.
     form.buttons[2].number = 7;
     form.lanes[1].sensor.number = 40;
     const problems = trackProblems(form, seen);
     expect(blocking(problems)).toEqual([
       { key: 'profiles.devices.problem.lane_input', params: { number: 2, device: 'Due', max: 16 } },
-      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 7 } },
     ]);
-    expect(problems.filter((problem) => problem.warning)).toEqual([warnings[0], warnings[2]]);
+    expect(problems.filter((problem) => problem.warning)).toEqual([
+      expect.objectContaining({ key: 'profiles.occupancy.warning.input_shared' }),
+      warnings[0],
+      warnings[2],
+    ]);
   });
 
   it('reads and writes the USB box with its box number', () => {
@@ -554,14 +567,12 @@ describe('track wiring', () => {
     expect(form.buttons.map((button) => button.action)).toEqual(['chaos', 'chaos', 'chaos']);
   });
 
-  it('gives a start button an input of its own and keeps it in its device', () => {
+  it('warns of a start button on the input of another and keeps it in its device', () => {
     const form = addButton(trackFormFrom(wiredFile));
     form.buttons[3].action = 'start';
     form.buttons[3].number = 7;
-    expect(trackProblems(form)).toContainEqual({
-      key: 'profiles.occupancy.problem.input_twice',
-      params: { device: 'Due', input: 7 },
-    });
+    expect(shared(form)).toEqual([['Due', 7]]);
+    expect(blocking(trackProblems(form))).toEqual([]);
     form.buttons[3].number = MAX_INPUT + 1;
     expect(trackProblems(form)).toContainEqual({
       key: 'profiles.devices.problem.button_input',
@@ -605,9 +616,8 @@ describe('track wiring', () => {
   it('checks the inputs of chaos buttons too', () => {
     const form = trackFormFrom(wiredFile);
     form.buttons[1].number = 2;
-    expect(trackProblems(form)).toEqual([
-      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 2 } },
-    ]);
+    expect(shared(form)).toEqual([['Due', 2]]);
+    expect(blocking(trackProblems(form))).toEqual([]);
     form.buttons[1].number = 99;
     expect(trackProblems(form)).toEqual([
       {
@@ -617,18 +627,32 @@ describe('track wiring', () => {
     ]);
   });
 
-  it('checks the numbers and that none is used twice', () => {
+  it('warns of an input with several purposes, naming them, and lets it be saved', () => {
+    const form = trackFormFrom(wiredFile);
+    form.lanes[0].refuel = 'zone';
+    form.lanes[0].refuelEntry = { device: 'due', number: 9, level: 'low' };
+    form.lanes[0].refuelExit = { ...form.lanes[0].sensor };
+    form.lanes[0].timingPoints = [{ ...form.lanes[0].sensor }];
+    const problems = trackProblems(form);
+    expect(blocking(problems)).toEqual([]);
+    expect(problems.map(({ key, params }) => translate('en', key, params))).toEqual([
+      'Due: input 1 is used for several things (Lane 1: start/finish sensor, ' +
+        'Lane 1: refuel zone exit, Lane 1: timing point 1). ' +
+        'That is allowed; check that it is meant.',
+    ]);
+    expect(trackFormFrom(trackFileFrom(form)).lanes[0].refuelExit.number).toBe(1);
+  });
+
+  it('checks the numbers', () => {
     const form = trackFormFrom(wiredFile);
     form.lanes[0].sensor.number = 0;
     form.lanes[0].power.number = 17;
-    form.buttons[1].number = 3;
     expect(trackProblems(form)).toEqual([
       { key: 'profiles.devices.problem.lane_input', params: { number: 1, device: 'Due', max: 64 } },
       {
         key: 'profiles.devices.problem.lane_output',
         params: { number: 1, device: 'Due', max: 16 },
       },
-      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 3 } },
     ]);
   });
 });
@@ -748,14 +772,14 @@ describe('refuel points', () => {
     expect(trackFileFrom(form).lanes[1].refuel).toEqual(refuelFile.lanes[1].refuel);
   });
 
-  it('need their inputs with the Cockpit-XP controller, each used once', () => {
+  it('need their inputs with the Cockpit-XP controller', () => {
     const form = trackFormFrom(refuelFile);
     form.lanes[0].refuelSensor.number = null;
     form.lanes[1].refuelExit.number = 10;
-    expect(trackProblems(form)).toEqual([
+    expect(blocking(trackProblems(form))).toEqual([
       { key: 'profiles.problem.refuel_inputs', params: { number: 1 } },
-      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 10 } },
     ]);
+    expect(shared(form)).toEqual([['Due', 10]]);
     form.devices[0].kind = 'simulator';
     form.lanes[1].refuelExit.number = null;
     expect(trackProblems(form)).toEqual([]);
@@ -822,19 +846,19 @@ describe('timing points and speed traps', () => {
     expect(form.lanes[1].timingPoints).toHaveLength(7);
   });
 
-  it('need their inputs with the Cockpit-XP controller, each used once, and sensible numbers', () => {
+  it('need their inputs with the Cockpit-XP controller and sensible numbers', () => {
     const form = trackFormFrom(timedFile);
     form.lanes[0].timingPoints[0].number = null;
     form.lanes[0].trapExit.number = 12;
     form.lanes[0].trapDistanceCm = 0;
     form.lanes[1].trapSector = 3;
     form.lanes[1].trapLengthCm = null;
-    expect(trackProblems(form)).toEqual([
+    expect(shared(form)).toEqual([['Due', 12]]);
+    expect(blocking(trackProblems(form))).toEqual([
       { key: 'profiles.problem.timing_inputs', params: { number: 1 } },
       { key: 'profiles.problem.trap_distance', params: { number: 1 } },
       { key: 'profiles.problem.trap_sector', params: { number: 2, max: 2 } },
       { key: 'profiles.problem.trap_length', params: { number: 2 } },
-      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 12 } },
     ]);
     form.devices[0].kind = 'simulator';
     form.lanes[0].timingPoints[0].number = 9;

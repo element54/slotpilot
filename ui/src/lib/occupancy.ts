@@ -2,7 +2,8 @@
 // "occupancy" of a device in the track profile editor): every input and
 // output the form wires, by device, with its purposes, and whether one is
 // used more than once. A power relay that only lanes share is not: they
-// may share one.
+// may share one. An input may have several purposes, which is worth a
+// look but no mistake.
 
 import { isCarreraCu } from './controllerConnection';
 import type { MessageKey, Params } from './i18n';
@@ -139,14 +140,17 @@ export function trackPins(form: Pick<TrackForm, 'lanes' | 'buttons' | 'devices'>
 
 /** A pin of a device in use: its number, the device's name for it if
  * known, everything it is used for, whether that is more than one thing
- * (`twice`), and whether it is the power relay of several lanes and
- * nothing else (`sharedRelay`, which is no pin used twice). */
+ * where only one is allowed (`twice`), whether it is an input with several
+ * purposes (`shared`, which is allowed), and whether it is the power relay
+ * of several lanes and nothing else (`sharedRelay`, which is no pin used
+ * twice). */
 export interface OccupiedPin {
   use: 'input' | 'output';
   number: number;
   label: string | null;
   purposes: PinPurpose[];
   twice: boolean;
+  shared: boolean;
   sharedRelay: boolean;
 }
 
@@ -177,7 +181,8 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
       if (entry) {
         entry.purposes.push(pin.purpose);
         entry.sharedRelay = entry.purposes.every((purpose) => purpose.kind === 'power');
-        entry.twice = !entry.sharedRelay;
+        entry.shared = entry.use === 'input';
+        entry.twice = !entry.shared && !entry.sharedRelay;
       } else {
         const label =
           device.kind === 'rpi_gpio'
@@ -189,6 +194,7 @@ export function occupancy(form: TrackForm, seen: SeenDevicePins = {}): DeviceOcc
           label,
           purposes: [pin.purpose],
           twice: false,
+          shared: false,
           sharedRelay: false,
         });
       }

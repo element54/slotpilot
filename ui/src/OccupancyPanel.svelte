@@ -3,7 +3,8 @@
   // (read-only; the pins are changed in the tabs of their tasks): a table
   // of the wired pins with their direction and purposes, a pin used twice
   // marked as a warning (a power relay lanes share is none, listed with
-  // its lanes), and a short line for a device with none.
+  // its lanes), an input with several purposes as allowed but worth a
+  // check, and a short line for a device with none.
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { MessageKey, Params } from './lib/i18n';
   import { occupancy, purposeTexts } from './lib/occupancy';
@@ -41,12 +42,16 @@
           </thead>
           <tbody>
             {#each entry.pins as pin (`${pin.use}:${pin.number}`)}
-              <tr class:warning={pin.twice}>
+              <tr class:warning={pin.twice || pin.shared}>
                 <td class="mono">{pinOptionText(pin)}</td>
                 <td>{t(`profiles.occupancy.${pin.use}`)}</td>
                 <td>
-                  {#if pin.twice}
-                    <strong class="twice"><TriangleAlert />{t('profiles.occupancy.twice')}</strong>
+                  {#if pin.twice || pin.shared}
+                    <strong class="twice">
+                      <TriangleAlert />{t(
+                        pin.twice ? 'profiles.occupancy.twice' : 'profiles.occupancy.shared',
+                      )}
+                    </strong>
                   {/if}
                   <ul>
                     {#each purposeTexts(pin) as text, index (index)}

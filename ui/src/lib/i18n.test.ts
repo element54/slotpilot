@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLanguage, labelText, languages, textIn, translate } from './i18n';
+import { TextList, detectLanguage, labelText, languages, textIn, translate } from './i18n';
 import de from './i18n/de';
 
 describe('translate', () => {
@@ -108,6 +108,19 @@ describe('translate', () => {
     );
     expect(translate('de', 'profiles.devices.problem.uid', { device: 'A' })).toBe(
       'A: Die uid besteht aus 2 bis 16 Hex-Ziffern, einer geraden Anzahl.',
+    );
+  });
+});
+
+describe('TextList', () => {
+  it('shows texts inside a text, each in its language', () => {
+    const uses = new TextList([
+      { key: 'profiles.occupancy.sensor', params: { lane: 1 } },
+      { key: 'profiles.occupancy.refuel_exit', params: { lane: 1 } },
+    ]);
+    const params = { device: 'Due', input: 3, uses };
+    expect(translate('de', 'profiles.occupancy.warning.input_shared', params)).toContain(
+      '(Spur 1: Start/Ziel-Sensor, Spur 1: Tankzone Ausfahrt)',
     );
   });
 });

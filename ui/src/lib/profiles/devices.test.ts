@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import trackSchema from '../../../../schemas/slotpilot.track.v2.schema.json';
+import { TextList } from '../i18n';
 import { limitParams } from '../limits';
 import { OSRP_TCP_PORT } from '../osrp';
 import {
@@ -83,7 +84,7 @@ describe('track devices', () => {
     expect(mainDevice(form)).toBeUndefined();
   });
 
-  it('allow the same pin number on different devices, but each pin of a device once', () => {
+  it('allow the same pin number on different devices, and warn of an input used twice', () => {
     const form = trackFormFrom(twoDevices);
     form.lanes[1].power.device = 'due';
     form.lanes[1].power.number = 1;
@@ -92,7 +93,18 @@ describe('track devices', () => {
     // Input 1 of the Due twice.
     form.lanes[1].sensor.number = 1;
     expect(trackProblems(form)).toEqual([
-      { key: 'profiles.occupancy.problem.input_twice', params: { device: 'Due', input: 1 } },
+      {
+        key: 'profiles.occupancy.warning.input_shared',
+        params: {
+          device: 'Due',
+          input: 1,
+          uses: new TextList([
+            { key: 'profiles.occupancy.sensor', params: { lane: 1 } },
+            { key: 'profiles.occupancy.sensor', params: { lane: 2 } },
+          ]),
+        },
+        warning: true,
+      },
     ]);
   });
 

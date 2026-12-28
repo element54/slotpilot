@@ -1697,11 +1697,12 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.devices.problem.lane_output': 'Lane {number}: outputs on {device} are 1 to {max}.',
   'profiles.devices.problem.gpio_pin':
     '{device}: there is no GPIO {pin} for the track; GPIO {min} to {max} can be used.',
-  'profiles.occupancy.problem.input_twice': '{device}: input {input} is used twice.',
   'profiles.occupancy.problem.output_twice': '{device}: output {output} is used twice.',
   'profiles.occupancy.problem.both_ways': '{device}: GPIO {pin} is used as input and as output.',
   'profiles.occupancy.problem.relay_levels':
     '{device}: output {output} is the power relay of several lanes, which must switch it on at the same level.',
+  'profiles.occupancy.warning.input_shared':
+    '{device}: input {input} is used for several things ({uses}). That is allowed; check that it is meant.',
   'profiles.occupancy.warning.input_missing':
     '{device}: input {input} is not on the device (last seen {date}).',
   'profiles.occupancy.warning.output_missing':
@@ -1716,6 +1717,7 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.occupancy.output': 'Output',
   'profiles.occupancy.purposes': 'Used for',
   'profiles.occupancy.twice': 'used twice',
+  'profiles.occupancy.shared': 'several uses, allowed: please check',
   'profiles.occupancy.unused': '{device}: not in use',
   'profiles.occupancy.sensor': 'Lane {lane}: start/finish sensor',
   'profiles.occupancy.power': 'Lane {lane}: power relay',

@@ -6,7 +6,7 @@ import { formatNumber } from './format';
 export const languages = ['de', 'en'] as const;
 export type Language = (typeof languages)[number];
 export type MessageKey = keyof typeof de;
-export type Params = Record<string, string | number | LocalNumber>;
+export type Params = Record<string, string | number | LocalNumber | TextList>;
 
 /** A number a text shows in the notation of its language (`10,000` in
  * English, `10.000` in German), such as a limit of the service; a plain
@@ -18,6 +18,12 @@ export class LocalNumber {
 /** `value` as a parameter shown in the text's language, see
  * [`LocalNumber`]. */
 export const localNumber = (value: number) => new LocalNumber(value);
+
+/** Texts of the catalogue inside another text, shown in its language and
+ * separated by commas. */
+export class TextList {
+  constructor(readonly texts: readonly { key: MessageKey; params?: Params }[]) {}
+}
 
 /** A text for people: one for every language, or one per language code
  * (`{de, en, …}`), shown in the UI's language, else in English, else in
@@ -49,10 +55,15 @@ const catalogs: Record<Language, Record<MessageKey, Message>> = { de, en };
 /** The text for `key` in `language`. A `count` parameter picks the plural form. */
 export function translate(language: Language, key: MessageKey, params: Params = {}): string {
   const message = catalogs[language][key];
-  const shown = (value: string | number | LocalNumber) =>
-    value instanceof LocalNumber
-      ? formatNumber(value.value, language, 3, { upTo: true })
-      : String(value);
+  const shown = (value: Params[string]) => {
+    if (value instanceof LocalNumber) {
+      return formatNumber(value.value, language, 3, { upTo: true });
+    }
+    if (value instanceof TextList) {
+      return value.texts.map((text) => translate(language, text.key, text.params)).join(', ');
+    }
+    return String(value);
+  };
   const count = params.count instanceof LocalNumber ? params.count.value : Number(params.count);
   const text =
     typeof message === 'string'

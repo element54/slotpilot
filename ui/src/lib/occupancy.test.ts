@@ -122,19 +122,20 @@ describe('occupancy', () => {
     expect(relays.twice).toBe(false);
   });
 
-  it('flags a pin used twice on the same device, not the same number on another', () => {
+  it('flags an input used twice on the same device as shared, not the same number on another', () => {
     const form = wired();
     // Input 5 on the simulator is a timing point; output 5 on the relay board stays apart.
     form.buttons[0] = chaos('simulator', 5, 1);
     const [simulator, relays] = occupancy(form);
     const five = simulator.pins.find((pin) => pin.number === 5);
-    expect(five?.twice).toBe(true);
+    expect(five?.shared).toBe(true);
+    expect(five?.twice).toBe(false);
     expect(five?.purposes).toEqual([
       { kind: 'timing_point', lane: 2, point: 1 },
       { kind: 'button', button: 1, action: 'chaos', lane: 1 },
     ]);
-    expect(simulator.twice).toBe(true);
-    expect(relays.twice).toBe(false);
+    expect(simulator.twice).toBe(false);
+    expect(relays.pins.some((pin) => pin.twice || pin.shared)).toBe(false);
   });
 
   it('counts the ambers of a drag tree, flagging one used twice', () => {

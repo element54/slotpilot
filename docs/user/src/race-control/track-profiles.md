@@ -74,7 +74,7 @@ What you can do on the tab:
 - **Add device**: choose the **Kind of the new device**, type a **Name of the new device** and click **Add device**.
 - The settings button of a row shows that device's connection below the table: port, box number, network address or uid, as its kind asks.
 - The test button (**Test …**) opens **Test connector** with that device's settings, for administrators.
-- **Pin use** below each device lists every pin the profile uses on it and what for, and flags pins used twice. A power relay that lanes share is not flagged: it is listed once with its lanes, e.g. "Lanes 1, 2: shared power relay".
+- **Pin use** below each device lists every pin the profile uses on it and what for. It flags outputs used twice, and marks an input with several uses as allowed but worth a check (see [One input for several things](#one-input-for-several-things)). A power relay that lanes share is not flagged: it is listed once with its lanes, e.g. "Lanes 1, 2: shared power relay".
 
 The simulator has two settings of its own:
 
@@ -126,13 +126,25 @@ See [Several devices per track profile](../operations/hardware/several-devices.m
 
 #### A relay for several lanes
 
-Every pin is used once, with one exception: lanes may share a track power relay. Give them the same output of the same device, with the same **on when** level; the editor reports different levels as a problem. That output can be nothing else, such as a start light's lamp.
+Every output is used once, with one exception: lanes may share a track power relay. Give them the same output of the same device, with the same **on when** level; the editor reports different levels as a problem. That output can be nothing else, such as a start light's lamp.
 
 A shared relay switches all its lanes at once:
 
 - It stays on while any of its lanes should have power, and goes off only once none of them should. So a lane that finishes, is knocked out or is left unused by a bracket keeps its power while another lane on the relay still drives; the standings show **Power off** for it only once the relay is off (see [Track power](practice-qualifying-race.md#track-power)).
 - Pause, chaos and the end of the run switch it off, as every relay.
 - In the track test, switching it switches all its lanes, and each of them says which lanes it shares the relay with (see [Testing the wiring](../operations/hardware.md#testing-the-wiring)).
+
+#### One input for several things
+
+An input may be used for several things at once, of one lane or of several, buttons included. Pick the same input in each field. Typical uses:
+
+- The start/finish sensor is also the exit (or the entry) of the lane's refuel zone. Every pass counts its lap; as the exit it also ends a stop under way, as the entry it begins one.
+- The start/finish sensor is also a timing point.
+- One chaos button for several lanes. It pauses the race; the pause names the first of its lanes in the list, and a chaos penalty goes to that lane only. A button of no lane is usually the better choice.
+
+The editor shows a warning that names the input and its uses, in case it was a slip. The track profile can be saved all the same.
+
+> **Note:** SlotPilot 0.3.0 and older cannot read a track profile with such an input.
 
 ### Refuel point
 
@@ -168,7 +180,7 @@ Timing points split a lap into sectors, for sector times in the results and the 
 The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. Add as many as you like, on any device with inputs for them: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs, nor on a Bepfe-Impulselektronik, whose inputs are light sensors only.
 
 1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
-2. Set its pin and **active when**. Each input is used once, like every other input.
+2. Set its pin and **active when**. An input may have other uses too: see [One input for several things](#one-input-for-several-things).
 3. Choose what it **Does**: **Chaos**, **Start** or **Ready**.
 4. For chaos, choose its **Kind** and its **Lane** (see below). A start button is always a button of no lane, so the editor offers neither. A ready button is always a button of a lane: choose its **Lane**.
 

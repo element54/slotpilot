@@ -4,7 +4,8 @@
 
 import { isCarreraCu } from '../controllerConnection';
 import { limitParams, limits } from '../limits';
-import { trackPins, type PinPurpose } from '../occupancy';
+import { TextList } from '../i18n';
+import { purposeText, trackPins, type PinPurpose } from '../occupancy';
 import { isOsrp } from '../osrp';
 import { RPI_GPIO_FIRST, RPI_GPIO_LAST, gpioJobs, isGpioPin } from '../rpiGpio';
 import type { PinName } from '../wiring';
@@ -857,13 +858,13 @@ const TIMING_PURPOSES: ReadonlySet<PinPurpose['kind']> = new Set([
 ]);
 
 /** The pins: each names a device of the track and lies in its range, and
- * each pin of a device is used once, but for a power relay that lanes
+ * each output of a device is used once, but for a power relay that lanes
  * share (switched on at one level by all of them); a
  * Bepfe-Impulselektronik takes neither buttons nor refuel sensors; a real
- * main device
- * needs a sensor on every lane and the inputs of every refuel point,
- * timing point and speed trap. Pins in range that a device lacked for their use when last seen
- * are warnings. */
+ * main device needs a sensor on every lane and the inputs of every refuel
+ * point, timing point and speed trap. Warnings: inputs with several
+ * purposes, and pins in range that a device lacked for their use when last
+ * seen. */
 function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
   const problems: Problem[] = [];
   const real = realMain(form);
@@ -900,7 +901,8 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     }
   });
   const devices = new Map(form.devices.map((device) => [device.id, device]));
-  const used = new Set<string>();
+  /** What each pin is used for, by key. */
+  const used = new Map<string, { device: string; pin: number; purposes: PinPurpose[] }>();
   /** The level of the power relay on each output used for one, by key. */
   const relays = new Map<string, Level>();
   const unknown = new Set<string>();
@@ -968,6 +970,7 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     const relay =
       pin.purpose.kind === 'power' ? form.lanes[pin.purpose.lane - 1].power.level : undefined;
     const shared = relays.get(key);
+    const before = used.get(key);
     if (relay !== undefined && shared !== undefined) {
       // Lanes may share a relay, switched on at one level.
       if (relay !== shared && hasLevels(device.kind)) {
@@ -976,20 +979,15 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
           params: { device: name, output: pin.number },
         });
       }
-    } else if (used.has(key)) {
-      problems.push(
-        pin.use === 'input'
-          ? {
-              key: 'profiles.occupancy.problem.input_twice',
-              params: { device: name, input: pin.number },
-            }
-          : {
-              key: 'profiles.occupancy.problem.output_twice',
-              params: { device: name, output: pin.number },
-            },
-      );
+    } else if (before && pin.use === 'input') {
+      before.purposes.push(pin.purpose);
+    } else if (before) {
+      problems.push({
+        key: 'profiles.occupancy.problem.output_twice',
+        params: { device: name, output: pin.number },
+      });
     } else {
-      used.add(key);
+      used.set(key, { device: name, pin: pin.number, purposes: [pin.purpose] });
       if (relay !== undefined) relays.set(key, relay);
       const pins = seen[pin.device]?.pins ?? [];
       if (pins.length > 0 && !pins.some((p) => p.number === pin.number && p[pin.use])) {
@@ -1005,6 +1003,16 @@ function wiringProblems(form: TrackForm, seen: SeenDevicePins): Problem[] {
     });
   }
   problems.push(...gpioProblems(form));
+  // Only inputs collect more than one.
+  for (const { device, pin, purposes } of used.values()) {
+    if (purposes.length > 1) {
+      problems.push({
+        key: 'profiles.occupancy.warning.input_shared',
+        params: { device, input: pin, uses: new TextList(purposes.map(purposeText)) },
+        warning: true,
+      });
+    }
+  }
   for (const device of form.devices) {
     const date = seen[device.id]?.seen ?? '';
     const name = device.name.trim() || device.id;
