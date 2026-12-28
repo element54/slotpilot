@@ -68,9 +68,7 @@ pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEven
 
 #[cfg(test)]
 use crate::config::ChaosButton;
-#[cfg(test)]
-use crate::config::ReadyButton;
-use crate::config::{Input, Inputs, RefuelInputs, SpeedTrapInputs, WiringConfig};
+use crate::config::{Input, Inputs, ReadyButton, RefuelInputs, SpeedTrapInputs, WiringConfig};
 
 /// One report of a controller's inputs, on its own clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,9 +166,9 @@ enum ReadyLatch {
 pub struct Tracker {
     /// By lane; `None` for a lane without a start/finish sensor here.
     sensors: Vec<Option<Input>>,
-    /// By lane.
+    /// By lane; a zone entered and left at one and the same input is a
+    /// refuel sensor.
     refuel: Vec<Option<RefuelInputs>>,
-    /// By lane.
     /// By lane, by timing point; `None` for one on another device.
     timing_points: Vec<Vec<Option<Input>>>,
     /// By lane.
@@ -193,7 +191,7 @@ pub struct Tracker {
     start_hold: Duration,
     /// By start button: where its hold stands.
     start_holds: Vec<StartHold>,
-    ready_buttons: Vec<Input>,
+    ready_buttons: Vec<ReadyButton>,
     /// By ready button: whether it is pressed, or since when released.
     ready_latches: Vec<ReadyLatch>,
     clock: ControllerClock,
@@ -206,7 +204,16 @@ impl Tracker {
     pub fn new(config: &WiringConfig, clock: ControllerClock) -> Tracker {
         Tracker {
             sensors: config.lanes.iter().map(|lane| lane.sensor).collect(),
-            refuel: config.lanes.iter().map(|lane| lane.refuel).collect(),
+            refuel: config
+                .lanes
+                .iter()
+                .map(|lane| match lane.refuel {
+                    Some(RefuelInputs::Zone { entry, exit }) if entry == exit => {
+                        Some(RefuelInputs::Sensor(entry))
+                    }
+                    refuel => refuel,
+                })
+                .collect(),
             timing_points: config
                 .lanes
                 .iter()
@@ -230,11 +237,7 @@ impl Tracker {
             start_buttons: config.start_buttons.clone(),
             start_hold: config.start_hold,
             start_holds: vec![StartHold::Released; config.start_buttons.len()],
-            ready_buttons: config
-                .ready_buttons
-                .iter()
-                .map(|button| button.input)
-                .collect(),
+            ready_buttons: config.ready_buttons.clone(),
             ready_latches: vec![ReadyLatch::Released(None); config.ready_buttons.len()],
             clock,
             inputs: None,
@@ -279,6 +282,12 @@ impl Tracker {
     /// so it can only differ after lost events, whose time is unknown.
     /// Only chaos buttons still report such a difference, from the time it
     /// was seen: a switch whose release got lost must not stay on.
+    ///
+    /// An input may have several roles, of one lane or several: each
+    /// reports the change. Of those on start/finish, what ends there comes
+    /// before the pass, as it belongs to the lap the pass completes:
+    /// leaving the refuel zone, the lane's last timing point and the speed
+    /// trap. All else comes after it.
     pub fn sample(&mut self, record: &Sample) -> Vec<InputEvent> {
         self.clock.observe(record.polled_at);
         let mut events = Vec::new();
@@ -316,46 +325,29 @@ impl Tracker {
             let now = input.is_active(record.inputs);
             (input.is_active(previous) != now).then_some(now)
         };
-        let sensors = self.sensors.iter().enumerate();
-        let passes = sensors.filter_map(|(lane, sensor)| Some((lane, changed((*sensor)?)?)));
-        for (lane, active) in passes {
-            events.push(if active {
-                InputEvent::Pass { lane, at }
-            } else {
-                InputEvent::SensorFree { lane, at }
-            });
-        }
-        for (lane, refuel) in self.refuel.iter().enumerate() {
-            let event = match *refuel {
-                Some(RefuelInputs::Sensor(input)) => changed(input).map(|active| {
-                    if active {
-                        InputEvent::RefuelEnter { lane, at }
-                    } else {
-                        InputEvent::RefuelExit { lane, at }
-                    }
-                }),
-                Some(RefuelInputs::Zone { entry, exit }) => {
-                    if changed(entry) == Some(true) {
-                        Some(InputEvent::RefuelEnter { lane, at })
-                    } else if changed(exit) == Some(true) {
-                        Some(InputEvent::RefuelExit { lane, at })
-                    } else {
-                        None
-                    }
+        let refuel = self.refuel_points(previous, record.inputs, at);
+        let left_zone = |event: &InputEvent| match event {
+            InputEvent::RefuelExit { lane, .. } => {
+                matches!(self.refuel[*lane], Some(RefuelInputs::Zone { .. }))
+            }
+            _ => false,
+        };
+        let (left, refuel): (Vec<_>, Vec<_>) = refuel.into_iter().partition(left_zone);
+        events.extend(left);
+        // Numbered by position, also past points on another device.
+        let mut points = Vec::new();
+        for (lane, sensors) in self.timing_points.iter().enumerate() {
+            for (index, sensor) in sensors.iter().enumerate() {
+                if sensor.and_then(changed) != Some(true) {
+                    continue;
                 }
-                None => None,
-            };
-            events.extend(event);
-        }
-        for (lane, points) in self.timing_points.iter().enumerate() {
-            // Numbered by position, also past points on another device.
-            let here = points.iter().enumerate();
-            for (index, _) in here.filter(|(_, point)| point.and_then(changed) == Some(true)) {
-                events.push(InputEvent::TimingPoint {
-                    lane,
-                    point: index + 1,
-                    at,
-                });
+                let point = index + 1;
+                let event = InputEvent::TimingPoint { lane, point, at };
+                if point == sensors.len() {
+                    events.push(event);
+                } else {
+                    points.push(event);
+                }
             }
         }
         for (lane, trap) in self.speed_traps.iter().enumerate() {
@@ -369,12 +361,66 @@ impl Tracker {
                 events.push(InputEvent::SpeedTrap { lane, entered, at });
             }
         }
+        let sensors = self.sensors.iter().enumerate();
+        let passes = sensors.filter_map(|(lane, sensor)| Some((lane, changed((*sensor)?)?)));
+        for (lane, active) in passes {
+            events.push(if active {
+                InputEvent::Pass { lane, at }
+            } else {
+                InputEvent::SensorFree { lane, at }
+            });
+        }
+        events.extend(refuel);
+        events.extend(points);
         events.append(&mut chaos);
         events.push(InputEvent::InputsChanged {
             inputs: record.inputs,
             at,
         });
         events
+    }
+
+    /// Takes in a change at a time nobody knows: a car that reached a
+    /// sensor that times it makes no pass. But the refuel points on the
+    /// inputs that changed are reached and left all the same, also where
+    /// they share an input with such a sensor, or a stop would go on while
+    /// the car drives.
+    pub fn untimed(&mut self, record: &Sample) -> Vec<InputEvent> {
+        let previous = self.inputs;
+        let mut events = self.sample(&Sample {
+            event: false,
+            ..*record
+        });
+        if let Some(previous) = previous {
+            let at = self.clock.timestamp(record.happened_at);
+            events.extend(self.refuel_points(previous, record.inputs, at));
+        }
+        events
+    }
+
+    /// The refuel points reached and left when the inputs changed from
+    /// `previous` to `inputs` at `at`.
+    fn refuel_points(&self, previous: Inputs, inputs: Inputs, at: Timestamp) -> Vec<InputEvent> {
+        let changed = |input: Input| {
+            let now = input.is_active(inputs);
+            (input.is_active(previous) != now).then_some(now)
+        };
+        let lanes = self.refuel.iter().enumerate();
+        lanes
+            .filter_map(|(lane, refuel)| {
+                let reached = match (*refuel)? {
+                    RefuelInputs::Sensor(input) => changed(input)?,
+                    RefuelInputs::Zone { entry, .. } if changed(entry) == Some(true) => true,
+                    RefuelInputs::Zone { exit, .. } if changed(exit) == Some(true) => false,
+                    RefuelInputs::Zone { .. } => return None,
+                };
+                Some(if reached {
+                    InputEvent::RefuelEnter { lane, at }
+                } else {
+                    InputEvent::RefuelExit { lane, at }
+                })
+            })
+            .collect()
     }
 
     /// The chaos buttons pressed and released, as of `record` at `at`,
@@ -431,7 +477,8 @@ impl Tracker {
     /// `previous` before it. A press counts once the button had been
     /// released for [`READY_RELEASE`]; one held when the inputs are first
     /// read, or whose level changed while events were lost, counts only
-    /// after a release.
+    /// after a release. One listed twice for a lane counts once, or the
+    /// second would take the ready back.
     fn ready_buttons(
         &mut self,
         previous: Option<Inputs>,
@@ -439,8 +486,11 @@ impl Tracker {
         at: Timestamp,
     ) -> Vec<InputEvent> {
         let mut events = Vec::new();
-        for (button, input) in self.ready_buttons.iter().enumerate() {
-            let active = input.is_active(record.inputs);
+        for (button, wired) in self.ready_buttons.iter().enumerate() {
+            if self.ready_buttons[..button].contains(wired) {
+                continue;
+            }
+            let active = wired.input.is_active(record.inputs);
             let latch = &mut self.ready_latches[button];
             if previous.is_none() || record.lost > 0 {
                 *latch = match (active, previous) {
@@ -1285,5 +1335,286 @@ mod tests {
             without_raw(tracker.sample(&record(7, 900, IDLE & !0b10_0000))),
             vec![]
         );
+    }
+
+    /// A tracker of one lane whose start/finish is input 1, wired further
+    /// as `wire` says, after its first sample.
+    fn sharing(wire: impl FnOnce(&mut WiringConfig)) -> Tracker {
+        let mut config = WiringConfig::new(vec![LaneConfig::new(low(1), None)]);
+        wire(&mut config);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        tracker
+    }
+
+    fn zone(entry: Input, exit: Input) -> Option<RefuelInputs> {
+        Some(RefuelInputs::Zone { entry, exit })
+    }
+
+    #[test]
+    fn start_finish_may_be_the_exit_of_the_refuel_zone() {
+        let mut tracker = sharing(|config| config.lanes[0].refuel = zone(low(2), low(1)));
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b10))),
+            [InputEvent::RefuelEnter {
+                lane: 0,
+                at: ms(400)
+            }]
+        );
+        tracker.sample(&record(2, 450, IDLE));
+        // The stop ends in the lap the pass completes.
+        assert_eq!(
+            without_raw(tracker.sample(&record(3, 5_000, IDLE & !0b1))),
+            [
+                InputEvent::RefuelExit {
+                    lane: 0,
+                    at: ms(5_000)
+                },
+                InputEvent::Pass {
+                    lane: 0,
+                    at: ms(5_000)
+                },
+            ]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(4, 5_050, IDLE))),
+            [InputEvent::SensorFree {
+                lane: 0,
+                at: ms(5_050)
+            }]
+        );
+    }
+
+    #[test]
+    fn start_finish_may_be_the_entry_of_the_refuel_zone() {
+        let mut tracker = sharing(|config| config.lanes[0].refuel = zone(low(1), low(2)));
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b1))),
+            [
+                InputEvent::Pass {
+                    lane: 0,
+                    at: ms(400)
+                },
+                InputEvent::RefuelEnter {
+                    lane: 0,
+                    at: ms(400)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_zone_with_one_input_for_entry_and_exit_is_a_refuel_sensor() {
+        let mut tracker = sharing(|config| config.lanes[0].refuel = zone(low(2), low(2)));
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b10))),
+            [InputEvent::RefuelEnter {
+                lane: 0,
+                at: ms(400)
+            }]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(2, 3_400, IDLE))),
+            [InputEvent::RefuelExit {
+                lane: 0,
+                at: ms(3_400)
+            }]
+        );
+    }
+
+    #[test]
+    fn roles_on_one_input_may_be_active_at_different_levels() {
+        let high = Input {
+            number: 1,
+            active: Level::High,
+        };
+        let mut tracker = sharing(|config| config.lanes[0].refuel = zone(low(1), high));
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b1))),
+            [
+                InputEvent::Pass {
+                    lane: 0,
+                    at: ms(400)
+                },
+                InputEvent::RefuelEnter {
+                    lane: 0,
+                    at: ms(400)
+                },
+            ]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(2, 3_400, IDLE))),
+            [
+                InputEvent::RefuelExit {
+                    lane: 0,
+                    at: ms(3_400)
+                },
+                InputEvent::SensorFree {
+                    lane: 0,
+                    at: ms(3_400)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn start_finish_may_be_a_timing_point() {
+        let point = |point: usize| InputEvent::TimingPoint {
+            lane: 0,
+            point,
+            at: ms(400),
+        };
+        let pass = InputEvent::Pass {
+            lane: 0,
+            at: ms(400),
+        };
+        // The last one ends a sector of the lap the pass completes, any
+        // other is passed in the next lap.
+        for (points, expected) in [
+            (vec![low(1)], [point(1), pass]),
+            (vec![low(3), low(1)], [point(2), pass]),
+            (vec![low(1), low(3)], [pass, point(1)]),
+        ] {
+            let mut tracker = sharing(|config| {
+                config.lanes[0].timing_points = points.into_iter().map(Some).collect();
+            });
+            assert_eq!(
+                without_raw(tracker.sample(&record(1, 400, IDLE & !0b1))),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn a_speed_trap_may_end_at_start_finish() {
+        let mut tracker = sharing(|config| {
+            config.lanes[0].speed_trap = Some(SpeedTrapInputs {
+                entry: low(2),
+                exit: low(1),
+            });
+        });
+        tracker.sample(&record(1, 360, IDLE & !0b10));
+        assert_eq!(
+            without_raw(tracker.sample(&record(2, 400, IDLE & !0b11))),
+            [
+                InputEvent::SpeedTrap {
+                    lane: 0,
+                    entered: ms(360),
+                    at: ms(400)
+                },
+                InputEvent::Pass {
+                    lane: 0,
+                    at: ms(400)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn two_lanes_may_share_a_start_finish_sensor() {
+        let mut tracker = sharing(|config| config.lanes.push(config.lanes[0].clone()));
+        let passes = [0, 1].map(|lane| InputEvent::Pass { lane, at: ms(400) });
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b1))),
+            passes
+        );
+    }
+
+    #[test]
+    fn a_chaos_button_may_belong_to_two_lanes() {
+        let chaos = |lane| ChaosButton {
+            input: low(5),
+            lane: Some(lane),
+            switch: false,
+        };
+        let mut config = WiringConfig::new(vec![
+            LaneConfig::new(low(1), None),
+            LaneConfig::new(low(2), None),
+        ]);
+        config.chaos_buttons = vec![chaos(0), chaos(1)];
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        let events = tracker.sample(&record(1, 400, IDLE & !0b1_0000));
+        let events: Vec<_> = events
+            .into_iter()
+            .filter_map(|event| track_event(event, &config))
+            .collect();
+        assert_eq!(
+            events,
+            [0, 1].map(|lane| TrackEvent::Chaos {
+                lane: Some(lane),
+                at: ms(400)
+            })
+        );
+    }
+
+    #[test]
+    fn a_button_may_be_chaos_start_and_ready_in_one() {
+        let mut tracker = sharing(|config| {
+            config.chaos_buttons = vec![ChaosButton {
+                input: low(5),
+                lane: None,
+                switch: false,
+            }];
+            config.start_buttons = vec![low(5)];
+            config.ready_buttons = vec![ReadyButton {
+                input: low(5),
+                lane: 0,
+            }];
+        });
+        let pressed = IDLE & !0b1_0000;
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, pressed))),
+            [
+                InputEvent::ChaosPressed {
+                    button: 0,
+                    at: ms(400)
+                },
+                InputEvent::ReadyPressed {
+                    button: 0,
+                    at: ms(400)
+                },
+            ]
+        );
+        assert_eq!(
+            without_raw(tracker.sample(&record(0, 1_400, pressed))),
+            [InputEvent::StartPressed {
+                button: 0,
+                at: ms(1_400)
+            }]
+        );
+    }
+
+    #[test]
+    fn a_ready_button_listed_twice_for_a_lane_is_pressed_once() {
+        let mut tracker = sharing(|config| {
+            config.lanes.push(LaneConfig::new(low(2), None));
+            config.ready_buttons = [0, 0, 1]
+                .map(|lane| ReadyButton {
+                    input: low(5),
+                    lane,
+                })
+                .to_vec();
+        });
+        assert_eq!(
+            without_raw(tracker.sample(&record(1, 400, IDLE & !0b1_0000))),
+            [ready(0, 400), ready(2, 400)].concat()
+        );
+    }
+
+    #[test]
+    fn an_untimed_change_makes_no_pass_but_ends_the_stop() {
+        let mut tracker = sharing(|config| {
+            config.lanes[0].refuel = zone(low(2), low(1));
+            config.lanes[0].timing_points = vec![Some(low(1))];
+        });
+        assert_eq!(
+            without_raw(tracker.untimed(&record(1, 400, IDLE & !0b1))),
+            [InputEvent::RefuelExit {
+                lane: 0,
+                at: ms(400)
+            }]
+        );
+        assert_eq!(tracker.inputs(), Some(IDLE & !0b1));
     }
 }
