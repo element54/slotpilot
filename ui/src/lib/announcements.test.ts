@@ -6,7 +6,7 @@ import { driverRef } from './testDrivers';
 const names = ['Anna', 'Max'];
 const name = (lane: number) => names[lane] ?? `Lane ${lane + 1}`;
 const de = (event: Parameters<typeof announcementText>[0]) =>
-  announcementText(event, name, (key, params) => translate('de', key, params));
+  announcementText(event, name, (key, params) => translate('de', key, params), 'de');
 
 describe('announcementText', () => {
   it('names the driver and the time', () => {
@@ -43,7 +43,14 @@ describe('announcementText', () => {
 
   it('says practice or qualifying instead of race outside a race', () => {
     const say = (event: Parameters<typeof announcementText>[0], kind: 'practice' | 'qualifying') =>
-      announcementText(event, name, (key, params) => translate('de', key, params), undefined, kind);
+      announcementText(
+        event,
+        name,
+        (key, params) => translate('de', key, params),
+        'de',
+        undefined,
+        kind,
+      );
     expect(say({ kind: 'race_paused' }, 'practice')).toBe('Training unterbrochen');
     expect(say({ kind: 'race_discarded' }, 'qualifying')).toBe('Qualifying abgebrochen');
     expect(say({ kind: 'race_over', winner: null }, 'practice')).toBe('Training beendet');
@@ -59,6 +66,7 @@ describe('announcementText', () => {
         event,
         name,
         (key, params) => translate('de', key, params),
+        'de',
         undefined,
         'mini',
       );
@@ -72,6 +80,7 @@ describe('announcementText', () => {
         event,
         name,
         (key, params) => translate('de', key, params),
+        'de',
         undefined,
         'qualifying',
       );
@@ -89,6 +98,7 @@ describe('announcementText', () => {
         { kind: 'fastest_lap', lane: 1, time_ms: 3500 },
         name,
         (key, params) => translate('de', key, params),
+        'de',
         undefined,
         'practice',
       ),
@@ -129,6 +139,21 @@ describe('announcementText', () => {
     expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max');
     expect(de({ kind: 'chaos_called', lane: null })).toBe('Chaos!');
     expect(de({ kind: 'connection_lost' })).toBe('Verbindung zur Zentrale verloren');
+  });
+
+  it('names everyone who shares the chaos button', () => {
+    const drivers = ['Anna', 'Ben', 'Carla'];
+    const say = (language: 'de' | 'en', lanes: number[]) =>
+      announcementText(
+        { kind: 'chaos_called', lane: lanes[0], lanes },
+        (lane) => drivers[lane],
+        (key, params) => translate(language, key, params),
+        language,
+      );
+    expect(say('de', [0, 1])).toBe('Chaos: Anna und Ben');
+    expect(say('de', [0, 1, 2])).toBe('Chaos: Anna, Ben und Carla');
+    expect(say('en', [0, 1])).toBe('Chaos: Anna and Ben');
+    expect(say('en', [0, 1, 2])).toBe('Chaos: Anna, Ben, and Carla');
   });
 
   it('does not show every lap', () => {

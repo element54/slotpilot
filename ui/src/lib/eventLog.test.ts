@@ -119,6 +119,13 @@ describe('filterLog', () => {
     expect(filterLog(log, { ...all, lane: 0 }).map((e) => e.at_s)).toEqual([-4.2, 4, 4.1, 6, 6]);
   });
 
+  it('keeps a chaos switch that lanes share for each of them', () => {
+    const shared = [{ ...event('chaos_off', 6, 1), lanes: [1, 3] }];
+    const kept = [0, 1, 2].map((lane) => filterLog(shared, { ...all, lane }).length);
+    expect(kept).toEqual([1, 0, 1]);
+    expect(logLanes(shared)).toEqual([0, 2]);
+  });
+
   it('may keep only the passes that were not counted', () => {
     expect(
       filterLog(log, { ...all, uncountedOnly: true }).filter((e) => e.kind === 'pass'),

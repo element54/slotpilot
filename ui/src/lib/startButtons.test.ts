@@ -76,15 +76,20 @@ describe('actionText', () => {
 describe('the announcement of a refused start', () => {
   it('says why in every language, for every reason', () => {
     const name = () => '';
-    expect(announcementText({ kind: 'start_refused', reason: 'run_over' }, name, t)).toBe(
+    expect(announcementText({ kind: 'start_refused', reason: 'run_over' }, name, t, 'en')).toBe(
       'No start: the run is over',
     );
     expect(
-      announcementText({ kind: 'start_refused', reason: 'chaos_switch_on' }, name, tIn('de')),
+      announcementText({ kind: 'start_refused', reason: 'chaos_switch_on' }, name, tIn('de'), 'de'),
     ).toBe('Kein Start: ein Chaos-Schalter ist an');
     for (const language of ['en', 'de'] as const) {
       for (const reason of START_REFUSALS) {
-        const text = announcementText({ kind: 'start_refused', reason }, name, tIn(language));
+        const text = announcementText(
+          { kind: 'start_refused', reason },
+          name,
+          tIn(language),
+          language,
+        );
         expect(text).not.toContain('start_refused.');
       }
     }

@@ -2489,6 +2489,11 @@ export type Track = {
    *     (`Features`), so it is worth showing; the simulator can.
    */
   power_relays: boolean;
+  /**
+   * @description The lanes of each chaos button or switch that several lanes share,
+   *     for announcements prepared ahead. Missing without one.
+   */
+  shared_chaos?: number[][];
 };
 
 /** @description The weather of the run (the heat) under way. */

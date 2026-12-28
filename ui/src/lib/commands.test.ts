@@ -191,4 +191,10 @@ describe('chaosSwitchNotice', () => {
       'Chaos switch on: Ben, without a lane. The race goes on once it is off.',
     );
   });
+
+  it('names a lane once, with a switch of its own and one it shares', () => {
+    expect(chaosSwitchNotice([0, 0, 1], lane, t)).toBe(
+      'Chaos switch on: Anna, Ben. The race goes on once it is off.',
+    );
+  });
 });

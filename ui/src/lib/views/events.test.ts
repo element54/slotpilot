@@ -22,6 +22,14 @@ describe('isForLanes', () => {
     expect(isForLanes({ kind: 'race_over', winner: 1 }, lanes)).toBe(true);
   });
 
+  it('keeps a chaos button that several lanes share for each of them', () => {
+    const shared = { kind: 'chaos_called' as const, lane: 0, lanes: [0, 2] };
+    expect(isForLanes(shared, [0])).toBe(true);
+    expect(isForLanes(shared, [2])).toBe(true);
+    expect(isForLanes(shared, [1])).toBe(false);
+    expect(isForLanes(shared, null)).toBe(true);
+  });
+
   it('keeps every event when all lanes are shown', () => {
     expect(isForLanes({ kind: 'final_lap', lane: 7 }, null)).toBe(true);
   });

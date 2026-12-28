@@ -84,11 +84,18 @@ export function pauseLaps(events: ResultEvent[]): PauseLap[] {
     .map((event) => ({ lap: event.lap, chaos: event.kind === 'chaos' }));
 }
 
-/** The track lane an event is about, counted from 0; `null` for the
- * whole race. A chaos button stops every lane, whichever lane it has. */
+/** The track lane an event is about, counted from 0, the first of several;
+ * `null` for the whole race. A chaos button stops every lane, whichever
+ * lane it has. */
 export function eventLane(event: ResultEvent): number | null {
   if (event.lane === null || PAUSES.includes(event.kind)) return null;
   return event.lane - 1;
+}
+
+/** The numbers of the lanes an event names, counted from 1: several for a
+ * chaos button or switch that they share, none for the whole race. */
+export function laneNumbers(event: ResultEvent): number[] {
+  return event.lanes ?? (event.lane === null ? [] : [event.lane]);
 }
 
 /** The race events the analysis lists; the rest of the event log (passes,
@@ -144,7 +151,8 @@ export function shownEvents(events: ResultEvent[], lanes: number[] | null): Resu
 
 /** Whether `event` is about one of `lanes` (`null`: all) or the whole race. */
 export function isForLanes(event: ResultEvent, lanes: number[] | null): boolean {
-  return laneShown(eventLane(event), lanes);
+  if (eventLane(event) === null) return true;
+  return laneNumbers(event).some((number) => laneShown(number - 1, lanes));
 }
 
 /** A race event as the list says it, with its lap; `name` names a track
@@ -204,15 +212,17 @@ export function eventLabel(
     });
   }
   let text =
-    event.kind === 'chaos' && event.lane !== null
-      ? t('analysis.event.chaos_lane', { lane: event.lane })
-      : event.kind === 'chaos_off' && event.lane === null
-        ? t('analysis.event.chaos_off_general')
-        : event.kind === 'tire_change' && event.tires === 'rain'
-          ? t('analysis.event.tire_change_rain', params)
-          : event.kind === 'rain_warning' && event.tires === 'slick'
-            ? t('analysis.event.rain_warning_dry', params)
-            : t(`analysis.event.${event.kind}`, params);
+    (event.kind === 'chaos' || event.kind === 'chaos_off') && event.lanes
+      ? t(`analysis.event.${event.kind}_lanes`, { lanes: event.lanes.join(', ') })
+      : event.kind === 'chaos' && event.lane !== null
+        ? t('analysis.event.chaos_lane', { lane: event.lane })
+        : event.kind === 'chaos_off' && event.lane === null
+          ? t('analysis.event.chaos_off_general')
+          : event.kind === 'tire_change' && event.tires === 'rain'
+            ? t('analysis.event.tire_change_rain', params)
+            : event.kind === 'rain_warning' && event.tires === 'slick'
+              ? t('analysis.event.rain_warning_dry', params)
+              : t(`analysis.event.${event.kind}`, params);
   if (PAUSES.includes(event.kind) && event.duration_s !== null) {
     text = t('analysis.event.stood', { text, duration: params.duration });
   }

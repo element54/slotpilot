@@ -5,7 +5,7 @@
 import type { PassStatus, ResultEvent } from './api';
 import { formatLapTime, pad } from './format';
 import type { Translate } from './i18n';
-import { isForLanes } from './analysis';
+import { isForLanes, laneNumbers } from './analysis';
 
 /** The groups the log page filters by, in their order. */
 export const LOG_GROUPS = [
@@ -117,7 +117,7 @@ export function filterLog(events: ResultEvent[], filter: LogFilter): ResultEvent
 
 /** The track lanes the log names, counted from 0, in order. */
 export function logLanes(events: ResultEvent[]): number[] {
-  const lanes = new Set(events.flatMap((event) => (event.lane === null ? [] : [event.lane - 1])));
+  const lanes = new Set(events.flatMap((event) => laneNumbers(event).map((number) => number - 1)));
   return [...lanes].sort((a, b) => a - b);
 }
 

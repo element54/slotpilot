@@ -341,4 +341,6 @@ fn the_simulator_presses_an_input_for_every_lane_it_is_listed_for() {
     assert_eq!(session.simulated_chaos(Some(0)), ([0, 1].into(), None));
     assert_eq!(session.simulated_chaos(Some(2)), (2.into(), None));
     assert_eq!(session.simulated_chaos(None), (Lanes::NONE, Some(true)));
+    // For the announcements prepared ahead.
+    assert_eq!(session.snapshot().track.shared_chaos, [[0, 1]]);
 }

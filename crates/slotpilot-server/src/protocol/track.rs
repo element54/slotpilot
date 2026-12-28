@@ -18,6 +18,11 @@ pub struct TrackDto {
     /// Whether the controller has chaos buttons, as it says; the simulator
     /// has.
     pub chaos_buttons: bool,
+    /// The lanes of each chaos button or switch that several lanes share,
+    /// for announcements prepared ahead. Missing without one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub shared_chaos: Vec<Vec<usize>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]

@@ -70,6 +70,7 @@ fn writes_snapshots() {
             ],
             power_relays: true,
             chaos_buttons: false,
+            shared_chaos: Vec::new(),
         },
         race_profile: ProfileRef {
             id: "laps-10".into(),

@@ -41,6 +41,16 @@ describe('prepareItems', () => {
     expect(items.map((item) => item.text)).toContain('Max takes the lead');
   });
 
+  it('lists the chaos buttons that lanes share with all their drivers', () => {
+    const items = prepareItems(lanes, 'race', speech, [], {
+      tireReminders: null,
+      rain: false,
+      sharedChaos: [[0, 1]],
+    });
+    expect(items).toContainEqual({ language: 'de', text: 'Chaos: Anna und Max' });
+    expect(items).toContainEqual({ language: 'en', text: 'Chaos: Anna and Max' });
+  });
+
   it('lists tires and rain only when the race profile has them', () => {
     const texts = (simulation?: Parameters<typeof prepareItems>[4]) =>
       prepareItems(lanes, 'race', speech, [], simulation)

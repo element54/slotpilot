@@ -154,6 +154,7 @@ impl Session {
                     .collect(),
                 power_relays: features.lane_power || features.halts,
                 chaos_buttons: features.chaos,
+                shared_chaos: self.track.shared_chaos_lanes(),
             },
             race_profile: profile_ref(&self.race_profile.id, &self.race_profile.name),
             mode: mode(profile.rules.mode),

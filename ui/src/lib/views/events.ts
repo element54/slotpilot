@@ -9,8 +9,10 @@ export function eventLane(event: Announcement): number | null {
   return 'lane' in event ? event.lane : null;
 }
 
-/** Whether a view of `lanes` (`null`: all) shows `event`. */
+/** Whether a view of `lanes` (`null`: all) shows `event`; one about several
+ * lanes (a chaos button they share) shows with any of them. */
 export function isForLanes(event: Announcement, lanes: number[] | null): boolean {
+  if ('lanes' in event && event.lanes) return event.lanes.some((lane) => laneShown(lane, lanes));
   return laneShown(eventLane(event), lanes);
 }
 

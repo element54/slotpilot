@@ -385,6 +385,14 @@ impl TrackProfile {
         lanes.into_iter().collect()
     }
 
+    /// The lanes (from 0) of the chaos buttons and switches that several
+    /// lanes share, each set of lanes once.
+    pub fn shared_chaos_lanes(&self) -> Vec<Vec<usize>> {
+        let lanes = self.chaos_buttons().map(|button| self.chaos_lanes(button));
+        let shared: BTreeSet<_> = lanes.filter(|lanes| lanes.len() > 1).collect();
+        shared.into_iter().collect()
+    }
+
     /// The settings the race logic needs.
     pub fn settings(&self) -> TrackSettings {
         TrackSettings {

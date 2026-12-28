@@ -24,7 +24,7 @@
   import type { Column } from './lib/table';
   import { formatWhen } from './lib/format';
   import { raceProfileName, resultTitle } from './lib/results';
-  import { analysisUrl, eventLabel, eventLane, refreshKey } from './lib/analysis';
+  import { analysisUrl, eventLabel, eventLane, laneNumbers, refreshKey } from './lib/analysis';
   import { poll } from './lib/poll';
 
   interface Props {
@@ -160,13 +160,11 @@
     {
       id: 'lane',
       label: t('log.column.lane'),
-      sort: (row) => {
-        const own = eventLane(row.event);
-        return own !== null ? own + 1 : row.event.lane;
-      },
+      sort: (row) => row.event.lane,
       text: (row) => {
-        const own = eventLane(row.event);
-        return own !== null ? `${own + 1} ${nameOf(own)}` : String(row.event.lane ?? '');
+        const numbers = laneNumbers(row.event);
+        if (eventLane(row.event) === null) return numbers.join(', ');
+        return numbers.map((number) => `${number} ${nameOf(number - 1)}`).join(', ');
       },
     },
     { id: 'event', label: t('log.column.event'), sort: (row) => label(row.event) },
@@ -289,10 +287,8 @@
           {@const own = eventLane(event)}
           {#if own !== null}
             <span class="lane-dot" style:--lane-color={colorOf(own)}></span>
-            {own + 1}
-          {:else if event.lane !== null}
-            {event.lane}
           {/if}
+          {laneNumbers(event).join(', ')}
         {:else if column.id === 'event'}
           {label(event)}
         {:else if column.id === 'by'}

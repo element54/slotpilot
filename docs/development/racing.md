@@ -1115,6 +1115,12 @@ While something runs or counts down, the session pauses it as race control would
 - the chaos penalty goes to each lane somebody drives on ([Penalties](#penalties)). A lane without a driver in a race, and one nobody drives on in a qualifying one at a time, gets none;
 - a lane the track profile lacks is left out (`Session::known_lanes`); with none left, the press is ignored.
 
+The UI names them all:
+
+- the announcement joins the names of the lanes' drivers (`announcementText` in `ui/src/lib/announcements.ts`: "Chaos: Anna and Ben"), a lane without a driver by its own name as elsewhere. A race view of only some lanes shows and says it with any of the lanes (`isForLanes` in `ui/src/lib/views/events.ts`);
+- the log, the analysis and the printed result list the lanes by number ("chaos (lanes 1, 2)", `eventLabel` in `ui/src/lib/analysis.ts`);
+- the snapshot's `track.shared_chaos` has the lanes of each such button (missing without one), so that its announcement is prepared ahead too (`ui/src/lib/prepare.ts`).
+
 ### Chaos switches
 
 Each chaos entry of the track profile's `buttons` is a button or a switch (`TrackButton::kind`, `ButtonKind`, default `button`).

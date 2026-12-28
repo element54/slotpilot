@@ -30,19 +30,21 @@ export function saidOnce(event: Announcement, short: boolean): boolean {
   }
 }
 
-/** Tires and rain as the race profile has them: the tire levels drivers
- * are reminded at, `null` without tire wear. */
+/** What only some races or tracks have. `tireReminders`: the tire levels
+ * drivers are reminded at, `null` without tire wear. */
 export interface Simulation {
   tireReminders: number[] | null;
   rain: boolean;
   /** A knock-out race is under way. */
   knockout?: boolean;
+  /** The lanes of each chaos button that several share. */
+  sharedChaos?: number[][];
 }
 
 const NO_SIMULATION: Simulation = { tireReminders: null, rain: false };
 
 /** The events worth preparing for `lanes` (indexes) out of `count`, with
- * the tank levels drivers are reminded at, and tires and rain. */
+ * the tank levels drivers are reminded at, and what else `simulation` has. */
 function events(
   lanes: number[],
   count: number,
@@ -64,6 +66,11 @@ function events(
     ...START_REFUSALS.map((reason): Announcement => ({ kind: 'start_refused', reason })),
     { kind: 'heat_over', heat: 1 },
     { kind: 'heat_discarded', heat: 1 },
+    ...(simulation.sharedChaos ?? []).map((lanes): Announcement => ({
+      kind: 'chaos_called',
+      lane: lanes[0],
+      lanes,
+    })),
     ...(simulation.rain ? ([{ kind: 'rain_started' }, { kind: 'rain_stopped' }] as const) : []),
   ];
   const perLane = lanes.flatMap((lane): Announcement[] => [

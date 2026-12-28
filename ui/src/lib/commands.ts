@@ -106,5 +106,6 @@ export function chaosSwitchNotice(
 ): string | null {
   if (switches.length === 0) return null;
   const names = switches.map((index) => (index === null ? t('chaos_switch.general') : lane(index)));
-  return t('chaos_switch.on', { names: names.join(', ') });
+  // A lane may have a switch of its own and one it shares.
+  return t('chaos_switch.on', { names: [...new Set(names)].join(', ') });
 }

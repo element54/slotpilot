@@ -24119,6 +24119,17 @@
           "power_relays": {
             "description": "Whether the controller can switch the track power, as it says\n(`Features`), so it is worth showing; the simulator can.",
             "type": "boolean"
+          },
+          "shared_chaos": {
+            "description": "The lanes of each chaos button or switch that several lanes share,\nfor announcements prepared ahead. Missing without one.",
+            "items": {
+              "items": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array"
           }
         },
         "required": [

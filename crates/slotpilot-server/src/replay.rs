@@ -1566,6 +1566,7 @@ impl Part {
                 lanes,
                 power_relays: false,
                 chaos_buttons: false,
+                shared_chaos: Vec::new(),
             },
             race_profile: ProfileRef {
                 id: self.result.race_profile.id.clone(),

@@ -807,7 +807,7 @@
       lanes: chosenLanes,
       atMs: snapshot?.elapsed_ms ?? 0,
       nextId: () => nextEntry++,
-      text: (event) => announcementText(event, name, t, undefined, snapshot?.kind),
+      text: (event) => announcementText(event, name, t, language, undefined, snapshot?.kind),
       sound,
     });
     if (heard.anew) speech.clear();

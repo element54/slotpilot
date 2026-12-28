@@ -1,6 +1,6 @@
 import { shownName } from './driverNames';
 import { formatLapTime, formatStand } from './format';
-import type { MessageKey, Params } from './i18n';
+import type { Language, MessageKey, Params } from './i18n';
 import { penaltyText } from './penalties';
 import { isRace, type Announcement, type SessionKind } from './protocol';
 import { refusalText } from './startButtons';
@@ -9,11 +9,13 @@ import { formatTopSpeed } from './timing';
 
 /** The text shown for a race event, or `null` for events not shown (every
  * lap time, which only speech output announces). `name(lane)` is what the
- * views call a lane, e.g. its driver; `time` writes a lap time. */
+ * views call a lane, e.g. its driver; `language` is that of `t`; `time`
+ * writes a lap time. */
 export function announcementText(
   event: Announcement,
   name: (lane: number) => string,
   t: (key: MessageKey, params?: Params) => string,
+  language: Language,
   time: (ms: number) => string = formatLapTime,
   session: SessionKind = 'race',
 ): string | null {
@@ -139,7 +141,10 @@ export function announcementText(
     case 'chaos_called':
       return event.lane === null
         ? t('announce.chaos_called_general')
-        : t('announce.chaos_called', { name: name(event.lane) });
+        : t('announce.chaos_called', {
+            // One press of a button that several lanes share.
+            name: new Intl.ListFormat(language).format((event.lanes ?? [event.lane]).map(name)),
+          });
     case 'finished':
       return t('announce.finished', { name: name(event.lane), position: event.position });
     case 'false_start':

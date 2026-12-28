@@ -139,7 +139,7 @@ export function spokenText(
     const winner = spokenDriver(event.winner);
     return t('announce.race_over_winner', { name: winner });
   }
-  return announcementText(event, name, t, time, session);
+  return announcementText(event, name, t, language, time, session);
 }
 
 /** A sound to be played once. `play` resolves once it has ended, failed or

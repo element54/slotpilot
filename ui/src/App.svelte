@@ -337,6 +337,7 @@
       : JSON.stringify([
           snapshot.kind,
           snapshot.fuel_reminders,
+          snapshot.track.shared_chaos,
           status?.speech,
           snapshot.track.lanes.map((lane) => [
             lane.name,
@@ -355,6 +356,7 @@
           tireReminders: snapshot.tires?.reminders ?? null,
           rain: snapshot.weather !== undefined,
           knockout: snapshot.knockout !== undefined,
+          sharedChaos: snapshot.track.shared_chaos,
         }),
       );
     });
@@ -445,7 +447,7 @@
 
   function announce(events: Announcement[]) {
     for (const event of events) {
-      const text = announcementText(event, lane, t, undefined, snapshot?.kind);
+      const text = announcementText(event, lane, t, language, undefined, snapshot?.kind);
       if (text === null) continue;
       const id = nextNotice++;
       notices = [...notices, { id, text }].slice(-ANNOUNCEMENTS_SHOWN);

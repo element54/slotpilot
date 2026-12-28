@@ -211,6 +211,17 @@ describe('eventText', () => {
     );
     expect(eventText(event('pause', 3), name, t)).toBe('Lap 3: pause');
   });
+
+  it('names every lane of a chaos button or switch that they share', () => {
+    const de = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+      translate('de', key, params);
+    const chaos = { ...event('chaos', 12, 1), lanes: [1, 2] };
+    expect(eventLabel(chaos, name, t)).toBe('chaos (lanes 1, 2)');
+    expect(eventLabel(chaos, name, de)).toBe('Chaos (Spuren 1, 2)');
+    const off = { ...event('chaos_off', 12, 1), lanes: [1, 2] };
+    expect(eventLabel(off, name, t)).toBe('chaos switch (lanes 1, 2) off');
+    expect(eventLabel(off, name, de)).toBe('Chaos-Schalter (Spuren 1, 2) aus');
+  });
 });
 
 describe('eventLabel', () => {
