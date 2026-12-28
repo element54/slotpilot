@@ -313,6 +313,12 @@ export type Announcement =
       /** @enum {string} */
       kind: 'chaos_called';
       lane: number | null;
+      /**
+       * @description Every lane of a button that several lanes share, in order;
+       *     `lane` is the first of them. Missing for one of a single lane
+       *     or of none.
+       */
+      lanes?: number[];
     }
   | {
       /** @enum {string} */

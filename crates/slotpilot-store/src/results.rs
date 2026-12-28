@@ -732,6 +732,11 @@ pub struct ResultEvent {
     /// The lane, counting from 1; `None` for an event of the whole race
     /// (a chaos button without a lane among them).
     pub lane: Option<usize>,
+    /// Every lane of a chaos button or switch that several lanes share,
+    /// counting from 1, in order; `lane` is the first of them. Missing for
+    /// one of a single lane or of none, and for every other event.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lanes: Vec<usize>,
     /// The lap time of a personal best or fastest lap.
     pub time_s: Option<f64>,
     /// How long a pause lasted or a car stood to refuel; `None` while it
@@ -779,6 +784,18 @@ pub struct ResultEvent {
     /// warning (`rain` for rain, `slick` for dry weather); only for those.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tires: Option<TireKind>,
+}
+
+impl ResultEvent {
+    /// The lanes it is about, counting from 1: usually one or, for an
+    /// event of the whole race, none.
+    pub fn every_lane(&self) -> &[usize] {
+        if self.lanes.is_empty() {
+            self.lane.as_slice()
+        } else {
+            &self.lanes
+        }
+    }
 }
 
 impl ResultEventKind {
@@ -1638,7 +1655,8 @@ impl RaceResult {
     /// The race events as CSV for spreadsheets: a header row, then one row
     /// per event in the order they are kept, with the driver of the lane
     /// and who gave the command (`by_token`: whether that is the name of an
-    /// API token).
+    /// API token). A chaos input that several lanes share has them all in
+    /// `lane` (`1, 2`), and their drivers in `driver`.
     /// Times in seconds with a decimal point; empty cells for values not
     /// given.
     pub fn events_csv(&self) -> String {
@@ -1672,11 +1690,15 @@ impl RaceResult {
         };
         let mut csv = csv_row(&header);
         for event in &self.events {
+            let lanes = event.every_lane().iter();
+            let numbers: Vec<String> = lanes.clone().map(usize::to_string).collect();
+            let mut drivers: Vec<String> = lanes.map(|lane| driver(*lane)).collect();
+            drivers.retain(|name| !name.is_empty());
             let row = [
                 seconds(event.at_s),
                 name_of(&event.kind),
-                optional(event.lane),
-                event.lane.map_or_else(String::new, driver),
+                numbers.join(", "),
+                drivers.join(" / "),
                 event.lap.to_string(),
                 event.pass.as_ref().map_or_else(String::new, name_of),
                 optional(event.time_s.map(seconds)),
@@ -1844,6 +1866,7 @@ pub(crate) mod tests {
             ],
             events: vec![
                 ResultEvent {
+                    lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Chaos,
                     at_s: 3.2,
@@ -1863,6 +1886,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Countdown,
                     at_s: -6.25,
@@ -1885,6 +1909,7 @@ pub(crate) mod tests {
                     }),
                 },
                 ResultEvent {
+                    lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::PersonalBest,
                     at_s: 8.1,
@@ -1904,6 +1929,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Pass,
                     at_s: 8.1,
@@ -1923,6 +1949,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Pass,
                     at_s: 8.9,
@@ -2156,6 +2183,7 @@ pub(crate) mod tests {
     fn writes_the_events_as_csv_with_the_driver_of_each_lane() {
         let mut result = sample();
         result.events.push(ResultEvent {
+            lanes: Vec::new(),
             tires: None,
             kind: ResultEventKind::Sector,
             at_s: 9.4,
@@ -2207,6 +2235,7 @@ pub(crate) mod tests {
         let mut result = sample();
         result.events = vec![
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::RefuelEnter,
                 at_s: 20.0,
@@ -2226,6 +2255,7 @@ pub(crate) mod tests {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Refuel,
                 at_s: 20.0,
@@ -2256,6 +2286,37 @@ pub(crate) mod tests {
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,,");
+    }
+
+    #[test]
+    fn a_chaos_button_of_several_lanes_is_written_with_them_all() {
+        let mut result = sample();
+        assert_eq!(result.events[0].kind, ResultEventKind::Chaos);
+        // One of a single lane is written as it always was.
+        let alone: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert!(alone["events"][0].get("lanes").is_none());
+        assert_eq!(result.events[0].every_lane(), [1]);
+        result.events[0].lanes = vec![1, 2];
+        for (lane, name) in [(1, "Anna"), (2, "Ben")] {
+            let entry = result.entries.iter_mut().find(|e| e.lane == Some(lane));
+            entry.unwrap().driver = Some(ResultDriver {
+                id: 7,
+                name: name.to_owned(),
+                short_name: "DRV".to_owned(),
+                birth_year: None,
+            });
+        }
+        let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(json["events"][0]["lane"], 1);
+        assert_eq!(json["events"][0]["lanes"], serde_json::json!([1, 2]));
+        let read: RaceResult = serde_json::from_str(&result.to_json()).unwrap();
+        assert_eq!(read, result);
+        let csv = result.events_csv();
+        let line = csv.split("\r\n").nth(1).unwrap();
+        assert!(
+            line.starts_with("3.200,chaos,\"1, 2\",Anna / Ben,1,"),
+            "{line}"
+        );
     }
 
     #[test]
@@ -2451,6 +2512,7 @@ pub(crate) mod tests {
     fn a_reaction_is_an_event_with_its_time() {
         let mut result = sample();
         result.events = vec![ResultEvent {
+            lanes: Vec::new(),
             tires: None,
             kind: ResultEventKind::Reaction,
             at_s: 0.4,

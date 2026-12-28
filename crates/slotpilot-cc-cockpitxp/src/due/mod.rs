@@ -495,7 +495,7 @@ mod tests {
     use super::*;
     use crate::PowerError;
     use fake::{FakeBoard, FakeState, IDLE};
-    use slotpilot_cc::{Controller, Lights};
+    use slotpilot_cc::{Controller, Lanes, Lights};
     use slotpilot_cc_wiring::{
         ChaosButton, Input, LaneConfig, Level, Output, RefuelInputs, StartLightOutputs, Tap,
         Traffic,
@@ -818,7 +818,7 @@ mod tests {
         // The common stream has the press too, before the pass.
         assert!(matches!(
             cockpitxp.connection.events.try_recv(),
-            Ok(TrackEvent::Chaos { lane: Some(1), .. })
+            Ok(TrackEvent::Chaos { lanes, .. }) if lanes == Lanes::from(1)
         ));
         assert!(matches!(
             cockpitxp.connection.events.try_recv(),
@@ -892,12 +892,12 @@ mod tests {
         let events = &cockpitxp.connection.events;
         assert!(matches!(
             events.recv_timeout(WAIT),
-            Ok(TrackEvent::Chaos { lane: Some(1), .. })
+            Ok(TrackEvent::Chaos { lanes, .. }) if lanes == Lanes::from(1)
         ));
         // Releasing a button is no event.
         assert!(matches!(
             events.recv_timeout(WAIT),
-            Ok(TrackEvent::Chaos { lane: None, .. })
+            Ok(TrackEvent::Chaos { lanes, .. }) if lanes.is_empty()
         ));
     }
 

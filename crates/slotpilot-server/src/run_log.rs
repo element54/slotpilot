@@ -21,6 +21,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use slotpilot_cc::Lanes;
 use slotpilot_core::Timestamp;
 use slotpilot_store::{
     CommandGiver, PassStatus, RefuelPlace, ResultDevice, ResultEvent, ResultEventKind, TireKind,
@@ -166,6 +167,7 @@ impl RunLog {
 
     fn event(kind: ResultEventKind, moment: &Moment, lap: usize) -> ResultEvent {
         ResultEvent {
+            lanes: Vec::new(),
             kind,
             at_s: millis_to_seconds(moment.elapsed_ms),
             lap: if moment.pending { 0 } else { lap },
@@ -230,16 +232,17 @@ impl RunLog {
     /// `kind` happened at `moment`, on `lane` or the whole race. A lane's
     /// event belongs to the lap it drives, the others to the leader's.
     pub fn note(&mut self, kind: ResultEventKind, lane: Option<usize>, moment: &Moment) {
-        self.note_device(kind, lane, None, moment);
+        self.note_device(kind, lane.into(), None, moment);
     }
 
-    /// `kind` happened at `moment`, on `lane` or the whole race, about
-    /// `device` of the track profile if any, e.g. one whose connection was
-    /// lost.
+    /// `kind` happened at `moment`, on `lanes` (usually one) or the whole
+    /// race, about `device` of the track profile if any, e.g. one whose
+    /// connection was lost. Of several lanes it belongs to the lap of the
+    /// first.
     pub fn note_device(
         &mut self,
         kind: ResultEventKind,
-        lane: Option<usize>,
+        lanes: Lanes,
         device: Option<ResultDevice>,
         moment: &Moment,
     ) {
@@ -248,9 +251,11 @@ impl RunLog {
             ResultEventKind::PowerOff => self.power = Some(false),
             _ => {}
         }
+        let lane = lanes.first();
         let lap = lane.map_or_else(|| moment.lap_under_way(), |lane| moment.laps_of(lane) + 1);
         let event = ResultEvent {
             lane: lane.map(|lane| lane + 1),
+            lanes: lanes.several().iter().map(|lane| lane + 1).collect(),
             device,
             ..Self::event(kind, moment, lap)
         };
@@ -354,17 +359,20 @@ impl RunLog {
             ..Self::event(kind, moment, lap)
         };
         let event = match *event {
-            AnnouncementDto::ChaosCalled { lane } => {
+            AnnouncementDto::ChaosCalled { lane, ref lanes } => {
                 // The pause it made, if it made one, becomes the chaos.
                 let lane = lane.map(|lane| lane + 1);
+                let lanes = lanes.iter().map(|lane| lane + 1).collect();
                 if let Some(entry) = self.pause_just_made() {
                     entry.event.kind = kind;
                     entry.event.lane = lane;
+                    entry.event.lanes = lanes;
                     entry.event.device = device;
                     return;
                 }
                 ResultEvent {
                     lane,
+                    lanes,
                     device,
                     ..Self::event(kind, moment, moment.lap_under_way())
                 }
@@ -737,7 +745,7 @@ mod tests {
         log.paused(&moment(20_000, &[3, 3]));
         // A moment later on the controller clock.
         log.announced(
-            &AnnouncementDto::ChaosCalled { lane: Some(1) },
+            &AnnouncementDto::chaos_called(1),
             None,
             &moment(20_001, &[3, 3]),
         );
@@ -769,7 +777,7 @@ mod tests {
         );
         log.note_device(
             ResultEventKind::ConnectionRestored,
-            None,
+            Lanes::NONE,
             Some(relays.clone()),
             &moment(12_000, &[1, 2]),
         );
@@ -783,7 +791,7 @@ mod tests {
     fn chaos_without_a_pause_is_kept_on_its_own() {
         let mut log = RunLog::default();
         log.announced(
-            &AnnouncementDto::ChaosCalled { lane: None },
+            &AnnouncementDto::chaos_called(None),
             None,
             &moment(0, &[0, 0]),
         );

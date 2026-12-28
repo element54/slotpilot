@@ -46,6 +46,7 @@ mod recovery;
 mod result;
 mod runs;
 mod setup;
+mod shared_chaos;
 mod snapshot;
 mod start_buttons;
 mod start_lights;
@@ -458,9 +459,9 @@ fn power(setup: &Setup) -> bool {
     setup.session.snapshot().track_power
 }
 
-fn chaos(setup: &mut Setup, lane: impl Into<Option<usize>>, millis: u64) {
+fn chaos(setup: &mut Setup, lanes: impl Into<Lanes>, millis: u64) {
     setup.at(millis);
-    setup.sim.chaos(lane.into()).unwrap();
+    setup.sim.chaos(lanes).unwrap();
     let event = setup.events.try_recv().unwrap();
     setup.session.track_event(event);
 }

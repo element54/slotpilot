@@ -1,5 +1,7 @@
 //! Events in a race worth announcing ([`AnnouncementDto`]).
 
+use slotpilot_cc::Lanes;
+
 use super::*;
 
 /// An event in a race worth announcing. `lane` counts from 0; times are
@@ -28,6 +30,12 @@ pub enum AnnouncementDto {
     ChaosCalled {
         #[schema(required = true)]
         lane: Option<usize>,
+        /// Every lane of a button that several lanes share, in order;
+        /// `lane` is the first of them. Missing for one of a single lane
+        /// or of none.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[schema(required = false)]
+        lanes: Vec<usize>,
     },
     /// The connection to the track controller broke, which paused the
     /// race.
@@ -214,4 +222,15 @@ pub enum AnnouncementDto {
     LaneGo {
         lane: usize,
     },
+}
+
+impl AnnouncementDto {
+    /// A chaos button or switch of `lanes` paused the race.
+    pub fn chaos_called(lanes: impl Into<Lanes>) -> AnnouncementDto {
+        let lanes = lanes.into();
+        AnnouncementDto::ChaosCalled {
+            lane: lanes.first(),
+            lanes: lanes.several(),
+        }
+    }
 }

@@ -1598,11 +1598,8 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
             lane,
             at_ms: at.as_millis(),
         },
-        TrackEvent::Chaos {
-            lane: Some(lane),
-            at,
-        } => LogItem::Chaos {
-            lane,
+        TrackEvent::Chaos { lanes, at } => LogItem::Chaos {
+            lane: lanes.first()?,
             at_ms: at.as_millis(),
         },
         TrackEvent::Sector { .. }
@@ -1612,7 +1609,6 @@ fn track_item(event: TrackEvent) -> Option<LogItem> {
         | TrackEvent::FalseStart { .. }
         | TrackEvent::RefuelEnter { .. }
         | TrackEvent::RefuelExit { .. }
-        | TrackEvent::Chaos { lane: None, .. }
         | TrackEvent::ChaosSwitch { .. }
         | TrackEvent::StartButton { .. }
         | TrackEvent::Ready { .. }

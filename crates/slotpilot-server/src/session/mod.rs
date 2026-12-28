@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 
-use slotpilot_cc::{Controller, Lights, TrackEvent};
+use slotpilot_cc::{Controller, Lanes, Lights, TrackEvent};
 
 use crate::connector::LinkStatus;
 use crate::devices::{DeviceGroup, DeviceId};
@@ -435,15 +435,15 @@ pub struct Session {
     /// stop-and-go served or replaced.
     penalty_seen: HashMap<PenaltyKey, PenaltyStatus>,
     /// Penalties the race profile gives at the next start, e.g. for a
-    /// false start: track lane, penalty and why.
-    pending_penalties: Vec<(usize, Penalty, PenaltySource)>,
+    /// false start.
+    pending_penalties: Vec<PendingPenalty>,
     /// The race clock when each correction of the run was made, by heat
     /// (in a race in heats) and id.
     correction_at: HashMap<PenaltyKey, u64>,
-    /// The chaos switches that are on, by device and lane (`None`: one
+    /// The chaos switches that are on, by device and lanes (none: one
     /// without a lane); as each device reported them since it connected.
     /// A lost device's stay on until it connects again.
-    chaos_switches: Vec<(DeviceId, Option<usize>)>,
+    chaos_switches: Vec<(DeviceId, Lanes)>,
     /// Whether a data import holds the session in setup.
     importing: bool,
     /// When the last pause began, which cut the track power.
@@ -494,6 +494,18 @@ struct ControlUnitFuel {
 /// A penalty of the run: the heat of a race in heats it belongs to, and
 /// its id there.
 type PenaltyKey = (Option<usize>, usize);
+
+/// A penalty the race profile gives at the next start.
+#[derive(Debug, Clone)]
+struct PendingPenalty {
+    /// The track lane whose driver gets it.
+    lane: usize,
+    penalty: Penalty,
+    source: PenaltySource,
+    /// For a chaos button that several lanes share: only for a lane
+    /// somebody drives on.
+    shared: bool,
+}
 
 /// What the race logic does not keep of a penalty.
 #[derive(Debug, Clone)]

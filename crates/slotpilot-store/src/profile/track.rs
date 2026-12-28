@@ -16,6 +16,7 @@ use crate::photos::Photo;
 use crate::roster_file::RosterPhoto;
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{BounceRule, FirstPass, LaneSettings, MAX_LANES, TrackSettings};
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 pub const TRACK_FORMAT: &str = "slotpilot.track";
@@ -367,6 +368,21 @@ impl TrackProfile {
     /// `None`.
     pub fn chaos_button(&self, lane: Option<usize>) -> Option<&TrackButton> {
         self.chaos_buttons().find(|button| button.lane == lane)
+    }
+
+    /// The lanes (from 0) that the chaos button or switch `button` belongs
+    /// to, in order: several where its input is listed for each of them,
+    /// none for one listed without a lane alone.
+    pub fn chaos_lanes(&self, button: &TrackButton) -> Vec<usize> {
+        let same = |other: &&TrackButton| {
+            other.device == button.device
+                && other.input == button.input
+                && other.active == button.active
+                && other.kind == button.kind
+        };
+        let shared = self.chaos_buttons().filter(same);
+        let lanes: BTreeSet<usize> = shared.filter_map(|other| other.lane).collect();
+        lanes.into_iter().collect()
     }
 
     /// The settings the race logic needs.

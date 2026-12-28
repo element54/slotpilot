@@ -3965,7 +3965,7 @@ pub(crate) mod tests {
         ));
         assert!(matches!(
             harness.until(|report| matches!(report, Report::Event(TrackEvent::Chaos { .. }))),
-            Report::Event(TrackEvent::Chaos { lane: None, .. })
+            Report::Event(TrackEvent::Chaos { lanes, .. }) if lanes.is_empty()
         ));
 
         // The simulator again.

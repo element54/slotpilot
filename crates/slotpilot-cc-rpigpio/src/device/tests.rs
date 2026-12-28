@@ -1,6 +1,6 @@
 use std::sync::MutexGuard;
 
-use slotpilot_cc::Drive;
+use slotpilot_cc::{Drive, Lanes};
 use slotpilot_cc_wiring::{
     ChaosButton, Input, LaneConfig, Output, RefuelInputs, SpeedTrapInputs, StartLightOutputs,
 };
@@ -183,7 +183,13 @@ fn a_chaos_button_reports_its_press_and_a_switch_both_ways() {
     bench.pi.set(6, false);
     bench.pi.advance(ms(30));
     let at = Timestamp::from_millis(10);
-    assert_eq!(bench.event(), TrackEvent::Chaos { lane: None, at });
+    assert_eq!(
+        bench.event(),
+        TrackEvent::Chaos {
+            lanes: Lanes::NONE,
+            at
+        }
+    );
     bench.pi.set(6, true);
     bench.quiet();
     bench.pi.set(13, false);
@@ -270,7 +276,10 @@ fn an_input_with_several_roles_reports_each() {
         [
             TrackEvent::RefuelExit { lane: 0, at },
             TrackEvent::Pass { lane: 0, at },
-            TrackEvent::Chaos { lane: None, at },
+            TrackEvent::Chaos {
+                lanes: Lanes::NONE,
+                at
+            },
         ]
     );
     bench.pi.advance(ms(1_100));

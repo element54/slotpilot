@@ -154,7 +154,10 @@ impl App {
         let chaos = action == slotpilot_store::ButtonAction::Chaos;
         if counting || state == RaceStatus::Running {
             if chaos {
-                let event = TrackEvent::Chaos { lane: None, at };
+                let event = TrackEvent::Chaos {
+                    lanes: Lanes::NONE,
+                    at,
+                };
                 let resume_due = {
                     let mut session = self.session();
                     let event = session.devices().race_event(device, event);

@@ -258,11 +258,13 @@ impl Session {
                 }
                 JournalEntry::Chaos {
                     lane,
+                    lanes,
                     at_ms,
                     device,
                 } => {
                     let at = Timestamp::from_millis(*at_ms);
-                    self.say_by(AnnouncementDto::ChaosCalled { lane: *lane }, at, *device);
+                    let lanes = Lanes::written(*lane, lanes);
+                    self.say_by(AnnouncementDto::chaos_called(lanes), at, *device);
                 }
                 JournalEntry::ConnectionLost { at_ms, device } => {
                     let at = Timestamp::from_millis(*at_ms);
@@ -336,6 +338,7 @@ impl Session {
                 JournalEntry::Logged {
                     kind,
                     lane,
+                    lanes,
                     device,
                     at_ms,
                     by,
@@ -347,7 +350,8 @@ impl Session {
                     }
                     let moment = self.acting_as(by.clone(), |s| s.log_moment(at));
                     let device = device.and_then(|id| self.result_device(id));
-                    self.log.note_device(*kind, *lane, device, &moment);
+                    let lanes = Lanes::written(*lane, lanes);
+                    self.log.note_device(*kind, lanes, device, &moment);
                 }
             }
         }

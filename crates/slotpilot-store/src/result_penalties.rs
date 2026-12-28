@@ -229,6 +229,7 @@ impl RaceResult {
             .map(|event| event.at_s)
             .fold(0.0, f64::max);
         self.events.push(ResultEvent {
+            lanes: Vec::new(),
             tires: None,
             kind,
             at_s,

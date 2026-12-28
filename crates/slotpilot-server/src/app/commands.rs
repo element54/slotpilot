@@ -135,10 +135,11 @@ impl App {
             }
             ClientMessage::SimChaos { lane } => {
                 // A switch in the track profile toggles: on, or off again.
-                let switch_on = self.session().chaos_switch_toggled(lane);
+                // An input that several lanes share is pressed for them all.
+                let (lanes, switch_on) = self.session().simulated_chaos(lane);
                 return match switch_on {
-                    Some(on) => self.sim.chaos_switch(lane, on),
-                    None => self.sim.chaos(lane),
+                    Some(on) => self.sim.chaos_switch(lanes, on),
+                    None => self.sim.chaos(lanes),
                 }
                 .map_err(sim_error);
             }

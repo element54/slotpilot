@@ -652,6 +652,78 @@ fn switching_the_last_chaos_switch_off_resumes_no_race_during_a_firmware_update(
     app.handle(r#"{"type":"resume"}"#, STAFF).unwrap();
 }
 
+/// One input of the relays' device is the chaos button of both lanes, from
+/// the wire to the saved result and its replay.
+#[test]
+fn a_chaos_button_of_two_lanes_is_one_chaos_with_a_penalty_for_each() {
+    use slotpilot_cc_cockpitxp::due::fake::IDLE;
+    let (app, _events, folder) = app();
+    let boards = spawn_fake_dues(&app);
+    let track = THREE_DUES_TRACK.replacen(
+        r#""lanes": ["#,
+        r#""buttons": [{"device": "relays", "input": 7, "active": "low",
+                                  "action": "chaos", "lane": 2},
+                     {"device": "relays", "input": 7, "active": "low",
+                                  "action": "chaos", "lane": 1}],
+        "lanes": ["#,
+        1,
+    );
+    assert_ne!(track, THREE_DUES_TRACK);
+    fs::write(folder.path().join("tracks/three.json"), track).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
+        .unwrap();
+    app.change_profiles(|dir, chosen| {
+        let mut races = dir.load().races.into_iter();
+        let mut race = races.find(|race| race.id == chosen.race).unwrap();
+        race.penalties.chaos = Some(slotpilot_core::Penalty::Time(Duration::from_secs(5)));
+        dir.update_race(&race).map(|_| chosen.clone())
+    })
+    .unwrap();
+    let board = boards_by_port(&boards, 3);
+    wait_for_status(&app, all_connected);
+    let mut updates = app.subscribe();
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    wait_for_snapshot(&app, |s| s["state"] == "running");
+    board["/dev/ttyACM1"]
+        .lock()
+        .unwrap()
+        .event(IDLE & !(1 << 6));
+    let paused = wait_for_snapshot(&app, |s| s["state"] == "paused");
+    let penalties = paused["penalties"].as_array().unwrap().iter();
+    let lanes: Vec<_> = penalties
+        .map(|penalty| (&penalty["lane"], &penalty["source"]))
+        .collect();
+    assert_eq!(
+        lanes,
+        [(&json!(0), &json!("chaos")), (&json!(1), &json!("chaos"))]
+    );
+    board["/dev/ttyACM1"].lock().unwrap().event(IDLE);
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+    let called = json!({"kind": "chaos_called", "lane": 0, "lanes": [0, 1]});
+    let announced = std::iter::from_fn(|| updates.try_recv().ok())
+        .map(|text| serde_json::from_str::<Value>(&text).unwrap())
+        .filter(|message| message["type"] == "announcements")
+        .flat_map(|message| message["events"].as_array().unwrap().clone())
+        .filter(|event| event["kind"] == "chaos_called");
+    assert_eq!(announced.collect::<Vec<_>>(), [called]);
+    let saved = app.roster().db().results().unwrap();
+    let chaos: Vec<_> = saved[0]
+        .result
+        .events
+        .iter()
+        .filter(|event| event.kind == slotpilot_store::ResultEventKind::Chaos)
+        .map(|event| (event.lane, event.lanes.clone()))
+        .collect();
+    assert_eq!(chaos, [(Some(1), vec![1, 2])]);
+    let known = crate::replay::Known::default();
+    let replay = crate::replay::Replay::new(&saved[0], &saved, known).unwrap();
+    let cues = replay.cues(0, replay.length_ms());
+    let called = crate::protocol::AnnouncementDto::chaos_called([0, 1]);
+    assert_eq!(cues.iter().filter(|cue| **cue == called).count(), 1);
+    app.links().stop();
+}
+
 #[test]
 fn a_chaos_switch_on_while_its_device_is_renamed_can_be_switched_off() {
     use slotpilot_cc_cockpitxp::due::fake::IDLE;

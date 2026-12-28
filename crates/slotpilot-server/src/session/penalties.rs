@@ -417,11 +417,64 @@ impl Session {
     /// Gives the penalties the race profile holds for the run that just
     /// started (e.g. for a false start) at `at`.
     pub(super) fn give_pending_penalties(&mut self, at: Timestamp) {
-        for (lane, penalty, source) in std::mem::take(&mut self.pending_penalties) {
-            if let Some(row) = self.row_of_lane(lane) {
-                let _ = self.penalize(row, None, penalty, None, source, at);
+        for pending in std::mem::take(&mut self.pending_penalties) {
+            if pending.shared && self.is_left_out(pending.lane) {
+                continue;
+            }
+            if let Some(row) = self.row_of_lane(pending.lane) {
+                let _ = self.penalize(row, None, pending.penalty, None, pending.source, at);
             }
         }
+    }
+
+    /// Gives `penalty` for a chaos button of `lanes` pressed at `at`, once
+    /// to each lane; `running`: while the run ran, not during a countdown.
+    ///
+    /// A button of one lane costs whoever has that lane next, if nobody
+    /// drives on it. One that several share costs only those who drive:
+    /// the others had no part in it, and most are never at the track then.
+    pub(super) fn penalize_chaos(
+        &mut self,
+        lanes: Lanes,
+        penalty: Penalty,
+        running: bool,
+        at: Timestamp,
+    ) {
+        let shared = lanes.len() > 1;
+        // The next heat of a race in heats, not the one driven before.
+        let before_heat = matches!(
+            &self.heat,
+            Some(Heat::Meeting { meeting, .. }) if meeting.heat_race().is_none()
+        );
+        let at_once = self.heat.is_some() && self.run.is_some() && !before_heat;
+        // All before the first: a penalty may end the run, and then others
+        // drive on the lanes.
+        let rows: Vec<_> = lanes
+            .iter()
+            .map(|lane| (lane, self.row_of_lane(lane).filter(|_| at_once)))
+            .collect();
+        for (lane, row) in rows {
+            match row {
+                Some(_) if shared && self.is_left_out(lane) => {}
+                Some(row) => {
+                    let _ = self.penalize(row, None, penalty, None, PenaltySource::Chaos, at);
+                }
+                None if shared && running => {}
+                // During the countdown before a start: at the start.
+                None => self.pending_penalties.push(PendingPenalty {
+                    lane,
+                    penalty,
+                    source: PenaltySource::Chaos,
+                    shared,
+                }),
+            }
+        }
+    }
+
+    /// Whether nobody drives on track lane `lane` in the race under way,
+    /// though others do on theirs.
+    fn is_left_out(&self, lane: usize) -> bool {
+        matches!(&self.heat, Some(Heat::Race { race, .. }) if race.left_out(lane))
     }
 
     /// The standings row of whoever drives on track lane `lane` now: the

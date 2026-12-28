@@ -1653,6 +1653,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ],
         events: vec![
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::DrivingShareShort,
                 at_s: 300.0,
@@ -1672,6 +1673,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Chaos,
                 at_s: 3.2,
@@ -1694,6 +1696,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Countdown,
                 at_s: -5.9,
@@ -1716,6 +1719,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 }),
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Pass,
                 at_s: 4.1,
@@ -1735,6 +1739,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Finished,
                 at_s: 8.1,
@@ -1754,6 +1759,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Refuel,
                 at_s: 9.5,
@@ -1773,6 +1779,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Pass,
                 at_s: 1.2,
@@ -1792,6 +1799,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::LaneGreen,
                 at_s: 2.5,
@@ -1811,6 +1819,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Reaction,
                 at_s: 0.312,
@@ -1991,6 +2000,13 @@ fn written_results_match_the_schema() {
     check(&result);
     result.kind = slotpilot_store::ResultKind::Race;
     result.mini = true;
+    // A chaos button that two lanes share.
+    let mut shared = result.events[1].clone();
+    assert_eq!(shared.kind, slotpilot_store::ResultEventKind::Chaos);
+    shared.lane = Some(1);
+    shared.lanes = vec![1, 2];
+    result.events.push(shared);
+    check(&result);
     let mut record = result.events[0].clone();
     record.kind = slotpilot_store::ResultEventKind::TrackRecord;
     record.time_s = Some(3.95);

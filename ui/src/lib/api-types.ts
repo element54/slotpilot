@@ -5641,6 +5641,12 @@ export interface components {
           /** @enum {string} */
           kind: 'chaos_called';
           lane: number | null;
+          /**
+           * @description Every lane of a button that several lanes share, in order;
+           *     `lane` is the first of them. Missing for one of a single lane
+           *     or of none.
+           */
+          lanes?: number[];
         }
       | {
           /** @enum {string} */
@@ -12957,6 +12963,8 @@ export interface components {
         | 'lane_green';
       /** @description Counting from 1; null for an event of the whole race. */
       lane: number | null;
+      /** @description Only for chaos and chaos_off, of a chaos button or switch that several lanes share: all of them, counting from 1, in order; lane is the first. Missing for one of a single lane or of none. */
+      lanes?: number[];
       /** @description The lap it belongs to, counting from 1: for a lane's event the lane's laps so far (the lap under way for its final lap and a false start); for a pause and the end of the time the lap under way of the leader. */
       lap: number;
       /**

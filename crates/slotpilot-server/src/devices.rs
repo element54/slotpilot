@@ -328,12 +328,12 @@ fn map_times(event: TrackEvent, map: impl Fn(Timestamp) -> Timestamp) -> TrackEv
         },
         E::RefuelEnter { lane, at } => E::RefuelEnter { lane, at: map(at) },
         E::RefuelExit { lane, at } => E::RefuelExit { lane, at: map(at) },
-        E::Chaos { lane, at } => E::Chaos { lane, at: map(at) },
+        E::Chaos { lanes, at } => E::Chaos { lanes, at: map(at) },
         E::StartLights { red, at } => E::StartLights { red, at: map(at) },
         E::LightsOut { at } => E::LightsOut { at: map(at) },
         E::FalseStart { lane, at } => E::FalseStart { lane, at: map(at) },
-        E::ChaosSwitch { lane, on, at } => E::ChaosSwitch {
-            lane,
+        E::ChaosSwitch { lanes, on, at } => E::ChaosSwitch {
+            lanes,
             on,
             at: map(at),
         },
@@ -689,7 +689,7 @@ impl DeviceGroup {
 mod tests {
     use std::sync::Mutex;
 
-    use slotpilot_cc::{ClockSample, ControllerInfo};
+    use slotpilot_cc::{ClockSample, ControllerInfo, Lanes};
     use slotpilot_core::LightType;
 
     use super::*;
@@ -1118,9 +1118,15 @@ mod tests {
         let pass = TrackEvent::Pass { lane: 0, at };
         assert_eq!(group.race_event(&main_id(), pass), pass);
         assert_eq!(
-            group.race_event(&other(), TrackEvent::Chaos { lane: None, at }),
+            group.race_event(
+                &other(),
+                TrackEvent::Chaos {
+                    lanes: Lanes::NONE,
+                    at
+                }
+            ),
             TrackEvent::Chaos {
-                lane: None,
+                lanes: Lanes::NONE,
                 at: Timestamp::from_millis(2_000)
             }
         );
@@ -1264,13 +1270,13 @@ mod tests {
         group.attach(other(), lights.clone());
         assert_eq!(group.clock(&other()), (DeviceClock::Syncing, None));
         let chaos = TrackEvent::Chaos {
-            lane: None,
+            lanes: Lanes::NONE,
             at: Timestamp::from_millis(9_000),
         };
         assert_eq!(
             group.race_event(&other(), chaos),
             TrackEvent::Chaos {
-                lane: None,
+                lanes: Lanes::NONE,
                 at: Timestamp::from_millis(2_000)
             }
         );

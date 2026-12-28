@@ -12,7 +12,7 @@ fn a_chaos_button_pauses_and_names_its_lane() {
     assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
     let events = setup.session.take_announcements();
     assert!(
-        events.contains(&AnnouncementDto::ChaosCalled { lane: Some(1) }),
+        events.contains(&AnnouncementDto::chaos_called(1)),
         "{events:?}"
     );
     // Journaled as the pause it is.
@@ -87,13 +87,13 @@ fn a_chaos_button_without_a_lane_pauses_too() {
         setup
             .session
             .take_announcements()
-            .contains(&AnnouncementDto::ChaosCalled { lane: None })
+            .contains(&AnnouncementDto::chaos_called(None))
     );
 }
 
-fn switch(setup: &mut Setup, lane: impl Into<Option<usize>>, on: bool, millis: u64) {
+fn switch(setup: &mut Setup, lanes: impl Into<Lanes>, on: bool, millis: u64) {
     setup.at(millis);
-    setup.sim.chaos_switch(lane.into(), on).unwrap();
+    setup.sim.chaos_switch(lanes, on).unwrap();
     let event = setup.events.try_recv().unwrap();
     setup.session.track_event(event);
     // As the service does, with every device ready.
@@ -115,7 +115,7 @@ fn chaos_switches_pause_until_the_last_is_off() {
         setup
             .session
             .take_announcements()
-            .contains(&AnnouncementDto::ChaosCalled { lane: Some(1) })
+            .contains(&AnnouncementDto::chaos_called(1))
     );
     switch(&mut setup, None, true, 3_500);
     // Race control cannot resume while one is on.
@@ -298,7 +298,7 @@ fn a_chaos_button_calls_the_start_lights_off() {
         setup
             .session
             .take_announcements()
-            .contains(&AnnouncementDto::ChaosCalled { lane: Some(0) })
+            .contains(&AnnouncementDto::chaos_called(0))
     );
 }
 
@@ -350,7 +350,7 @@ fn two_devices(on_failure: OnFailure) -> (Setup, DeviceId, Simulator) {
 fn device_switch(
     setup: &mut Setup,
     device: DeviceId,
-    lane: impl Into<Option<usize>>,
+    lanes: impl Into<Lanes>,
     on: bool,
     millis: u64,
 ) {
@@ -358,7 +358,7 @@ fn device_switch(
     setup.session.device_event(
         &device,
         TrackEvent::ChaosSwitch {
-            lane: lane.into(),
+            lanes: lanes.into(),
             on,
             at: Timestamp::from_millis(millis),
         },
@@ -389,6 +389,7 @@ fn a_lost_warning_device_is_logged_without_a_pause() {
     assert!(journal.contains(&JournalEntry::Logged {
         kind: ResultEventKind::ConnectionLost,
         lane: None,
+        lanes: Vec::new(),
         device: Some(relays),
         at_ms: 3_000,
         by: None,
@@ -429,6 +430,7 @@ fn an_interrupted_device_is_logged_and_the_run_goes_on() {
     assert!(journal.contains(&JournalEntry::Logged {
         kind: ResultEventKind::ConnectionInterrupted,
         lane: None,
+        lanes: Vec::new(),
         device: Some(relays),
         at_ms: 3_000,
         by: None,

@@ -258,12 +258,16 @@
 //! `slotpilot-server`); a new kind of controller is added there and in the
 //! track profile format.
 
+mod lanes;
+
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slotpilot_core::Timestamp;
 pub use slotpilot_core::start_lights::{Lamps, LightType};
+
+pub use lanes::Lanes;
 
 /// Something that happened on the track, as reported by the controller,
 /// stamped with the time it happened on the controller's clock.
@@ -298,11 +302,12 @@ pub enum TrackEvent {
     /// The car of `lane` left its refuel point: its refuel sensor is free
     /// again, or it passed the exit of its refuel zone.
     RefuelExit { lane: usize, at: Timestamp },
-    /// A chaos button was pressed: the driver of `lane` calls a stop, or
-    /// someone without a lane (`None`), e.g. a marshal or race control.
-    /// The service pauses what runs. Report one event per press, not one
-    /// per moment the button is held.
-    Chaos { lane: Option<usize>, at: Timestamp },
+    /// A chaos button was pressed: a driver calls a stop, or someone
+    /// without a lane (`lanes` empty), e.g. a marshal or race control.
+    /// `lanes` are all the lanes the button belongs to, usually one. The
+    /// service pauses what runs. Report one event per press, not one per
+    /// lane nor per moment the button is held.
+    Chaos { lanes: Lanes, at: Timestamp },
     /// The controller's own start lights (feature `own_start_lights`)
     /// show `red` red lights, counting from 1 as they come on.
     StartLights { red: u8, at: Timestamp },
@@ -313,13 +318,13 @@ pub enum TrackEvent {
     /// say which car it was (a Control Unit).
     FalseStart { lane: Option<usize>, at: Timestamp },
     /// A chaos switch was switched on (`on`) or off again: the one of
-    /// `lane`, or one without a lane (`None`). While one is on, the
-    /// service pauses what runs and lets nothing start or resume;
+    /// `lanes`, usually one, or one without a lane (empty). While one is
+    /// on, the service pauses what runs and lets nothing start or resume;
     /// switching the last one off resumes if a switch made the pause.
-    /// Report one event per change, and every switch that is on when the
-    /// connection is made.
+    /// Report one event per change, not one per lane, and every switch
+    /// that is on when the connection is made.
     ChaosSwitch {
-        lane: Option<usize>,
+        lanes: Lanes,
         on: bool,
         at: Timestamp,
     },
@@ -420,9 +425,10 @@ impl TrackEvent {
         }
     }
 
-    /// The lane it concerns; `None` for a chaos input without a lane, a
-    /// false start of a car not told, a start button, a key of the
-    /// controller, the start lights and the fuel mode.
+    /// The lane it concerns, the first of a chaos input's; `None` for a
+    /// chaos input without a lane, a false start of a car not told, a
+    /// start button, a key of the controller, the start lights and the
+    /// fuel mode.
     pub fn lane(self) -> Option<usize> {
         match self {
             TrackEvent::Pass { lane, .. }
@@ -434,9 +440,10 @@ impl TrackEvent {
             | TrackEvent::Fuel { lane, .. }
             | TrackEvent::PitLane { lane, .. }
             | TrackEvent::Ready { lane, .. } => Some(lane),
-            TrackEvent::Chaos { lane, .. }
-            | TrackEvent::ChaosSwitch { lane, .. }
-            | TrackEvent::FalseStart { lane, .. } => lane,
+            TrackEvent::Chaos { lanes, .. } | TrackEvent::ChaosSwitch { lanes, .. } => {
+                lanes.first()
+            }
+            TrackEvent::FalseStart { lane, .. } => lane,
             TrackEvent::StartLights { .. }
             | TrackEvent::LightsOut { .. }
             | TrackEvent::StartButton { .. }

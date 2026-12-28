@@ -16,6 +16,7 @@ const FROM: &str = "2026-10-01T18:00:00Z";
 
 fn event(kind: Event, at_s: f64, lane: Option<usize>) -> ResultEvent {
     ResultEvent {
+        lanes: Vec::new(),
         kind,
         at_s,
         lap: 1,

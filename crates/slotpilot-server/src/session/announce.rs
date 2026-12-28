@@ -84,26 +84,28 @@ impl Session {
         at: Timestamp,
         journaled: bool,
     ) {
-        self.log_device_event(kind, lane, None, at, journaled);
+        self.log_device_event(kind, lane.into(), None, at, journaled);
     }
 
-    /// Logs `kind` as [`Self::log_event`] does, about device `device` of
-    /// the track profile if any.
+    /// Logs `kind` as [`Self::log_event`] does, on `lanes` if any (several
+    /// for a chaos switch they share) and about device `device` of the
+    /// track profile if any.
     pub(super) fn log_device_event(
         &mut self,
         kind: ResultEventKind,
-        lane: Option<usize>,
+        lanes: Lanes,
         device: Option<DeviceId>,
         at: Timestamp,
         journaled: bool,
     ) {
         let moment = self.log_moment(at);
         let named = device.and_then(|id| self.result_device(id));
-        self.log.note_device(kind, lane, named, &moment);
+        self.log.note_device(kind, lanes, named, &moment);
         if self.run.is_none() || journaled {
             self.journal_or_hold(JournalEntry::Logged {
                 kind,
-                lane,
+                lane: lanes.first(),
+                lanes: lanes.several(),
                 device,
                 at_ms: at.as_millis(),
                 by: self.giver().filter(|_| kind.is_command()),

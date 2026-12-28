@@ -830,7 +830,7 @@ A replay of the journal rebuilds it.
 
 ### Results and UI
 
-- Saved results carry it in the optional `events` field (old results have none; `pass` only on passes); `GET /api/results/{id}/events.csv` exports it.
+- Saved results carry it in the optional `events` field (old results have none; `pass` only on passes); `GET /api/results/{id}/events.csv` exports it, with the lanes of a shared chaos button in one cell (`1, 2`) and their drivers (`Anna / Ben`).
 - The analysis lists only the race events (`isRaceEvent` in `ui/src/lib/analysis.ts`).
 - The log page (`/log`, `?result=<id>` for a saved one; `ui/src/EventLogPage.svelte`, `ui/src/lib/eventLog.ts`) shows it all, filtered by group and lane.
 - The printed result lists it without the passes.
@@ -1104,25 +1104,32 @@ Apart from it, `Controller::set_drive` gets what the cars should do, for control
 
 ### Chaos buttons
 
-A chaos button is an entry of the track profile's `buttons` with `action` `chaos` ([profiles.md](profiles.md#buttons)), with a lane or without. Pressed, it is the track event `TrackEvent::Chaos { lane }` (`lane` is `None` for a button that belongs to no lane).
+A chaos button is an entry of the track profile's `buttons` with `action` `chaos` ([profiles.md](profiles.md#buttons)), with a lane or without. Pressed, it is the track event `TrackEvent::Chaos { lanes }`. `lanes` is a `Lanes` (`slotpilot-cc`), a small set: usually one lane, empty for a button that belongs to no lane, several for a button that lanes share.
 
-While something runs or counts down, the session pauses it as race control would (journaled as that pause) and announces `chaos_called` with the lane, if any.
+While something runs or counts down, the session pauses it as race control would (journaled as that pause) and announces `chaos_called` with the lanes, if any.
+
+**A button that lanes share** is one input listed for each of them ([Inputs with several purposes](controllers.md#inputs-with-several-purposes)). A press of it is one chaos:
+
+- one pause, one `chaos_called`, one `chaos` event and one `Chaos` journal entry, so nothing that counts interruptions counts more than one;
+- each of them has the first lane in `lane`, as for one lane, and all in `lanes`, which is left out for one lane or none: such files and messages look as they did in versions without shared buttons. In the saved result both count from 1;
+- the chaos penalty goes to each lane somebody drives on ([Penalties](#penalties)). A lane without a driver in a race, and one nobody drives on in a qualifying one at a time, gets none;
+- a lane the track profile lacks is left out (`Session::known_lanes`); with none left, the press is ignored.
 
 ### Chaos switches
 
 Each chaos entry of the track profile's `buttons` is a button or a switch (`TrackButton::kind`, `ButtonKind`, default `button`).
 
-A switch is the track event `TrackEvent::ChaosSwitch { lane, on }`:
+A switch is the track event `TrackEvent::ChaosSwitch { lanes, on }`, `lanes` as for a button:
 
 - reported on and off;
 - on connecting, reported for every switch already on (the Cockpit-XP tracker reports them at its first sample; the connector maps `ChaosButton::switch`).
 
 What the session does:
 
-- The session keeps the switches that are on (`chaos_switches`, by device, a device's cleared when it connects again, in the snapshot too).
+- The session keeps the switches that are on (`chaos_switches`, by device, a device's cleared when it connects again, in the snapshot too: there a switch that lanes share has an entry for each of them).
 - Switching one on pauses as a button does.
 - While any is on, start and resume are refused (`chaos_switch_on`) and the track power is off.
-- Switching one off is logged as `chaos_off`. Switching the last one off, if a switch made the pause, makes a resume due (`Session::take_resume_due`); the session does not resume by itself, since it does not know the devices.
+- Switching one off is logged as `chaos_off`, once with all its lanes for one that lanes share. Switching the last one off, if a switch made the pause, makes a resume due (`Session::take_resume_due`); the session does not resume by itself, since it does not know the devices.
 - `App::track_event` takes it and resumes through `App::resume_after_chaos_switches` with the checks of race control's `resume`: not while a firmware update runs or a needed device is missing or matching its clock (`devices_ready`). The resume is then as race control's (start lights included) and journaled as a command. Otherwise the race stays paused, the service logs why, and race control resumes once it can (its resume button says what holds it back).
 - The replay never touches the switches.
 
@@ -1158,7 +1165,7 @@ Nothing of it is journaled: it is state before a start only, and the start itsel
 
 - The simulator presses a lane's ready button with `sim_ready` (`lane`; the bottom row of letters from **Z** in race control, by position).
 - The simulator presses a start button with `sim_start_button` (**S** in race control; `button` counts the profile's start buttons on the simulator, a button of the simulator's own without one).
-- The simulator presses a chaos button with `sim_chaos` (**Shift** + the lane's digit in race control, **Shift** + **0** for one without a lane; a switch in the track profile, the first chaos entry of that lane or of none (`TrackProfile::chaos_button`), toggles on and off).
+- The simulator presses a chaos button with `sim_chaos` (**Shift** + the lane's digit in race control, **Shift** + **0** for one without a lane; a switch in the track profile, the first chaos entry of that lane or of none (`TrackProfile::chaos_button`), toggles on and off). An input that lanes share is pressed for all of them (`TrackProfile::chaos_lanes`).
 - It holds a car at its refuel point with `sim_refuel_enter` and `sim_refuel_exit` (**Alt** + the digit).
 
 The snapshot's track lanes say where each refuels (`refuel`), so the cockpit and phone views tell where to refuel and do not ask to on a lane that does not.
@@ -1291,7 +1298,7 @@ It:
 - announces `penalty` and `stop_and_go_served`;
 - asks to save a result again (`save_or_replace_result` replaces the run's earlier one of the same kind and heat).
 
-A false start's penalty waits until lights out; a lane's chaos button gives one at once, but during the countdown before a start (also between heats) it waits for that start as well (`pending_penalties`). What waits goes with the run when it is thrown away, restarted or over, and so with a run left by `back_to_setup` (cleared in `execute`): the next start begins another run, whose first heat may seat someone else on that lane. Only a start from setup that was called off keeps them for the next try, and changing the choices in setup forgets them.
+A false start's penalty waits until lights out; a lane's chaos button gives one at once (one that lanes share to each of them, `Session::penalize_chaos`), but during the countdown before a start (also between heats) it waits for that start as well (`pending_penalties`). What waits goes with the run when it is thrown away, restarted or over, and so with a run left by `back_to_setup` (cleared in `execute`): the next start begins another run, whose first heat may seat someone else on that lane. Only a start from setup that was called off keeps them for the next try, and changing the choices in setup forgets them.
 
 ### Snapshot
 

@@ -532,7 +532,7 @@ mod tests {
     use super::*;
     use crate::PowerError;
     use fake::{FakeBox, FakeBoxState, IDLE, TICKS_PER_POLL};
-    use slotpilot_cc::{Controller, Lights};
+    use slotpilot_cc::{Controller, Lanes, Lights};
     use slotpilot_cc_wiring::{
         ChaosButton, Input, LaneConfig, Level, Output, StartLightOutputs, Tap, Traffic,
     };
@@ -967,11 +967,11 @@ mod tests {
         let events = &usb_box.connection.events;
         assert!(matches!(
             events.recv_timeout(WAIT),
-            Ok(TrackEvent::Chaos { lane: Some(1), .. })
+            Ok(TrackEvent::Chaos { lanes, .. }) if lanes == Lanes::from(1)
         ));
         assert!(matches!(
             events.recv_timeout(WAIT),
-            Ok(TrackEvent::Chaos { lane: None, .. })
+            Ok(TrackEvent::Chaos { lanes, .. }) if lanes.is_empty()
         ));
     }
 
@@ -1004,16 +1004,15 @@ mod tests {
         let next = || events.recv_timeout(WAIT).unwrap();
         assert!(matches!(next(), TrackEvent::RefuelExit { lane: 0, .. }));
         assert!(matches!(next(), TrackEvent::Pass { lane: 0, .. }));
-        // The buttons count once held long enough.
-        let mut chaos = Vec::new();
-        while chaos.len() < 2 {
+        // The button counts once held long enough, once for both lanes.
+        let chaos = loop {
             match next() {
-                TrackEvent::Chaos { lane, .. } => chaos.push(lane),
+                TrackEvent::Chaos { lanes, .. } => break lanes,
                 TrackEvent::Leave { lane: 0, .. } => {}
                 other => panic!("not expected: {other:?}"),
             }
-        }
-        assert_eq!(chaos, [Some(0), Some(1)]);
+        };
+        assert_eq!(chaos, Lanes::from([0, 1]));
     }
 
     /// Ticks an input is held long enough to count: 40 ms.

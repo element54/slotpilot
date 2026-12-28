@@ -289,6 +289,8 @@ Reload the displays that were open during the update. Until then they go on spea
 
 ### Programs that use the API
 
+Programs that read chaos events find all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
+
 Programs that talk to SlotPilot's [API](../reference/api.md) may need changes if they deal with speech:
 
 - **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors; its `seconds` are 0 while the service tries an entry again.

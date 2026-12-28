@@ -895,6 +895,36 @@ mod tests {
     }
 
     #[test]
+    fn a_chaos_input_listed_for_several_lanes_is_one_button_of_them_all() {
+        let mut value = wired_track_json();
+        let chaos = |input: u8, active: &str, kind: &str, lane: Option<usize>| {
+            let mut button = json!({"device": "main", "input": input, "active": active,
+                "kind": kind, "action": "chaos"});
+            if let Some(lane) = lane {
+                button["lane"] = json!(lane);
+            }
+            button
+        };
+        value["buttons"] = json!([
+            chaos(5, "low", "button", Some(2)),
+            chaos(5, "low", "button", None),
+            chaos(5, "low", "button", Some(1)),
+            chaos(5, "high", "button", Some(2)),
+            chaos(5, "low", "switch", Some(1)),
+            chaos(6, "low", "button", None),
+        ]);
+        let profile = track(value).unwrap();
+        let lanes: Vec<_> = profile
+            .chaos_buttons()
+            .map(|button| profile.chaos_lanes(button))
+            .collect();
+        assert_eq!(
+            lanes,
+            [vec![0, 1], vec![0, 1], vec![0, 1], vec![1], vec![0], vec![]]
+        );
+    }
+
+    #[test]
     fn a_lanes_chaos_button_names_its_lane() {
         let profile = track(wired_track_json()).unwrap();
         assert_eq!(

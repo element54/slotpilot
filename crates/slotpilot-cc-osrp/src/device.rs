@@ -2099,7 +2099,7 @@ mod tests {
         assert_eq!(state(&fake).outputs.get(&5), Some(&Level::Low));
         assert!(matches!(
             pressed(&osrp),
-            TrackEvent::Chaos { lane: None, .. }
+            TrackEvent::Chaos { lanes, .. } if lanes.is_empty()
         ));
         // The host knows the relay is off and switches it on again once
         // the button is released.

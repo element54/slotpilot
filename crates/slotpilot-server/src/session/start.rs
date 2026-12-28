@@ -394,10 +394,14 @@ impl Session {
         // Only before a start, and once per lane.
         if let Some(penalty) = false_start_penalty
             && countdown.command == Command::Start
-            && !self.pending_penalties.iter().any(|(l, _, _)| *l == lane)
+            && !self.pending_penalties.iter().any(|p| p.lane == lane)
         {
-            self.pending_penalties
-                .push((lane, penalty, PenaltySource::FalseStart));
+            self.pending_penalties.push(PendingPenalty {
+                lane,
+                penalty,
+                source: PenaltySource::FalseStart,
+                shared: false,
+            });
         }
         match rule {
             FalseStart::Abort => {

@@ -782,6 +782,13 @@
           "minimum": 1,
           "maximum": 16
         },
+        "lanes": {
+          "description": "Only for chaos and chaos_off, of a chaos button or switch that several lanes share: all of them, counting from 1, in order; lane is the first. Missing for one of a single lane or of none.",
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1, "maximum": 16 },
+          "minItems": 2,
+          "uniqueItems": true
+        },
         "time_s": {
           "description": "The lap time of a personal best or fastest lap, the time of a sector, or a reaction time; null otherwise.",
           "$ref": "#/$defs/optionalSeconds"

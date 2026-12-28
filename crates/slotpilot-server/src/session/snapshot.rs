@@ -224,7 +224,14 @@ impl Session {
                 },
             ready: self.ready_dto(),
             chaos_switches: {
-                let mut on: Vec<_> = self.chaos_switches.iter().map(|&(_, lane)| lane).collect();
+                // One that several lanes share shows for each of them.
+                let mut on: Vec<Option<usize>> = Vec::new();
+                for (_, lanes) in &self.chaos_switches {
+                    on.extend(lanes.iter().map(Some));
+                    if lanes.is_empty() {
+                        on.push(None);
+                    }
+                }
                 on.sort();
                 on.dedup();
                 on

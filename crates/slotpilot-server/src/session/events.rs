@@ -16,20 +16,24 @@ impl Session {
     /// time is on the main device's clock.
     pub fn device_event(&mut self, device: &DeviceId, event: TrackEvent) {
         let device = *device;
+        if let TrackEvent::Chaos { lanes, .. } = event {
+            if let Some(lanes) = self.known_lanes(lanes) {
+                self.chaos_button(lanes, device);
+            }
+            return;
+        }
+        if let TrackEvent::ChaosSwitch { lanes, on, .. } = event {
+            if let Some(lanes) = self.known_lanes(lanes) {
+                self.chaos_switch(device, lanes, on);
+            }
+            return;
+        }
         // E.g. a pace car on a digital system, or a lane wired but left
         // out of the track profile.
         if event
             .lane()
             .is_some_and(|lane| lane >= self.track.lanes.len())
         {
-            return;
-        }
-        if let TrackEvent::Chaos { lane, .. } = event {
-            self.chaos_button(lane, device);
-            return;
-        }
-        if let TrackEvent::ChaosSwitch { lane, on, .. } = event {
-            self.chaos_switch(device, lane, on);
             return;
         }
         let event = match event {
@@ -158,6 +162,13 @@ impl Session {
             });
         }
         self.apply_event(event, Some(device));
+    }
+
+    /// Those of a chaos input's `lanes` that the track profile has; `None`
+    /// if it has none of them, so that the input is ignored.
+    fn known_lanes(&self, lanes: Lanes) -> Option<Lanes> {
+        let known = lanes.of_track(self.track.lanes.len());
+        (lanes.is_empty() || !known.is_empty()).then_some(known)
     }
 
     /// Who drives on track lane `lane` in the run under way, for sector

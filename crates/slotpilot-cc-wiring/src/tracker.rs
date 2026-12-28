@@ -7,14 +7,34 @@
 
 use std::time::Duration;
 
-use slotpilot_cc::TrackEvent;
+use slotpilot_cc::{Lanes, TrackEvent};
 use slotpilot_core::Timestamp;
 
 use crate::clock::ControllerClock;
+use crate::config::{
+    ChaosButton, Input, Inputs, ReadyButton, RefuelInputs, SpeedTrapInputs, WiringConfig,
+};
+
+/// The lanes of chaos button `button` of `config`, and whether it is a
+/// switch. An input listed for several lanes is one button of them all: of
+/// its entries of one kind, which change together, only the first gives the
+/// lanes (none if it is listed without a lane alone), the others `None`, so
+/// that a press is one event.
+fn chaos_input(config: &WiringConfig, button: usize) -> Option<(Lanes, bool)> {
+    let buttons = &config.chaos_buttons;
+    let own = buttons.get(button)?;
+    let same = |other: &ChaosButton| other.input == own.input && other.switch == own.switch;
+    if buttons[..button].iter().any(same) {
+        return None;
+    }
+    let shared = buttons.iter().filter(|other| same(other));
+    Some((shared.filter_map(|other| other.lane).collect(), own.switch))
+}
+
 /// The track event that `event` is for the service, if any: passes, freed
 /// sensors, timing points, speed traps, refuel points, chaos buttons and
 /// switches and ready buttons as `config` wires them, and start buttons
-/// held.
+/// held. A chaos input of several lanes gives one event with them all.
 pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEvent> {
     match event {
         InputEvent::Pass { lane, at } => Some(TrackEvent::Pass { lane, at }),
@@ -29,26 +49,20 @@ pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEven
         }
         InputEvent::RefuelEnter { lane, at } => Some(TrackEvent::RefuelEnter { lane, at }),
         InputEvent::RefuelExit { lane, at } => Some(TrackEvent::RefuelExit { lane, at }),
-        InputEvent::ChaosPressed { button, at } => config.chaos_buttons.get(button).map(|button| {
-            if button.switch {
-                TrackEvent::ChaosSwitch {
-                    lane: button.lane,
-                    on: true,
-                    at,
+        InputEvent::ChaosPressed { button, at } => {
+            chaos_input(config, button).map(|(lanes, switch)| {
+                if switch {
+                    let on = true;
+                    TrackEvent::ChaosSwitch { lanes, on, at }
+                } else {
+                    TrackEvent::Chaos { lanes, at }
                 }
-            } else {
-                TrackEvent::Chaos {
-                    lane: button.lane,
-                    at,
-                }
-            }
-        }),
-        InputEvent::ChaosReleased { button, at } => config
-            .chaos_buttons
-            .get(button)
-            .filter(|button| button.switch)
-            .map(|button| TrackEvent::ChaosSwitch {
-                lane: button.lane,
+            })
+        }
+        InputEvent::ChaosReleased { button, at } => chaos_input(config, button)
+            .filter(|(_, switch)| *switch)
+            .map(|(lanes, _)| TrackEvent::ChaosSwitch {
+                lanes,
                 on: false,
                 at,
             }),
@@ -65,10 +79,6 @@ pub fn track_event(event: InputEvent, config: &WiringConfig) -> Option<TrackEven
         _ => None,
     }
 }
-
-#[cfg(test)]
-use crate::config::ChaosButton;
-use crate::config::{Input, Inputs, ReadyButton, RefuelInputs, SpeedTrapInputs, WiringConfig};
 
 /// One report of a controller's inputs, on its own clock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1534,17 +1544,131 @@ mod tests {
         config.chaos_buttons = vec![chaos(0), chaos(1)];
         let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
         tracker.sample(&record(0, 100, IDLE));
-        let events = tracker.sample(&record(1, 400, IDLE & !0b1_0000));
-        let events: Vec<_> = events
-            .into_iter()
-            .filter_map(|event| track_event(event, &config))
-            .collect();
         assert_eq!(
-            events,
-            [0, 1].map(|lane| TrackEvent::Chaos {
-                lane: Some(lane),
+            track_events(&mut tracker, &config, &record(1, 400, IDLE & !0b1_0000)),
+            [TrackEvent::Chaos {
+                lanes: Lanes::from([0, 1]),
                 at: ms(400)
+            }]
+        );
+    }
+
+    /// What the service hears of `sample`.
+    fn track_events(
+        tracker: &mut Tracker,
+        config: &WiringConfig,
+        sample: &Sample,
+    ) -> Vec<TrackEvent> {
+        let events = tracker.sample(sample).into_iter();
+        events
+            .filter_map(|event| track_event(event, config))
+            .collect()
+    }
+
+    /// Three lanes on inputs 1 to 3 with these chaos entries: input, lane
+    /// and whether it is a switch.
+    fn with_chaos(entries: &[(Input, Option<usize>, bool)]) -> WiringConfig {
+        let lanes = [1, 2, 3].map(|input| LaneConfig::new(low(input), None));
+        let mut config = WiringConfig::new(lanes.to_vec());
+        config.chaos_buttons = entries
+            .iter()
+            .map(|&(input, lane, switch)| ChaosButton {
+                input,
+                lane,
+                switch,
             })
+            .collect();
+        config
+    }
+
+    #[test]
+    fn a_press_of_a_shared_chaos_button_names_all_its_lanes_once() {
+        // Lane 2 has a button of its own beside the shared one.
+        let config = with_chaos(&[
+            (low(6), Some(1), false),
+            (low(5), Some(2), false),
+            (low(5), None, false),
+            (low(5), Some(0), false),
+            (low(5), Some(1), false),
+            (low(5), Some(1), false),
+        ]);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        let chaos = |lanes: Lanes, at| TrackEvent::Chaos { lanes, at: ms(at) };
+        let shared = track_events(&mut tracker, &config, &record(1, 400, IDLE & !0b1_0000));
+        assert_eq!(shared, [chaos([0, 1, 2].into(), 400)]);
+        assert_eq!(
+            track_events(&mut tracker, &config, &record(2, 500, IDLE)),
+            []
+        );
+        let own = track_events(&mut tracker, &config, &record(3, 600, IDLE & !0b10_0000));
+        assert_eq!(own, [chaos(1.into(), 600)]);
+    }
+
+    #[test]
+    fn two_chaos_buttons_pressed_at_once_stay_two() {
+        // The second is pressed while its input is high: another button.
+        let high = Input {
+            number: 5,
+            active: Level::High,
+        };
+        let config = with_chaos(&[
+            (low(5), Some(0), false),
+            (high, Some(1), false),
+            (low(6), Some(2), false),
+        ]);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        tracker.sample(&record(0, 100, IDLE));
+        let mut lanes = |sequence, at, inputs| -> Vec<Lanes> {
+            track_events(&mut tracker, &config, &record(sequence, at, inputs))
+                .iter()
+                .map(|event| match event {
+                    TrackEvent::Chaos { lanes, .. } => *lanes,
+                    other => panic!("not expected: {other:?}"),
+                })
+                .collect()
+        };
+        assert_eq!(
+            lanes(1, 400, IDLE & !0b11_0000),
+            [Lanes::from(0), Lanes::from(2)]
+        );
+        assert_eq!(lanes(2, 500, IDLE), [Lanes::from(1)]);
+    }
+
+    #[test]
+    fn a_shared_chaos_switch_is_one_switch_from_the_first_sample_on() {
+        // A button on the same input stays a button.
+        let config = with_chaos(&[
+            (low(5), Some(2), true),
+            (low(5), Some(0), true),
+            (low(5), Some(1), false),
+        ]);
+        let mut tracker = Tracker::new(&config, ControllerClock::new(config.tick));
+        let switch = |on, at| TrackEvent::ChaosSwitch {
+            lanes: Lanes::from([0, 2]),
+            on,
+            at: ms(at),
+        };
+        let on = IDLE & !0b1_0000;
+        let first = Sample {
+            polled_at: 100,
+            ..record(0, 100, on)
+        };
+        assert_eq!(
+            track_events(&mut tracker, &config, &first),
+            [switch(true, 100)]
+        );
+        assert_eq!(
+            track_events(&mut tracker, &config, &record(1, 400, IDLE)),
+            [switch(false, 400)]
+        );
+        let button = TrackEvent::Chaos {
+            lanes: 1.into(),
+            at: ms(500),
+        };
+        assert_eq!(
+            track_events(&mut tracker, &config, &record(2, 500, on)),
+            [switch(true, 500), button]
         );
     }
 

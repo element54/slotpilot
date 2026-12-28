@@ -32,7 +32,7 @@ fn a_simulated_chaos_switch_toggles() {
         .unwrap();
     assert!(matches!(
         events.try_recv().unwrap(),
-        TrackEvent::Chaos { lane: Some(1), .. }
+        TrackEvent::Chaos { lanes, .. } if lanes == 1.into()
     ));
 }
 

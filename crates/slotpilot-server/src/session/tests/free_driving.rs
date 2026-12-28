@@ -177,7 +177,11 @@ fn whatever_may_have_moved_a_car_or_the_clock_cuts_the_lap() {
             let main = setup.session.track().main_device().id;
             for on in [true, false] {
                 let at = Timestamp::from_millis(3_000);
-                let event = TrackEvent::ChaosSwitch { lane: None, on, at };
+                let event = TrackEvent::ChaosSwitch {
+                    lanes: Lanes::NONE,
+                    on,
+                    at,
+                };
                 setup.session.device_event(&main, event);
             }
         }),

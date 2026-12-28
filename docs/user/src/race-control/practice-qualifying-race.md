@@ -249,10 +249,10 @@ What happens to the lap under way during a pause, and to the clock of a time rac
 
 Chaos is a pause that anyone may call, for example after a crash on the track:
 
-- with a chaos button at the track: one per lane, or buttons without a lane, e.g. for a marshal;
+- with a chaos button at the track: one per lane, one that several lanes share, or buttons without a lane, e.g. for a marshal;
 - from a phone with the chaos button view, without a login.
 
-Chaos is announced with the lane's driver, if the button belongs to a lane. Only race control resumes: click **Resume**.
+Chaos is announced with the lane's driver, if the button belongs to a lane, and with all their drivers if several lanes share it, e.g. "Chaos: Anna and Ben". Only race control resumes: click **Resume**.
 
 A chaos input in the track profile can also be a switch:
 

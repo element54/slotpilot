@@ -28,6 +28,7 @@
 use std::collections::BTreeSet;
 use std::time::Instant;
 
+use slotpilot_cc::Lanes;
 use slotpilot_store::{
     LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultDriver, ResultEntry,
     ResultEvent, ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultLevel,
@@ -1860,9 +1861,14 @@ fn cue_of(
     Some(match event.kind {
         K::Start => AnnouncementDto::RaceStarted,
         K::Pause => AnnouncementDto::RacePaused,
-        K::Chaos => AnnouncementDto::ChaosCalled {
-            lane: event.lane.map(|l| l - 1),
-        },
+        K::Chaos => {
+            let lanes = event.every_lane().iter();
+            AnnouncementDto::chaos_called(
+                lanes
+                    .filter_map(|lane| lane.checked_sub(1))
+                    .collect::<Lanes>(),
+            )
+        }
         K::ConnectionLost => AnnouncementDto::ConnectionLost,
         K::Resume => AnnouncementDto::RaceResumed,
         K::TimeUp => AnnouncementDto::TimeUp,
@@ -2151,6 +2157,7 @@ mod tests {
 
     fn event(kind: ResultEventKind, at_s: f64, lane: Option<usize>) -> ResultEvent {
         ResultEvent {
+            lanes: Vec::new(),
             kind,
             at_s,
             lap: 0,
@@ -2308,6 +2315,31 @@ mod tests {
             .iter()
             .map(|standing| (standing.lane, standing.laps))
             .collect()
+    }
+
+    #[test]
+    fn a_chaos_button_is_announced_with_every_lane_it_was_for() {
+        // `lanes` is missing in results of one lane, as in older ones.
+        for (lane, lanes, called) in [
+            (Some(1), vec![1, 2], Lanes::from([0, 1])),
+            (Some(2), vec![], Lanes::from(1)),
+            (None, vec![], Lanes::NONE),
+        ] {
+            let mut race = race();
+            race.events.push(ResultEvent {
+                duration_s: Some(3.0),
+                lanes,
+                ..event(ResultEventKind::Chaos, 6.0, lane)
+            });
+            race.events.push(event(ResultEventKind::Resume, 9.0, None));
+            race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+            let chaos: Vec<_> = replay_of(race)
+                .cues(0, 13_000)
+                .into_iter()
+                .filter(|cue| matches!(cue, AnnouncementDto::ChaosCalled { .. }))
+                .collect();
+            assert_eq!(chaos, [AnnouncementDto::chaos_called(called)]);
+        }
     }
 
     #[test]

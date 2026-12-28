@@ -140,7 +140,7 @@ An input may be used for several things at once, of one lane or of several, butt
 
 - The start/finish sensor is also the exit (or the entry) of the lane's refuel zone. Every pass counts its lap; as the exit it also ends a stop under way, as the entry it begins one.
 - The start/finish sensor is also a timing point.
-- One chaos button for several lanes. It pauses the race; the pause names the first of its lanes in the list, and a chaos penalty goes to that lane only. A button of no lane is usually the better choice.
+- One chaos button for several lanes, e.g. between two drivers' stands: see [Chaos buttons and switches](#chaos-buttons-and-switches).
 
 The editor shows a warning that names the input and its uses, in case it was a slip. The track profile can be saved all the same.
 
@@ -195,11 +195,12 @@ With a Carrera Digital Control Unit as the main device, the table begins with it
 A chaos button pauses the run, as race control's **Pause** does.
 
 - **Lane**: a lane's chaos button, e.g. at the driver's stand, names its lane when it is pressed. With **No lane** it is a chaos button for a marshal or race control. A lane may have more than one.
+  - One button can belong to several lanes: add it once for each lane, with the same input, **active when** and **Kind**. A press is then one chaos that names the drivers of all these lanes.
 - **Kind**:
   - **Button**: race control resumes after it.
   - **Switch**: the race goes on once every switch is off again; race control cannot start or resume while one is on.
 
-A penalty for pressing a lane's own chaos button can be set in the race profile: see [Penalties and corrections](penalties-and-corrections.md). It applies to chaos buttons with a lane.
+A penalty for pressing a lane's own chaos button can be set in the race profile: see [Penalties and corrections](penalties-and-corrections.md). It applies to chaos buttons with a lane; a button of several lanes costs each of their drivers the penalty.
 
 The page **Test track profile** shows each lane's chaos buttons, pressed or released.
 

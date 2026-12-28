@@ -409,6 +409,7 @@ mod tests {
     use std::sync::mpsc::channel;
 
     use super::*;
+    use slotpilot_cc::Lanes;
     use slotpilot_cc_wiring::{ChaosButton, Input, Level};
 
     #[test]
@@ -438,14 +439,17 @@ mod tests {
         assert_eq!(
             events.iter().collect::<Vec<_>>(),
             [
-                TrackEvent::Chaos { lane: Some(1), at },
+                TrackEvent::Chaos {
+                    lanes: Lanes::from(1),
+                    at
+                },
                 TrackEvent::ChaosSwitch {
-                    lane: None,
+                    lanes: Lanes::NONE,
                     on: true,
                     at
                 },
                 TrackEvent::ChaosSwitch {
-                    lane: None,
+                    lanes: Lanes::NONE,
                     on: false,
                     at
                 },

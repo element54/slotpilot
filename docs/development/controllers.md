@@ -111,7 +111,7 @@ An input may have several roles, of one lane or several, buttons included ([prof
 - **Order.** What ends at start/finish comes before the pass, as it belongs to the lap the pass completes: `RefuelExit` of a zone, the lane's last timing point, a speed trap. All else (`RefuelEnter`, other timing points) comes after it, at the same time. So a stop that ends with the finishing pass still counts and still serves a stop-and-go.
 - **A zone with one input for entry and exit** is a refuel sensor for the tracker: the car is in it while it stands there. A Bepfe-Impulselektronik only reports passes, so such a zone never holds a car there.
 - **A ready button listed twice for one lane** counts once, or the second would take the ready back.
-- **A chaos button of two lanes** gives `TrackEvent::Chaos` for each; the first pauses and names its lane (and gets it the chaos penalty), the second finds the run paused and does nothing.
+- **A chaos button or switch of several lanes** gives one `TrackEvent::Chaos` or `ChaosSwitch` with all of them (`chaos_input` in `tracker.rs`): the entries with the same input, level and kind are one, and only the first of them gives the event. What a press then does is in [racing.md](racing.md#chaos-buttons). Listed for a lane and also without one, it counts for the lane. A button and a switch on one input stay two.
 - **A chaos button that is a start button too** pauses when pressed and, held for the hold time, resumes.
 
 A device that sets its pins up gets one setup per pin, merged from the roles (`cfg::plan` for OSRP, `Plan::new` for the Raspberry Pi):

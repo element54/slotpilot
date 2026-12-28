@@ -49,9 +49,9 @@ impl Session {
         // release would not be known; one of a device gone is gone.
         self.chaos_switches = std::mem::take(&mut self.chaos_switches)
             .into_iter()
-            .filter_map(|(device, lane)| {
+            .filter_map(|(device, lanes)| {
                 let &(_, to) = kept.iter().find(|(from, _)| *from == device)?;
-                Some((to, lane))
+                Some((to, lanes))
             })
             .collect();
         if track.id != self.track.id {
@@ -86,7 +86,7 @@ impl Session {
         if self.run.is_some() {
             self.log_device_event(
                 ResultEventKind::ConnectionRestored,
-                None,
+                Lanes::NONE,
                 Some(id),
                 session_at,
                 true,
@@ -117,7 +117,7 @@ impl Session {
         } else if self.run.is_some() {
             self.log_device_event(
                 ResultEventKind::ConnectionLost,
-                None,
+                Lanes::NONE,
                 Some(*device),
                 at,
                 true,
@@ -137,7 +137,7 @@ impl Session {
                 ResultEventKind::ConnectionRestored
             };
             let now = self.now();
-            self.log_device_event(kind, None, Some(*device), now, true);
+            self.log_device_event(kind, Lanes::NONE, Some(*device), now, true);
         }
     }
 
@@ -155,25 +155,30 @@ impl Session {
         }
     }
 
-    /// For a simulated chaos input of `lane` (`None`: the first without a
-    /// lane): if the track profile makes it a switch, whether pressing it
-    /// switches it on (else off again); `None` for a button.
-    pub fn chaos_switch_toggled(&self, lane: Option<usize>) -> Option<bool> {
-        let input = self.track.chaos_button(lane)?;
+    /// What pressing the simulated chaos input of `lane` (`None`: the first
+    /// without a lane) does: the lanes it belongs to, all that share it in
+    /// the track profile, and, if the profile makes it a switch, whether
+    /// that switches it on (else off again); `None` for a button.
+    pub fn simulated_chaos(&self, lane: Option<usize>) -> (Lanes, Option<bool>) {
+        let Some(input) = self.track.chaos_button(lane) else {
+            return (lane.into(), None);
+        };
+        let lanes: Lanes = self.track.chaos_lanes(input).into_iter().collect();
         let main = self.track.main_device().id;
-        (input.kind == ButtonKind::Switch).then(|| !self.chaos_switches.contains(&(main, lane)))
+        let on = !self.chaos_switches.contains(&(main, lanes));
+        (lanes, (input.kind == ButtonKind::Switch).then_some(on))
     }
 
-    /// A chaos switch of `lane` (or of none) on `device` was switched on
-    /// or off. On, it pauses as a button does and holds every start and
-    /// resume; the last one off, of any device, makes a resume due if a
-    /// switch made the pause, which the service gives as race control
-    /// would, with the same checks ([`Session::take_resume_due`]).
-    pub(super) fn chaos_switch(&mut self, device: DeviceId, lane: Option<usize>, on: bool) {
+    /// A chaos switch of `lanes` (usually one, or none) on `device` was
+    /// switched on or off. On, it pauses as a button does and holds every
+    /// start and resume; the last one off, of any device, makes a resume
+    /// due if a switch made the pause, which the service gives as race
+    /// control would, with the same checks ([`Session::take_resume_due`]).
+    pub(super) fn chaos_switch(&mut self, device: DeviceId, lanes: Lanes, on: bool) {
         let now = self.now();
         if on {
-            self.chaos_switches.push((device, lane));
-            if self.chaos_button(lane, device) {
+            self.chaos_switches.push((device, lanes));
+            if self.chaos_button(lanes, device) {
                 self.switch_paused = true;
             }
             self.check_power(now, false);
@@ -182,13 +187,13 @@ impl Session {
         let Some(index) = self
             .chaos_switches
             .iter()
-            .position(|&switch| switch == (device, lane))
+            .position(|&switch| switch == (device, lanes))
         else {
             return;
         };
         self.chaos_switches.remove(index);
         if self.run.is_some() {
-            self.log_device_event(ResultEventKind::ChaosOff, lane, Some(device), now, true);
+            self.log_device_event(ResultEventKind::ChaosOff, lanes, Some(device), now, true);
         }
         if self.chaos_switches.is_empty() {
             self.resume_due = self.switch_paused && self.snapshot().state == RaceStatus::Paused;
@@ -205,38 +210,28 @@ impl Session {
         std::mem::take(&mut self.resume_due)
     }
 
-    /// A chaos button was pressed, of `lane` or of none: a pause, as race
-    /// control gives it, announced with the lane. Nothing while nothing
-    /// runs or counts down. Returns whether it paused.
-    pub(super) fn chaos_button(&mut self, lane: Option<usize>, device: DeviceId) -> bool {
-        let running = self.counting_down()
-            || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
+    /// A chaos button was pressed, of `lanes` (usually one) or of none: one
+    /// pause, as race control gives it, announced and logged once with the
+    /// lanes, and the race profile's penalty for each of them. Nothing
+    /// while nothing runs or counts down. Returns whether it paused.
+    pub(super) fn chaos_button(&mut self, lanes: Lanes, device: DeviceId) -> bool {
+        let counting = self.counting_down();
+        let running =
+            counting || self.heat.is_some() && self.snapshot().state == RaceStatus::Running;
         let now = self.now();
-        if running && self.command(Command::Pause).is_ok() {
-            self.journal_or_hold(JournalEntry::Chaos {
-                lane,
-                at_ms: now.as_millis(),
-                device: Some(device),
-            });
-            self.say_by(AnnouncementDto::ChaosCalled { lane }, now, Some(device));
-            if let (Some(lane), Some(penalty)) = (lane, self.profile().penalties.chaos) {
-                // The next heat of a race in heats, not the one driven before.
-                let before_heat = matches!(
-                    &self.heat,
-                    Some(Heat::Meeting { meeting, .. }) if meeting.heat_race().is_none()
-                );
-                match self.row_of_lane(lane) {
-                    Some(row) if self.heat.is_some() && self.run.is_some() && !before_heat => {
-                        let _ = self.penalize(row, None, penalty, None, PenaltySource::Chaos, now);
-                    }
-                    // During the countdown before a start: at the start.
-                    _ => self
-                        .pending_penalties
-                        .push((lane, penalty, PenaltySource::Chaos)),
-                }
-            }
-            return true;
+        if !running || self.command(Command::Pause).is_err() {
+            return false;
         }
-        false
+        self.journal_or_hold(JournalEntry::Chaos {
+            lane: lanes.first(),
+            lanes: lanes.several(),
+            at_ms: now.as_millis(),
+            device: Some(device),
+        });
+        self.say_by(AnnouncementDto::chaos_called(lanes), now, Some(device));
+        if let Some(penalty) = self.profile().penalties.chaos {
+            self.penalize_chaos(lanes, penalty, !counting, now);
+        }
+        true
     }
 }

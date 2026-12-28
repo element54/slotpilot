@@ -172,6 +172,10 @@ pub enum JournalEntry {
     /// none, on `device`; recorded for the race events of the run.
     Chaos {
         lane: Option<usize>,
+        /// Every lane of a button that several share, `lane` the first of
+        /// them; left out for one lane or none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lanes: Vec<usize>,
         at_ms: u64,
         /// `None` in journals written before entries named their device.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -255,6 +259,10 @@ pub enum JournalEntry {
     Logged {
         kind: ResultEventKind,
         lane: Option<usize>,
+        /// Every lane of a chaos switch that several share, `lane` the
+        /// first of them; left out for one lane or none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lanes: Vec<usize>,
         /// `None` in journals written before entries named their device.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device: Option<DeviceId>,
@@ -506,6 +514,7 @@ mod tests {
             JournalEntry::Logged {
                 kind: ResultEventKind::ConnectionRestored,
                 lane: None,
+                lanes: Vec::new(),
                 device: None,
                 at_ms: 7_000,
                 by: None,
@@ -517,10 +526,28 @@ mod tests {
             chaos,
             JournalEntry::Chaos {
                 lane: Some(1),
+                lanes: Vec::new(),
                 at_ms: 8_000,
                 device: None
             }
         );
+        // One lane is still written as then, several beside the first.
+        assert_eq!(
+            serde_json::to_string(&chaos).unwrap(),
+            r#"{"type":"chaos","lane":1,"at_ms":8000}"#
+        );
+        let shared = JournalEntry::Chaos {
+            lane: Some(0),
+            lanes: vec![0, 1],
+            at_ms: 8_000,
+            device: None,
+        };
+        let json = serde_json::to_string(&shared).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"chaos","lane":0,"lanes":[0,1],"at_ms":8000}"#
+        );
+        assert_eq!(serde_json::from_str::<JournalEntry>(&json).unwrap(), shared);
     }
 
     #[test]
