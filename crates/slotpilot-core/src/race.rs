@@ -4169,6 +4169,69 @@ mod tests {
         assert_eq!(race.fuel(0, t(9_000)).unwrap().level, 60.0);
     }
 
+    /// Where start/finish is the exit of the refuel zone, a car leaves it
+    /// with every pass: mostly without having entered it.
+    #[test]
+    fn leaving_the_refuel_point_unentered_changes_nothing() {
+        let mut plain = fuel_race_refuelling_at(RefuelPoint::Apart);
+        let mut exits = fuel_race_refuelling_at(RefuelPoint::Apart);
+        for race in [&mut plain, &mut exits] {
+            race.penalize(0, Penalty::StopAndGo, t(1_000)).unwrap();
+        }
+        for at in [4_000, 8_000, 12_000] {
+            exits.leave_refuel_point(0, t(at));
+            assert_eq!(exits.record(0, t(at)), plain.record(0, t(at)));
+            assert_eq!(exits.fuel(0, t(at)), plain.fuel(0, t(at)));
+            assert_eq!(exits.standings(), plain.standings());
+        }
+        assert_eq!(exits.laps(0).len(), 3);
+        assert!(exits.standings()[0].stop_and_go.is_some());
+    }
+
+    #[test]
+    fn a_stop_may_end_with_the_pass_at_start_finish() {
+        // Whichever of the two is reported first.
+        for exit_first in [true, false] {
+            let mut settings = track(1);
+            settings.lanes[0].refuel_point = RefuelPoint::Apart;
+            let mut rules = fuel_race(1, EmptyTank::LapsDoNotCount).rules;
+            rules.tires = Some(tire_rules(WornTires::LapsDoNotCount));
+            let mut race = Race::start(settings, rules, START);
+            race.record(0, t(4_000)); // 60 left
+            race.penalize(0, Penalty::StopAndGo, t(4_500)).unwrap();
+            race.enter_refuel_point(0, t(5_000));
+            if exit_first {
+                race.leave_refuel_point(0, t(11_000));
+            }
+            assert_eq!(race.record(0, t(11_000)), RacePass::Lap(ms(7_000)));
+            if !exit_first {
+                race.leave_refuel_point(0, t(11_000));
+            }
+            // 5 s of fuel fill the tank before the lap is taken off.
+            assert_eq!(race.fuel(0, t(20_000)).unwrap().level, 60.0);
+            assert!(!race.at_refuel_point(0));
+            assert_eq!(race.tire_changes(0).len(), 1);
+            assert!(race.standings()[0].stop_and_go.is_none());
+        }
+    }
+
+    #[test]
+    fn a_stop_and_go_served_until_the_finishing_pass_is_served() {
+        let mut settings = track(1);
+        settings.lanes[0].refuel_point = RefuelPoint::Apart;
+        let rules = penalty_race(1, RaceMode::Laps(2)).rules;
+        let mut race = Race::start(settings, rules, START);
+        race.record(0, t(4_000));
+        let id = race.penalize(0, Penalty::StopAndGo, t(5_000)).unwrap();
+        race.enter_refuel_point(0, t(6_000));
+        race.leave_refuel_point(0, t(12_000));
+        assert_eq!(race.record(0, t(12_000)), RacePass::Finished(ms(8_000)));
+        assert_eq!(
+            race.penalties().record(id).unwrap().status,
+            PenaltyStatus::Served
+        );
+    }
+
     #[test]
     fn a_lane_without_a_refuel_point_never_refuels() {
         let mut race = fuel_race_refuelling_at(RefuelPoint::Nowhere);
