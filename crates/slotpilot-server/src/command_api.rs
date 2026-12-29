@@ -77,6 +77,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
         Ws::NotReady => ErrorCode::NotReady,
         Ws::Invalid => ErrorCode::Invalid,
+        Ws::MarkTooLarge => ErrorCode::MarkTooLarge,
         Ws::UpdateRunning => ErrorCode::UpdateRunning,
         Ws::ImportRunning => ErrorCode::ImportRunning,
         Ws::UnknownResult => ErrorCode::UnknownResult,
@@ -112,7 +113,8 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                               WebSocket takes (`websocket_only`); a driver \
                                               twice on a lane (`driver_twice`); settings that \
                                               make no valid race, e.g. a mini race of 0 laps \
-                                              (`invalid`)"),
+                                              (`invalid`); a metre lap that is no mark of \
+                                              the track (`mark_too_large`)"),
         (status = UNAUTHORIZED, description = "The command needs race control and no valid \
                                                login came with it (`unauthorized`)"),
         (status = FORBIDDEN, description = "The login's role may not give the command, or the \
@@ -537,6 +539,7 @@ mod tests {
             Ws::ChaosSwitchOn,
             Ws::NotReady,
             Ws::Invalid,
+            Ws::MarkTooLarge,
             Ws::UpdateRunning,
             Ws::ImportRunning,
             Ws::UnknownResult,
@@ -560,6 +563,7 @@ mod tests {
                 | Ws::ChaosSwitchOn
                 | Ws::NotReady
                 | Ws::Invalid
+                | Ws::MarkTooLarge
                 | Ws::UpdateRunning
                 | Ws::ImportRunning
                 | Ws::UnknownResult

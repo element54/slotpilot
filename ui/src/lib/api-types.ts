@@ -8326,6 +8326,7 @@ export interface components {
      *     - `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.
      *     - `not_ready` (409): The race profile starts only once every lane with a driver is ready, and some are not: start with `anyway` to start all the same.
      *     - `invalid` (400): The settings do not make a valid race, e.g. a mini race of 0 laps.
+     *     - `mark_too_large` (400): A metre lap entered is no mark of the track: with the track profile's `marks_per_lap` the largest is one less.
      *     - `websocket_only` (400): The command is taken over the WebSocket only.
      *     - `unknown_lane` (404): The track has no such lane.
      *     - `no_relay` (409): The lane has no relay in the track profile.
@@ -8498,6 +8499,7 @@ export interface components {
       | 'chaos_switch_on'
       | 'not_ready'
       | 'invalid'
+      | 'mark_too_large'
       | 'websocket_only'
       | 'unknown_lane'
       | 'no_relay'
@@ -12058,6 +12060,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_ready'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#mark_too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#websocket_only'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_lane'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_relay'
@@ -12724,6 +12727,8 @@ export interface components {
             /** @constant */
             kind: 'time';
           };
+      /** @description Of a race with metre laps (see the entries' metre_lap): how many marks a lap had in the track profile when it was driven, so that they are shown with the same number of digits whatever the profile says later. Never computed with: a metre lap is no fraction of a lap. Missing if the profile did not say, in any other run and in results saved before. */
+      marks_per_lap?: number;
       /** @description A mini race: a race set up without a race profile. Left out otherwise. */
       mini?: boolean;
       /** @description The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file into a race series names the new run with it. */
@@ -15477,6 +15482,14 @@ export interface components {
        *     a new one; `None` without a logo.
        */
       logo: string | null;
+      /**
+       * Format: int32
+       * @description How many marks a lap has along the track, for the metre lap
+       *     (`metre_lap` of the standings): the largest mark is one less, and
+       *     `enter_metre_laps` takes no larger one. Missing where the track
+       *     profile does not say; any may be entered then.
+       */
+      marks_per_lap?: number;
       name: string;
       /**
        * @description Whether the controller can switch the track power, as it says
@@ -15515,6 +15528,8 @@ export interface components {
       lanes: components['schemas']['TrackProfileLane'][];
       /** @description The track's logo, only in a profile downloaded from the service (export) and read when one is imported. The profile files in <data dir>/tracks/ never hold it; the service keeps the logo as a file of its own beside the profile. */
       logo?: components['schemas']['TrackProfileLogo'];
+      /** @description Optional: how many marks a lap has along the track, for the metre lap (a race profile's time_end metre_lap). The marks count from 0 at start/finish, so the largest is one less. A metre lap is then shown with as many digits as the largest mark has, and entering a larger one is refused. Missing: not known; metre laps are shown as entered, and any mark is taken. */
+      marks_per_lap?: number;
       /** @description Shown when choosing the profile. Must not be blank. */
       name: string;
       /** @description Optional: when a lane's start/finish sensor counts as bouncing, for race control's notice: more than rejections passes rejected as too soon (sooner than the lane's min_lap_s after the last counted one) within laps laps of the lane. The notice comes once; as many laps without such a pass end it. Missing or null: more than 2 within 5 laps. */
@@ -16203,6 +16218,7 @@ export interface components {
       | 'chaos_switch_on'
       | 'not_ready'
       | 'invalid'
+      | 'mark_too_large'
       | 'update_running'
       | 'import_running'
       | 'too_late'
@@ -17919,7 +17935,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description No command the service can read: not JSON, an unknown `type` or a field missing (`bad_request`); `probe_ack`, which only the WebSocket takes (`websocket_only`); a driver twice on a lane (`driver_twice`); settings that make no valid race, e.g. a mini race of 0 laps (`invalid`) */
+      /** @description No command the service can read: not JSON, an unknown `type` or a field missing (`bad_request`); `probe_ack`, which only the WebSocket takes (`websocket_only`); a driver twice on a lane (`driver_twice`); settings that make no valid race, e.g. a mini race of 0 laps (`invalid`); a metre lap that is no mark of the track (`mark_too_large`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -17931,7 +17947,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#websocket_only'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#mark_too_large';
           };
         };
       };

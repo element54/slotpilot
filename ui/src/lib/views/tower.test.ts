@@ -14,7 +14,7 @@ const race: TowerContent = {
   speed: false,
   fuel: false,
   markByName: false,
-  metreLap: false,
+  metreDigits: 0,
 };
 
 function layout(
@@ -58,7 +58,7 @@ describe('towerColumns', () => {
             for (const markByName of [true, false]) {
               if (fuel && markByName) continue;
               const columns = towerColumns(
-                { race: inRace, speed, fuel, markByName, metreLap: false },
+                { race: inRace, speed, fuel, markByName, metreDigits: 0 },
                 width,
               );
               const sum = columns.reduce((total, c) => total + c.width, 0);
@@ -108,13 +108,15 @@ describe('towerColumns', () => {
 });
 
 describe('towerColumns with a metre lap', () => {
-  it('widens the laps for laps and marks such as "123 + 47"', () => {
+  it('widens the laps for laps and marks such as "1234,047"', () => {
     const plain = layout(race, W1920);
-    const metre = layout({ ...race, metreLap: true }, W1920);
+    const metre = layout({ ...race, metreDigits: 3 }, W1920);
     // Eight characters of 12 pixels in the draft's mono font.
     expect(metre.laps).toBeGreaterThanOrEqual(96);
     expect(metre.laps).toBeGreaterThan(plain.laps ?? 0);
     expect(metre.interval).toBeDefined();
+    const four = layout({ ...race, metreDigits: 4 }, W1920);
+    expect(four.laps).toBeGreaterThanOrEqual(108);
   });
 });
 
@@ -149,7 +151,7 @@ describe('rowSizes', () => {
   });
 
   it('makes the text larger only as far as the columns have room', () => {
-    for (const content of [plain, fuel, { ...plain, metreLap: true }]) {
+    for (const content of [plain, fuel, { ...plain, metreDigits: 3 }]) {
       const { grow, scale, name } = rowSizes(content, 3, 1920, 1080);
       expect(scale).toBeGreaterThanOrEqual(1);
       expect(scale).toBeLessThanOrEqual(grow);

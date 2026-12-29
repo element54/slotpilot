@@ -30,7 +30,9 @@
   import { denseRows } from '../../lib/views/layout';
   import { laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
-  import { offMeanText, rowLaps, spreadText, viewRows } from '../../lib/views/standings';
+  import { offMeanText, spreadText, viewRows } from '../../lib/views/standings';
+  import { metreLapWidth, runMetreLapDigits } from '../../lib/metreLaps';
+  import LapsCount from '../../LapsCount.svelte';
   import {
     draftWidth,
     fuelHeading,
@@ -59,6 +61,7 @@
   } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
   const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');
   /** The tank column also holds the tires, below the tank. */
@@ -72,7 +75,10 @@
     speed: withSpeed,
     fuel: withFuel,
     markByName: dense && !withFuel,
-    metreLap: rows.some((row) => row.metre_lap != null),
+    metreDigits: metreLapWidth(
+      metreDigits,
+      rows.map((row) => row.metre_lap),
+    ),
   });
   const sizes = $derived(rowSizes(content, rows.length, area.width, area.height));
   const layout = $derived(towerColumns(content, draftWidth(area.width, area.height), sizes.scale));
@@ -161,7 +167,9 @@
             <span class="mark"><LaneStartMark {start} {t} /></span>
           {/if}
         </span>
-        <span class="mono">{rowLaps(entry)}</span>
+        <span class="mono">
+          <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+        </span>
         <span
           class="mono"
           class:fastest={entry.newBest && entry.fastest}

@@ -636,6 +636,7 @@ pub(crate) mod tests {
     pub(crate) fn race(started_at: &str) -> RaceResult {
         RaceResult {
             gauges: None,
+            marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),

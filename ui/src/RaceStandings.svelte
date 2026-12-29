@@ -7,7 +7,8 @@
 
   import { shownTeam, withPickNames } from './lib/driverNames';
   import { tick } from 'svelte';
-  import { lapsWithMetreLap } from './lib/metreLaps';
+  import LapsCount from './LapsCount.svelte';
+  import { runMetreLapDigits } from './lib/metreLaps';
   import Avatar from './Avatar.svelte';
   import FuelBar from './FuelBar.svelte';
   import PickBox from './PickBox.svelte';
@@ -69,6 +70,7 @@
   /** Both share a column. */
   const withBars = $derived(withFuel || withTires);
   const withActions = $derived(may.penalties || may.corrections);
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
   const consistent = $derived(snapshot.standings.some((standing) => standing.consistency));
   const gapTitle = $derived(t(consistent ? 'column.spread' : 'column.gap'));
 
@@ -203,7 +205,12 @@
             </div>
           </td>
           <td class="number laps" data-label={t('column.laps')}>
-            {lapsWithMetreLap(standing.laps, standing.metre_lap)}
+            <LapsCount
+              laps={standing.laps}
+              metreLap={standing.metre_lap}
+              digits={metreDigits}
+              {t}
+            />
           </td>
           <td class="number last" data-label={t('column.last')}>
             {formatLapTime(standing.last_lap_ms)}

@@ -511,6 +511,9 @@ error_codes! {
     NotReady = (CONFLICT, "Not everyone ready"),
     /// The settings do not make a valid race, e.g. a mini race of 0 laps.
     Invalid = (BAD_REQUEST, "Invalid race settings"),
+    /// A metre lap entered is no mark of the track: with the track
+    /// profile's `marks_per_lap` the largest is one less.
+    MarkTooLarge = (BAD_REQUEST, "Mark too large"),
     /// The command is taken over the WebSocket only.
     WebsocketOnly = (BAD_REQUEST, "WebSocket only"),
     /// The track has no such lane.

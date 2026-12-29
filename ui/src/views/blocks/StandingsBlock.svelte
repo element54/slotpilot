@@ -22,7 +22,9 @@
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
   import type { ViewArea } from '../../lib/views/viewApi';
-  import { raceGapText, rowLaps, viewRows } from '../../lib/views/standings';
+  import { raceGapText, viewRows } from '../../lib/views/standings';
+  import { metreLapWidth, runMetreLapDigits } from '../../lib/metreLaps';
+  import LapsCount from '../../LapsCount.svelte';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import BlockList from './BlockList.svelte';
@@ -43,13 +45,20 @@
   } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
-  const metreLap = $derived(rows.some((row) => row.metre_lap != null));
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
+  /** The digits the laps need room for; 0 without a metre lap. */
+  const metreWidth = $derived(
+    metreLapWidth(
+      metreDigits,
+      rows.map((row) => row.metre_lap),
+    ),
+  );
   const form = $derived(
     fittingStandings(
       shownColumns(options, snapshot.kind),
       snapshot.kind,
       rows.length,
-      metreLap,
+      metreWidth,
       area,
       unit,
     ),
@@ -61,9 +70,9 @@
 </script>
 
 <BlockList
-  columns={listColumns(columns, metreLap)}
+  columns={listColumns(columns, metreWidth)}
   lines={rows.length * form.rows}
-  name={standingsName(columns, metreLap, form.rows)}
+  name={standingsName(columns, metreWidth, form.rows)}
 >
   <div class="list-line list-heading">
     <span></span><span></span>
@@ -87,7 +96,9 @@
       {/if}
       {#each columns as column (column)}
         {#if column === 'laps'}
-          <span class="number mono">{rowLaps(row)}</span>
+          <span class="number mono">
+            <LapsCount laps={row.laps} metreLap={row.metre_lap} digits={metreDigits} {t} />
+          </span>
         {:else if column === 'last'}
           <span class="number mono">{formatLapTime(row.last_lap_ms)}</span>
         {:else if column === 'best'}

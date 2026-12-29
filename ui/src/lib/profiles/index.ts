@@ -54,6 +54,7 @@ export {
   hasWiredDevice,
   laneRows,
   MAX_BOUNCE,
+  MAX_MARKS_PER_LAP,
   MAX_LANES,
   MAX_TIMING_POINTS,
   maxLanes,

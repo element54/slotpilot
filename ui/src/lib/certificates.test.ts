@@ -171,10 +171,12 @@ describe('certificates', () => {
   });
 
   it('shows the metre lap next to the laps', () => {
-    expect(statsOf(entry({ metre_lap: 47 }), { kind: 'race' }, 'en')[0]).toEqual({
-      id: 'laps',
-      value: '42 + 47',
-    });
+    const laps = (language: Language, digits?: number) =>
+      statsOf(entry({ metre_lap: 47 }), { kind: 'race' }, language, digits)[0];
+    for (const language of ['de', 'en'] as const) {
+      expect(laps(language)).toEqual({ id: 'laps', value: '42,47' });
+      expect(laps(language, 3)).toEqual({ id: 'laps', value: '42,047' });
+    }
   });
 
   it('shows the heats driven instead of a lane in the overall result of heats', () => {

@@ -6,7 +6,8 @@
   // they start with, and below, in the room left, the standings of the
   // round so far. After the last heat the winner screen shows the overall
   // result.
-  import { lapsWithMetreLap } from '../lib/metreLaps';
+  import { lapsWithMetreLap, runMetreLapDigits } from '../lib/metreLaps';
+  import LapsCount from '../LapsCount.svelte';
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import FuelBar from '../FuelBar.svelte';
@@ -80,7 +81,8 @@
   /** A list's last column: the first one's time, else the gap. */
   const gap = (entry: PodiumEntry, list: typeof podium) =>
     entry === list.entries[0] ? formatLapTime(entry.time_ms) : gapText(entry, list, t);
-  const laps = (entry: PodiumEntry) => lapsWithMetreLap(entry.laps, entry.metre_lap);
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
+  const laps = (entry: PodiumEntry) => lapsWithMetreLap(entry.laps, entry.metre_lap, metreDigits);
   const best = (entry: PodiumEntry) => formatLapTime(entry.best_lap_ms);
 
   /** The height of a line of the heat's list, in pixels of the draft, and
@@ -146,7 +148,7 @@
   <div class="split">
     <section class="heat">
       {#if podiumLayout(podium) === 'podium'}
-        <ResultPodium {podium} {lanes} {trackLanes} {drivers} {t} />
+        <ResultPodium {podium} {lanes} {trackLanes} {drivers} {metreDigits} {t} />
       {:else}
         <div
           class="rows columns"
@@ -180,7 +182,9 @@
                 <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
                 {#if entry.car?.photo}<img class="car-image" src={entry.car.photo} alt="" />{/if}
               </span>
-              <span class="mono right number">{laps(entry)}</span>
+              <span class="mono right number">
+                <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+              </span>
               <span class="mono right number best" class:fastest={entry === fastest}>
                 {best(entry)}
               </span>
@@ -259,7 +263,9 @@
             <span class="pos">{entry.position}</span>
             <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
             <span class="mono right number">{driven(index)}</span>
-            <span class="mono right number">{laps(entry)}</span>
+            <span class="mono right number">
+              <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+            </span>
             <span class="mono right number">{gap(entry, standings)}</span>
           </div>
         {/each}

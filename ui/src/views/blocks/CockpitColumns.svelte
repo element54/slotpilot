@@ -13,6 +13,8 @@
   import { laneColumns } from '../../lib/views/layout';
   import { anyLastName, laneViewName, oneLine } from '../../lib/views/names';
   import { fastestLap, viewRows } from '../../lib/views/standings';
+  import { runMetreLapDigits } from '../../lib/metreLaps';
+  import LapsCount from '../../LapsCount.svelte';
   import DriverCards from '../DriverCards.svelte';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
@@ -33,6 +35,7 @@
 
   const hold = $derived(anyLastName(snapshot, lanes));
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
   const fastest = $derived(fastestLap(snapshot.standings));
   const target = $derived(
@@ -71,10 +74,13 @@
           <div class="lap-line">
             <span class="caption">{t('view.lap')}</span>
             <span class="lap mono">
-              {entry?.laps ?? 0}{#if target !== null}<span class="total">
+              <LapsCount
+                laps={entry?.laps ?? 0}
+                metreLap={entry?.metre_lap}
+                digits={metreDigits}
+                {t}
+              />{#if target !== null}<span class="total">
                   &nbsp;/ {target}
-                </span>{/if}{#if entry?.metre_lap != null}<span class="total">
-                  &nbsp;+ {entry.metre_lap}
                 </span>{/if}
             </span>
           </div>
@@ -212,6 +218,7 @@
   }
 
   .lap {
+    --metre-lap-size: calc(32 * var(--u));
     font-size: calc(48 * var(--u));
     font-weight: 800;
   }

@@ -5,7 +5,7 @@
 // `src/CertificatePrint.svelte`.
 
 import { shownName } from './driverNames';
-import { lapsWithMetreLap } from './metreLaps';
+import { lapsWithMetreLap, resultMetreLapDigits } from './metreLaps';
 import type {
   CertificateDesignSummary,
   CertificatePage,
@@ -152,14 +152,19 @@ export function ordinal(place: number, language: Language, t: Translate): [strin
  * races show laps, total time, best lap and lane (the overall result of a
  * race in heats the heats driven instead of a lane); qualifying and
  * practice their best lap, laps and lane. Values the entry lacks are left
- * out. */
+ * out. A metre lap stands behind the laps, filled up to
+ * `metreDigits` digits. */
 export function statsOf(
   entry: ResultEntry,
   result: Pick<RaceResult, 'kind'>,
   language: Language,
+  metreDigits = 1,
 ): Stat[] {
   const stats: Stat[] = [];
-  const laps: Stat = { id: 'laps', value: lapsWithMetreLap(entry.laps, entry.metre_lap) };
+  const laps: Stat = {
+    id: 'laps',
+    value: lapsWithMetreLap(entry.laps, entry.metre_lap, metreDigits),
+  };
   const best: Stat | null =
     entry.best_lap_s === null
       ? null
@@ -197,6 +202,7 @@ export function certificatesOf(
   t: Translate,
   imported = false,
 ): Certificate[] {
+  const metreDigits = resultMetreLapDigits(result);
   return result.entries.map((entry, index) => {
     const team = entry.team !== undefined && entry.team !== null;
     return {
@@ -209,7 +215,7 @@ export function certificatesOf(
       car: carOf(entry),
       photoDriver: team ? null : (entry.driver?.id ?? null),
       photoCar: entry.car?.id ?? null,
-      stats: statsOf(entry, result, language),
+      stats: statsOf(entry, result, language, metreDigits),
     };
   });
 }

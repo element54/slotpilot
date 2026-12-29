@@ -22,6 +22,8 @@
   import { cardGrid, type CardContent } from '../../lib/views/laneCard';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
   import { offMeanText, raceGapText, viewRows } from '../../lib/views/standings';
+  import { runMetreLapDigits } from '../../lib/metreLaps';
+  import LapsCount from '../../LapsCount.svelte';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import LaneStartMark from '../LaneStartMark.svelte';
@@ -41,6 +43,7 @@
   } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const totalLaps = $derived(
     isRace(snapshot.kind)
@@ -155,10 +158,13 @@
           <div>
             <div class="label">{t('view.lap')}</div>
             <div class="lap mono">
-              {entry?.laps ?? 0}{#if totalLaps !== null}<span class="total">
+              <LapsCount
+                laps={entry?.laps ?? 0}
+                metreLap={entry?.metre_lap}
+                digits={metreDigits}
+                {t}
+              />{#if totalLaps !== null}<span class="total">
                   / {totalLaps}
-                </span>{/if}{#if entry?.metre_lap != null}<span class="total">
-                  + {entry.metre_lap}
                 </span>{/if}
             </div>
           </div>
@@ -406,6 +412,7 @@
   }
 
   .lap {
+    --metre-lap-size: calc(48 * var(--u));
     font-size: calc(88 * var(--u));
     font-weight: 800;
     line-height: 1;
@@ -424,6 +431,7 @@
   }
 
   .upright .lap {
+    --metre-lap-size: calc(60 * var(--u));
     font-size: calc(120 * var(--u));
   }
 

@@ -84,6 +84,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   chaos_switch_on: true,
   not_ready: true,
   invalid: true,
+  mark_too_large: true,
   websocket_only: true,
   unknown_lane: true,
   no_relay: true,

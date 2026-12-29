@@ -1509,6 +1509,7 @@ mod tests {
     fn sample() -> RaceResult {
         RaceResult {
             gauges: None,
+            marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),

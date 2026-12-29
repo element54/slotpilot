@@ -21,6 +21,7 @@ const PLAIN: &[&str] = &[
     "start_buttons",
     "start_button_hold_s",
     "sensor_bounce",
+    "marks_per_lap",
     "main",
     "connection",
     "kind",

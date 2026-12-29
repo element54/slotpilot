@@ -34,6 +34,8 @@ pub struct RunInfo {
     pub mini: bool,
     /// The race profile's scale for every car, if it sets one.
     pub scale: Option<u32>,
+    /// The track profile's marks per lap, for metre laps.
+    pub marks_per_lap: Option<u32>,
 }
 
 /// The current time in UTC, as results record it.
@@ -156,7 +158,9 @@ fn result(
     length: Option<ResultLength>,
     rows: Vec<Row>,
 ) -> RaceResult {
+    let metre_laps = rows.iter().any(|row| row.metre_lap.is_some());
     RaceResult {
+        marks_per_lap: info.marks_per_lap.filter(|_| metre_laps),
         bracket: None,
         format: RESULT_FORMAT.to_owned(),
         version: RESULT_VERSION,

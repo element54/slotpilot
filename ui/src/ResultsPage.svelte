@@ -1,6 +1,7 @@
 <script lang="ts">
   import { shownName } from './lib/driverNames';
-  import { lapsWithMetreLap } from './lib/metreLaps';
+  import LapsCount from './LapsCount.svelte';
+  import { resultMetreLapDigits } from './lib/metreLaps';
   import HelpTip from './HelpTip.svelte';
   import { untrack } from 'svelte';
   import { confirmDialog } from './lib/confirm';
@@ -509,6 +510,7 @@
     />
   {:else if open}
     {@const result = open.result}
+    {@const metreDigits = resultMetreLapDigits(result)}
     {@const overall = result.kind === 'meeting'}
     {@const withPits = !overall && result.entries.some((e) => (e.pit_stops ?? []).length > 0)}
     {@const withTires = result.entries.some((e) => e.tires !== undefined)}
@@ -761,7 +763,12 @@
                 <td>{entry.car?.name ?? ''}</td>
                 {#if overall}<td class="num">{entry.heats ?? ''}</td>{/if}
                 <td class="num">
-                  {lapsWithMetreLap(entry.laps, entry.metre_lap)}
+                  <LapsCount
+                    laps={entry.laps}
+                    metreLap={entry.metre_lap}
+                    digits={metreDigits}
+                    {t}
+                  />
                   {#if entry.laps_deducted}
                     <span class="muted">
                       ({t('penalty.badge.laps', { count: entry.laps_deducted })})
@@ -824,7 +831,14 @@
                   <td class="num">{standing.position}</td>
                   <td>{entryLabel(standing, t)}</td>
                   <td class="num">{standing.heats ?? ''}</td>
-                  <td class="num">{lapsWithMetreLap(standing.laps, standing.metre_lap)}</td>
+                  <td class="num">
+                    <LapsCount
+                      laps={standing.laps}
+                      metreLap={standing.metre_lap}
+                      digits={metreDigits}
+                      {t}
+                    />
+                  </td>
                   <td class="num">
                     {standing.time_s === null ? '–' : formatSeconds(standing.time_s)}
                   </td>

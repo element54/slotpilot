@@ -327,6 +327,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **403 Forbidden.** Only a user's login may do this, not an API token.
 
+### mark_too_large
+
+**400 Bad Request.** A metre lap entered is no mark of the track: its track profile says how many marks a lap has, and the largest is one less.
+
 ### melody_too_large
 
 **413 Content Too Large.** The melody is larger than the service accepts (2 MiB).
@@ -755,6 +759,10 @@ Data of another race program is being imported, or an import taken back: nothing
 ### invalid
 
 The settings do not make a valid race, e.g. a mini race of 0 laps; or a correction or penalty adds or takes off more than 10,000 laps at once.
+
+### mark_too_large
+
+A metre lap entered is no mark of the track: its track profile says how many marks a lap has, and the largest is one less. Nothing was entered; send the metre laps again.
 
 ### no_entrants
 

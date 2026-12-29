@@ -116,6 +116,7 @@ fn snapshot_describes_the_chosen_profiles_and_the_choice() {
             power_relays: true,
             chaos_buttons: true,
             shared_chaos: Vec::new(),
+            marks_per_lap: None,
         }
     );
     assert_eq!(

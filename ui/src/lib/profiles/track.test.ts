@@ -23,6 +23,7 @@ import {
   CARRERA_CU_LANES,
   laneRows,
   MAX_BOUNCE,
+  MAX_MARKS_PER_LAP,
   MAX_LANES,
   maxLanes,
   maxTimingPoints,
@@ -654,6 +655,31 @@ describe('track wiring', () => {
         params: { number: 1, device: 'Due', max: 16 },
       },
     ]);
+  });
+});
+
+describe('the marks per lap', () => {
+  it('are left out unless the track profile says how many there are', () => {
+    const form = trackFormFrom(trackFile);
+    expect(form.marksPerLap).toBeNull();
+    expect(newTrackForm().marksPerLap).toBeNull();
+    expect(trackProblems(form)).toEqual([]);
+    expect(trackFileFrom(form)).not.toHaveProperty('marks_per_lap');
+    form.marksPerLap = 120;
+    expect(trackFileFrom(form).marks_per_lap).toBe(120);
+    expect(trackFormFrom(trackFileFrom(form)).marksPerLap).toBe(120);
+  });
+
+  it('are a whole number in the range of the schema', () => {
+    const { minimum, maximum } = trackSchema.properties.marks_per_lap;
+    expect([minimum, maximum]).toEqual([1, MAX_MARKS_PER_LAP]);
+    const form = trackFormFrom(trackFile);
+    for (const wrong of [0, -5, 12.5, maximum + 1, Number.NaN]) {
+      form.marksPerLap = wrong;
+      expect(trackProblems(form).map((problem) => problem.key)).toEqual([
+        'profiles.problem.marks_per_lap',
+      ]);
+    }
   });
 });
 

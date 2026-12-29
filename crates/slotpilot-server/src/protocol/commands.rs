@@ -284,7 +284,9 @@ pub enum ClientMessage {
     /// the metre lap ran out (`state` `metre_laps`): for each track lane
     /// from 0, how far its car got on its last lap, in marks along the
     /// track; a lane left out counts 0, more lanes than the track has are
-    /// refused. The race or heat is over then and its result stands; they
+    /// refused, and so is a mark that is not below the track's
+    /// `marks_per_lap`, where it has them (`mark_too_large`). The race or
+    /// heat is over then and its result stands; they
     /// cannot be changed afterwards.
     ///
     /// Role: race control.

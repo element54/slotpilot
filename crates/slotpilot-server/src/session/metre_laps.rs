@@ -8,10 +8,18 @@ impl Session {
     /// marks by track lane (a lane missing counts 0), now: it is over
     /// then. In a race in heats only those of drivers with no more heat to
     /// come count; the others are where their cars go on from. For race
-    /// control. More marks than the track has lanes are refused as invalid.
+    /// control. More marks than the track has lanes are refused as invalid,
+    /// and so is a mark the track does not have, as far as its profile says
+    /// how many a lap has ([`SessionError::MarkTooLarge`]). A journal
+    /// replays what was entered without asking again.
     pub fn enter_metre_laps(&mut self, marks: &[u32]) -> Result<(), SessionError> {
         if marks.len() > self.track.lanes.len() {
             return Err(SessionError::Invalid);
+        }
+        if let Some(per_lap) = self.track.marks_per_lap
+            && marks.iter().any(|&mark| mark >= per_lap)
+        {
+            return Err(SessionError::MarkTooLarge);
         }
         let now = self.now();
         self.advance(now);

@@ -46,8 +46,9 @@ const WIDTHS: Record<StandingsColumn, number> = {
   best: TIME_EM,
   gap: 6,
 };
-/** The width of the laps with a metre lap, such as "123 + 47". */
-const METRE_LAPS_EM = 5;
+/** The width of the laps with a metre lap of `digits` digits: up to four
+ * digits, the comma and the marks, such as "1234,047". */
+const metreLapsEm = (digits: number) => 3.2 + 0.6 * digits;
 
 /** The columns switched on, of those the run has: the gap only in a
  * race. */
@@ -60,12 +61,14 @@ export function shownColumns(options: Readonly<FormValues>, kind: SessionKind): 
 /** The columns of a line of the list (`list.ts`): the place, the lane's
  * colour, the name and `columns`, the laps wider if a line has a metre
  * lap. */
-export function listColumns(columns: readonly StandingsColumn[], metreLap = false): ListColumn[] {
+export function listColumns(columns: readonly StandingsColumn[], metreDigits = 0): ListColumn[] {
   return [
     PLACE_EM,
     LANE_EM,
     'name',
-    ...columns.map((column) => (column === 'laps' && metreLap ? METRE_LAPS_EM : WIDTHS[column])),
+    ...columns.map((column) =>
+      column === 'laps' && metreDigits > 0 ? metreLapsEm(metreDigits) : WIDTHS[column],
+    ),
   ];
 }
 
@@ -80,11 +83,11 @@ function givingWay(kind: SessionKind): StandingsColumn[] {
  * numbers below it leave (`spanningName`). */
 export function standingsName(
   columns: readonly StandingsColumn[],
-  metreLap: boolean,
+  metreDigits: number,
   rows: number,
 ): number {
   if (rows === 1 || columns.length === 0) return NAME_EM;
-  return spanningName(listColumns(columns, metreLap));
+  return spanningName(listColumns(columns, metreDigits));
 }
 
 /** How large the text of the list is with `columns` and `rows` rows a
@@ -93,12 +96,12 @@ function standingsText(
   columns: readonly StandingsColumn[],
   rows: number,
   lines: number,
-  metreLap: boolean,
+  metreDigits: number,
   area: ViewArea,
   unit: number,
 ): number {
-  return listText(listColumns(columns, metreLap), lines, area, unit, {
-    name: standingsName(columns, metreLap, rows),
+  return listText(listColumns(columns, metreDigits), lines, area, unit, {
+    name: standingsName(columns, metreDigits, rows),
     rows,
   });
 }
@@ -107,13 +110,13 @@ function standingsText(
  * line shows in a field of `area` (CSS pixels) with `unit` CSS pixels a
  * design pixel: all where its text is large enough, else without those
  * that give way first (`givingWay`), as few left out as keep the text
- * nearly as large as it gets (`fittingChoice`). `metreLap`: a line has a
+ * nearly as large as it gets (`fittingChoice`). `metreDigits`: a line has a
  * metre lap. */
 export function fittingColumns(
   shown: readonly StandingsColumn[],
   kind: SessionKind,
   lines: number,
-  metreLap: boolean,
+  metreDigits: number,
   area: ViewArea,
   unit: number,
   rows = 1,
@@ -125,7 +128,7 @@ export function fittingColumns(
   }
   return fittingChoice(
     choices,
-    (columns) => standingsText(columns, rows, lines, metreLap, area, unit),
+    (columns) => standingsText(columns, rows, lines, metreDigits, area, unit),
     unit,
   );
 }
@@ -137,14 +140,14 @@ export function fittingStandings(
   shown: readonly StandingsColumn[],
   kind: SessionKind,
   lines: number,
-  metreLap: boolean,
+  metreDigits: number,
   area: ViewArea,
   unit: number,
 ): { columns: StandingsColumn[]; rows: number } {
   if (shown.length === 0) return { columns: [], rows: 1 };
   const { choice: columns, rows } = fittingRows((rows) => {
-    const columns = fittingColumns(shown, kind, lines, metreLap, area, unit, rows);
-    return { choice: columns, text: standingsText(columns, rows, lines, metreLap, area, unit) };
+    const columns = fittingColumns(shown, kind, lines, metreDigits, area, unit, rows);
+    return { choice: columns, text: standingsText(columns, rows, lines, metreDigits, area, unit) };
   }, unit);
   return { columns, rows };
 }

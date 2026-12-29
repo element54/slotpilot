@@ -220,26 +220,26 @@ describe('ownCompetitors', () => {
 describe('entryResult', () => {
   it('gives the winner laps and time, or laps and metre lap', () => {
     const race = podium([entry(1), entry(2)]);
-    expect(entryResult(race.entries[0], race, t)).toBe(
+    expect(entryResult(race.entries[0], race, 3, t)).toBe(
       'winner.laps_time({"count":40,"time":"4:05.312"})',
     );
     const metre = podium([entry(1, { metre_lap: 47 }), entry(2, { metre_lap: 3 })]);
-    expect(entryResult(metre.entries[0], metre, t)).toBe(
-      'winner.laps_metre_lap({"count":40,"marks":47})',
+    expect(entryResult(metre.entries[0], metre, 3, t)).toBe(
+      'winner.laps_metre_lap({"laps":"40,047"})',
     );
   });
 
   it('gives the others their gap, with their metre lap once entered', () => {
     const race = podium([entry(1), entry(2, { laps: 38 })]);
-    expect(entryResult(race.entries[1], race, t)).toBe('gap.laps({"count":2})');
+    expect(entryResult(race.entries[1], race, 3, t)).toBe('gap.laps({"count":2})');
     const metre = podium([
       entry(1, { metre_lap: 47 }),
       entry(2, { laps: 38, metre_lap: 3 }),
       entry(3, { laps: 38, metre_lap: 0, disqualified: true }),
     ]);
-    expect(entryResult(metre.entries[1], metre, t)).toBe(
-      'winner.gap_metre_lap({"gap":"gap.laps({\\"count\\":2})","marks":3})',
+    expect(entryResult(metre.entries[1], metre, 3, t)).toBe(
+      'winner.gap_metre_lap({"gap":"gap.laps({\\"count\\":2})","laps":"38,003"})',
     );
-    expect(entryResult(metre.entries[2], metre, t)).toBe('winner.disqualified');
+    expect(entryResult(metre.entries[2], metre, 3, t)).toBe('winner.disqualified');
   });
 });

@@ -152,6 +152,7 @@ mod tests {
     fn result(entries: Vec<ResultEntry>) -> RaceResult {
         RaceResult {
             gauges: None,
+            marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
             format: "slotpilot.result".into(),

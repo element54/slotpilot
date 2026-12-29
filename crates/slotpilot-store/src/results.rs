@@ -887,6 +887,13 @@ pub struct RaceResult {
     /// levels were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gauges: Option<ResultGauges>,
+    /// Of a race with metre laps ([`ResultEntry::metre_lap`]), how many
+    /// marks a lap had in the track profile when it was driven, so that
+    /// its metre laps look the same whatever the profile says later;
+    /// missing if the profile did not say, in any other run and in results
+    /// saved before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks_per_lap: Option<u32>,
 }
 
 /// The race profile's fuel and tires as the race views showed them.
@@ -1772,6 +1779,7 @@ pub(crate) mod tests {
     pub(crate) fn sample() -> RaceResult {
         RaceResult {
             gauges: None,
+            marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.to_owned(),
@@ -2491,8 +2499,10 @@ pub(crate) mod tests {
         assert!(!result.to_csv(&[]).contains("metre_lap"));
         let json: serde_json::Value = serde_json::from_str(&result.to_json()).unwrap();
         assert!(json["entries"][0].get("metre_lap").is_none());
+        assert!(json.get("marks_per_lap").is_none());
         result.entries[0].metre_lap = Some(47);
         result.entries[1].metre_lap = Some(0);
+        result.marks_per_lap = Some(120);
         let csv = result.to_csv(&[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
@@ -2504,6 +2514,7 @@ pub(crate) mod tests {
         assert!(lines[2].contains(",,,0,4.500"), "{}", lines[2]);
         let json = result.to_json();
         assert!(json.contains("\"metre_lap\": 47"));
+        assert!(json.contains("\"marks_per_lap\": 120"));
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);
     }

@@ -171,6 +171,8 @@ export interface TrackForm {
    * laps. */
   bounceRejections: NumberField;
   bounceLaps: NumberField;
+  /** How many marks a lap has, for the metre lap; `null`: not known. */
+  marksPerLap: NumberField;
 }
 
 /** The rule for bouncing sensors when a track profile names none. */
@@ -178,6 +180,9 @@ const BOUNCE_REJECTIONS = 2;
 const BOUNCE_LAPS = 5;
 /** The most rejections and laps of that rule. */
 export const MAX_BOUNCE = limits.sensor_bounce;
+
+/** The most marks a lap may have. */
+export const MAX_MARKS_PER_LAP = limits.marks_per_lap;
 
 /** How long a start button is held before it fires unless the profile
  * says otherwise, and the shortest and longest hold it may set, in
@@ -394,6 +399,7 @@ export function newTrackForm(): TrackForm {
     startHoldS: START_HOLD_DEFAULT_S,
     bounceRejections: BOUNCE_REJECTIONS,
     bounceLaps: BOUNCE_LAPS,
+    marksPerLap: null,
   };
 }
 
@@ -425,6 +431,7 @@ export function trackFormFrom(file: TrackFile): TrackForm {
     startHoldS: file.start_button_hold_s ?? START_HOLD_DEFAULT_S,
     bounceRejections: file.sensor_bounce?.rejections ?? BOUNCE_REJECTIONS,
     bounceLaps: file.sensor_bounce?.laps ?? BOUNCE_LAPS,
+    marksPerLap: file.marks_per_lap ?? null,
   };
 }
 
@@ -498,6 +505,7 @@ export function trackFileFrom(form: TrackForm): TrackFile {
             laps: form.bounceLaps ?? BOUNCE_LAPS,
           },
         }),
+    ...(form.marksPerLap === null ? {} : { marks_per_lap: form.marksPerLap }),
   };
 }
 
@@ -713,6 +721,12 @@ export function trackProblems(form: TrackForm, seen: SeenDevicePins = {}): Probl
   }
   if (!wholeIn(form.bounceLaps, 1, MAX_BOUNCE)) {
     problems.push({ key: 'profiles.problem.bounce_laps', params: { max: MAX_BOUNCE } });
+  }
+  if (form.marksPerLap !== null && !wholeIn(form.marksPerLap, 1, MAX_MARKS_PER_LAP)) {
+    problems.push({
+      key: 'profiles.problem.marks_per_lap',
+      params: { max: limitParams.marks_per_lap },
+    });
   }
   form.buttons.forEach((button, index) => {
     const lane = button.lane;

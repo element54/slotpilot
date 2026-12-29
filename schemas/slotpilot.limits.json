@@ -44,6 +44,7 @@
   "layout_settings": 32,
   "layout_spacing": 200,
   "leds": 1024,
+  "marks_per_lap": 100000,
   "melody_bytes": 2097152,
   "outlier_percent_max": 1000,
   "outlier_percent_min": 1,

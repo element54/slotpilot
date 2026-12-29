@@ -83,6 +83,9 @@ pub enum ErrorCode {
     NotReady,
     /// The settings do not make a valid race, e.g. a mini race of 0 laps.
     Invalid,
+    /// A metre lap entered is no mark of the track: with the track
+    /// profile's `marks_per_lap` the largest is one less.
+    MarkTooLarge,
     /// A firmware update of the controller runs: nothing starts or resumes
     /// until it is over.
     UpdateRunning,

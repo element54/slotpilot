@@ -30,6 +30,9 @@ const en: Record<keyof typeof de, Message> = {
   'lane.name': 'Lane {number}',
   'gap.laps': { one: '+{count} lap', other: '+{count} laps' },
   'gap.marks': { one: '+{count} mark', other: '+{count} marks' },
+  'laps.metre_lap_spoken': '{laps} and {marks}',
+  'laps.count': { one: '{count} lap', other: '{count} laps' },
+  'marks.count': { one: '{count} mark', other: '{count} marks' },
   'standing.finished': 'Finished',
   'action.start': 'Start',
   'action.pause': 'Pause',
@@ -397,6 +400,7 @@ const en: Record<keyof typeof de, Message> = {
     'On the same laps more marks win, then who completed the last lap first. Only once you confirm is the race (or heat) over, and the values cannot be changed afterwards. Ending the race now leaves them out.',
   'metre_lap.confirm': 'Confirm',
   'metre_lap.invalid': 'Enter whole numbers from 0.',
+  'metre_lap.too_large': 'The track has {count} marks per lap: the largest is {largest}.',
   'corrections.driver': 'Driver',
   'corrections.kind': 'Correction',
   'corrections.kind.split_lap': 'Add a lap: split a lap in two',
@@ -478,6 +482,7 @@ const en: Record<keyof typeof de, Message> = {
   'error.update_running':
     "The controller's firmware is being updated: nothing starts until it is done.",
   'error.invalid': 'These settings do not make a valid race.',
+  'error.mark_too_large': 'A metre lap is larger than the marks of the track.',
   'devices.state.connecting': 'Connecting …',
   'devices.state.connected': 'Connected',
   'devices.state.failed': 'Failed',
@@ -1248,6 +1253,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
   'api_error.not_ready': 'Not every driver is ready.',
   'api_error.invalid': 'These settings do not make a valid race.',
+  'api_error.mark_too_large': 'A metre lap is larger than the marks of the track.',
   'api_error.websocket_only': 'This message is taken over the live connection only.',
   'api_error.network': 'The service cannot be reached.',
   'api_error.unknown_profile': 'There is no such profile.',
@@ -1279,6 +1285,9 @@ const en: Record<keyof typeof de, Message> = {
   'profiles.grid': 'Grid',
   'profiles.grid.before_line': 'Before the line (the first pass starts timing)',
   'profiles.grid.past_line': 'Past the line (the first pass completes lap 1)',
+  'profiles.marks_per_lap': 'Marks per lap',
+  'profiles.marks_per_lap_hint':
+    'For the metre lap: how many marks a lap has along the track, from 0 at the finish line to one less. With 150 marks a metre lap reads “123,047” (123 laps and 47 marks), and SlotPilot refuses to take more than 149. Empty: the marks stand as entered (“123,47”), and any number is taken.',
   'profiles.bounce': 'Bouncing sensors',
   'profiles.bounce_hint':
     'Race control is told when more passes of a lane are rejected as too fast (under the minimum lap time) than allowed here. Race profiles can turn this off.',
@@ -2209,11 +2218,8 @@ const en: Record<keyof typeof de, Message> = {
   'winner.best': 'Best',
   'winner.laps_time': { one: '{count} lap · {time}', other: '{count} laps · {time}' },
   'winner.laps_only': { one: '{count} lap', other: '{count} laps' },
-  'winner.laps_metre_lap': {
-    one: '{count} lap · metre lap {marks}',
-    other: '{count} laps · metre lap {marks}',
-  },
-  'winner.gap_metre_lap': '{gap} · metre lap {marks}',
+  'winner.laps_metre_lap': '{laps} laps',
+  'winner.gap_metre_lap': '{gap} · {laps}',
   'winner.disqualified': 'DSQ',
   'winner.fastest_lap': 'Fastest lap',
   'winner.track_record': 'New track record',
@@ -2971,6 +2977,8 @@ const en: Record<keyof typeof de, Message> = {
     'Refuelling reminders: different whole percentages from 1 to 99, separated by commas.',
   'profiles.problem.fuel_refuel':
     'The refuel amount must be above 0, a fixed amount at most 100 %.',
+  'profiles.problem.marks_per_lap':
+    'The marks per lap must be a whole number from 1 to {max}, or left empty.',
   'profiles.problem.bounce_rejections':
     'The rejected passes for bouncing sensors must be a whole number from 0 to {max}.',
   'profiles.problem.bounce_laps':

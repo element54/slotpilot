@@ -71,6 +71,7 @@ fn writes_snapshots() {
             power_relays: true,
             chaos_buttons: false,
             shared_chaos: Vec::new(),
+            marks_per_lap: Some(120),
         },
         race_profile: ProfileRef {
             id: "laps-10".into(),
@@ -297,7 +298,7 @@ fn writes_snapshots() {
                 {"name": null, "color": "#ef4444", "driver": null, "car": null,
                  "refuel": "zone", "length_cm": null, "scale": null,
                  "team": null, "drivers": [], "green_in_ms": 2500},
-            ], "power_relays": true, "chaos_buttons": false},
+            ], "power_relays": true, "chaos_buttons": false, "marks_per_lap": 120},
             "race_profile": {"id": "laps-10", "name": "10 laps"},
             "mode": {"kind": "laps", "laps": 10},
             "fuel": true,

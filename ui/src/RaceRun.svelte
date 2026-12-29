@@ -11,6 +11,7 @@
   import HeatPlan from './HeatPlan.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
   import MetreLapPanel from './MetreLapPanel.svelte';
+  import { runMetreLapDigits } from './lib/metreLaps';
   import RaceEntries from './RaceEntries.svelte';
   import RaceFormPanel from './RaceFormPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
@@ -139,7 +140,11 @@
           </div>
         {/if}
         <div class="rest">
-          {#if meeting}<MeetingStandings {meeting} {t} />{/if}
+          {#if meeting}<MeetingStandings
+              {meeting}
+              metreDigits={runMetreLapDigits(snapshot)}
+              {t}
+            />{/if}
           {#if may.penalties || may.corrections}
             <RaceEntries {snapshot} {may} name={lane} {send} {t} />
           {/if}

@@ -510,6 +510,7 @@ impl<'a> Apply<'a> {
             keys: Vec::new(),
             start_button_hold: DEFAULT_START_BUTTON_HOLD,
             sensor_bounce: Default::default(),
+            marks_per_lap: None,
         };
         if !self.trial {
             profile = self.files.profiles.create_track(&profile)?;

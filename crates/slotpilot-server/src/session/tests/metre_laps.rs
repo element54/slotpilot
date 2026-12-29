@@ -712,3 +712,59 @@ fn a_heat_begun_by_the_rules_before_replays_without_the_lap_rolling_out() {
         assert!(standings(&after).contains(&(1, laps, None)), "{version}");
     }
 }
+
+/// `metre_race` on a track with `per_lap` marks a lap.
+fn marked_race(per_lap: Option<u32>) -> Setup {
+    let mut profile = race_profile("r", RaceMode::Time(Duration::from_secs(10)));
+    profile.rules.time_end = TimeEnd::MetreLap;
+    let mut track = track_profile("a", 2);
+    track.marks_per_lap = per_lap;
+    let mut setup = metre_race(10);
+    setup
+        .session
+        .set_profiles(vec![track], vec![profile])
+        .unwrap();
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+    setup
+}
+
+#[test]
+fn a_mark_the_track_does_not_have_is_refused_and_the_entry_waits_on() {
+    let mut setup = marked_race(Some(120));
+    to_time_up(&mut setup);
+    assert_eq!(setup.session.snapshot().track.marks_per_lap, Some(120));
+    setup.at(12_000);
+    for marks in [[120, 0], [0, 4_700]] {
+        assert_eq!(
+            setup.session.enter_metre_laps(&marks),
+            Err(SessionError::MarkTooLarge)
+        );
+    }
+    assert_eq!(setup.session.snapshot().state, RaceStatus::MetreLaps);
+    // The largest mark is one less than there are, and marks rank after the
+    // laps, never as a part of one.
+    setup.session.enter_metre_laps(&[119, 0]).unwrap();
+    assert_eq!(standings(&setup), [(0, 2, Some(119)), (1, 2, Some(0))]);
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved[0].marks_per_lap, Some(120));
+}
+
+#[test]
+fn any_mark_may_be_entered_where_the_track_profile_does_not_say_how_many_there_are() {
+    let mut setup = marked_race(None);
+    to_time_up(&mut setup);
+    setup.at(12_000);
+    setup.session.enter_metre_laps(&[4_700, 0]).unwrap();
+    assert_eq!(standings(&setup), [(0, 2, Some(4_700)), (1, 2, Some(0))]);
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved[0].marks_per_lap, None);
+}
+
+#[test]
+fn a_result_without_metre_laps_does_not_name_the_marks_per_lap() {
+    let mut setup = marked_race(Some(120));
+    to_time_up(&mut setup);
+    setup.command_at(11_000, Command::End).unwrap();
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved[0].marks_per_lap, None);
+}

@@ -10,12 +10,12 @@ describe('the numbers of the result screens', () => {
 
   it('shrink alike until the longest values fit', () => {
     const columns = [
-      { texts: ['123 + 47', '123 + 35'], least: 60 },
+      { texts: ['1234,047', '1234,035'], least: 60 },
       { texts: ['62:03.456', '+12 Teilstriche'], least: 120 },
     ];
     const share = numbersShare(columns, 22, 230);
     expect(share).toBeLessThan(1);
-    const width = numberWidth('123 + 47', 22 * share) + numberWidth('+12 Teilstriche', 22 * share);
+    const width = numberWidth('1234,047', 22 * share) + numberWidth('+12 Teilstriche', 22 * share);
     expect(width).toBeLessThanOrEqual(230);
     expect(width).toBeGreaterThan(220);
   });

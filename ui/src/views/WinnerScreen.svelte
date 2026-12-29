@@ -5,7 +5,8 @@
   // with more, the winner gets a large card beside the list of all. The
   // finish screen of a heat (HeatScreen) looks the same.
   import { shownName } from '../lib/driverNames';
-  import { lapsWithMetreLap } from '../lib/metreLaps';
+  import { lapsWithMetreLap, runMetreLapDigits } from '../lib/metreLaps';
+  import LapsCount from '../LapsCount.svelte';
   import type { Snippet } from 'svelte';
   import Trophy from '@lucide/svelte/icons/trophy';
   import Confetti from './Confetti.svelte';
@@ -76,6 +77,9 @@
   const own = (entry: PodiumEntry) => isOwnEntry(entry, lanes, snapshot.track.lanes);
   const isFastest = (entry: PodiumEntry) => !qualifying && fastest === entry;
 
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
+  const laps = (entry: PodiumEntry) => lapsWithMetreLap(entry.laps, entry.metre_lap, metreDigits);
+
   /** The list's last column: the winner's time, else the gap. */
   function listGap(entry: PodiumEntry): string {
     if (entry !== winner) return gapText(entry, podium, t);
@@ -88,7 +92,7 @@
   const k = $derived(Math.min(1, 8 / podium.entries.length));
   const columns = $derived([
     {
-      texts: podium.entries.map((entry) => lapsWithMetreLap(entry.laps, entry.metre_lap)),
+      texts: podium.entries.map(laps),
       least: 60,
     },
     { texts: podium.entries.map(listGap), least: 120 },
@@ -105,7 +109,7 @@
   const margin = $derived(podium.entries.length > 1 ? gapText(podium.entries[1], podium, t) : '');
   const values = $derived([
     formatLapTime(qualifying ? winner.best_lap_ms : winner.time_ms),
-    lapsWithMetreLap(winner.laps, winner.metre_lap),
+    laps(winner),
     formatLapTime(winner.best_lap_ms),
   ]);
   const longMargin = $derived(numberWidth(margin, VALUE) > tileRoom);
@@ -175,7 +179,15 @@
   <Confetti colors={[color(winner), 'var(--gold)', 'var(--accent)', 'var(--fastest)']} />
 
   {#if layout === 'podium'}
-    <ResultPodium {podium} {lanes} trackLanes={snapshot.track.lanes} {drivers} crown={title} {t} />
+    <ResultPodium
+      {podium}
+      {lanes}
+      trackLanes={snapshot.track.lanes}
+      {drivers}
+      {metreDigits}
+      crown={title}
+      {t}
+    />
 
     {#if (!qualifying && fastest) || record || series}
       <div class="facts">
@@ -251,7 +263,9 @@
           {/if}
           <div class="tile">
             <div class="label">{t('winner.laps')}</div>
-            <div class="value mono">{lapsWithMetreLap(winner.laps, winner.metre_lap)}</div>
+            <div class="value mono">
+              <LapsCount laps={winner.laps} metreLap={winner.metre_lap} digits={metreDigits} {t} />
+            </div>
           </div>
           {#if !qualifying}
             <div class="tile">
@@ -308,7 +322,9 @@
                 <img class="car-image" src={entry.car.photo} alt="" />
               {/if}
             </span>
-            <span class="mono number">{lapsWithMetreLap(entry.laps, entry.metre_lap)}</span>
+            <span class="mono number">
+              <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+            </span>
             <span class="right">
               <span class="mono number">{listGap(entry)}</span>
               <span class="row-best">

@@ -19,8 +19,9 @@ export interface TowerContent {
   fuel: boolean;
   /** The finish mark stands beside the names. */
   markByName: boolean;
-  /** A metre lap beside the laps, such as "48 + 7". */
-  metreLap: boolean;
+  /** With how many digits metre laps stand behind the laps, such as 3 for
+   * "48,007"; 0 without any. */
+  metreDigits: number;
 }
 
 /** Beside the rows: the view's padding, the column on the right with its
@@ -47,14 +48,20 @@ const WIDTHS: [Exclude<TowerColumn, 'name'>, number, number][] = [
   ['last', 120, 96],
   ['gap', 136, 120],
 ];
-/** The laps with a metre lap: eight characters such as "123 + 47" of 12
- * pixels each, and a gap. */
-const METRE_LAPS: [number, number] = [112, 96];
+/** The laps with a metre lap of `digits` digits: up to four digits, the
+ * comma and the marks, such as "1234,047", of 12 pixels each, and a
+ * gap. */
+const metreLapsWidth = (digits: number): [number, number] => [
+  16 + 12 * (5 + digits),
+  12 * (5 + digits),
+];
 
 /** The widths of the columns for `content`. */
 function widthsFor(content: TowerContent): typeof WIDTHS {
   return WIDTHS.map(([column, full, min]) =>
-    column === 'laps' && content.metreLap ? [column, ...METRE_LAPS] : [column, full, min],
+    column === 'laps' && content.metreDigits > 0
+      ? [column, ...metreLapsWidth(content.metreDigits)]
+      : [column, full, min],
   );
 }
 

@@ -67,6 +67,7 @@ fn limits() -> Vec<(&'static str, Value)> {
         ("leds", json!(profile::MAX_LEDS)),
         ("timing_points", json!(profile::MAX_TIMING_POINTS)),
         ("sensor_bounce", json!(profile::MAX_SENSOR_BOUNCE)),
+        ("marks_per_lap", json!(profile::MAX_MARKS_PER_LAP)),
         (
             "device_name_bytes",
             json!(slotpilot_cc_osrp::device::MAX_NAME_BYTES),

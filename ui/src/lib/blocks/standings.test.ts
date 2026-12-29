@@ -48,10 +48,11 @@ describe('the block standings', () => {
     expect(columnHeading('laps', true)).toBe('view.laps_short');
   });
 
-  it('widens the laps for a metre lap, such as "123 + 47"', () => {
+  it('widens the laps for a metre lap, such as "1234,047"', () => {
     expect(columnTemplate(['laps', 'gap'])).toBe('2em 0.35em minmax(0, 1fr) 2.8em 6em');
-    expect(listTemplate(listColumns(['laps', 'gap'], true))).toBe(
-      '2em 0.35em minmax(0, 1fr) 5em 6em',
+    expect(listTemplate(listColumns(['laps', 'gap'], 3))).toBe('2em 0.35em minmax(0, 1fr) 5em 6em');
+    expect(listTemplate(listColumns(['laps', 'gap'], 4))).toBe(
+      '2em 0.35em minmax(0, 1fr) 5.6em 6em',
     );
   });
 });
@@ -64,8 +65,8 @@ describe('the columns of the standings that fit their field', () => {
     lines = 3,
     shown: readonly ('laps' | 'last' | 'best' | 'gap')[] = all,
     kind: 'race' | 'practice' = 'race',
-    metreLap = false,
-  ) => fittingColumns(shown, kind, lines, metreLap, area, unit);
+    metreDigits = 0,
+  ) => fittingColumns(shown, kind, lines, metreDigits, area, unit);
 
   it('leaves out the last and the best lap in a narrow field, for larger text', () => {
     // The starter layout's standings beside the lane cards on full HD.
@@ -103,11 +104,8 @@ describe('the columns of the standings that fit their field', () => {
   });
 
   it('keeps the laps with a metre lap, wider', () => {
-    expect(fitting({ width: 435, height: 830 }, 1.2, 3, all, 'race', true)).toEqual([
-      'laps',
-      'gap',
-    ]);
-    expect(fitting({ width: 1840, height: 300 }, 1.2, 8, all, 'race', true)).toEqual([...all]);
+    expect(fitting({ width: 435, height: 830 }, 1.2, 3, all, 'race', 3)).toEqual(['laps', 'gap']);
+    expect(fitting({ width: 1840, height: 300 }, 1.2, 8, all, 'race', 3)).toEqual([...all]);
   });
 
   it('counts in the design pixels of the layout', () => {
@@ -129,8 +127,8 @@ describe('the standings in two rows a line', () => {
     lines = 3,
     shown: readonly ('laps' | 'last' | 'best' | 'gap')[] = all,
     kind: 'race' | 'practice' = 'race',
-    metreLap = false,
-  ) => fittingStandings(shown, kind, lines, metreLap, area, unit);
+    metreDigits = 0,
+  ) => fittingStandings(shown, kind, lines, metreDigits, area, unit);
 
   it('puts the numbers below the name in a tall, narrow field, for larger text', () => {
     // The starter layout's standings beside the lane cards on full HD.
@@ -178,11 +176,11 @@ describe('the standings in two rows a line', () => {
   });
 
   it('keeps the laps with a metre lap, wider, below the name', () => {
-    expect(form({ width: 435, height: 830 }, 1.2, 3, all, 'race', true)).toEqual({
+    expect(form({ width: 435, height: 830 }, 1.2, 3, all, 'race', 3)).toEqual({
       columns: ['laps', 'gap'],
       rows: 2,
     });
-    expect(form({ width: 1840, height: 300 }, 1.2, 8, all, 'race', true).rows).toBe(1);
+    expect(form({ width: 1840, height: 300 }, 1.2, 8, all, 'race', 3).rows).toBe(1);
   });
 
   it('keeps one row without columns and until its field is measured', () => {
@@ -195,9 +193,9 @@ describe('the standings in two rows a line', () => {
   });
 
   it('gives the name in two rows the room the numbers below it leave', () => {
-    expect(standingsName(['laps', 'gap'], false, 1)).toBe(7);
-    expect(standingsName(['laps', 'gap'], false, 2)).toBe(0);
-    expect(standingsName(['best'], false, 2)).toBeCloseTo(7 - 4.6 - 0.6);
-    expect(standingsName([], false, 2)).toBe(7);
+    expect(standingsName(['laps', 'gap'], 0, 1)).toBe(7);
+    expect(standingsName(['laps', 'gap'], 0, 2)).toBe(0);
+    expect(standingsName(['best'], 0, 2)).toBeCloseTo(7 - 4.6 - 0.6);
+    expect(standingsName([], 0, 2)).toBe(7);
   });
 });

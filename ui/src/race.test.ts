@@ -156,6 +156,16 @@ describe('the race page during a run', () => {
     expect(html(waiting, 'race_control')).toContain(t('metre_lap.confirm'));
     expect(html(waiting, null)).not.toContain(t('metre_lap.confirm'));
   });
+
+  it('writes the laps with the metre lap, in words for screen readers', () => {
+    const over = snapshot({
+      state: 'over',
+      standings: [standing(0, { laps: 123, metre_lap: 47 })],
+    });
+    const body = html(over, null);
+    expect(body.replace(/<!--.*?-->|<[^>]*>/g, '')).toContain('123,47');
+    expect(body).toContain('aria-label="123 laps and 47 marks"');
+  });
 });
 
 describe('the form beside the standings', () => {

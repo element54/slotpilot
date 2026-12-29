@@ -291,7 +291,17 @@ Reload the displays that were open during the update. Until then they go on spea
 
 In races and practice with rain and without tire wear, a stop now changes the tires only if they are the wrong type for the weather (see [Tires in the rain](../race-control/fuel-and-pit-stops.md#tires-in-the-rain)). Before, every stop of at least the change time changed them, and that was announced also after a stop just for fuel. A run begun before the update goes on as it began.
 
+### Metre laps
+
+Laps with a [metre lap](../race-control/practice-qualifying-race.md#the-metre-lap) now read "123,47" instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too. Nothing changes in the placing.
+
+A track profile can now say how many [marks per lap](../race-control/track-profiles.md#general) the track has. The marks are then filled up with zeros, "123,047". If you leave the field empty, they stay as entered, and any number is taken as before.
+
+> **Warning:** Once you fill it in, 0.3.0 can no longer read that track profile, nor results with metre laps driven on it, nor continue a race begun with it. If you may go back to 0.3.0, leave the field empty; going back later, empty it first.
+
 ### Programs that use the API
+
+[Metre laps](../reference/api.md): track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
 
 Programs that read chaos events find all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
 

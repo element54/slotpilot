@@ -160,6 +160,11 @@
         }
       }
     },
+    "marks_per_lap": {
+      "description": "Of a race with metre laps (see the entries' metre_lap): how many marks a lap had in the track profile when it was driven, so that they are shown with the same number of digits whatever the profile says later. Never computed with: a metre lap is no fraction of a lap. Missing if the profile did not say, in any other run and in results saved before.",
+      "type": "integer",
+      "minimum": 1
+    },
     "bracket": {
       "description": "The overall result of a tournament bracket: its duels. Missing for anything else.",
       "type": "object",

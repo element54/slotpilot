@@ -58,6 +58,7 @@ Below the tabs the editor lists two kinds of message:
 |---|---|---|
 | **Name** | The name in lists and in race control. | – |
 | **Grid** | Where the cars stand at the start. **Past the line (the first pass completes lap 1)**, or **Before the line (the first pass starts timing)**. | **Past the line** |
+| **Marks per lap** | For the [metre lap](practice-qualifying-race.md#the-metre-lap): how many marks a lap has along the track, from 0 at the finish line to one less, at most 100,000. With 150 marks, 123 laps and 47 marks read "123,047", and race control cannot enter more than 149. Results keep the number they were driven with. | empty: shown as entered ("123,47"), any number is taken |
 | **Bouncing sensors** | Race control is told when more passes of a lane than **Notice after more than … rejected passes** are rejected as too fast **within … laps**. A pass is too fast when it comes sooner than the lane's minimum lap time. Race profiles can turn the notice off. | 2 passes within 5 laps |
 | **Logo** | The track's logo, see [Track logo](#track-logo). | none |
 

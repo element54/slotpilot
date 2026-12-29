@@ -23,7 +23,9 @@
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
   import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { offMeanText, rowLaps, spreadText, viewRows } from '../lib/views/standings';
+  import { offMeanText, spreadText, viewRows } from '../lib/views/standings';
+  import { runMetreLapDigits } from '../lib/metreLaps';
+  import LapsCount from '../LapsCount.svelte';
   import DriverName from './DriverName.svelte';
   import FinishMark from './FinishMark.svelte';
   import LaneStartMark from './LaneStartMark.svelte';
@@ -62,6 +64,7 @@
   } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
   const running = runningClock(
     () => snapshot,
     () => replay,
@@ -142,7 +145,9 @@
         </div>
         <div class="lap">
           <div class="caption">{t('phone.lap')}</div>
-          <div class="mono">{rowLaps(entry)}</div>
+          <div class="mono">
+            <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+          </div>
         </div>
       </div>
       <div class="times">

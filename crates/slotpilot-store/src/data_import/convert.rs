@@ -247,6 +247,7 @@ impl RunRecord {
             rain: Vec::new(),
             bracket: None,
             gauges: None,
+            marks_per_lap: None,
         };
         (result, notes)
     }

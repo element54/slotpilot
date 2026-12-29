@@ -187,7 +187,7 @@ The name travels as follows:
 
 Every CSV export (results, events, timing, drivers, cars, series, evenings) writes its fields through the store's `csv.rs` (`csv_field`, `csv_row`).
 
-The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, `start_gap_s` once an entry has a start gap (a pursuit race), and `metre_lap` once an entry has a metre lap ([The metre lap](racing.md#the-metre-lap)); in a heat only the entries whose last heat it was have one. The events CSV has a row per event, a `reaction` with its time in `time_s`.
+The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, `start_gap_s` once an entry has a start gap (a pursuit race), and `metre_lap` once an entry has a metre lap ([The metre lap](racing.md#the-metre-lap)); in a heat only the entries whose last heat it was have one, and laps and marks stay separate numbers, never "123,047". The events CSV has a row per event, a `reaction` with its time in `time_s`.
 
 - A driver's name has the year of birth behind it where the result gives one (`ResultDriver::shown_name`); in the JSON it is the optional field `birth_year` of the driver, which results without it still match, so the format stays at version 1.
 - Fields are quoted per RFC 4180.

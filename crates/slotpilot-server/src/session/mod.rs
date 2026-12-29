@@ -212,6 +212,9 @@ pub enum SessionError {
     ImportRunning,
     /// The settings do not make a valid race.
     Invalid,
+    /// A metre lap entered is no mark of the track: its profile says how
+    /// many a lap has.
+    MarkTooLarge,
     /// The driver is not one of the lane's.
     UnknownDriver,
     /// The race profile starts only once every lane with a driver is

@@ -29,6 +29,9 @@ const de = {
   'lane.name': 'Spur {number}',
   'gap.laps': { one: '+{count} Runde', other: '+{count} Runden' },
   'gap.marks': { one: '+{count} Teilstrich', other: '+{count} Teilstriche' },
+  'laps.metre_lap_spoken': '{laps} und {marks}',
+  'laps.count': { one: '{count} Runde', other: '{count} Runden' },
+  'marks.count': { one: '{count} Teilstrich', other: '{count} Teilstriche' },
   'standing.finished': 'Im Ziel',
   'action.start': 'Start',
   'action.pause': 'Pause',
@@ -403,6 +406,7 @@ const de = {
     'Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. Erst mit dem Bestätigen ist das Rennen (oder der Lauf) zu Ende, danach lassen sich die Werte nicht mehr ändern. Beenden lässt sie jetzt weg.',
   'metre_lap.confirm': 'Bestätigen',
   'metre_lap.invalid': 'Bitte ganze Zahlen ab 0 eingeben.',
+  'metre_lap.too_large': 'Die Bahn hat {count} Teilstriche je Runde: Der größte ist {largest}.',
   'corrections.driver': 'Fahrer',
   'corrections.kind': 'Korrektur',
   'corrections.kind.split_lap': 'Runde hinzufügen: Runde teilen',
@@ -485,6 +489,7 @@ const de = {
   'error.update_running':
     'Die Firmware der Zentrale wird gerade aktualisiert: Bis dahin startet nichts.',
   'error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
+  'error.mark_too_large': 'Eine Meterrunde ist größer als die Teilstriche der Bahn.',
   'devices.state.connecting': 'Verbindet …',
   'devices.state.connected': 'Verbunden',
   'devices.state.failed': 'Fehler',
@@ -1272,6 +1277,7 @@ const de = {
   'api_error.chaos_switch_on': 'Ein Chaos-Schalter ist an: erst ausschalten.',
   'api_error.not_ready': 'Nicht alle Fahrer sind bereit.',
   'api_error.invalid': 'Diese Einstellungen ergeben kein gültiges Rennen.',
+  'api_error.mark_too_large': 'Eine Meterrunde ist größer als die Teilstriche der Bahn.',
   'api_error.websocket_only': 'Diese Nachricht nimmt der Dienst nur über die Live-Verbindung an.',
   'api_error.network': 'Der Dienst ist nicht erreichbar.',
   'api_error.unknown_profile': 'Dieses Profil gibt es nicht.',
@@ -1303,6 +1309,9 @@ const de = {
   'profiles.grid': 'Startaufstellung',
   'profiles.grid.before_line': 'Vor der Ziellinie (erste Durchfahrt startet die Zeit)',
   'profiles.grid.past_line': 'Hinter der Ziellinie (erste Durchfahrt beendet Runde 1)',
+  'profiles.marks_per_lap': 'Teilstriche je Runde',
+  'profiles.marks_per_lap_hint':
+    'Für die Meterrunde: wie viele Teilstriche eine Runde entlang der Bahn hat, von 0 an der Ziellinie bis zu einem weniger. Mit 150 Teilstrichen steht eine Meterrunde als „123,047“ (123 Runden und 47 Teilstriche), und größere Eingaben als 149 lehnt SlotPilot ab. Leer: Die Teilstriche stehen wie eingegeben („123,47“), jede Eingabe gilt.',
   'profiles.bounce': 'Prellende Sensoren',
   'profiles.bounce_hint':
     'Die Rennleitung erhält einen Hinweis, wenn an einer Spur mehr Durchfahrten als zu schnell (unter der Mindestrundenzeit) verworfen werden als hier erlaubt. Im Rennprofil abschaltbar.',
@@ -2243,11 +2252,8 @@ const de = {
   'winner.best': 'Beste',
   'winner.laps_time': { one: '{count} Runde · {time}', other: '{count} Runden · {time}' },
   'winner.laps_only': { one: '{count} Runde', other: '{count} Runden' },
-  'winner.laps_metre_lap': {
-    one: '{count} Runde · Meterrunde {marks}',
-    other: '{count} Runden · Meterrunde {marks}',
-  },
-  'winner.gap_metre_lap': '{gap} · Meterrunde {marks}',
+  'winner.laps_metre_lap': '{laps} Runden',
+  'winner.gap_metre_lap': '{gap} · {laps}',
   'winner.disqualified': 'DSQ',
   'winner.fastest_lap': 'Schnellste Runde',
   'winner.track_record': 'Neuer Streckenrekord',
@@ -3015,6 +3021,8 @@ const de = {
     'Erinnerungen ans Tanken: verschiedene ganze Prozentwerte von 1 bis 99, durch Kommas getrennt.',
   'profiles.problem.fuel_refuel':
     'Die Tankmenge muss über 0 liegen, eine feste Menge höchstens bei 100 %.',
+  'profiles.problem.marks_per_lap':
+    'Die Teilstriche je Runde müssen eine ganze Zahl von 1 bis {max} sein oder leer bleiben.',
   'profiles.problem.bounce_rejections':
     'Die verworfenen Durchfahrten für prellende Sensoren müssen eine ganze Zahl von 0 bis {max} sein.',
   'profiles.problem.bounce_laps':

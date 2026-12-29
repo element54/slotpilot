@@ -494,6 +494,7 @@ fn default_tracks() -> Vec<TrackProfile> {
         keys: Vec::new(),
         start_button_hold: crate::DEFAULT_START_BUTTON_HOLD,
         sensor_bounce: Default::default(),
+        marks_per_lap: None,
     }]
 }
 

@@ -1392,6 +1392,26 @@ fn schema_and_parser_agree_on_bouncing_sensors() {
 }
 
 #[test]
+fn schema_and_parser_agree_on_the_marks_per_lap() {
+    let kind = track();
+    let base = track_sample();
+    let marks = |value: Value| set(&base, "marks_per_lap", value);
+    for valid in [base.clone(), marks(json!(1)), marks(json!(100_000))] {
+        kind.agree(&valid, true);
+    }
+    for invalid in [
+        marks(Value::Null),
+        marks(json!(0)),
+        marks(json!(-1)),
+        marks(json!(12.5)),
+        marks(json!(100_001)),
+        marks(json!("120")),
+    ] {
+        kind.agree(&invalid, false);
+    }
+}
+
+#[test]
 fn schema_and_parser_agree_on_starting_when_everyone_is_ready() {
     let kind = race();
     let base = race_sample();
@@ -1556,6 +1576,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
     };
     let mut result = RaceResult {
         gauges: None,
+        marks_per_lap: Some(120),
         bracket: None,
         rain: Vec::new(),
         format: RESULT_FORMAT.to_owned(),

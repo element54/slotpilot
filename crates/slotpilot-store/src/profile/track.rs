@@ -51,6 +51,11 @@ pub struct TrackProfile {
     /// When a lane's start/finish sensor counts as bouncing, for race
     /// control's notice.
     pub sensor_bounce: BounceRule,
+    /// How many marks a lap has along the track, for the metre lap: a car
+    /// that got to mark 47 stands before the 48th, so the largest mark is
+    /// one less. It says how many digits a metre lap is shown with and what
+    /// race control may enter; `None`: not known, and anything may be.
+    pub marks_per_lap: Option<u32>,
 }
 
 /// How long a start button is held before it fires, unless the track
@@ -63,6 +68,9 @@ pub const MAX_START_BUTTON_HOLD: Duration = Duration::from_secs(5);
 
 /// The most rejections and laps a track profile's `sensor_bounce` takes.
 pub const MAX_SENSOR_BOUNCE: u32 = 100;
+
+/// The most marks a lap may have in a track profile.
+pub const MAX_MARKS_PER_LAP: u32 = 100_000;
 
 /// Where the cars stand at the start, relative to start/finish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +174,14 @@ impl TrackProfile {
                 .map(SensorBounceFile::rule)
                 .transpose()?
                 .unwrap_or_default(),
+            marks_per_lap: match file.marks_per_lap {
+                Some(marks) if !(1..=MAX_MARKS_PER_LAP).contains(&marks) => {
+                    return Err(invalid(format!(
+                        "marks_per_lap must be from 1 to {MAX_MARKS_PER_LAP}"
+                    )));
+                }
+                marks => marks,
+            },
         })
     }
 
@@ -242,6 +258,7 @@ impl TrackProfile {
                     laps: self.sensor_bounce.laps,
                 },
             ),
+            marks_per_lap: self.marks_per_lap,
             logo: None,
         }
     }
@@ -475,6 +492,13 @@ struct TrackFile {
     /// Left out with the default rule.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sensor_bounce: Option<SensorBounceFile>,
+    /// Left out where not known; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    marks_per_lap: Option<u32>,
     /// The logo, only in exported files; never `null`.
     #[serde(
         default,
@@ -646,6 +670,26 @@ mod tests {
                 ..DeviceProfile::new(main(), "Main", ControllerChoice::default())
             }]
         );
+    }
+
+    #[test]
+    fn a_track_profile_may_say_how_many_marks_a_lap_has() {
+        let profile = track(track_json()).unwrap();
+        assert_eq!(profile.marks_per_lap, None);
+        assert!(!profile.to_json().contains("marks_per_lap"));
+        let mut json = track_json();
+        json["marks_per_lap"] = json!(120);
+        let profile = track(json.clone()).unwrap();
+        assert_eq!(profile.marks_per_lap, Some(120));
+        let again = TrackProfile::from_json("home", &profile.to_json()).unwrap();
+        assert_eq!(again, profile);
+        for wrong in [0, MAX_MARKS_PER_LAP + 1] {
+            json["marks_per_lap"] = json!(wrong);
+            assert!(matches!(
+                track(json.clone()),
+                Err(ProfileError::Invalid(why)) if why.contains("marks_per_lap")
+            ));
+        }
     }
 
     #[test]

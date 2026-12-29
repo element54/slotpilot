@@ -28,12 +28,14 @@
     trackLanes: Lane[];
     /** All drivers of the run. */
     drivers: readonly DriverRef[];
+    /** With how many digits metre laps are written (`runMetreLapDigits`). */
+    metreDigits: number;
     /** What stands over the first; `null`: nothing. */
     crown?: string | null;
     t: Translate;
   }
 
-  let { podium, lanes, trackLanes, drivers, crown = null, t }: Props = $props();
+  let { podium, lanes, trackLanes, drivers, metreDigits, crown = null, t }: Props = $props();
 
   const qualifying = $derived(podium.ranking === 'qualifying');
   const fastest = $derived(qualifying ? null : fastestEntry(podium));
@@ -72,7 +74,7 @@
           <div class="name">
             <DriverName name={entryViewName(entry, drivers, t)} least={0.35} />
           </div>
-          <div class="result mono">{entryResult(entry, podium, t)}</div>
+          <div class="result mono">{entryResult(entry, podium, metreDigits, t)}</div>
         </div>
         <div class="block">
           <div class="digit mono">{entry.position}</div>

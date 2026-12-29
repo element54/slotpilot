@@ -20,6 +20,7 @@
     BUTTON_ACTIONS,
     KEY_ACTIONS,
     MAX_BOUNCE,
+    MAX_MARKS_PER_LAP,
     blocking,
     removeButton,
     START_HOLD_MAX_S,
@@ -216,6 +217,25 @@
             <option value="before_line">{t('profiles.grid.before_line')}</option>
           </select>
         </label>
+        <div class="labelled">
+          <span class="with-help">
+            <label for="track-marks">{t('profiles.marks_per_lap')}</label>
+            <HelpTip
+              {t}
+              topic={t('profiles.marks_per_lap')}
+              text={t('profiles.marks_per_lap_hint')}
+            />
+          </span>
+          <input
+            id="track-marks"
+            type="number"
+            min="1"
+            max={MAX_MARKS_PER_LAP}
+            step="1"
+            value={track.marksPerLap ?? ''}
+            oninput={(e) => (track.marksPerLap = numberOf(e.currentTarget))}
+          />
+        </div>
         <fieldset>
           <legend>{t('profiles.bounce')}<HelpTip {t} text={t('profiles.bounce_hint')} /></legend>
           <div class="pair">

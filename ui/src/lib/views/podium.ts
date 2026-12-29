@@ -6,6 +6,7 @@ import { shownName } from '../driverNames';
 import { formatLapTime } from '../format';
 import type { Translate } from '../i18n';
 import { laneNumber } from '../lanes';
+import { lapsWithMetreLap } from '../metreLaps';
 import type { SeriesKind } from '../api';
 import type { Lane, Podium, PodiumEntry, RecordBeaten } from '../protocol';
 
@@ -56,18 +57,24 @@ export function entryColor(entry: PodiumEntry, lanes: readonly Lane[]): string {
 }
 
 /** What stands under a name on the podium: the first one's laps and time,
- * the others' gap; each with the metre lap once entered instead of the
- * time; in qualifying the best lap. */
-export function entryResult(entry: PodiumEntry, podium: Podium, t: Translate): string {
+ * the others' gap; each with the laps and the metre lap once entered (with
+ * `metreDigits` digits) instead of the time; in qualifying the best lap. */
+export function entryResult(
+  entry: PodiumEntry,
+  podium: Podium,
+  metreDigits: number,
+  t: Translate,
+): string {
   if (podium.ranking === 'qualifying') return formatLapTime(entry.best_lap_ms);
+  const laps = lapsWithMetreLap(entry.laps, entry.metre_lap, metreDigits);
   if (entry !== podium.entries[0]) {
     const gap = gapText(entry, podium, t);
     return entry.metre_lap != null && !entry.disqualified
-      ? t('winner.gap_metre_lap', { gap, marks: entry.metre_lap })
+      ? t('winner.gap_metre_lap', { gap, laps })
       : gap;
   }
   if (entry.metre_lap != null) {
-    return t('winner.laps_metre_lap', { count: entry.laps, marks: entry.metre_lap });
+    return t('winner.laps_metre_lap', { laps });
   }
   return entry.time_ms === null
     ? t('winner.laps_only', { count: entry.laps })

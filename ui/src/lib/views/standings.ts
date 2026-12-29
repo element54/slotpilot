@@ -1,7 +1,6 @@
 // The standings as a race view shows them: only the chosen lanes, in the
 // order of the race, with values derived from the snapshot.
 
-import { lapsWithMetreLap } from '../metreLaps';
 import {
   isRace,
   usesFuel,
@@ -84,12 +83,6 @@ export function gapBetween(ahead: Standing, behind: Standing): Gap | null {
   const other = leaderTime(ahead.gap);
   if (own === null || other === null || own < other) return null;
   return { kind: 'time', ms: own - other };
-}
-
-/** The laps of `row` as the standings show them: with the metre lap once
- * entered, e.g. "123 + 47". */
-export function rowLaps(row: Pick<ViewRow, 'laps' | 'metre_lap'>): string {
-  return lapsWithMetreLap(row.laps, row.metre_lap);
 }
 
 /** The fastest lap of all lanes, or `null` before the first lap time. */

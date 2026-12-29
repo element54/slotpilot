@@ -2651,6 +2651,7 @@ pub(crate) mod tests {
             keys: Vec::new(),
             start_button_hold: slotpilot_store::DEFAULT_START_BUTTON_HOLD,
             sensor_bounce: Default::default(),
+            marks_per_lap: None,
         }
     }
 

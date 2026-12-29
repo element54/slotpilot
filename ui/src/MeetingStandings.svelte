@@ -2,7 +2,7 @@
   // A race in heats for race control: the standings over all heats, once
   // there are any, and folded those per round. For a narrow column: the
   // times stand below the name.
-  import { lapsWithMetreLap } from './lib/metreLaps';
+  import LapsCount from './LapsCount.svelte';
   import { placeText } from './lib/bracket';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -12,9 +12,12 @@
 
   let {
     meeting,
+    metreDigits,
     t,
   }: {
     meeting: Meeting;
+    /** With how many digits metre laps are written (`runMetreLapDigits`). */
+    metreDigits: number;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
@@ -58,7 +61,14 @@
               </span>
             </td>
             <td class="num">{standing.heats}</td>
-            <td class="num laps">{lapsWithMetreLap(standing.laps, standing.metre_laps)}</td>
+            <td class="num laps">
+              <LapsCount
+                laps={standing.laps}
+                metreLap={standing.metre_laps}
+                digits={metreDigits}
+                {t}
+              />
+            </td>
           </tr>
         {/each}
       </tbody>

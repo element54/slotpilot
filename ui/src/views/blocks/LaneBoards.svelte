@@ -43,6 +43,8 @@
     viewRows,
     type ViewRow,
   } from '../../lib/views/standings';
+  import { lapsWithMetreLap, runMetreLapDigits } from '../../lib/metreLaps';
+  import LapsCount from '../../LapsCount.svelte';
   import { deltaToAverage } from '../../lib/views/vintage';
   import BoardMeter from '../BoardMeter.svelte';
   import DriverName from '../DriverName.svelte';
@@ -59,6 +61,7 @@
   }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'ghost' | 't'> = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const metreDigits = $derived(runMetreLapDigits(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
@@ -307,17 +310,14 @@
         {#if ghost && entry}<GhostBar {snapshot} {lane} {ghost} {t} />{/if}
       </div>
     {:else if name === 'laps'}
-      {@const laps = entry ? String(entry.laps) : ''}
-      {@const more = entry
-        ? [
-            target === null ? '' : `/ ${target}`,
-            entry.metre_lap === null ? '' : `+ ${entry.metre_lap}`,
-          ]
-            .filter(Boolean)
-            .join(' ')
-        : ''}
+      {@const laps = entry ? lapsWithMetreLap(entry.laps, entry.metre_lap, metreDigits) : ''}
+      {@const more = entry && target !== null ? `/ ${target}` : ''}
       <div class="field laps-field" style:--share={textShare(laps + more, 8)}>
-        <b>{laps}</b>
+        <b>
+          {#if entry}
+            <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+          {/if}
+        </b>
         {#if more}<span class="more">{more}</span>{/if}
       </div>
       {#if content.gap && !narrow}
@@ -748,6 +748,7 @@
   }
 
   .laps-field b {
+    --metre-lap-size: calc(30 * var(--u) * var(--share));
     font-size: calc(54 * var(--u) * var(--share));
   }
 

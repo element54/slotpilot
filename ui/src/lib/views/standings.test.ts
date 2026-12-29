@@ -8,7 +8,6 @@ import {
   raceGapText,
   shownLanes,
   spreadText,
-  rowLaps,
   viewRows,
 } from './standings';
 
@@ -115,10 +114,9 @@ describe('viewRows', () => {
     ]);
   });
 
-  it('carries the metre lap once entered, and shows it with the laps', () => {
+  it('carries the metre lap once entered', () => {
     const rows = viewRows([standing(0, 4, { metre_lap: 47 }), standing(1, 4)], null, 'race');
     expect(rows.map((row) => row.metre_lap)).toEqual([47, null]);
-    expect(rows.map(rowLaps)).toEqual(['4 + 47', '4']);
   });
 
   it('shows every lane without a choice', () => {

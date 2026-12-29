@@ -135,6 +135,12 @@
         }
       ]
     },
+    "marks_per_lap": {
+      "description": "Optional: how many marks a lap has along the track, for the metre lap (a race profile's time_end metre_lap). The marks count from 0 at start/finish, so the largest is one less. A metre lap is then shown with as many digits as the largest mark has, and entering a larger one is refused. Missing: not known; metre laps are shown as entered, and any mark is taken.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    },
     "logo": {
       "description": "The track's logo, only in a profile downloaded from the service (export) and read when one is imported. The profile files in <data dir>/tracks/ never hold it; the service keeps the logo as a file of its own beside the profile.",
       "$ref": "#/$defs/logo"

@@ -7,7 +7,7 @@
   import HelpTip from './HelpTip.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
-  import { metreLapLanes, metreLapMarks } from './lib/metreLaps';
+  import { metreLapLanes, metreLapMarks, metreLapProblem } from './lib/metreLaps';
   import type { ClientMessage, Snapshot } from './lib/protocol';
 
   let {
@@ -25,7 +25,9 @@
   const lanes = $derived(metreLapLanes(snapshot.track.lanes));
   /** The fields by track lane, as typed. */
   let fields = $state<string[]>([]);
-  const marks = $derived(metreLapMarks(fields, snapshot.track.lanes.length));
+  const perLap = $derived(snapshot.track.marks_per_lap ?? null);
+  const marks = $derived(metreLapMarks(fields, snapshot.track.lanes.length, perLap));
+  const problems = $derived(lanes.map((lane) => metreLapProblem(fields[lane], perLap)));
 
   const named = (lane: number) => laneName(snapshot.track.lanes, lane, t);
   const driver = (lane: number) =>
@@ -56,13 +58,18 @@
           inputmode="numeric"
           placeholder="0"
           aria-label="{t('metre_lap.field')} – {named(lane)} · {driver(lane)}"
-          aria-invalid={metreLapMarks([fields[lane] ?? ''], 1) === null || undefined}
+          aria-invalid={metreLapProblem(fields[lane], perLap) !== null || undefined}
           bind:value={fields[lane]}
         />
       </label>
     {/each}
-    {#if marks === null}
+    {#if problems.includes('invalid')}
       <p class="error" role="alert">{t('metre_lap.invalid')}</p>
+    {/if}
+    {#if perLap !== null && problems.includes('too_large')}
+      <p class="error" role="alert">
+        {t('metre_lap.too_large', { count: perLap, largest: perLap - 1 })}
+      </p>
     {/if}
     <div class="buttons">
       <button class="primary" disabled={marks === null}>

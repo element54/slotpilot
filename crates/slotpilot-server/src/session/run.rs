@@ -85,6 +85,7 @@ impl Session {
                 },
                 mini: kind == SessionKind::Mini,
                 scale: profile.scale,
+                marks_per_lap: self.track.marks_per_lap,
             },
             lanes: self.lane_entries.clone(),
             length,

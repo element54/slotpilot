@@ -23,6 +23,13 @@ pub struct TrackDto {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub shared_chaos: Vec<Vec<usize>>,
+    /// How many marks a lap has along the track, for the metre lap
+    /// (`metre_lap` of the standings): the largest mark is one less, and
+    /// `enter_metre_laps` takes no larger one. Missing where the track
+    /// profile does not say; any may be entered then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false)]
+    pub marks_per_lap: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]

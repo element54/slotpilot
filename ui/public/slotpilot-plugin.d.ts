@@ -2493,6 +2493,14 @@ export type Track = {
    *     a new one; `None` without a logo.
    */
   logo: string | null;
+  /**
+   * Format: int32
+   * @description How many marks a lap has along the track, for the metre lap
+   *     (`metre_lap` of the standings): the largest mark is one less, and
+   *     `enter_metre_laps` takes no larger one. Missing where the track
+   *     profile does not say; any may be entered then.
+   */
+  marks_per_lap?: number;
   name: string;
   /**
    * @description Whether the controller can switch the track power, as it says

@@ -1573,6 +1573,7 @@ impl Part {
                 power_relays: false,
                 chaos_buttons: false,
                 shared_chaos: Vec::new(),
+                marks_per_lap: self.result.marks_per_lap,
             },
             race_profile: ProfileRef {
                 id: self.result.race_profile.id.clone(),
@@ -2221,6 +2222,7 @@ mod tests {
         events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
         RaceResult {
             gauges: None,
+            marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
             format: RESULT_FORMAT.into(),
@@ -2880,6 +2882,22 @@ mod tests {
                     position: 2
                 })
         );
+    }
+
+    #[test]
+    fn a_replay_shows_metre_laps_with_the_marks_per_lap_they_were_driven_with() {
+        let mut driven = race();
+        driven.entries[0].metre_lap = Some(47);
+        driven.marks_per_lap = Some(1_200);
+        let run = [saved(1, "race", driven)];
+        let replay = Replay::new(&run[0], &run, Known::default()).unwrap();
+        let over = replay.snapshot(replay.length_ms() - 1);
+        assert_eq!(over.track.marks_per_lap, Some(1_200));
+        assert_eq!(over.podium.unwrap().entries[0].metre_lap, Some(47));
+        // A result saved before says nothing of them.
+        let run = [saved(1, "race", race())];
+        let replay = Replay::new(&run[0], &run, Known::default()).unwrap();
+        assert_eq!(replay.snapshot(1_000).track.marks_per_lap, None);
     }
 
     /// A race in heats: two heats of two drivers on two lanes and its
