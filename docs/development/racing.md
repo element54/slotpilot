@@ -1228,15 +1228,31 @@ The race profile's `time_end` (`TimeEnd` in core: `FinishLap`, the default and w
 
 ### In the race
 
-- `Race::advance` notices the time running out (`time_up_by`): once the race clock passed the length, the race is sealed where it reached it (`ended_at`, so the race clock stands at the length; tanks, tires and stop-and-gos close as at any end). A pass at exactly the length still counts; one after it is rejected as `Over`. With the race clock stopped in a pause the time cannot run out then; with it running it can, and the pause ends there.
+- `Race::advance` notices the time running out (`time_up_by`): once the race clock passed the length, the race is sealed where it reached it (`ended_at`, so the race clock stands at the length; tanks, tires and stop-and-gos close as at any end). A pass at exactly the length still counts; one after it only while the cars roll out (below), else it is rejected as `Over`. With the race clock stopped in a pause the time cannot run out then; with it running it can, and the pause ends there.
 - What happened before the end may be reported after it: the race clock runs ahead of a second device and of devices whose clock follows the service's, by milliseconds, or by seconds after a connection interrupted for a while. Until race control enters the metre laps or ends the race it still counts as if reported at once (`Race::at_its_time`): `Race::run_out` keeps how the race stood before its end (`BeforeEnd`: lanes with tanks and tires, pauses, penalties, weather); a pass, a leave or a refuel point entry or exit at or before the end goes into that race, which then ends again where it did. So the laps, fuel, tires, their penalties and a stop-and-go served come out the same, and what race control did meanwhile (penalties, corrections) stays. If the time ran out in a pause, a late pass is rejected as `Paused`, as before the end.
+- Without power the cars roll on: a pass up to `ROLL_OUT` (3 s, a constant) after the time ran out counts too, at most one of each lane, while the race waits for its metre laps (`Race::record_rolling_out`). So a car that stops just past the line has the lap, and its metre lap begins at the line.
+  - `Race` keeps these passes in time order (`rolled_out`) and counts them anew each time the end is worked out (`count_rolled_out`), so the race stands the same in whatever order they and late reports come in.
+  - The lap is off pace (`TimedLap::off_pace`, `RacePass::LapOffPace`): it counts, but its time says nothing about the driving. See [Laps off pace](#laps-off-pace).
+  - It uses no fuel, wears no tires and costs no penalty for either (also not on an empty tank): there is no power to drive with. A stop-and-go due was replaced when the time ran out.
+  - Nothing rolls out of a time that ran out in a pause, and a disqualified driver completes no lap.
 - The race then waits in `RaceState::TimeUp`: no pause, resume or weather; penalties and corrections still apply, and a disqualification ends nothing.
 - `Race::enter_metre_laps` takes the marks in lane order (missing ones 0) and the race is over. `Race::end` in `TimeUp` ends it without them.
 - `Race::pause`, `resume`, `end`, `call_weather` and `penalize` advance first only when the time ran out by then (`advance_if_time_up`), so a replay that reaches them before anything after the time ran out ends the time the same way; `enter_metre_laps` always does. Otherwise they judge the race as it stood, as before: a command just after the last knock-out of a knock-out race fell due, before a tick worked it out, is still taken, and applying it works out the knock-out, which ends the race.
 
+### Laps off pace
+
+A lap off pace counts as any other but is no measure of the driver. Corrections keep the mark: both halves of a split lap have it, and a lap that takes in a removed one has it if either had.
+
+- `Standing::best_lap` and `last_lap` leave it out, and so do driving style's reference, the spread of a consistency race (`Race::laps_at_pace`) and `HeatResult`.
+- `Race::laps_off_pace` and `HeatResult::laps_off_pace` name such laps by their number; `Race::laps` and `raw_laps` have them with their times.
+- `Announcer` does not announce it with its time, and never as a best lap. It may take the lead.
+- In the session it is a `PassStatus::Lap` in the event log, but it gives no sector time, no lap timed whole, no reaction time and no usual lap of the lane, and a car that stands on the line then makes no pit stop. `with_laps` leaves it out of the best lap's number and the best lap before the last; `recent_laps_ms` and `timed_laps` have it.
+- Its time on the race clock is past the length (`Race::lap_clocks`, `total_time`), as the last laps of a race finishing the lap are; the race clock itself stands at the length, also in the event log.
+- Saved results have it in `lap_times_s` and `timed_laps` without a mark, so what the store works out from these takes it for a lap as any other.
+
 ### Ranking
 
-On the same laps the longer metre lap comes first (`Standing::metre_lap`, `None` until entered and on a lane left out), then who completed their last lap first, in a race by distance and a consistency race alike.
+On the same laps the longer metre lap comes first (`Standing::metre_lap`, `None` until entered and on a lane left out), then who completed their last lap first (a lap completed rolling out at the time it was), in a race by distance and a consistency race alike.
 
 Saved results keep it per entry (`ResultEntry::metre_lap`, in the overall result of a race in heats the sum; optional, so results saved before read without it), and placing them again after a penalty or correction (`RaceResult::classify`) puts the longer metre lap first on the same laps, before the laps added by hand and `time_s`.
 
@@ -1251,7 +1267,7 @@ In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre l
 - The snapshot's state is `RaceStatus::MetreLaps` meanwhile. The track power is off in it (`snapshot_of` gives it only in setup, between runs and running), so `check_power` logs `power_off` when the tick notices the time up, and between heats the power comes back with the next state.
 - Race control enters them with the command `enter_metre_laps` (`Session::enter_metre_laps`, by track lane, more than the track's lanes refused as `invalid`; logged in the log of commands as `enter_metre_laps`). It is journaled as `JournalEntry::MetreLaps` and replayed as entered, so a crash after it gives the same result; a heat ended this way is announced as any other (`announce_end_of`).
 - Pause, resume, chaos and a start button do nothing then, a driver change is refused, and sector and speed trap passes are ignored like passes between heats. Those from before the end that are reported late count (`Heat::counts_at`, `Heat::time_ran_out`), also as the begin of a pit stop; a stop-and-go logged as replaced at the end is logged as served instead (`RunLog::drop_replaced`).
-- The tick that ends the time is not journaled, so a replay may take a late pass while the race still runs; as both ways come out the same, `RULES_VERSION` stayed. No release before had the metre lap. `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
+- The tick that ends the time is not journaled, so a replay may take a late pass while the race still runs; as both ways come out the same, `RULES_VERSION` stayed. With the laps completed rolling out it became 9: a race or heat of an older journal stops dead at its time (`Race::stop_dead_at_its_time`, `Meeting::stop_dead_at_its_time`). `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
 - The standings carry `metre_lap` per lane once entered (`StandingDto`), the overall standings of a race in heats `metre_laps`, the podium `metre_lap` per entry, and results build `ResultEntry::metre_lap` from them (the sum in the overall result); a heat's standings and result place on the same laps by them.
 
 ### In the UI

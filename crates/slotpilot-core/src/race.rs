@@ -198,6 +198,10 @@ pub enum ControlError {
     NotTimeUp,
 }
 
+/// How long after its time ran out a race ending with the metre lap still
+/// counts a car over start/finish: the power is off and the cars roll out.
+pub const ROLL_OUT: Duration = Duration::from_secs(3);
+
 /// What happened to a pass reported during a race.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RacePass {
@@ -205,6 +209,9 @@ pub enum RacePass {
     Started,
     /// A lap was completed in the given time.
     Lap(Duration),
+    /// A lap was completed that counts, but whose time, the one given, says
+    /// nothing about the driving ([`TimedLap::off_pace`]).
+    LapOffPace(Duration),
     /// The last lap was completed in the given time; this driver is finished.
     Finished(Duration),
     /// The pass was not counted.
@@ -322,6 +329,8 @@ pub struct Standing {
     /// Lane index, counting from 0.
     pub lane: usize,
     pub laps: usize,
+    /// The last and the best of the laps driven at pace: without those
+    /// whose time says nothing ([`TimedLap::off_pace`]).
     pub last_lap: Option<Duration>,
     pub best_lap: Option<Duration>,
     pub finished: bool,
@@ -448,6 +457,21 @@ pub struct Race {
     /// While the race waits for the metre laps, how it stood before its
     /// time ran out, for what is reported late ([`Race::at_its_time`]).
     before_end: Option<Box<BeforeEnd>>,
+    /// The passes reported from after its time ran out, up to
+    /// [`ROLL_OUT`], in order.
+    rolled_out: Vec<RolledOut>,
+    /// No pass counts after the time ran out (see
+    /// [`Race::stop_dead_at_its_time`]).
+    stops_dead: bool,
+}
+
+/// A pass of a car rolling out after the time of a race ending with the
+/// metre lap ran out.
+#[derive(Debug, Clone, Copy)]
+struct RolledOut {
+    lane: usize,
+    at: Timestamp,
+    outcome: RacePass,
 }
 
 /// What the end of its time changed in a race ending with the metre lap,
@@ -561,6 +585,8 @@ impl Race {
             metre_laps: None,
             metre_laps_skipped: false,
             before_end: None,
+            rolled_out: Vec::new(),
+            stops_dead: false,
             rules,
         }
     }
@@ -581,6 +607,14 @@ impl Race {
     /// the lanes with a driver.
     pub fn let_lanes_left_out_lead(&mut self) {
         self.left_out_lead = true;
+    }
+
+    /// Counts no pass after the time of a race ending with the metre lap
+    /// ran out, as SlotPilot did before. Only for a run begun so, whose
+    /// journal must replay as it was raced: anything else counts a car that
+    /// rolls over the line ([`ROLL_OUT`]).
+    pub fn stop_dead_at_its_time(&mut self) {
+        self.stops_dead = true;
     }
 
     /// Whether `lane` is left out and so placed after the lanes with a
@@ -906,6 +940,79 @@ impl Race {
         self.work_out(up);
         self.time_up = true;
         self.seal(up);
+        self.count_rolled_out(up);
+    }
+
+    /// Counts the passes of the cars rolling out after the time ran out at
+    /// `up`, as far as they are reported: at most one of each lane. A lap
+    /// they complete is off pace; without power it uses no fuel and wears
+    /// no tires, and costs nothing for either.
+    fn count_rolled_out(&mut self, up: Timestamp) {
+        let mut passes = std::mem::take(&mut self.rolled_out);
+        let mut counted = vec![false; self.lanes.len()];
+        for pass in &mut passes {
+            pass.outcome = if counted[pass.lane] {
+                RacePass::Rejected(RaceRejection::Over)
+            } else {
+                self.roll_over_line(pass.lane, pass.at, up)
+            };
+            counted[pass.lane] |= !matches!(pass.outcome, RacePass::Rejected(_));
+        }
+        self.rolled_out = passes;
+    }
+
+    /// The car on `lane` rolled over start/finish at `at`, after the time
+    /// ran out at `up`.
+    fn roll_over_line(&mut self, lane: usize, at: Timestamp, up: Timestamp) -> RacePass {
+        if self.before_green(lane, at) {
+            return RacePass::Rejected(RaceRejection::BeforeGreen);
+        }
+        // The race clock stands, but the lap was completed after it.
+        let clock = self.elapsed(up) + at.since(up).unwrap_or_default();
+        let state = &mut self.lanes[lane];
+        match state.timer.record_rolling_out(at) {
+            PassOutcome::Started => RacePass::Started,
+            PassOutcome::Rejected(why) => RacePass::Rejected(RaceRejection::Lane(why)),
+            PassOutcome::Lap(lap) => {
+                state.lap_clocks.push(clock);
+                RacePass::LapOffPace(lap)
+            }
+        }
+    }
+
+    /// Takes a pass on `lane` at `at` if its car may be rolling out: the
+    /// race waits for its metre laps, and its time ran out, while it ran
+    /// and not in a pause, up to [`ROLL_OUT`] before. `None` for any other
+    /// pass. As with what is reported late ([`Race::at_its_time`]), the
+    /// race then stands the same in whatever order the passes come in.
+    fn record_rolling_out(&mut self, lane: usize, at: Timestamp) -> Option<RacePass> {
+        self.advance_if_time_up(at);
+        let up = self.ended_at.filter(|_| self.awaits_metre_laps())?;
+        let ran = |before: &BeforeEnd| before.paused_since.is_none();
+        if self.stops_dead
+            || at <= up
+            || at > up + ROLL_OUT
+            || !self.before_end.as_deref().is_some_and(ran)
+            || lane >= self.lanes.len()
+            || self.penalties.disqualified(lane)
+        {
+            return None;
+        }
+        self.arrive_at_start_finish(lane, at);
+        let index = self
+            .rolled_out
+            .partition_point(|pass| (pass.at, pass.lane) <= (at, lane));
+        self.rolled_out.insert(
+            index,
+            RolledOut {
+                lane,
+                at,
+                outcome: RacePass::Rejected(RaceRejection::Over),
+            },
+        );
+        self.reopen(up);
+        self.run_out(up);
+        Some(self.rolled_out[index].outcome)
     }
 
     /// Takes in `event`, which the track reported for `at`. If the time of
@@ -1230,19 +1337,28 @@ impl Race {
     /// Records a pass at start/finish on `lane` (counting from 0). One from
     /// before the time of a race ending with the metre lap ran out counts
     /// also when it is reported after that, until race control enters the
-    /// metre laps or ends the race.
+    /// metre laps or ends the race; so does, as a lap off pace, the first
+    /// of the lane up to [`ROLL_OUT`] after it.
     pub fn record(&mut self, lane: usize, at: Timestamp) -> RacePass {
+        if let Some(pass) = self.record_rolling_out(lane, at) {
+            return pass;
+        }
         self.at_its_time(at, |race| race.record_now(lane, at))
     }
 
-    fn record_now(&mut self, lane: usize, at: Timestamp) -> RacePass {
-        self.advance(at);
+    /// The car on `lane` stands or passes over start/finish at `at`.
+    fn arrive_at_start_finish(&mut self, lane: usize, at: Timestamp) {
         if let Some(state) = self.lanes.get_mut(lane)
             && state.refuel_point == RefuelPoint::StartFinish
         {
             state.at_refuel_point = true;
         }
         self.arrive_at_penalty_point(lane, RefuelPoint::StartFinish, at);
+    }
+
+    fn record_now(&mut self, lane: usize, at: Timestamp) -> RacePass {
+        self.advance(at);
+        self.arrive_at_start_finish(lane, at);
         match self.state() {
             RaceState::Over | RaceState::TimeUp => return RacePass::Rejected(RaceRejection::Over),
             RaceState::Paused => return RacePass::Rejected(RaceRejection::Paused),
@@ -1796,7 +1912,7 @@ impl Race {
     /// `lane`'s completed laps as corrected, with when each was completed.
     fn timed_laps(&self, lane: usize) -> Vec<TimedLap> {
         self.lanes.get(lane).map_or_else(Vec::new, |state| {
-            self.corrections.apply(lane, &state.timer.timed_laps())
+            self.corrections.apply(lane, state.timer.timed_laps())
         })
     }
 
@@ -1983,6 +2099,32 @@ impl Race {
         self.timed_laps(lane).iter().map(|lap| lap.time).collect()
     }
 
+    /// The laps of `lane`, as corrected and counted from 1, that count but
+    /// whose times say nothing ([`TimedLap::off_pace`]), in order.
+    pub fn laps_off_pace(&self, lane: usize) -> Vec<usize> {
+        let laps = self.timed_laps(lane);
+        (1..=laps.len())
+            .filter(|&lap| laps[lap - 1].off_pace)
+            .collect()
+    }
+
+    /// The laps of `lane` as a consistency race looks at them: its first,
+    /// which such a race leaves out anyway, then every lap at pace.
+    pub(crate) fn laps_at_pace(&self, lane: usize) -> Vec<Duration> {
+        self.timed_laps(lane)
+            .iter()
+            .enumerate()
+            .filter(|(index, lap)| *index == 0 || !lap.off_pace)
+            .map(|(_, lap)| lap.time)
+            .collect()
+    }
+
+    /// Whether the last lap of `lane` counts without a time that says
+    /// anything ([`TimedLap::off_pace`]).
+    pub(crate) fn last_lap_off_pace(&self, lane: usize) -> bool {
+        self.timed_laps(lane).last().is_some_and(|lap| lap.off_pace)
+    }
+
     /// The race clock at the end of each of `lane`'s laps as corrected,
     /// in order, e.g. to tell who drove them.
     pub fn lap_clocks(&self, lane: usize) -> Vec<Duration> {
@@ -2006,8 +2148,8 @@ impl Race {
                 .iter()
                 .zip(&state.lap_clocks)
                 .map(|(lap, &clock)| TimedLap {
-                    time: lap.time,
                     end: Timestamp::from_duration(clock),
+                    ..*lap
                 })
                 .collect()
         })
@@ -2139,13 +2281,13 @@ impl Race {
 
     /// The spread of `lane`'s laps as a consistency race counts them.
     fn spread(&self, lane: usize) -> RaceSpread {
-        race_spread([self.laps(lane).as_slice()])
+        race_spread([self.laps_at_pace(lane).as_slice()])
     }
 
     /// How evenly `lane` laps, in a consistency race; `None` in any other.
     fn live_consistency(&self, lane: usize) -> Option<LiveConsistency> {
         (self.rules.ranking == Ranking::Consistency).then(|| {
-            let laps = self.laps(lane);
+            let laps = self.laps_at_pace(lane);
             LiveConsistency {
                 spread: race_spread([laps.as_slice()]),
                 last_off_mean_ms: last_off_mean_ms(&laps),
@@ -2175,7 +2317,8 @@ impl Race {
             .map(|(position, &lane)| {
                 let state = &self.lanes[lane];
                 let timer = &state.timer;
-                let timed = self.laps(lane);
+                let mut timed = self.timed_laps(lane);
+                timed.retain(|lap| !lap.off_pace);
                 let laps = self.net_laps(lane);
                 let disqualified = self.penalties.disqualified(lane);
                 let consistency = self.live_consistency(lane);
@@ -2198,8 +2341,8 @@ impl Race {
                 Standing {
                     lane,
                     laps,
-                    last_lap: timed.last().copied(),
-                    best_lap: timed.iter().min().copied(),
+                    last_lap: timed.last().map(|lap| lap.time),
+                    best_lap: timed.iter().map(|lap| lap.time).min(),
                     finished: state.finished(),
                     gap,
                     penalty: self.penalty(lane),
@@ -3079,7 +3222,7 @@ mod tests {
         assert!(!race.is_over());
         assert_eq!(race.elapsed(t(90_000)), ms(60_000));
         assert_eq!(
-            race.record(0, t(60_200)),
+            race.record(0, t(63_001)),
             RacePass::Rejected(RaceRejection::Over)
         );
         assert!(race.standings().iter().all(|s| !s.finished));
@@ -3148,15 +3291,12 @@ mod tests {
         let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
         race.advance(t(60_010));
         assert_eq!(race.record(0, t(30_000)), RacePass::Lap(ms(30_000)));
-        // Exactly the end still counts, nothing after it does, nor does a
-        // pass right after another.
+        // Exactly the end still counts, but no pass right after another.
         assert_eq!(race.record(1, t(60_000)), RacePass::Lap(ms(60_000)));
         let over = RacePass::Rejected(RaceRejection::Over);
-        assert_eq!(race.record(1, t(60_001)), over);
-        assert_eq!(
-            race.record(0, t(30_100)),
-            RacePass::Rejected(RaceRejection::Lane(Rejection::TooSoon))
-        );
+        let too_soon = RacePass::Rejected(RaceRejection::Lane(Rejection::TooSoon));
+        assert_eq!(race.record(1, t(60_001)), too_soon);
+        assert_eq!(race.record(0, t(30_100)), too_soon);
         let mut ended = race.clone();
         ended.end(t(62_000)).unwrap();
         race.enter_metre_laps(&[3, 4], t(62_000)).unwrap();
@@ -3325,11 +3465,263 @@ mod tests {
         let mut race = metre_race(1, FinishRule::AfterLeader, RaceClockOnPause::Runs);
         race.record(0, t(30_000));
         assert_eq!(
-            race.record(0, t(60_001)),
+            race.record(0, t(63_001)),
             RacePass::Rejected(RaceRejection::Over)
         );
         assert_eq!(race.state(), RaceState::TimeUp);
         assert_eq!(standing(&race, 0).laps, 1);
+    }
+
+    // Rolling out after the time.
+
+    #[test]
+    fn a_car_rolling_over_the_line_after_the_time_completes_a_lap() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(30_000));
+        race.record(1, t(31_000));
+        race.record(1, t(58_000));
+        // Stopped just before the line but for its last metre: a second
+        // after the end.
+        assert_eq!(
+            race.record(0, t(61_000)),
+            RacePass::LapOffPace(ms(31_000)),
+            "the pass ends the time first"
+        );
+        assert_eq!(race.state(), RaceState::TimeUp);
+        // Right at the end of the time to roll out.
+        assert_eq!(race.record(1, t(63_000)), RacePass::LapOffPace(ms(5_000)));
+        assert_eq!(race.elapsed(t(70_000)), ms(60_000));
+        assert_eq!(standing(&race, 0).laps, 2);
+        assert_eq!(race.laps_off_pace(0), [2]);
+        assert_eq!(race.laps_off_pace(1), [3]);
+        // Never the last or best lap time.
+        let s = standing(&race, 1);
+        assert_eq!((s.laps, s.last_lap), (3, Some(ms(27_000))));
+        assert_eq!(s.best_lap, Some(ms(27_000)));
+        // Completed after the length, whatever the clock shows.
+        assert_eq!(race.lap_clocks(0), [ms(30_000), ms(61_000)]);
+        assert_eq!(race.total_time(0), Some(ms(61_000)));
+        race.enter_metre_laps(&[1, 1], t(70_000)).unwrap();
+        assert_eq!(standing(&race, 0).laps, 2);
+        assert!(race.raw_laps(0)[1].off_pace);
+    }
+
+    #[test]
+    fn at_most_one_pass_of_each_lane_counts_while_rolling_out() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(59_000));
+        let too_soon = RacePass::Rejected(RaceRejection::Lane(Rejection::TooSoon));
+        let over = RacePass::Rejected(RaceRejection::Over);
+        // A pass that does not count leaves the one.
+        assert_eq!(race.record(0, t(60_400)), too_soon);
+        assert_eq!(race.record(0, t(61_000)), RacePass::LapOffPace(ms(2_000)));
+        assert_eq!(race.record(0, t(62_900)), over);
+        assert_eq!(standing(&race, 0).laps, 2);
+        assert_eq!(race.record(7, t(61_000)), over);
+    }
+
+    #[test]
+    fn a_first_pass_rolling_out_only_starts_timing() {
+        let mut settings = track(1);
+        settings.first_pass = FirstPass::StartsTiming;
+        let rules = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        let mut race = Race::start(settings, rules, START);
+        assert_eq!(race.record(0, t(60_500)), RacePass::Started);
+        assert_eq!(
+            race.record(0, t(62_500)),
+            RacePass::Rejected(RaceRejection::Over)
+        );
+        assert_eq!(standing(&race, 0).laps, 0);
+        // Its real first pass comes in late: the one rolling out completed
+        // a lap.
+        assert_eq!(race.record(0, t(40_000)), RacePass::Started);
+        assert_eq!(standing(&race, 0).laps, 1);
+        assert_eq!(standing(&race, 0).best_lap, None);
+    }
+
+    #[test]
+    fn passes_rolling_out_count_until_the_metre_laps_are_entered_or_the_race_is_ended() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(30_000));
+        race.advance(t(60_010));
+        let mut ended = race.clone();
+        ended.end(t(60_500)).unwrap();
+        race.enter_metre_laps(&[3, 4], t(60_500)).unwrap();
+        for mut race in [race, ended] {
+            let over = RacePass::Rejected(RaceRejection::Over);
+            assert_eq!(race.record(0, t(60_400)), over);
+            assert_eq!(standing(&race, 0).laps, 1);
+        }
+    }
+
+    #[test]
+    fn nothing_rolls_out_of_a_pause() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.pause(t(50_000)).unwrap();
+        race.advance(t(60_010));
+        assert_eq!(
+            race.record(0, t(60_500)),
+            RacePass::Rejected(RaceRejection::Over)
+        );
+        // With the race clock stopped in pauses, the time runs out later.
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Stops);
+        race.pause(t(20_000)).unwrap();
+        race.resume(t(25_000)).unwrap();
+        assert_eq!(race.record(0, t(66_000)), RacePass::LapOffPace(ms(66_000)));
+        assert_eq!(race.lap_clocks(0), [ms(61_000)]);
+    }
+
+    #[test]
+    fn a_disqualified_driver_completes_no_lap_rolling_out_but_keeps_one_completed() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(60_500));
+        let id = race.penalize(0, Penalty::Disqualified, t(61_000)).unwrap();
+        race.penalize(1, Penalty::Disqualified, t(61_000)).unwrap();
+        assert_eq!(
+            race.record(1, t(60_900)),
+            RacePass::Rejected(RaceRejection::Over)
+        );
+        // Something late works the end out again.
+        race.leave(1, t(59_000));
+        race.revoke_penalty(id).unwrap();
+        assert_eq!(standing(&race, 0).laps, 1);
+        assert_eq!(standing(&race, 1).laps, 0);
+    }
+
+    #[test]
+    fn passes_rolling_out_and_late_ones_count_the_same_in_any_order() {
+        let mut settings = track(2);
+        settings.lanes[1].min_lap = ms(5_000);
+        let mut rules = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        rules.fuel = Some(FuelRules::default());
+        let mut start = Race::start(settings, rules, START);
+        start.record(0, t(30_000));
+        start.leave(0, t(30_050));
+        start.record(1, t(31_000));
+        start.leave(1, t(31_050));
+        // Lane 1's pass at 57 s leaves the one at 61 s too soon.
+        let passes = [
+            (0, 55_000),
+            (1, 57_000),
+            (0, 60_800),
+            (1, 61_000),
+            (0, 62_900),
+        ];
+        let stands = |order: &[usize]| {
+            let mut race = start.clone();
+            for &index in order {
+                let (lane, at) = passes[index];
+                race.record(lane, t(at));
+            }
+            // Where the cars stand now is not a matter of the order.
+            for lane in &mut race.lanes {
+                (lane.at_refuel_point, lane.at_penalty_point) = (false, false);
+            }
+            race.advance(t(63_000));
+            format!("{race:?}")
+        };
+        let in_time = stands(&[0, 1, 2, 3, 4]);
+        for order in [
+            [2, 3, 4, 0, 1],
+            [4, 2, 0, 3, 1],
+            [3, 1, 4, 2, 0],
+            [4, 3, 2, 1, 0],
+        ] {
+            assert_eq!(stands(&order), in_time, "{order:?}");
+        }
+        let mut race = start.clone();
+        for (lane, at) in passes {
+            race.record(lane, t(at));
+        }
+        assert_eq!(standing(&race, 0).laps, 3);
+        assert_eq!(standing(&race, 1).laps, 2);
+    }
+
+    #[test]
+    fn a_lap_completed_rolling_out_uses_no_fuel_and_no_tires_and_costs_nothing() {
+        let mut rules = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        rules.fuel = Some(FuelRules {
+            consumption_per_lap: 60.0,
+            empty_tank: EmptyTank::LapsDoNotCount,
+            ..FuelRules::default()
+        });
+        rules.tires = Some(TireRules {
+            wear_per_lap: 60.0,
+            worn_level: 50.0,
+            worn: WornTires::Penalty(ms(3_000)),
+            ..TireRules::default()
+        });
+        let mut race = Race::start(track(1), rules, START);
+        race.record(0, t(50_000));
+        race.leave(0, t(50_050));
+        let id = race.penalize(0, Penalty::StopAndGo, t(51_000)).unwrap();
+        race.advance(t(60_010));
+        let (fuel, tires) = (race.fuel_left(0), race.tires_left(0));
+        let penalty = race.penalty(0);
+        assert_eq!(race.record(0, t(60_500)), RacePass::LapOffPace(ms(10_500)));
+        assert_eq!((race.fuel_left(0), race.tires_left(0)), (fuel, tires));
+        assert_eq!(race.penalty(0), penalty);
+        assert_eq!(
+            race.penalties().record(id).unwrap().status,
+            PenaltyStatus::Replaced
+        );
+        assert_eq!(race.levels(0).unwrap().laps.len(), 1);
+        // Standing on the line it does not refuel either.
+        assert_eq!(race.fuel(0, t(80_000)).unwrap().level, 40.0);
+        assert_eq!(standing(&race, 0).laps, 2);
+    }
+
+    #[test]
+    fn a_lap_completed_rolling_out_is_no_reference_and_not_in_the_spread() {
+        let mut rules = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs).rules;
+        rules.ranking = Ranking::Consistency;
+        rules.driving_style = Some(DrivingStyle::default());
+        let mut race = Race::start(track(1), rules, START);
+        for lap in 1..=6 {
+            race.record(0, t(lap * 9_500));
+        }
+        race.advance(t(60_010));
+        let before = standing(&race, 0).consistency.unwrap();
+        race.record(0, t(60_100));
+        let after = standing(&race, 0);
+        assert_eq!(after.laps, 7);
+        assert_eq!(after.consistency, Some(before));
+        assert_eq!(race.lanes[0].style_best, Some(ms(9_500)));
+    }
+
+    #[test]
+    fn on_the_same_laps_and_marks_who_rolled_over_the_line_first_wins() {
+        let mut race = metre_race(3, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        for (lane, at) in [(0, 60_900), (1, 60_300), (2, 60_600)] {
+            race.record(lane, t(at));
+        }
+        let mut marks = race.clone();
+        race.enter_metre_laps(&[4, 4, 4], t(70_000)).unwrap();
+        assert_eq!(order(&race), [1, 2, 0]);
+        assert_eq!(race.standings()[1].gap, Some(Gap::Time(ms(300))));
+        marks.enter_metre_laps(&[5, 4, 4], t(70_000)).unwrap();
+        assert_eq!(order(&marks), [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_race_of_before_stops_dead_at_its_time() {
+        let mut race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.stop_dead_at_its_time();
+        race.record(0, t(30_000));
+        assert_eq!(
+            race.record(0, t(60_001)),
+            RacePass::Rejected(RaceRejection::Over)
+        );
+        assert_eq!(standing(&race, 0).laps, 1);
+    }
+
+    #[test]
+    fn a_race_finishing_the_lap_has_no_lap_off_pace() {
+        let mut race = race(1, RaceMode::Time(ms(60_000)), FinishRule::EachDriver);
+        race.record(0, t(58_000));
+        assert_eq!(race.record(0, t(61_000)), RacePass::Finished(ms(3_000)));
+        assert!(race.laps_off_pace(0).is_empty());
+        assert_eq!(standing(&race, 0).best_lap, Some(ms(3_000)));
     }
 
     #[test]

@@ -236,18 +236,35 @@ fn stop_and_go_dto(due: StopAndGoDue) -> StopAndGoDto {
 
 /// `standing` with the recent laps, the number of timed laps, the number of
 /// its best lap and the best lap before the last, from all of its lap
-/// times in order.
-pub(super) fn with_laps(standing: StandingDto, laps: &[Duration]) -> StandingDto {
-    let recent = &laps[laps.len().saturating_sub(RECENT_LAPS)..];
-    let before_last = &laps[..laps.len().saturating_sub(1)];
+/// times in order. Those of the laps `off_pace` (counted from 1) say
+/// nothing, so none of them is a best lap or compared with one.
+pub(super) fn with_laps(
+    standing: StandingDto,
+    laps: &[Duration],
+    off_pace: &[usize],
+) -> StandingDto {
     let times: Vec<u64> = laps.iter().copied().map(saturating_millis).collect();
+    let at_pace: Vec<(usize, u64)> = (1..)
+        .zip(times.iter().copied())
+        .filter(|(number, _)| !off_pace.contains(number))
+        .collect();
+    let best = standing.best_lap_ms;
+    let before_last = &at_pace[..at_pace.len().saturating_sub(1)];
     StandingDto {
-        recent_laps_ms: recent.iter().copied().map(saturating_millis).collect(),
+        recent_laps_ms: times[times.len().saturating_sub(RECENT_LAPS)..].to_vec(),
         timed_laps: laps.len(),
-        best_lap_number: lap_number(&times, standing.best_lap_ms),
-        previous_best_lap_ms: before_last.iter().copied().min().map(saturating_millis),
+        best_lap_number: at_pace
+            .iter()
+            .find(|(_, time)| Some(*time) == best)
+            .map(|&(number, _)| number),
+        previous_best_lap_ms: before_last.iter().map(|&(_, time)| time).min(),
         ..standing
     }
+}
+
+/// [`with_laps`] of lane `lane` of `race`.
+pub(super) fn with_race_laps(standing: StandingDto, race: &Race, lane: usize) -> StandingDto {
+    with_laps(standing, &race.laps(lane), &race.laps_off_pace(lane))
 }
 
 pub(super) fn with_tires(standing: StandingDto, gauge: Option<TireGauge>) -> StandingDto {

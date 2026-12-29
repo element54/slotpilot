@@ -171,9 +171,9 @@ impl RaceResult {
         self.entries[index]
             .timed_laps
             .iter()
-            .map(|lap| TimedLap {
-                time: millis(lap.time_s),
-                end: Timestamp::from_duration(millis(lap.end_s)),
+            .map(|lap| {
+                let end = Timestamp::from_duration(millis(lap.end_s));
+                TimedLap::new(millis(lap.time_s), end)
             })
             .collect()
     }

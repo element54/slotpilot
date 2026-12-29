@@ -337,8 +337,15 @@ impl Session {
                     }
                 };
                 // Passes between qualifying runs or heats belong to none.
-                if let Some((mut status, lap)) = outcome {
+                if let Some(pass) = outcome {
+                    let PassLog {
+                        mut status,
+                        lap,
+                        off_pace,
+                    } = pass;
                     let moment = self.moment(at);
+                    // Without power a car on the line has stopped for good.
+                    let rolls_out = self.heat.as_ref().is_some_and(|h| h.time_ran_out(at));
                     if status == PassStatus::Lap
                         && before.as_ref().and_then(penalty) < penalty(&moment)
                     {
@@ -349,6 +356,7 @@ impl Session {
                         lane,
                         status,
                         time: lap,
+                        off_pace,
                         device: device.as_ref(),
                         moment: &moment,
                     };
@@ -372,15 +380,20 @@ impl Session {
                             | PassStatus::OutOfOrder
                             | PassStatus::EmptyTank
                     );
-                    if !self.pits_apart(lane) && drives_on {
+                    if !self.pits_apart(lane) && drives_on && !rolls_out {
                         self.pit_arrive(lane, at);
                     }
-                    self.reacted(lane, at, &moment);
+                    if !off_pace {
+                        self.reacted(lane, at, &moment);
+                    }
                     if let Some((driver, laps)) = driving {
-                        let counted = matches!(
-                            status,
-                            PassStatus::Lap | PassStatus::Finished | PassStatus::Penalty
-                        );
+                        let counted = !off_pace
+                            && matches!(
+                                status,
+                                PassStatus::Lap | PassStatus::Finished | PassStatus::Penalty
+                            );
+                        // A lap off pace has no sectors and was not timed
+                        // whole.
                         let starts = !matches!(
                             status,
                             PassStatus::TooSoon | PassStatus::OutOfOrder | PassStatus::BeforeGreen
@@ -503,15 +516,39 @@ impl Session {
     }
 }
 
-/// What became of a pass, with the lap time it counted.
-type PassLog = (PassStatus, Option<Duration>);
+/// What became of a pass.
+struct PassLog {
+    status: PassStatus,
+    /// The lap time it counted.
+    lap: Option<Duration>,
+    /// It counted a lap whose time says nothing about the driving.
+    off_pace: bool,
+}
+
+impl PassLog {
+    fn new(status: PassStatus, lap: Option<Duration>) -> Self {
+        Self {
+            status,
+            lap,
+            off_pace: false,
+        }
+    }
+
+    fn off_pace(lap: Duration) -> Self {
+        Self {
+            off_pace: true,
+            ..Self::new(PassStatus::Lap, Some(lap))
+        }
+    }
+}
 
 fn race_pass(pass: RacePass) -> Option<PassLog> {
     Some(match pass {
-        RacePass::Started => (PassStatus::Started, None),
-        RacePass::Lap(lap) => (PassStatus::Lap, Some(lap)),
-        RacePass::Finished(lap) => (PassStatus::Finished, Some(lap)),
-        RacePass::Rejected(why) => (
+        RacePass::Started => PassLog::new(PassStatus::Started, None),
+        RacePass::Lap(lap) => PassLog::new(PassStatus::Lap, Some(lap)),
+        RacePass::LapOffPace(lap) => PassLog::off_pace(lap),
+        RacePass::Finished(lap) => PassLog::new(PassStatus::Finished, Some(lap)),
+        RacePass::Rejected(why) => PassLog::new(
             match why {
                 RaceRejection::Lane(why) => lane_rejection(why),
                 RaceRejection::AlreadyFinished => PassStatus::AfterFinish,
@@ -532,10 +569,10 @@ fn race_pass(pass: RacePass) -> Option<PassLog> {
 /// `None` between qualifying runs.
 fn qualifying_pass(pass: QualifyingPass) -> Option<PassLog> {
     Some(match pass {
-        QualifyingPass::Started => (PassStatus::Started, None),
-        QualifyingPass::Lap(lap) => (PassStatus::Lap, Some(lap)),
-        QualifyingPass::Finished(lap) => (PassStatus::Finished, Some(lap)),
-        QualifyingPass::Rejected(why) => (
+        QualifyingPass::Started => PassLog::new(PassStatus::Started, None),
+        QualifyingPass::Lap(lap) => PassLog::new(PassStatus::Lap, Some(lap)),
+        QualifyingPass::Finished(lap) => PassLog::new(PassStatus::Finished, Some(lap)),
+        QualifyingPass::Rejected(why) => PassLog::new(
             match why {
                 QualifyingRejection::Lane(why) => lane_rejection(why),
                 QualifyingRejection::AlreadyFinished => PassStatus::AfterFinish,
@@ -553,10 +590,11 @@ fn qualifying_pass(pass: QualifyingPass) -> Option<PassLog> {
 /// `None` between heats.
 fn meeting_pass(pass: MeetingPass) -> Option<PassLog> {
     Some(match pass {
-        MeetingPass::Started => (PassStatus::Started, None),
-        MeetingPass::Lap(lap) => (PassStatus::Lap, Some(lap)),
-        MeetingPass::Finished(lap) => (PassStatus::Finished, Some(lap)),
-        MeetingPass::Rejected(why) => (
+        MeetingPass::Started => PassLog::new(PassStatus::Started, None),
+        MeetingPass::Lap(lap) => PassLog::new(PassStatus::Lap, Some(lap)),
+        MeetingPass::LapOffPace(lap) => PassLog::off_pace(lap),
+        MeetingPass::Finished(lap) => PassLog::new(PassStatus::Finished, Some(lap)),
+        MeetingPass::Rejected(why) => PassLog::new(
             match why {
                 MeetingRejection::Lane(why) => lane_rejection(why),
                 MeetingRejection::AlreadyFinished => PassStatus::AfterFinish,

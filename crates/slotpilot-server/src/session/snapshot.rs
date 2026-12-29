@@ -38,7 +38,7 @@ impl Session {
                             ..empty_standing(s.lane)
                         };
                         let laps = practice.laps(s.lane);
-                        let standing = with_laps(standing, &laps);
+                        let standing = with_laps(standing, &laps, &[]);
                         let standing = with_ghost(
                             standing,
                             &self.timing,
@@ -68,7 +68,8 @@ impl Session {
                             disqualified: s.disqualified,
                             ..empty_standing(lane)
                         };
-                        let standing = with_laps(standing, &qualifying.lap_times(s.participant));
+                        let standing =
+                            with_laps(standing, &qualifying.lap_times(s.participant), &[]);
                         let raw: Vec<Duration> = qualifying
                             .raw_laps(s.participant)
                             .iter()
@@ -86,7 +87,7 @@ impl Session {
                 race.standings()
                     .iter()
                     .map(|s| {
-                        let standing = with_laps(standing_dto(s), &race.laps(s.lane));
+                        let standing = with_race_laps(standing_dto(s), race, s.lane);
                         let standing = with_race_lap_clock(
                             standing,
                             &self.timing,

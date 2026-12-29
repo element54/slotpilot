@@ -287,6 +287,10 @@ impl Session {
                     // Begun when a car on a lane without a driver could lead.
                     race.let_lanes_left_out_lead();
                 }
+                if self.rules_version < 9 {
+                    // Begun when no car rolling out completed a lap.
+                    race.stop_dead_at_its_time();
+                }
                 let (announcer, events) = if restart {
                     Announcer::restart(&race)
                 } else {

@@ -187,10 +187,10 @@ fn one_by_one(times_s: &[f64]) -> Vec<TimedLap> {
         .map(|&time_s| {
             let time = millis(time_s);
             end += time;
-            TimedLap {
-                time: std::time::Duration::from_millis(time),
-                end: slotpilot_core::Timestamp::from_millis(end),
-            }
+            TimedLap::new(
+                std::time::Duration::from_millis(time),
+                slotpilot_core::Timestamp::from_millis(end),
+            )
         })
         .collect()
 }

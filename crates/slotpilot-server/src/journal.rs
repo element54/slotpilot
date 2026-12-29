@@ -38,7 +38,10 @@ use crate::session::Command;
 /// - 8: tires without wear are changed only while they are the wrong type
 ///   for the weather, and rain that begins or ends in a stand starts the
 ///   change time; before, every long enough stand changed them, once.
-pub const RULES_VERSION: u32 = 8;
+/// - 9: in a race ending with the metre lap, a car rolling over
+///   start/finish up to 3 s after the time ran out completes a lap;
+///   before, no pass after it counted.
+pub const RULES_VERSION: u32 = 9;
 
 /// The oldest `RULES_VERSION` whose runs are continued, that of 0.1.0: the
 /// journal of an older version is cleared instead.

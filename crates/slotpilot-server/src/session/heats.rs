@@ -284,6 +284,10 @@ impl Session {
             // Begun when laps added by hand counted at the last pass.
             meeting.rank_added_laps_by_last_pass();
         }
+        if self.rules_version < 9 {
+            // Begun when no car rolling out completed a lap.
+            meeting.stop_dead_at_its_time();
+        }
         Ok(meeting)
     }
 }
@@ -378,16 +382,16 @@ pub(super) fn heat_lane_entries(
     lanes
 }
 
-/// The lap times on track lane `lane` in the heat under way.
-fn heat_laps(meeting: &Meeting, lane: usize) -> Vec<Duration> {
+/// `standing` with the laps on its track lane in the heat under way.
+fn with_heat_laps(standing: StandingDto, meeting: &Meeting) -> StandingDto {
     let (Some(race), Some(index)) = (meeting.heat_race(), meeting.current_heat()) else {
-        return Vec::new();
+        return standing;
     };
-    meeting.heats()[index]
-        .seats
-        .iter()
-        .position(|seat| seat.lane == lane)
-        .map_or_else(Vec::new, |seat| race.laps(seat))
+    let seats = &meeting.heats()[index].seats;
+    match seats.iter().position(|seat| seat.lane == standing.lane) {
+        Some(seat) => with_race_laps(standing, race, seat),
+        None => standing,
+    }
 }
 
 /// The standings of heat `heat`, by track lane: live while a heat runs,
@@ -408,7 +412,7 @@ pub(super) fn shown_standings(
             .iter()
             .map(|heat| {
                 let lane = heat.standing.lane;
-                let standing = with_laps(standing_dto(&heat.standing), &heat_laps(meeting, lane));
+                let standing = with_heat_laps(standing_dto(&heat.standing), meeting);
                 let standing = with_race_lap_clock(
                     standing,
                     timing,
@@ -477,7 +481,7 @@ pub(super) fn shown_standings(
             let tires = meeting.tires_at_start(index, result.lane);
             let standing = with_tires(standing, tires.filter(|_| next && carries_tires));
             with_fuel(
-                with_laps(standing, &result.lap_times),
+                with_laps(standing, &result.lap_times, &result.laps_off_pace),
                 fuel.filter(|_| next),
             )
         })

@@ -245,10 +245,15 @@ impl SimWatch {
 /// often may merge several laps of a lane into one (only the latest is
 /// announced).
 ///
+/// [`TimedLap::off_pace`]: crate::correction::TimedLap::off_pace
+///
 /// Decisions:
 /// - Best laps: a lap must be strictly faster than the best so far.
 ///   [`Announcement::PersonalBest`] and [`Announcement::FastestLap`] are
 ///   judged independently; a lap that is both gets both.
+/// - A lap whose time says nothing about the driving, such as one completed
+///   rolling out ([`TimedLap::off_pace`]), is not announced with its time,
+///   and is no best lap; it may take the lead.
 /// - Lead: follows the standings of [`Race`] exactly, so the announcement
 ///   always matches what the displays show. Drawing level on laps does not
 ///   take the lead (whoever completed that many laps first stays ahead);
@@ -358,7 +363,7 @@ impl Announcer {
         }
         let standings = race.standings();
         let lanes = by_lane(&standings);
-        self.laps(&lanes, &mut events);
+        self.laps(race, &lanes, &mut events);
         // The metre laps entered name the winner, not a new leader.
         if was != RaceState::TimeUp || state == RaceState::TimeUp {
             self.lead(race, &standings, &mut events);
@@ -409,7 +414,7 @@ impl Announcer {
         }
     }
 
-    fn laps(&mut self, lanes: &[&Standing], events: &mut Vec<Announcement>) {
+    fn laps(&mut self, race: &Race, lanes: &[&Standing], events: &mut Vec<Announcement>) {
         for standing in lanes {
             let Some(seen) = self.lanes.get_mut(standing.lane) else {
                 continue;
@@ -417,8 +422,8 @@ impl Announcer {
             if standing.laps <= seen.laps {
                 continue;
             }
-            if let Some(time) = standing.last_lap {
-                let lane = standing.lane;
+            let lane = standing.lane;
+            if let Some(time) = standing.last_lap.filter(|_| !race.last_lap_off_pace(lane)) {
                 events.push(Announcement::LapCompleted {
                     lane,
                     lap: standing.laps,
@@ -1080,7 +1085,7 @@ mod tests {
         f.passes(&[(0, 30_000), (1, 31_000)]);
         f.race.advance(t(60_050));
         assert_eq!(f.tick(60_050), [TimeUp]);
-        assert_eq!(f.pass(0, 61_000), []);
+        assert_eq!(f.pass(0, 63_001), []);
         assert_eq!(f.tick(70_000), []);
         f.race.enter_metre_laps(&[2, 5], t(80_000)).unwrap();
         assert_eq!(f.tick(80_000), [RaceOver { winner: Some(1) }]);
@@ -1113,6 +1118,20 @@ mod tests {
             ]
         );
         assert_eq!(f.tick(60_100), []);
+    }
+
+    #[test]
+    fn a_lap_completed_rolling_out_only_takes_the_lead() {
+        let mut rules = rules(RaceMode::Time(MINUTE), FinishRule::EachDriver, CONTINUE);
+        rules.time_end = crate::race::TimeEnd::MetreLap;
+        let mut f = Fixture::with_rules(2, rules).0;
+        f.passes(&[(0, 31_000), (1, 32_000)]);
+        assert_eq!(f.tick(60_010), [TimeUp]);
+        // Faster than any lap before, but it is no best lap.
+        assert_eq!(f.pass(1, 61_000), [LeadChange { lane: 1 }]);
+        // Level again, but later.
+        assert_eq!(f.pass(0, 61_500), []);
+        assert_eq!(f.tick(62_000), []);
     }
 
     #[test]

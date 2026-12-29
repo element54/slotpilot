@@ -75,6 +75,8 @@ pub(super) struct Passed<'a> {
     pub status: PassStatus,
     /// The lap time, if it counted.
     pub time: Option<Duration>,
+    /// It counted a lap whose time says nothing about the driving.
+    pub off_pace: bool,
     pub device: Option<&'a ResultDevice>,
     pub moment: &'a Moment,
 }
@@ -107,6 +109,7 @@ impl LapNoter {
             time,
             device,
             moment,
+            ..
         } = *passed;
         let gap = self
             .last_pass
@@ -197,7 +200,7 @@ impl Session {
         if !self.run.as_ref().is_some_and(|run| run.logs_laps) {
             return;
         }
-        if let Some(time) = passed.time {
+        if let Some(time) = passed.time.filter(|_| !passed.off_pace) {
             self.usual_lap(passed.lane, time);
         }
         let heat = passed.moment.heat;

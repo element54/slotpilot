@@ -170,7 +170,7 @@ impl Practice {
         let pass = self.race.record(lane, at);
         let log = match pass {
             RacePass::Rejected(_) => return pass,
-            RacePass::Started | RacePass::Lap(_) | RacePass::Finished(_) => &mut self.lanes[lane],
+            _ => &mut self.lanes[lane],
         };
         log.driven = true;
         if let RacePass::Lap(lap) | RacePass::Finished(lap) = pass

@@ -116,7 +116,7 @@ With a [pursuit start](race-formats.md#pursuit-start), the setup shows at each l
 
 With **At time end** set to **Power off, enter the metre lap**, a time race stops the moment its time is up:
 
-1. The track power goes off on every lane, and passes after that no longer count. Without relays, the drivers stop at the "Time is up" announcement.
+1. The track power goes off on every lane, and once the cars have rolled out, passes no longer count. Without relays, the drivers stop at the "Time is up" announcement.
 2. The race views show **Entering metre laps** with the standings so far. Pause, chaos and the start buttons do nothing now.
 3. On the **Race** page, the **Metre lap** box beside the standings has a field for every lane with a driver. Enter in each how far the car got on its last lap, in marks along the track: a whole number from 0, without an upper limit. An empty field counts 0.
 4. Click **Confirm**. Only now is the race over, and the winner announced. The values cannot be changed afterwards.
@@ -125,6 +125,7 @@ With **At time end** set to **Power off, enter the metre lap**, a time race stop
 
 On the same laps, more marks win; on the same marks too, whoever completed the last lap first. The standings, the finish screen, the saved result, its printout and CSV (column `metre_lap`) and the certificates show the metre lap next to the laps, e.g. "123 + 47"; on the podium every driver's metre lap follows their laps or gap, e.g. "+2 laps · metre lap 12".
 
+- Without power the cars still roll a little. A car that crosses the line within 3 seconds after the end gets that lap too, and its metre lap then begins at the line. The lap counts for the distance only: its time is never a best lap, and it uses no fuel and no tires. Confirm the metre laps once every car stands still.
 - A car that crossed the line just before the end still gets its lap when the device reports the pass a moment later, for example after a short break of its connection, as long as you have not confirmed the metre laps or ended the race.
 - **End with result** meanwhile ends the race without metre laps. It asks first and says what is lost: the metre laps do not count and cannot be added afterwards; in a race in heats, those of this heat, and the heats not driven yet are left out. Confirm with **End without metre laps**. **Discard** and **Restart** work as ever.
 - In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.

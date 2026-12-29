@@ -47,9 +47,7 @@ pub struct LaneTimer {
     last_pass: Option<Timestamp>,
     /// Before timing has started, passes earlier than this are rejected.
     not_before: Option<Timestamp>,
-    laps: Vec<Duration>,
-    /// When each lap was completed; parallel to `laps`.
-    lap_ends: Vec<Timestamp>,
+    laps: Vec<TimedLap>,
 }
 
 impl LaneTimer {
@@ -61,7 +59,6 @@ impl LaneTimer {
             last_pass: None,
             not_before: None,
             laps: Vec::new(),
-            lap_ends: Vec::new(),
         }
     }
 
@@ -105,21 +102,29 @@ impl LaneTimer {
             return PassOutcome::Rejected(Rejection::TooSoon);
         }
         self.last_pass = Some(at);
-        self.laps.push(lap);
-        self.lap_ends.push(at);
+        self.laps.push(TimedLap::new(lap, at));
         PassOutcome::Lap(lap)
+    }
+
+    /// [`Self::record`] for a pass of a car rolling out without power: a
+    /// lap it completes is off pace ([`TimedLap::off_pace`]).
+    pub fn record_rolling_out(&mut self, at: Timestamp) -> PassOutcome {
+        let outcome = self.record(at);
+        if let (PassOutcome::Lap(_), Some(lap)) = (outcome, self.laps.last_mut()) {
+            lap.off_pace = true;
+        }
+        outcome
     }
 
     /// Takes back the lap just completed, e.g. one driven on an empty tank.
     /// The pass that completed it still times the next lap.
     pub fn uncount_last_lap(&mut self) {
         self.laps.pop();
-        self.lap_ends.pop();
     }
 
     /// Times of all completed laps, in order.
-    pub fn laps(&self) -> &[Duration] {
-        &self.laps
+    pub fn laps(&self) -> Vec<Duration> {
+        self.laps.iter().map(|lap| lap.time).collect()
     }
 
     pub fn lap_count(&self) -> usize {
@@ -127,27 +132,25 @@ impl LaneTimer {
     }
 
     pub fn last_lap(&self) -> Option<Duration> {
-        self.laps.last().copied()
+        self.laps.last().map(|lap| lap.time)
     }
 
     /// When lap `lap` (counting from 1) was completed.
     #[cfg(test)]
     pub fn lap_completed_at(&self, lap: usize) -> Option<Timestamp> {
         let index = lap.checked_sub(1)?;
-        self.lap_ends.get(index).copied()
+        self.laps.get(index).map(|lap| lap.end)
     }
 
+    /// The best of the laps driven at pace.
     pub fn best_lap(&self) -> Option<Duration> {
-        self.laps.iter().min().copied()
+        let at_pace = self.laps.iter().filter(|lap| !lap.off_pace);
+        at_pace.map(|lap| lap.time).min()
     }
 
     /// All completed laps with when each was completed, in order.
-    pub fn timed_laps(&self) -> Vec<TimedLap> {
-        self.laps
-            .iter()
-            .zip(&self.lap_ends)
-            .map(|(&time, &end)| TimedLap { time, end })
-            .collect()
+    pub fn timed_laps(&self) -> &[TimedLap] {
+        &self.laps
     }
 }
 
@@ -187,7 +190,7 @@ mod tests {
         timer.record(at(10_000));
         assert_eq!(timer.record(at(14_321)), PassOutcome::Lap(ms(4_321)));
         assert_eq!(timer.lap_count(), 1);
-        assert_eq!(timer.laps(), &[ms(4_321)]);
+        assert_eq!(timer.laps(), [ms(4_321)]);
     }
 
     #[test]
@@ -196,7 +199,7 @@ mod tests {
         for t in [0, 4_000, 7_900, 12_100] {
             timer.record(at(t));
         }
-        assert_eq!(timer.laps(), &[ms(4_000), ms(3_900), ms(4_200)]);
+        assert_eq!(timer.laps(), [ms(4_000), ms(3_900), ms(4_200)]);
         assert_eq!(timer.last_lap(), Some(ms(4_200)));
         assert_eq!(timer.best_lap(), Some(ms(3_900)));
     }
@@ -226,7 +229,7 @@ mod tests {
         );
         assert_eq!(timer.record(at(9_000)), PassOutcome::Started);
         assert_eq!(timer.record(at(13_000)), PassOutcome::Lap(ms(4_000)));
-        assert_eq!(timer.laps(), &[ms(4_000), ms(4_000)]);
+        assert_eq!(timer.laps(), [ms(4_000), ms(4_000)]);
     }
 
     #[test]
@@ -236,10 +239,29 @@ mod tests {
         timer.record(at(4_000));
         timer.record(at(8_000));
         timer.uncount_last_lap();
-        assert_eq!(timer.laps(), &[ms(4_000)]);
+        assert_eq!(timer.laps(), [ms(4_000)]);
         assert_eq!(timer.lap_completed_at(2), None);
         assert_eq!(timer.record(at(11_000)), PassOutcome::Lap(ms(3_000)));
         assert_eq!(timer.lap_completed_at(2), Some(at(11_000)));
+    }
+
+    #[test]
+    fn a_lap_completed_rolling_out_counts_but_is_never_the_best() {
+        let mut timer = LaneTimer::new(MIN_LAP);
+        timer.record(at(0));
+        timer.record(at(4_000));
+        assert_eq!(
+            timer.record_rolling_out(at(4_100)),
+            PassOutcome::Rejected(Rejection::TooSoon)
+        );
+        assert!(!timer.timed_laps()[0].off_pace);
+        assert_eq!(
+            timer.record_rolling_out(at(7_000)),
+            PassOutcome::Lap(ms(3_000))
+        );
+        assert!(timer.timed_laps()[1].off_pace);
+        assert_eq!(timer.lap_count(), 2);
+        assert_eq!(timer.best_lap(), Some(ms(4_000)));
     }
 
     #[test]
@@ -277,7 +299,7 @@ mod tests {
             timer.record(at(4_002)),
             PassOutcome::Rejected(Rejection::TooSoon)
         );
-        assert_eq!(timer.laps(), &[ms(4_000)]);
+        assert_eq!(timer.laps(), [ms(4_000)]);
     }
 
     #[test]

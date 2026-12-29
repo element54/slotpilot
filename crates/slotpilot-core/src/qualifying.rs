@@ -452,7 +452,7 @@ impl Qualifying {
         let (lap, finished) = match run.race.record(seat, at) {
             RacePass::Started => return QualifyingPass::Started,
             RacePass::Rejected(why) => return QualifyingPass::Rejected(map_rejection(why)),
-            RacePass::Lap(lap) => (lap, false),
+            RacePass::Lap(lap) | RacePass::LapOffPace(lap) => (lap, false),
             RacePass::Finished(lap) => (lap, true),
         };
         let over = run.race.is_over();
@@ -542,7 +542,7 @@ impl Qualifying {
             .lap_times
             .iter()
             .zip(&entry.lap_ends)
-            .map(|(&time, &end)| TimedLap { time, end })
+            .map(|(&time, &end)| TimedLap::new(time, end))
             .collect();
         self.corrections.apply(index, &timed)
     }
@@ -690,9 +690,9 @@ impl Qualifying {
             .lap_times
             .iter()
             .zip(&entry.lap_ends)
-            .map(|(&time, end)| TimedLap {
-                time,
-                end: Timestamp::from_duration(end.since(origin).unwrap_or_default()),
+            .map(|(&time, end)| {
+                let end = Timestamp::from_duration(end.since(origin).unwrap_or_default());
+                TimedLap::new(time, end)
             })
             .collect()
     }

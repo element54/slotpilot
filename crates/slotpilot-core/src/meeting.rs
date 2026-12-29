@@ -129,6 +129,9 @@ pub enum MeetingPass {
     Started,
     /// A lap was completed in the given time.
     Lap(Duration),
+    /// A lap was completed that counts, but whose time says nothing, see
+    /// [`RacePass::LapOffPace`].
+    LapOffPace(Duration),
     /// The last lap of the heat was completed in the given time; this
     /// driver's heat is over.
     Finished(Duration),
@@ -179,6 +182,9 @@ pub struct HeatResult {
     pub finished: bool,
     /// Every counted lap, in order.
     pub lap_times: Vec<Duration>,
+    /// The laps of `lap_times`, counted from 1, whose times say nothing
+    /// ([`Race::laps_off_pace`]).
+    pub laps_off_pace: Vec<usize>,
     /// Penalty time included in `last_lap_completed`.
     pub penalty: Duration,
     /// Laps taken off by penalties; `laps` is without them.
@@ -353,6 +359,9 @@ pub struct Meeting {
     /// Laps added by hand count as completed at the last pass before them
     /// (see [`Meeting::rank_added_laps_by_last_pass`]).
     added_laps_at_last_pass: bool,
+    /// No pass counts after the time of a heat ran out (see
+    /// [`Meeting::stop_dead_at_its_time`]).
+    stops_dead: bool,
 }
 
 impl Meeting {
@@ -424,6 +433,7 @@ impl Meeting {
             ended: false,
             bracket,
             added_laps_at_last_pass: false,
+            stops_dead: false,
         };
         meeting.plan(Round::Heats, seats);
         meeting.plan_bracket();
@@ -453,6 +463,13 @@ impl Meeting {
         for race in self.races.iter_mut().flatten() {
             race.rank_added_laps_by_last_pass();
         }
+    }
+
+    /// Counts no pass after the time of a heat ending with the metre lap ran
+    /// out, see [`Race::stop_dead_at_its_time`]. Only for a run begun so.
+    /// Call it before the first heat.
+    pub fn stop_dead_at_its_time(&mut self) {
+        self.stops_dead = true;
     }
 
     /// Whether `result` holds laps not all completed at a known time, as
@@ -548,6 +565,9 @@ impl Meeting {
         let mut race = Race::start_with(track, rules, at, &fuel, &tires);
         if self.added_laps_at_last_pass {
             race.rank_added_laps_by_last_pass();
+        }
+        if self.stops_dead {
+            race.stop_dead_at_its_time();
         }
         self.current = Some(race);
         Ok(())
@@ -894,22 +914,19 @@ impl Meeting {
         let Some(seat) = seats.iter().position(|seat| seat.lane == lane) else {
             return MeetingPass::Rejected(MeetingRejection::LaneNotInHeat);
         };
-        let (lap, finished) = match race.record(seat, at) {
-            RacePass::Started => return MeetingPass::Started,
+        let pass = match race.record(seat, at) {
+            RacePass::Started => MeetingPass::Started,
             RacePass::Rejected(why) => return MeetingPass::Rejected(map_rejection(why)),
-            RacePass::Lap(lap) => (lap, false),
-            RacePass::Finished(lap) => (lap, true),
+            RacePass::Lap(lap) => MeetingPass::Lap(lap),
+            RacePass::LapOffPace(lap) => MeetingPass::LapOffPace(lap),
+            RacePass::Finished(lap) => MeetingPass::Finished(lap),
         };
         let over = race.is_over();
         self.sync(self.next_heat);
         if over {
             self.finish_heat();
         }
-        if finished {
-            MeetingPass::Finished(lap)
-        } else {
-            MeetingPass::Lap(lap)
-        }
+        pass
     }
 
     /// The race of heat `heat`: the one under way or one driven.
@@ -942,12 +959,16 @@ impl Meeting {
         let mut laps: Vec<Vec<Duration>> = (0..self.results[heat].len())
             .map(|seat| race.laps(seat))
             .collect();
+        let mut off_pace: Vec<Vec<usize>> = (0..self.results[heat].len())
+            .map(|seat| race.laps_off_pace(seat))
+            .collect();
         let added: Vec<bool> = (0..self.results[heat].len())
             .map(|seat| race.laps_added(seat))
             .collect();
         for standing in standings {
             let result = &mut self.results[heat][standing.lane];
             result.lap_times = std::mem::take(&mut laps[standing.lane]);
+            result.laps_off_pace = std::mem::take(&mut off_pace[standing.lane]);
             result.last_lap = standing.last_lap;
             result.best_lap = standing.best_lap;
             result.laps = standing.laps;
@@ -1161,7 +1182,7 @@ impl Meeting {
                     total.metre_laps = Some(total.metre_laps.unwrap_or(0) + u64::from(marks));
                 }
                 if let Some(race) = self.heat_race_of(index) {
-                    laps.push(race.laps(seat));
+                    laps.push(race.laps_at_pace(seat));
                 }
                 total.best_lap = match (total.best_lap, result.best_lap) {
                     (Some(a), Some(b)) => Some(a.min(b)),
@@ -1535,6 +1556,7 @@ fn empty_result(seat: &Seat) -> HeatResult {
         best_lap: None,
         finished: false,
         lap_times: Vec::new(),
+        laps_off_pace: Vec::new(),
         penalty: Duration::ZERO,
         laps_deducted: 0,
         disqualified: false,
@@ -2064,6 +2086,7 @@ mod tests {
                 best_lap: Some(ms(4_000)),
                 finished: true,
                 lap_times: vec![ms(4_000), ms(4_000)],
+                laps_off_pace: Vec::new(),
                 penalty: Duration::ZERO,
                 laps_deducted: 0,
                 disqualified: false,
@@ -2099,7 +2122,7 @@ mod tests {
         drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 19_000)]);
         assert_eq!(meeting.state(), MeetingState::TimeUp);
         assert_eq!(
-            meeting.record(0, t(61_000)),
+            meeting.record(0, t(63_001)),
             MeetingPass::Rejected(MeetingRejection::Over)
         );
         assert_eq!(
@@ -2122,6 +2145,34 @@ mod tests {
         assert_eq!(order(&standings), [A, B]);
         assert_eq!(standings[0].metre_laps, Some(13));
         assert_eq!(standings[1].metre_laps, Some(7));
+    }
+
+    #[test]
+    fn a_lap_completed_rolling_out_counts_in_the_heat() {
+        let mut meeting =
+            Meeting::new(track(2), metre_rules(ROTATION), vec![0, 1], vec![A, B]).unwrap();
+        let mut old = meeting.clone();
+        old.stop_dead_at_its_time();
+        for meeting in [&mut meeting, &mut old] {
+            drive_to_time_up(meeting, &[(0, 20_000), (1, 19_000)]);
+        }
+        assert_eq!(
+            old.record(0, t(61_000)),
+            MeetingPass::Rejected(MeetingRejection::Over)
+        );
+        assert_eq!(
+            meeting.record(0, t(61_000)),
+            MeetingPass::LapOffPace(ms(41_000))
+        );
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        meeting.enter_metre_laps(&[1, 100], t(65_000)).unwrap();
+        assert_eq!(order(&meeting.standings()), [A, B]);
+        let result = &meeting.heat_results(0).unwrap()[0];
+        assert_eq!((result.laps, result.metre_lap), (2, Some(1)));
+        assert_eq!(result.best_lap, Some(ms(20_000)));
+        assert_eq!(result.last_lap, Some(ms(20_000)));
+        assert_eq!(result.laps_off_pace, [2]);
+        assert_eq!(result.last_lap_completed, Some(ms(61_000)));
     }
 
     #[test]

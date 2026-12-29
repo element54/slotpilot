@@ -38,6 +38,22 @@ pub const MAX_LAP_ADJUSTMENT: i64 = 10_000;
 pub struct TimedLap {
     pub time: Duration,
     pub end: Timestamp,
+    /// The lap counts as any other, but its time says nothing about the
+    /// driving: it was completed rolling out after the time of a race
+    /// ending with the metre lap. It is never a best lap nor a reference,
+    /// and no statistics of lap times take it in.
+    pub off_pace: bool,
+}
+
+impl TimedLap {
+    /// A lap driven at pace, as nearly every lap is.
+    pub fn new(time: Duration, end: Timestamp) -> Self {
+        Self {
+            time,
+            end,
+            off_pace: false,
+        }
+    }
 }
 
 /// A correction's number within its run, counting from 0 in the order
@@ -220,6 +236,7 @@ fn apply(laps: &mut Vec<(TimedLap, Option<usize>)>, correction: Correction) {
                     TimedLap {
                         time: first,
                         end: shifted_back(whole.end, second),
+                        ..whole
                     },
                     None,
                 ),
@@ -230,13 +247,14 @@ fn apply(laps: &mut Vec<(TimedLap, Option<usize>)>, correction: Correction) {
             let (removed, _) = laps.remove(index);
             if let Some((next, _)) = laps.get_mut(index) {
                 next.time += removed.time;
+                next.off_pace |= removed.off_pace;
             }
         }
         Correction::SetLapTime { lap, time } => {
             let Some(index) = index(lap) else { return };
             let (old, _) = laps[index];
             let end = shifted_back(old.end, old.time) + time;
-            laps[index].0 = TimedLap { time, end };
+            laps[index].0 = TimedLap { time, end, ..old };
             if let Some((next, _)) = laps.get_mut(index + 1) {
                 next.time = next.end.since(end).unwrap_or_default();
             }
@@ -269,10 +287,7 @@ mod tests {
             .iter()
             .map(|&time| {
                 end += time;
-                TimedLap {
-                    time: ms(time),
-                    end: at(end),
-                }
+                TimedLap::new(ms(time), at(end))
             })
             .collect()
     }
@@ -315,6 +330,30 @@ mod tests {
         assert_eq!(
             times(&book.apply(0, &timed(&[3_000, 500, 2_600]))),
             [3_000, 3_100]
+        );
+    }
+
+    #[test]
+    fn a_corrected_lap_off_pace_stays_off_pace() {
+        let mut raw = timed(&[3_000, 4_000, 3_000]);
+        raw[1].off_pace = true;
+        let marks = |correction| {
+            let mut book = CorrectionBook::new();
+            book.give(0, correction);
+            let laps = book.apply(0, &raw);
+            laps.iter().map(|lap| lap.off_pace).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            marks(Correction::SplitLap { lap: 2 }),
+            [false, true, true, false]
+        );
+        // The next lap takes the time of the one removed.
+        assert_eq!(marks(Correction::RemoveLap { lap: 2 }), [false, true]);
+        assert_eq!(marks(Correction::RemoveLap { lap: 1 }), [true, false]);
+        let time = ms(3_500);
+        assert_eq!(
+            marks(Correction::SetLapTime { lap: 2, time }),
+            [false, true, false]
         );
     }
 
