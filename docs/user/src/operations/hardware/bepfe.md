@@ -28,7 +28,7 @@ The connector test switches single relays, so you can hear or see which setting 
 
 1. Click the test button (**Test …**) in the device's row, or open **Test connector** and choose the kind and the port.
 2. Leave **Relays** on **Standard (each by itself)** and click **Connect**.
-3. Switch several outputs on with **Toggle**, one after the other, then one of them off again.
+3. Switch several outputs on with **Toggle** (the power symbol), one after the other, then one of them off again.
 4. If each relay follows its button and the others stay as they are, the setting is right.
 5. If not, click **Disconnect**, choose **Classic (off only all together)**, connect again and repeat. With this setting the other relays may click briefly when one goes off.
 6. Choose the setting that worked in the track profile and save it.

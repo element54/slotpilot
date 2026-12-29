@@ -139,7 +139,7 @@ It works in setup only. Passes and chaos buttons are tested on **Test track prof
 
 Once connected, the page shows the board, its inputs and outputs and its clock, and the **Pins** table with each pin's **Level**:
 
-- **Switching outputs**: click **Toggle** to switch an output. While you set outputs directly, the test sets all of them; **Hand outputs back** ends that.
+- **Switching outputs**: click **Toggle** (the power symbol) in an output's row to switch it. While you set outputs directly, the test sets all of them; **Hand outputs back** ends that.
 - **Setting up pins**: the pins of an OSRP device and of the Raspberry Pi can each be set up as an **Input** (with a **Pull resistor**: **None**, **Pull-up** or **Pull-down**), an **Output** or **Off**. Click **Apply setup**; the test reconnects briefly for that. The pins of a Cockpit-XP controller and of a Bepfe-Impulselektronik are fixed.
 
 The **Log** lists every input change, the outputs set and, if ticked, the raw bytes. **Follow** keeps the newest line in view, **Clear** empties it, and **Download log** saves it as a text file.

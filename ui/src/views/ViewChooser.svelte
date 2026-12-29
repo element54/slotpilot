@@ -1,8 +1,8 @@
 <script lang="ts">
   // The page that sets up race views, a page of the app (`/view`). Two
-  // tabs: the presets, listed for everyone to open or show
-  // as a QR code (race control also edits, renames and deletes them, and
-  // chooses which the side menu lists under the displays), and
+  // tabs: the presets (PresetList.svelte), listed for everyone to open or
+  // show as a QR code (race control also edits, renames and deletes them,
+  // and chooses which the side menu lists under the displays), and
   // setting up a view in numbered sections: the view from tiles, the
   // lanes, the display options, the view's own settings and the sound
   // (DesignTiles.svelte, DescribedForm.svelte, SoundSettings.svelte), each
@@ -25,6 +25,7 @@
   import QrDialog from '../QrDialog.svelte';
   import ChooserActions from './ChooserActions.svelte';
   import DesignTiles from './DesignTiles.svelte';
+  import PresetList from './PresetList.svelte';
   import PresetNameDialog from './PresetNameDialog.svelte';
   import SoundSettings from './SoundSettings.svelte';
   import Tabs from '../Tabs.svelte';
@@ -413,30 +414,17 @@
             <p class="muted">{t('view.presets_none')}</p>
           {:else}
             {@render addressNote()}
-            <ul class="presets">
-              {#each presets as preset (preset.slug)}
-                <li class:current={current?.slug === preset.slug}>
-                  <span class="name">{preset.name}</span>
-                  <a class="button" href={presetUrl(preset.slug)}>{t('view.preset_open')}</a>
-                  <button onclick={() => (enlarged = { link: linkOf(preset), name: preset.name })}>
-                    {t('view.preset_qr')}
-                  </button>
-                  {#if mayManage}
-                    <label class="check">
-                      <input
-                        type="checkbox"
-                        checked={preset.in_menu}
-                        onchange={(event) => showInMenu(preset, event.currentTarget.checked)}
-                      />
-                      {t('view.preset_in_menu')}
-                    </label>
-                    <button onclick={() => editPreset(preset)}>{t('view.preset_edit')}</button>
-                    <button onclick={() => (renaming = preset)}>{t('view.preset_rename')}</button>
-                    <button onclick={() => deletePreset(preset)}>{t('view.preset_delete')}</button>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
+            <PresetList
+              {t}
+              {presets}
+              current={current?.slug ?? null}
+              {mayManage}
+              onqr={(preset) => (enlarged = { link: linkOf(preset), name: preset.name })}
+              onedit={editPreset}
+              onrename={(preset) => (renaming = preset)}
+              ondelete={deletePreset}
+              onmenu={showInMenu}
+            />
           {/if}
           {#if presetError}
             <p class="error" role="alert">{presetError}</p>
@@ -769,33 +757,5 @@
     flex-direction: column;
     gap: 20px;
     padding-top: 16px;
-  }
-
-  .presets {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .presets li {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    padding: 8px 10px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-  }
-
-  .presets li.current {
-    border-color: var(--accent);
-  }
-
-  .presets .name {
-    flex: 1;
-    font-weight: 600;
   }
 </style>

@@ -48,7 +48,7 @@ const html = (
     },
   }).body;
 
-const rename = /<button type="button"( disabled(="")?)?>\s*Rename/;
+const rename = /<button type="button"[^>]*aria-label="Rename"[^>]*?( disabled(="")?)?>/;
 
 describe('the name of an OSRP device', () => {
   it('can be changed on a device with the capabilities of the current OSRP', () => {
@@ -63,6 +63,12 @@ describe('the name of an OSRP device', () => {
     // Every device takes `NAME`, if only to say that it cannot store one.
     expect(html({ capabilities: [], name: '' })).toMatch(rename);
     expect(html({ cfg: 'club2', foreign_cfg: true })).toMatch(rename);
+  });
+
+  it('has icons with a name for its actions', () => {
+    const typing = html({}, { draft: 'Track' });
+    expect(typing).toMatch(/<button type="submit"[^>]*aria-label="Save name"/);
+    expect(typing).toMatch(/<button type="button"[^>]*aria-label="Cancel"/);
   });
 
   it('stays as it is while nothing may be changed', () => {

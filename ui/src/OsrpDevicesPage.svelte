@@ -38,6 +38,7 @@
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
   import DataTable from './DataTable.svelte';
   import DeleteButton from './DeleteButton.svelte';
+  import IconButton from './IconButton.svelte';
   import OsrpDeviceDetail from './OsrpDeviceDetail.svelte';
   import BluetoothSearching from '@lucide/svelte/icons/bluetooth-searching';
   import Plug from '@lucide/svelte/icons/plug';
@@ -284,9 +285,11 @@
           {#if usbText(row)}<br /><span class="muted">{usbText(row)}</span>{/if}
         {:else}
           <span class="row-actions">
-            <button type="button" onclick={() => open(row.id)}>
-              <Settings />{t('osrp_devices.open')}
-            </button>
+            <IconButton
+              icon={Settings}
+              label={t('osrp_devices.open')}
+              onclick={() => open(row.id)}
+            />
             {#if row.manual}
               <DeleteButton label={t('osrp_devices.forget')} onclick={() => void forgetRow(row)} />
             {/if}

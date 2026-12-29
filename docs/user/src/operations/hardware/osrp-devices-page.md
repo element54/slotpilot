@@ -22,7 +22,7 @@ The USB cable may stay plugged in to power the device. For Wi-Fi, the computer w
 
 ### Opening a device
 
-Click **Open** (or the device's row) to see a device. It has up to three tabs, each only if the device supports it:
+Click **Open** (the gear) or the device's row to see a device. It has up to three tabs, each only if the device supports it:
 
 | Tab | What it holds |
 |---|---|
@@ -32,7 +32,7 @@ Click **Open** (or the device's row) to see a device. It has up to three tabs, e
 
 On **Overview**:
 
-- **Rename** gives the device a name (at most 32 bytes, without quotes, backslashes and control characters). It announces itself with it on Wi-Fi and over Bluetooth LE. A device that cannot store a name says so.
+- **Rename** (the text cursor beside the name) gives the device a name (at most 32 bytes, without quotes, backslashes and control characters). It announces itself with it on Wi-Fi and over Bluetooth LE. A device that cannot store a name says so.
 - **Restart the controller** restarts it; SlotPilot then connects again.
 
 The track profile's devices are shown through the race's connection. Any other device gets a connection of its own while the page shows it, and SlotPilot leaves its setup as it is. So you can prepare a spare without touching your track.

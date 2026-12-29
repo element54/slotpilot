@@ -39,6 +39,7 @@
     type ConnectionKind,
   } from './lib/controllerConnection';
   import ControllerConnectionFields from './ControllerConnectionFields.svelte';
+  import IconButton from './IconButton.svelte';
   import { formatRaceClock } from './lib/format';
   import { downloadText } from './lib/transfer';
   import type { PinName } from './lib/wiring';
@@ -49,6 +50,7 @@
   import Download from '@lucide/svelte/icons/download';
   import Eraser from '@lucide/svelte/icons/eraser';
   import Plug from '@lucide/svelte/icons/plug';
+  import Power from '@lucide/svelte/icons/power';
   import Unplug from '@lucide/svelte/icons/unplug';
 
   interface Props {
@@ -441,14 +443,13 @@
                     {row.high === null ? '–' : row.high ? 'H' : 'L'}
                   </span>
                 </td>
-                <td>
+                <td class:used={status.direct_outputs}>
                   {#if row.mode === 'output' && connected}
-                    <button
-                      class:used={status.direct_outputs}
+                    <IconButton
+                      icon={Power}
+                      label={t('connector_test.switch')}
                       onclick={() => switchOutput(row.number)}
-                    >
-                      {t('connector_test.switch')}
-                    </button>
+                    />
                   {/if}
                 </td>
               </tr>
@@ -604,7 +605,7 @@
     background: color-mix(in srgb, var(--accent) 22%, var(--bg));
   }
 
-  button.used {
+  .used :global(button) {
     border-color: var(--accent);
   }
 

@@ -277,9 +277,11 @@
         <li class="panel template">
           <div class="template-sketch"><LayoutSketch layout={template.layout.layout} /></div>
           <strong>{labelText(template.title, t, language)}</strong>
-          <button onclick={() => void make(templateCopy(t, language, template))}>
-            <CopyPlus />{t('layouts.template_copy')}
-          </button>
+          <IconButton
+            icon={CopyPlus}
+            label={t('layouts.template_copy')}
+            onclick={() => void make(templateCopy(t, language, template))}
+          />
         </li>
       {/each}
     </ul>

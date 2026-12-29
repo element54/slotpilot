@@ -38,11 +38,13 @@
   import type { ColorScheme } from './lib/theme';
   import { choiceWith, previewArea, themeActions, themeGroups } from './lib/themesTab';
   import { replayEntries, type ViewId } from './lib/views/directory';
+  import AppWindow from '@lucide/svelte/icons/app-window';
   import Copy from '@lucide/svelte/icons/copy';
   import Eye from '@lucide/svelte/icons/eye';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
   import Palette from '@lucide/svelte/icons/palette';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Tv from '@lucide/svelte/icons/tv';
   import X from '@lucide/svelte/icons/x';
 
   interface Props {
@@ -356,7 +358,7 @@
             {#if action === 'use_display' || action === 'use_interface'}
               {@const to = action === 'use_display' ? 'display' : 'interface'}
               <button disabled={using} onclick={() => void use(to, shown.id)}>
-                {t(`themes.use.${to}`)}
+                {#if to === 'display'}<Tv />{:else}<AppWindow />{/if}{t(`themes.use.${to}`)}
               </button>
             {:else if action === 'edit'}
               <button onclick={() => onopen({ kind: 'edit', id: shown.id })}>

@@ -7,9 +7,9 @@
   // them adding one to a device chosen. An LED light is a device of its
   // own with this one light; the light plugged into a
   // Bepfe-Impulselektronik is only named, as it is set with that device.
+  import DeleteButton from './DeleteButton.svelte';
   import HelpTip from './HelpTip.svelte';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash from '@lucide/svelte/icons/trash';
   import LedLightFields from './LedLightFields.svelte';
   import PinHint from './PinHint.svelte';
   import PinInput from './PinInput.svelte';
@@ -230,12 +230,10 @@
           <p class="hint">{t('profiles.leds.device_hint')}</p>
         {:else}
           <div>
-            <button
-              type="button"
+            <DeleteButton
+              label={t('profiles.lights.remove')}
               onclick={() => onchange(removeStartLight(form, device.id, index))}
-            >
-              <Trash />{t('profiles.lights.remove')}
-            </button>
+            />
           </div>
         {/if}
       </fieldset>

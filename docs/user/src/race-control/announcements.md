@@ -97,7 +97,7 @@ Piper voices are installed on the **Piper voices** tab. There is nothing to save
   1. Click **Choose files …**.
   2. Choose a voice's model (`<name>.onnx`) and its config (`<name>.onnx.json`) together.
   3. Click **Upload voice**. The language comes from the config.
-- **Installed Piper voices** lists them, each with **Delete**. An entry of the table that names a deleted voice stays, and is skipped until the voice is installed again.
+- **Installed Piper voices** lists them, each with **Delete** (the bin). An entry of the table that names a deleted voice stays, and is skipped until the voice is installed again.
 
 Voices go into the data folder under `voices/<language>/`; models put there by hand are found within half a minute, without a restart. A voice speaks only once Piper itself is installed.
 

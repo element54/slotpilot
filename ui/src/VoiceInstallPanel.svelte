@@ -6,6 +6,7 @@
   import { formatSize } from './lib/format';
   import { confirmDelete } from './lib/confirm';
   import DataTable from './DataTable.svelte';
+  import DeleteButton from './DeleteButton.svelte';
   import FilePicker from './FilePicker.svelte';
   import VoiceDownloadDialog from './VoiceDownloadDialog.svelte';
   import {
@@ -23,7 +24,6 @@
   import Download from '@lucide/svelte/icons/download';
   import FolderOpen from '@lucide/svelte/icons/folder-open';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-  import Trash from '@lucide/svelte/icons/trash';
   import Upload from '@lucide/svelte/icons/upload';
   import Notice from './Notice.svelte';
   import { fail, ok, type Outcome } from './lib/notice';
@@ -216,9 +216,9 @@
     {:else if column.id === 'size'}
       {formatSize(voice.size_bytes, language)}
     {:else}
-      <button type="button" onclick={() => remove(voice)}>
-        <Trash />{t('roster.delete')}
-      </button>
+      <div class="row-actions">
+        <DeleteButton label={t('roster.delete')} onclick={() => remove(voice)} />
+      </div>
     {/if}
   {/snippet}
 </DataTable>
@@ -254,9 +254,11 @@
       {:else if isInstalled(voice.id)}
         <span class="muted">{t('voice_install.is_installed')}</span>
       {:else}
-        <button type="button" disabled={running} onclick={() => startDownload(voice)}>
-          <Download />{t('voice_install.download')}
-        </button>
+        <div class="row-actions">
+          <button type="button" disabled={running} onclick={() => startDownload(voice)}>
+            <Download />{t('voice_install.download')}
+          </button>
+        </div>
       {/if}
     {/snippet}
   </DataTable>

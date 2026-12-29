@@ -3,12 +3,16 @@
   // device can be asked to take a name (OSRP `NAME`); one that cannot
   // store any says so. Nothing changes while a run is under way.
   import HelpTip from './HelpTip.svelte';
+  import IconButton from './IconButton.svelte';
   import type { Api, ControllerDevice } from './lib/api';
   import { deviceNameProblem, nameFailureText } from './lib/controllerPage';
   import type { Translate } from './lib/i18n';
   import { limitParams } from './lib/limits';
   import Notice from './Notice.svelte';
   import { fail, ok, type Outcome } from './lib/notice';
+  import Check from '@lucide/svelte/icons/check';
+  import TextCursorInput from '@lucide/svelte/icons/text-cursor-input';
+  import X from '@lucide/svelte/icons/x';
 
   interface Props {
     api: Api;
@@ -80,12 +84,18 @@
         autocomplete="off"
         spellcheck="false"
       />
-      <button type="submit" class="primary" disabled={problem !== null || busy || !mayChange}>
-        {t('controller_page.name_save')}
-      </button>
-      <button type="button" onclick={() => (draft = null)}>
-        {t('controller_page.name_cancel')}
-      </button>
+      <IconButton
+        icon={Check}
+        label={t('controller_page.name_save')}
+        submit
+        primary
+        disabled={problem !== null || busy || !mayChange}
+      />
+      <IconButton
+        icon={X}
+        label={t('controller_page.name_cancel')}
+        onclick={() => (draft = null)}
+      />
     </form>
     {#if problem !== null}
       <span class="error" role="alert">
@@ -95,9 +105,12 @@
   {:else}
     <span class="rename">
       {device.name || '–'}
-      <button type="button" disabled={!mayChange} onclick={start}>
-        {t('controller_page.rename')}
-      </button>
+      <IconButton
+        icon={TextCursorInput}
+        label={t('controller_page.rename')}
+        disabled={!mayChange}
+        onclick={start}
+      />
     </span>
   {/if}
   <Notice notice={message} />

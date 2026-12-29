@@ -540,9 +540,9 @@ Presets saved before themes held the colour scheme in `theme`. Reading is the mi
 
 The view chooser (`ui/src/views/ViewChooser.svelte`, the page **Set up a display** with the tabs **Presets** and **Set up a view**) is a page of the app with the side menu like any other (`/view`, in the menu's public section below the race), not a race view. It has two tabs (`ui/src/lib/views/chooser.ts`).
 
-The **Presets** tab is shown first unless there are none or they cannot be loaded. Each row has open, QR code, and with `manage_presets`:
+The **Presets** tab is shown first unless there are none or they cannot be loaded. `PresetList.svelte` shows them in a `DataTable`, the one loaded into the other tab marked (`picked`). Each row has open (a link, `presetUrl`), QR code, and with `manage_presets`:
 
-- **Show in menu**, a checkbox (`label.check`) that writes `in_menu` at once and loads the presets again;
+- **Show in menu**, a checkbox in a column of its own that writes `in_menu` at once and loads the presets again;
 - edit, which loads it into the other tab to change and save again;
 - rename, which keeps its settings;
 - delete.
@@ -903,7 +903,7 @@ List pages, forms, editors, settings pages, notices and dialogs each have one co
 
 ### Tables
 
-List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the entries, events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`:
+List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the entries, events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`, which the presets of **Set up a display** use too:
 
 - columns as `Column`s (sort value, search text, numeric);
 - a search over all columns and headings that sort, with the logic in `ui/src/lib/table.ts`;
@@ -914,7 +914,7 @@ List pages (results, records, statistics, series, race evenings, the event log, 
   - such rows have the class `opens`, whose pointer `app.css` sets once for all tables (the hover background is every row's);
   - the row gets no tab stop and no key handler: the keyboard and the middle button use the link in one of its cells (or, for an editor, its edit button), so a page passes `rowOpen` only where a row has one;
   - it is used by the results, race evenings (and their templates, for those who may edit them), series, records (the run's analysis), statistics (drivers, teams, cars), drivers and cars, teams, track and race profiles (the editor), the OSRP devices (the device's page), the themes tab (the theme's preview beside the list, with the eye in the row for the keyboard) and the Installed tab (the package's details);
-  - tables whose rows have no single place to open (users, API tokens, logs, speech settings, voices) or whose tabs have a preview of their own (certificates, layouts, plugins) have none.
+  - tables whose rows have no single place to open (users, API tokens, logs, speech settings, voices, and the presets, whose link leaves the page for the race view) or whose tabs have a preview of their own (certificates, layouts, plugins) have none.
 
 - Anything still loading says `state.loading` in a `.muted` paragraph with `role="status"`.
 - Every other table sits in a `.table-frame` (`app.css`), with these modifiers:
@@ -932,6 +932,11 @@ List pages (results, records, statistics, series, race evenings, the event log, 
   - on a phone each lane is a card (`cards`);
   - the cells are always the same, so it stays one table for a screen reader, which reads out the headings that are not shown.
 - A row's buttons stand in a `.row-actions` in the last cell. They stay on one line, and from 700 px on in sight at the table's end where the table is wider than its frame.
+- The buttons of a row, in a table or a list, are icons only: `IconButton`, `DeleteButton` for deleting and removing, or a link with `.button.icon-only`.
+  - The label is the tooltip and the accessible name (`title` and `aria-label`). It is never left out: a touch screen shows no tooltip, and a screen reader reads nothing else.
+  - The same action has the same icon in every list: `Pencil` edits, `TextCursorInput` renames, `Copy` copies, `CopyPlus` copies something built in as one's own, `Eye` previews, `Trash` deletes or removes.
+  - The text stays beside the icon only for a decision where a mistake hurts: accepting, merging or rejecting a guest's sign-up, taking back a penalty or a correction (`RevocableList.svelte`, `RaceEntries.svelte`), downloading a voice.
+  - Buttons for the whole page or panel (a toolbar, a form's Save, the actions below a preview) are no row buttons and keep their text.
 - A checkbox or radio button that has a cell for itself (no `label` to tap) is larger with touch.
 - Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
 
@@ -1143,7 +1148,7 @@ Icons are Lucide (`@lucide/svelte`, ISC; imported one by one from `@lucide/svelt
 
 - `ui/src/lib/icons.ts` maps every page and race command to one (`pageIcons`, `commandIcon`); a race view's icon is `icon` of its entry in the directory ([views.md](views.md#the-directory)).
 - `app.css` sizes `svg.lucide` to the text and has `.icon-only` and `.visually-hidden`.
-- Icons go beside a text, never instead of it, except in table rows and similar small controls: `ui/src/IconButton.svelte` (icon only, the label as tooltip and accessible name; `busy` turns a circle in its place while something takes long, `aria-busy`, still where less motion is asked for).
+- Icons go beside a text, never instead of it, except in table rows and similar small controls: `ui/src/IconButton.svelte` (icon only, the label as tooltip and accessible name; `submit` for the button that sends its form, `primary` for its look; `busy` turns a circle in its place while something takes long, `aria-busy`, still where less motion is asked for).
 - The race view designs themselves have no icons.
 
 ## About page

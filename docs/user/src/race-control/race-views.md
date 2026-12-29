@@ -157,18 +157,18 @@ The preset's own link and QR code then show.
 
 To change a preset:
 
-1. Click **Edit** on the **Presets** tab.
+1. Click **Edit** (the pencil) on the **Presets** tab.
 2. Change the settings.
 3. Click **Update “…”**, or **Save as new preset …** to keep both.
 
 ### The Presets tab
 
-The **Presets** tab lists every preset, for everyone without a login. Each row has:
+The **Presets** tab lists every preset, for everyone without a login. The buttons of a row show only an icon; the name of each appears when you point at it. Each row has:
 
 - **Open**: opens the preset on this screen.
 - **QR code**: shows its QR code.
 - **Show in menu** for race control: when ticked, the menu's **Displays** section lists the preset for everyone, on every screen with the menu. A new preset is not ticked, and neither are presets saved before this box was there.
-- **Edit**, **Rename …** and **Delete** for race control. **Rename …** and **Edit** keep **Show in menu**. **Delete** asks first; links and QR codes to it stop working, and it leaves the menu.
+- **Edit** (the pencil), **Rename …** (the text cursor) and **Delete** (the bin) for race control. **Rename …** and **Edit** keep **Show in menu**. **Delete** asks first; links and QR codes to it stop working, and it leaves the menu.
 
 ### QR codes
 

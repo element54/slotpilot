@@ -316,9 +316,12 @@
           {#if builtin.name === chosen}
             <span class="state-badge">{t('certificate_designs.chosen_badge')}</span>
           {/if}
-          <button disabled={copying} onclick={() => void copyBuiltin(builtin.name)}>
-            <CopyPlus />{t('certificate_designs.builtin_copy')}
-          </button>
+          <IconButton
+            icon={CopyPlus}
+            label={t('certificate_designs.builtin_copy')}
+            disabled={copying}
+            onclick={() => void copyBuiltin(builtin.name)}
+          />
         </li>
       {/each}
     </ul>
