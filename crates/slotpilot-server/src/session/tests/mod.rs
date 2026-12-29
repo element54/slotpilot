@@ -40,6 +40,7 @@ mod pits;
 mod podium;
 mod power;
 mod pursuit;
+mod qualifying;
 mod reactions;
 mod ready;
 mod recovery;
