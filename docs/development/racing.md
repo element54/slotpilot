@@ -836,6 +836,8 @@ What happens before a start (a countdown, a run thrown away just before, a false
 
 Cars reaching and leaving a refuel point apart from start/finish are logged (`refuel_enter`, `refuel_exit`); an exit only if the car had reached the refuel point (`RunLog::departed`), or every lap would log one where start/finish is the exit of the refuel zone. Refuelling stops, those too, carry where they happened (`place`: `start_finish`, `sensor`, `zone`).
 
+`RunLog::events` gives them by the race clock, those of a qualifying one at a time run by run, as each run has a race clock of its own: the replay of the saved result tells the runs apart by their `start` entries. Results of up to 0.3.0 have the runs of such a qualifying mixed, so their replay shows them mixed too.
+
 ### Feeding and replay
 
 The session feeds the log from:

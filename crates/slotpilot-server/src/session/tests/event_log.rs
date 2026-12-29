@@ -216,9 +216,9 @@ fn the_pass_that_ends_a_qualifying_run_is_logged_at_the_time_of_its_race_clock()
         assert_eq!(setup.session.snapshot().elapsed_ms, 0);
         setup.command_at(20_000, Command::Start).unwrap();
         setup.pass(0, 24_500);
-        // By race clock, whichever run they belong to.
+        // As they happened, each on the race clock of its run.
         let times: Vec<_> = passes_of(&setup).iter().map(|pass| pass.0).collect();
-        assert_eq!(times, [4.5, end]);
+        assert_eq!(times, [end, 4.5]);
     }
 }
 
@@ -256,10 +256,10 @@ fn the_laps_logged_in_a_qualifying_one_at_a_time_are_of_who_drives() {
     };
     let expected = [
         (K::Start, 0.0, 1),
-        (K::Start, 0.0, 1),
         (K::Pass, 4.0, 1),
         (K::Pass, 8.0, 2),
         (K::Pass, 12.0, 3),
+        (K::Start, 0.0, 1),
         (K::Pass, 14.0, 1),
         // On a lane nobody drives on.
         (K::Pass, 14.5, 0),

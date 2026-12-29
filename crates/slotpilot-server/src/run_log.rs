@@ -101,6 +101,8 @@ struct Stop {
 #[derive(Debug, Clone)]
 struct Entry {
     heat: Option<usize>,
+    /// The start it came after, by [`RunLog::starts`].
+    start: usize,
     at: Timestamp,
     /// A pause not yet resumed.
     open: bool,
@@ -112,6 +114,9 @@ struct Entry {
 #[derive(Debug, Clone, Default)]
 pub struct RunLog {
     entries: Vec<Entry>,
+    /// How many starts there were (of the run, its heats or its qualifying
+    /// runs), each with a race clock of its own.
+    starts: usize,
     /// By track lane.
     stops: Vec<Option<Stop>>,
     /// The track lanes whose car reached its refuel point apart from
@@ -167,6 +172,7 @@ impl RunLog {
     fn push(&mut self, moment: &Moment, open: bool, event: ResultEvent) {
         self.entries.push(Entry {
             heat: moment.heat,
+            start: self.starts,
             at: moment.at,
             open,
             pending: moment.pending,
@@ -206,6 +212,7 @@ impl RunLog {
                 .into_iter()
                 .filter(|entry| entry.pending)
                 .collect(),
+            starts: 0,
             stops: Vec::new(),
             entered: BTreeSet::new(),
             power: self.power,
@@ -217,9 +224,15 @@ impl RunLog {
     /// before are over: the lanes may have other drivers and tanks now.
     pub fn started(&mut self, moment: &Moment) {
         self.stops.clear();
+        self.starts += 1;
+        // Logged as it started, before this.
+        for entry in self.entries.iter_mut().filter(|e| e.at >= moment.at) {
+            entry.start = self.starts;
+        }
         for entry in self.entries.iter_mut().filter(|entry| entry.pending) {
             let before = moment.at.since(entry.at).unwrap_or(Duration::ZERO);
             entry.pending = false;
+            entry.start = self.starts;
             entry.heat = moment.heat;
             entry.event.at_s = millis_to_seconds(moment.elapsed_ms) - seconds(before);
         }
@@ -673,17 +686,25 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
-    /// The events so far, in the order of the race clock: all of them, or
-    /// those of heat `heat` of a race in heats.
+    /// The events so far: all of them, or those of heat `heat` of a race in
+    /// heats. In the order of the race clock, those of a qualifying run by
+    /// run, as each has a clock of its own.
     pub fn events(&self, heat: Option<usize>) -> Vec<ResultEvent> {
-        let mut events: Vec<ResultEvent> = self
+        let mut entries: Vec<&Entry> = self
             .entries
             .iter()
             .filter(|entry| !entry.pending && (heat.is_none() || entry.heat == heat))
-            .map(|entry| entry.event.clone())
             .collect();
-        events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
-        events
+        // What happens to a heat after the next began is still the heat's.
+        let run = |entry: &Entry| entry.heat.is_none().then_some(entry.start);
+        entries.sort_by(|a, b| {
+            let clock = a.event.at_s.total_cmp(&b.event.at_s);
+            run(a).cmp(&run(b)).then(clock)
+        });
+        entries
+            .into_iter()
+            .map(|entry| entry.event.clone())
+            .collect()
     }
 }
 

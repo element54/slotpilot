@@ -222,3 +222,55 @@ fn at_once_everyone_drives_on_their_own_lane() {
         [(Some(2), Some(2), 3, false), (Some(4), Some(4), 2, true)]
     );
 }
+
+/// Each run has a race clock of its own: the log keeps them apart, so the
+/// replay of the result shows one run after the other.
+#[test]
+fn the_replay_shows_the_runs_one_after_the_other() {
+    let mut setup = on_a_lane_of_nobody();
+    drive(&mut setup);
+    let (mut saved, _) = results(&mut setup);
+    let result = saved.remove(0);
+    let passes: Vec<_> = result
+        .events
+        .iter()
+        .filter(|event| event.kind == ResultEventKind::Pass)
+        .map(|event| (event.at_s, event.lap))
+        .collect();
+    assert_eq!(
+        passes,
+        [(4.0, 1), (8.0, 2), (12.0, 3), (3.0, 1), (6.0, 2), (8.5, 3)]
+    );
+
+    let saved = slotpilot_store::SavedResult {
+        id: slotpilot_store::ResultId(1),
+        run: "run".into(),
+        result,
+        certificate: None,
+        imported: false,
+        past: None,
+        name: None,
+    };
+    let known = crate::replay::Known::default();
+    let replay = crate::replay::Replay::new(&saved, std::slice::from_ref(&saved), known).unwrap();
+    let laps = |at_ms| -> Vec<_> {
+        let snapshot = replay.snapshot(at_ms);
+        let standings = snapshot.standings.iter();
+        standings.map(|s| (s.lane, s.laps, s.best_lap_ms)).collect()
+    };
+    // The first entry of the result, on lane 0 of the replay, drove last.
+    assert_eq!(laps(9_000), [(1, 2, Some(4_000)), (0, 0, None)]);
+    let end = replay.length_ms();
+    assert_eq!(laps(end), [(0, 3, Some(2_500)), (1, 3, Some(4_000))]);
+    let runs: Vec<_> = (0..end)
+        .step_by(1_000)
+        .map(|at| replay.snapshot(at))
+        .filter(|snapshot| snapshot.state == RaceStatus::Running)
+        .flat_map(|snapshot| snapshot.qualifying.run)
+        .collect();
+    assert!(runs.contains(&0) && runs.contains(&1));
+    assert!(
+        runs.is_sorted_by(|before, after| before >= after),
+        "{runs:?}"
+    );
+}
