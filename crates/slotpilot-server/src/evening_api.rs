@@ -97,9 +97,11 @@ async fn with_app<T: Send + 'static>(
     result.unwrap_or_else(|error| Err(internal(error)))
 }
 
+/// Evening `id`, begun: of those planned the API does not tell yet.
 fn find(db: &Database, id: i64) -> Result<Evening, ApiError> {
     db.evening(EveningId(id))
         .map_err(internal)?
+        .filter(Evening::has_begun)
         .ok_or(ApiError::Code(ErrorCode::UnknownEvening))
 }
 
@@ -619,6 +621,7 @@ mod tests {
     use crate::test_support;
 
     struct Fixture {
+        app: App,
         service: Router,
         token: String,
         _folder: TempDir,
@@ -628,8 +631,13 @@ mod tests {
         let (app, _events, folder) = app();
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
-        let (service, _) = router(EveningState { auth, app }).split_for_parts();
+        let (service, _) = router(EveningState {
+            auth,
+            app: app.clone(),
+        })
+        .split_for_parts();
         Fixture {
+            app,
             service,
             token,
             _folder: folder,
@@ -658,6 +666,34 @@ mod tests {
 
     fn schema(name: &str) -> Value {
         json!({"$ref": format!("#/components/schemas/{name}")})
+    }
+
+    #[tokio::test]
+    async fn an_evening_only_planned_is_not_told_of() {
+        let f = fixture();
+        let input = slotpilot_store::EveningInput {
+            name: "Next week".to_owned(),
+            ..Default::default()
+        };
+        let id = {
+            let db = f.app.roster().db();
+            db.plan_evenings(None, &[input]).unwrap()[0]
+        };
+        let (_, list) = f.call(Method::GET, "/api/evenings", false, None).await;
+        assert_eq!(list, json!([]));
+        let path = format!("/api/evenings/{}", id.0);
+        for (method, path) in [
+            (Method::GET, path.clone()),
+            (Method::GET, format!("{path}/export.json")),
+            (Method::POST, format!("{path}/finish")),
+            (Method::DELETE, path.clone()),
+        ] {
+            let (status, error) = f.call(method, &path, true, None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+            assert_eq!(test_support::code_of(&error), "unknown_evening");
+        }
+        let db = f.app.roster().db();
+        assert!(db.evening(id).unwrap().is_some());
     }
 
     #[tokio::test]

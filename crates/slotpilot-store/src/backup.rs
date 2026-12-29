@@ -1566,6 +1566,54 @@ mod tests {
     }
 
     #[test]
+    fn a_backup_with_the_evenings_of_0_3_0_restores() {
+        let old = tempfile::tempdir().unwrap();
+        let path = old.path().join("old.db");
+        db::write_version(
+            &path,
+            19,
+            include_str!("../tests/data/series-and-evenings.sql"),
+        );
+        let (source, _db) = data_folder("Cleo");
+        let mut entries = vec![
+            ("manifest.json".to_owned(), manifest_json(BACKUP_FORMAT, 1)),
+            ("slotpilot.db".to_owned(), fs::read(&path).unwrap()),
+        ];
+        for folder in ["tracks", "races"] {
+            for file in fs::read_dir(source.path().join(folder)).unwrap() {
+                let file = file.unwrap();
+                let name = format!("{folder}/{}", file.file_name().to_str().unwrap());
+                entries.push((name, fs::read(file.path()).unwrap()));
+            }
+        }
+        let entries: Vec<_> = entries
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+            .collect();
+        let target = tempfile::tempdir().unwrap();
+        stage(target.path(), &zip_of(&entries))
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
+        assert_eq!(db.open_evening().unwrap().unwrap().name, "Tonight");
+        let series = db.series(crate::SeriesId(1)).unwrap().unwrap();
+        assert_eq!(series.rounds.len(), 5);
+        assert!(series.rounds.iter().all(|round| round.evening.is_some()));
+        assert_eq!(db.table_of(&series).unwrap().rows[0].total, 29);
+        // And a backup of today brings the evenings planned back.
+        let planned = db.all_evenings().unwrap();
+        let backup = backup_of(target.path(), &db);
+        let again = tempfile::tempdir().unwrap();
+        stage(again.path(), &backup)
+            .unwrap()
+            .apply(again.path())
+            .unwrap();
+        let db = Database::open(&again.path().join(db::FILE_NAME)).unwrap();
+        assert_eq!(db.all_evenings().unwrap(), planned);
+    }
+
+    #[test]
     fn a_backup_of_0_1_0_restores() {
         let old = tempfile::tempdir().unwrap();
         let path = old.path().join("old.db");

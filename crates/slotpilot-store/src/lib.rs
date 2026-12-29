@@ -29,7 +29,8 @@
 //!   out from the results assigned ([`series`]);
 //! - race evenings: templates of their sections and the evenings with
 //!   where each stands ([`evening`]), their overview worked out from the
-//!   results of their runs ([`evening_overview`]);
+//!   results of their runs ([`evening_overview`]), and planning them,
+//!   alone or as the rounds of a series ([`evening_plan`]);
 //! - guests signing themselves up by QR code, waiting for race control
 //!   ([`signups`]);
 //! - the slide show of idle race views: its settings, the latest races and
@@ -70,8 +71,10 @@ pub mod data_import;
 pub mod db;
 pub mod device_pins;
 pub mod drivers;
+pub mod entrants;
 pub mod evening;
 pub mod evening_overview;
+pub mod evening_plan;
 pub mod extension_state;
 pub mod extensions;
 pub mod form;
@@ -142,15 +145,18 @@ pub use consistency::EntryConsistency;
 pub use db::{Database, DbError};
 pub use device_pins::{DevicePin, KnownDevice, PortDevice, UsbIdentity};
 pub use drivers::{Driver, DriverId, DriverInput, DriverName};
+pub use entrants::EntrantInput;
 pub use evening::{
-    Evening, EveningError, EveningId, EveningRun, EveningSection, EveningSeries, EveningTemplate,
-    EveningTemplateId, EveningTemplateInput, MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS,
-    RunEvening, SectionKind, SectionStatus, TemplateSection,
+    Evening, EveningDay, EveningError, EveningId, EveningRound, EveningRun, EveningSection,
+    EveningSeries, EveningStatus, EveningTemplate, EveningTemplateId, EveningTemplateInput,
+    MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS, RunEvening, SectionKind, SectionStatus,
+    TemplateSection,
 };
 pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
     OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
 };
+pub use evening_plan::{EveningInput, PlanError};
 pub use extension_state::{ApprovedPlugins, ExtensionState, ExtensionStates, PackageState};
 pub use extensions::{
     ApprovalOnReplace, BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT,

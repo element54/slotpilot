@@ -27,7 +27,7 @@ Everything else in this file is worked out from those saved results:
 | statistics | `statistics.rs` |
 | how much went on at the track, with the lap log | `activity.rs` |
 | the tables of race series | `series.rs`, `series_table.rs` |
-| the overviews of race evenings | `evening.rs`, `evening_overview.rs` |
+| the overviews of race evenings | `evening.rs`, `evening_plan.rs`, `evening_overview.rs` |
 
 They are worked out when asked for; the server keeps the statistics' facts and the ghost laps in memory until the results change. Each area has its public API in the server and its page in the UI.
 
@@ -532,7 +532,8 @@ A race series (of drivers or of saved teams) counts the results assigned to its 
 The store's `series.rs` keeps them (tables `points_schemes`, `series`, `series_rounds` from a migration, which also gave `results` the column `imported`).
 
 - A `Series` has `kind` drivers or teams, `scheme` (a `PointsScheme` copied into the series), `drop_results`, `tie_break` (`places`/`last_round`/`shared`), `closed`, and `rounds` by date, then as made.
-- A `SeriesRound` has a name (may be empty and shows as round n), a date, an optional track profile id, and one `race` and one `qualifying` result, each `ON DELETE SET NULL`.
+- A `SeriesRound` has a name (may be empty and shows as round n), a date, an optional track profile id, and one `race` and one `qualifying` result, each `ON DELETE SET NULL`. Every round is one race evening ([Planned evenings](#planned-evenings)); `evening` and `cancelled` tell of it.
+- `entrants` and `plan` are the series' regular drivers with their cars and what its evenings drive by default.
 - A `PointsScheme` gives:
   - `points` by place, or `linear` (the first gets as many as entries, each next one less);
   - bonuses `fastest_lap`, `pole`, `participation` (0 none).
@@ -541,7 +542,7 @@ The store's `series.rs` keeps them (tables `points_schemes`, `series`, `series_r
 
 ### Assigning results
 
-`Database::assign_result` puts a result into a round given, else the first round without a race, else a new one dated the run's local day with the result's track. A result in another round of the series in the same slot moves.
+`Database::assign_result` puts a result into a round given, else the first round without a race whose evening is not cancelled, else a new one dated the run's local day with the result's track. A result in another round of the series in the same slot moves.
 
 - `RoundSlot::of`: a race but no mini race and the overall result of a race in heats go to `race`, a qualifying to `qualifying`, anything else `NotCountable`.
 - `fits`: a driver series takes no entry with a team, a team series only entries of saved teams, else `WrongEntrants`.
@@ -649,6 +650,33 @@ What is kept:
 
 At most one evening is open (`AlreadyOpen`).
 
+### Planned evenings
+
+`evening_plan.rs` plans evenings, alone or as rounds of a series. None of it is in the API yet: `Evening::day`, `Series::entrants` and `plan`, `SeriesRound::evening` and `cancelled` are left out of the JSON, and the API lists and shows only evenings begun.
+
+- **Status** (`Evening::status`): planned (no `started_at`), cancelled, under way, done. An evening that never began is done while its round has a race, one assigned by hand or imported. `reopen_evening` opens a finished one again.
+- **One evening per round, one round per evening** (`evenings.round_id`, unique):
+  - `add_round` makes both. A round's name, date and track are kept with the round only, since its date orders the table; `EveningDay` reads the evening's own values first, then the round's. An evening driven before there was planning keeps its own name.
+  - An evening that drove for a round without being it takes the place of the one there (`assign_evening_series`): one planned is deleted, one begun stands alone.
+  - A date nobody planned is the local day the evening began, or the round's race was driven.
+- **Entrants and plan** (JSON; `EntrantInput` is the shape of the one list of drivers) are the series' until the evening has its own or begins; `begin_evening` copies them.
+  - The series' plan is a copy of a template's sections, as its points scheme is, so changing or deleting the template changes no series.
+  - JSON has no foreign keys: who was deleted is left out on reading (`entrants_left`). A track or race profile deleted stays named by its id.
+- **Operations**, each all or nothing and refused in a closed series:
+  - `plan_evenings`: several at once;
+  - `update_day`: name, date and track at any time, the entrants until it is finished, the plan until it begins;
+  - `set_evening_cancelled`: the round stays, without a race; a result assigned to it by choice brings it back;
+  - `take_out_of_series`: the evening stays with all it had as its own, the round goes.
+- **Deleting** never deletes a result:
+
+  | Deleted by | The evening | The round |
+  |---|---|---|
+  | `delete_day` | goes | goes, its results count no more |
+  | `delete_evening` | goes | stays with its results and a new evening that never began |
+  | `delete_round`, `delete_series` | stands alone if it began, else goes | goes |
+
+- **Migration** (`PLANNED_EVENINGS`, schema version 21): the table is made anew, since SQLite cannot make `started_at` optional; nothing refers to it, so foreign keys stay on. A round gets the evening whose `state.series.round` names it (of several the one whose race counts, else the last), any other round one that never began. The rounds themselves are not touched, so the tables stay the same.
+
 ### State machine
 
 Its state machine is pure and tested on its own:
@@ -692,7 +720,7 @@ The evening's runs are left out of the generic assignment of setup's series choi
 
 Once the final race is decided (its result saved, or the evening finished early) `Database::assign_evening_series`:
 
-- assigns it and the qualifying before it to the chosen round, the choice moving on (`round: null`);
+- assigns it and the qualifying before it to the round the evening is, or else to the chosen round, which it then is, the choice moving on (`round: null`);
 - after a repeat replaces the earlier results in that round.
 
 ### Locks and snapshot

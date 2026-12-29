@@ -267,6 +267,7 @@ const MIGRATIONS: &[&str] = &[
     crate::data_import::DATA_IMPORT,
     crate::device_pins::COCKPITXP_IDS,
     crate::lap_log::LAPS_OFF_PACE,
+    crate::evening_plan::PLANNED_EVENINGS,
 ];
 
 /// What the service keeps of an extension package beside its files: on or
@@ -541,7 +542,7 @@ pub(crate) fn write_version(path: &Path, version: usize, fill: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{DriverInput, LaneAssignment, RecordError};
 
@@ -664,7 +665,7 @@ mod tests {
     }
 
     /// The schema version of a database before the migration `sql`.
-    fn version_before(sql: &str) -> usize {
+    pub(crate) fn version_before(sql: &str) -> usize {
         OLDEST_VERSION + MIGRATIONS.iter().position(|m| *m == sql).unwrap()
     }
 
@@ -748,7 +749,7 @@ mod tests {
     fn a_new_database_gets_every_migration() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
-        assert_eq!(LATEST_VERSION, 20);
+        assert_eq!(LATEST_VERSION, 21);
     }
 
     #[test]

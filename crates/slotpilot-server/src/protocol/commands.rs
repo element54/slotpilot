@@ -1,5 +1,7 @@
 //! Commands from the browsers ([`ClientMessage`]) and what they carry.
 
+pub use slotpilot_store::EntrantInput;
+
 use super::*;
 
 // Each variant's comment ends with the role it needs, as `required_role`
@@ -383,20 +385,6 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     ReplayStop,
-}
-
-/// A driver and their car, by id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-pub struct EntrantInput {
-    /// The driver, or the one of a team who starts.
-    pub driver: i64,
-    pub car: Option<i64>,
-    /// A saved team entering, if any.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub team: Option<i64>,
-    /// The other drivers of a team.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub co_drivers: Vec<i64>,
 }
 
 /// How the start order of a race in heats is decided.

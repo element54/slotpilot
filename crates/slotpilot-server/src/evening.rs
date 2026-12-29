@@ -312,8 +312,9 @@ impl App {
                 Some(evening) if evening.id == id => evening,
                 _ => {
                     return Err(match self.roster().db().evening(EveningId(id))? {
-                        Some(_) => EveningError::Finished,
-                        None => EveningError::UnknownEvening,
+                        Some(evening) if evening.has_begun() => EveningError::Finished,
+                        // Of one planned the API does not tell yet.
+                        _ => EveningError::UnknownEvening,
                     });
                 }
             };
@@ -358,7 +359,14 @@ impl App {
                 *runtime = EveningRuntime::default();
             }
         }
-        self.roster().db().delete_evening(EveningId(id))?;
+        {
+            let db = self.roster().db();
+            // Of one planned the API does not tell yet.
+            if !db.evening(EveningId(id))?.is_some_and(|it| it.has_begun()) {
+                return Err(EveningError::UnknownEvening);
+            }
+            db.delete_evening(EveningId(id))?;
+        }
         self.publish();
         Ok(())
     }

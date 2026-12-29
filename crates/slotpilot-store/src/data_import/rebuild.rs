@@ -466,8 +466,7 @@ impl Database {
             if empty == Some(true)
                 && super::undo::row_hash(self, "round", round.0)? == target.written
             {
-                self.conn()
-                    .execute("DELETE FROM series_rounds WHERE id = ?1", [round.0])?;
+                self.remove_round(round)?;
             }
             self.forget_import_target("round", &key)?;
         }

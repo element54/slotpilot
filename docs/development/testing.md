@@ -130,9 +130,9 @@ The server's tests carry a small UI and a fake handbook of their own (`crates/sl
 `slotpilot-store` has integration tests in `crates/slotpilot-store/tests/`:
 
 - `schema.rs` keeps the JSON Schemas in `schemas/` and the profile and extension-manifest parsers in step: every sample is accepted by both or refused by both.
-- `installed.rs` reads profiles, an exported result and a database as SlotPilot 0.1.0, the oldest version that is updated, wrote them (`tests/data/v0.1.0/`), and older or newer files where a format changed (`tests/data/before-start-modes/`, `tests/data/v0.2.0-rain/`, `tests/data/v0.3.0-rain/`).
+- `installed.rs` reads profiles, an exported result and a database as SlotPilot 0.1.0, the oldest version that is updated, wrote them (`tests/data/v0.1.0/`), and older or newer files where a format changed (`tests/data/before-start-modes/`, `tests/data/v0.2.0-rain/`, `tests/data/v0.3.0-rain/`). `tests/data/series-and-evenings.sql` fills a database of 0.1.0, 0.2.0 or 0.3.0, which kept them alike, with series and race evenings of every kind.
   - SlotPilot is already installed and gets updated, so a change to the database or a file format must migrate what is there; these tests prove it.
-  - It also holds a new database to the schema of 0.1.0's database brought up to date and to that of a database of 0.2.0 brought up to date (`tests/data/v0.2.0/schema.sql`), compared entry by entry in `sqlite_master` with the SQL's white space left out.
+  - It also holds a new database to the schema of 0.1.0's database brought up to date and to those of databases of 0.2.0 and 0.3.0 brought up to date (`schema.sql` in `tests/data/v0.2.0/` and `v0.3.0/`), compared entry by entry in `sqlite_master` with the SQL's white space left out.
 
 - `rain_chances.rs` counts how many runs have rain, for the chance of rain the race profile editor shows ([Weather](racing.md#weather)).
 
@@ -140,7 +140,7 @@ How the data of 0.1.0 was made, once (redo it the same way should it ever need t
 
 1. `git worktree add <scratch>/v010 v0.1.0`, and in it, with a target folder of its own (`CARGO_TARGET_DIR=<scratch>/target`), a scratch integration test of `slotpilot-store` that calls `Database::open` on a copy of the database an earlier version had made, with users, drivers, a car, a team, a lane, a preset, two results and the command log. That is the migration 0.1.0's service runs first at its start (to schema version 9); its start would also have dropped the command log older than 30 days, so the service itself was not run on it.
 2. The same scratch test read the track and race profiles and the exported result of that earlier version and wrote them again with 0.1.0's own `to_json` (its race profiles add `carry_between_heats`; the rest came out byte for byte).
-3. The schema of 0.2.0: `git checkout v0.2.0` in the worktree, its service started once on an empty data folder (`SLOTPILOT_DATA_DIR`), and `sql` of `sqlite_master` (without `sqlite_sequence`, in the order of its making) written out.
+3. The schema of 0.2.0: `git checkout v0.2.0` in the worktree, its service started once on an empty data folder (`SLOTPILOT_DATA_DIR`), and `sql` of `sqlite_master` (without `sqlite_sequence`, in the order of its making) written out. That of 0.3.0 was made without its service: the SQL of its `BASE_SCHEMA` and `MIGRATIONS`, taken from the sources at `v0.3.0`, run by SQLite.
 4. The worktree removed with `git worktree remove --force`.
 
 ### UI: Vitest and type tests

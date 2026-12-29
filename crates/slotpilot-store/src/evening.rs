@@ -11,6 +11,10 @@
 //! also over days, so it survives a crash of the service. The overview of
 //! an evening is worked out from the results of its runs whenever asked
 //! ([`crate::evening_overview`]).
+//!
+//! An evening may be planned before it begins, alone or as a round of a
+//! series, and then has a day, a track, entrants and a plan of its own or
+//! those of the series ([`EveningDay`]; planning: [`crate::evening_plan`]).
 
 use std::fmt;
 
@@ -19,6 +23,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+use crate::entrants::EntrantInput;
 use crate::results::{RaceResult, ResultId, ResultKind};
 use crate::series::{RoundId, SeriesError, SeriesId};
 
@@ -142,7 +147,9 @@ pub struct Evening {
     pub id: i64,
     pub name: String,
     /// When it began, in UTC.
-    pub started_at: String,
+    // `None` while planned; the API gives no planned evenings yet.
+    #[cfg_attr(feature = "openapi", schema(value_type = String))]
+    pub started_at: Option<String>,
     /// When race control finished it, in UTC; `None` while open.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub finished_at: Option<String>,
@@ -157,6 +164,69 @@ pub struct Evening {
     /// What it assigned to a series, if anything.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub series: Option<EveningSeries>,
+    /// When, where and who, and the series it belongs to; not in the API
+    /// yet.
+    #[serde(skip)]
+    #[cfg_attr(feature = "openapi", schema(ignore))]
+    pub day: EveningDay,
+}
+
+/// What is planned of an evening: when, where, who and what. It is written
+/// by the planning ([`crate::evening_plan`]) and when the evening begins,
+/// never by [`Database::save_evening`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EveningDay {
+    /// `YYYY-MM-DD`: the day planned, or without one the day it began or
+    /// its round's race was driven.
+    pub date: Option<String>,
+    /// The track profile's id; there may be no such profile any more.
+    pub track: Option<String>,
+    /// Who drives: until the evening begins those of the series unless it
+    /// has its own, then those it began with. Without anybody deleted
+    /// since.
+    pub entrants: Vec<EntrantInput>,
+    /// Whether `entrants` are its own, not those of the series.
+    pub own_entrants: bool,
+    /// What to drive: until the evening begins the plan of the series
+    /// unless it has its own, then what its sections are.
+    pub plan: Vec<TemplateSection>,
+    /// Whether `plan` is its own, not that of the series.
+    pub own_plan: bool,
+    /// The round of a series it is; `None` for an evening of its own.
+    pub round: Option<EveningRound>,
+    /// It does not take place.
+    pub cancelled: bool,
+}
+
+/// The round of a series an evening is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EveningRound {
+    /// The round's id.
+    pub round: i64,
+    pub series: i64,
+    pub series_name: String,
+    /// The series is closed: nothing of the evening's plan changes.
+    pub closed: bool,
+    /// The round's number in the series, counting from 1; what a round
+    /// without a name is called by.
+    pub number: usize,
+    /// The race result that counts, driven at the evening or assigned by
+    /// hand.
+    pub race: Option<i64>,
+}
+
+/// Where an evening stands as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EveningStatus {
+    /// Still to begin.
+    Planned,
+    /// Planned once, but it does not take place.
+    Cancelled,
+    /// Begun and not finished.
+    UnderWay,
+    /// Finished; or never begun, but its round has a race, driven
+    /// otherwise and assigned to it.
+    Done,
 }
 
 /// The race evening a saved result belongs to: the one whose sections
@@ -243,7 +313,7 @@ impl From<rusqlite::Error> for EveningError {
 }
 
 /// `name` trimmed, if it is valid.
-fn checked_name(name: &str) -> Result<String, EveningError> {
+pub(crate) fn checked_name(name: &str) -> Result<String, EveningError> {
     let name = name.trim();
     if name.is_empty() {
         return Err(EveningError::EmptyName);
@@ -280,20 +350,40 @@ impl Evening {
         let mut evening = Evening {
             id: 0,
             name: name.to_owned(),
-            started_at,
+            started_at: Some(started_at),
             finished_at: None,
             sections,
             current: None,
             running: None,
             series: None,
+            day: EveningDay::default(),
         };
         evening.current = evening.next_pending();
         evening
     }
 
-    /// Whether it is still open.
+    /// Whether it began, finished or not.
+    pub fn has_begun(&self) -> bool {
+        self.started_at.is_some()
+    }
+
+    /// Whether it is under way: begun and not finished.
     pub fn is_open(&self) -> bool {
-        self.finished_at.is_none()
+        self.has_begun() && self.finished_at.is_none()
+    }
+
+    pub fn status(&self) -> EveningStatus {
+        if self.is_open() {
+            EveningStatus::UnderWay
+        } else if self.has_begun()
+            || (self.day.round.as_ref()).is_some_and(|round| round.race.is_some())
+        {
+            EveningStatus::Done
+        } else if self.day.cancelled {
+            EveningStatus::Cancelled
+        } else {
+            EveningStatus::Planned
+        }
     }
 
     /// The first section still to drive.
@@ -310,8 +400,10 @@ impl Evening {
     fn ensure_open(&self) -> Result<(), EveningError> {
         if self.is_open() {
             Ok(())
-        } else {
+        } else if self.has_begun() {
             Err(EveningError::Finished)
+        } else {
+            Err(EveningError::NotAllowed)
         }
     }
 
@@ -365,6 +457,17 @@ impl Evening {
         }
         self.finished_at = Some(at);
         self.current = None;
+        Ok(())
+    }
+
+    /// Opens a finished evening again, to repeat sections or drive those
+    /// left; the first of these comes next.
+    pub(crate) fn reopen(&mut self) -> Result<(), EveningError> {
+        if !self.has_begun() || self.is_open() {
+            return Err(EveningError::NotAllowed);
+        }
+        self.finished_at = None;
+        self.current = self.next_pending();
         Ok(())
     }
 
@@ -500,7 +603,7 @@ impl Evening {
         self.runs().iter().position(|counted| *counted == Some(run))
     }
 
-    fn state_json(&self) -> String {
+    pub(crate) fn state_json(&self) -> String {
         serde_json::to_string(&State {
             sections: self.sections.clone(),
             current: self.current,
@@ -514,7 +617,10 @@ impl Evening {
 /// The JSON of column `index` of `row`, whose id is in column 0, read.
 /// One that cannot be read is an error, never a default: what a default
 /// hid, the next save would write over.
-fn json_column<T: DeserializeOwned>(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<T> {
+pub(crate) fn json_column<T: DeserializeOwned>(
+    row: &rusqlite::Row<'_>,
+    index: usize,
+) -> rusqlite::Result<T> {
     let text: String = row.get(index)?;
     serde_json::from_str(&text).map_err(|error| {
         let id: i64 = row.get(0).unwrap_or_default();
@@ -555,19 +661,93 @@ fn template_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EveningTemplat
     })
 }
 
-const EVENING_COLUMNS: &str = "id, name, started_at, finished_at, state";
+/// Evenings with their rounds and series. The name, date and track are the
+/// evening's own or, where it has none, the round's: those of a planned
+/// round are kept there only. A date nobody planned is the day it began or
+/// the round's race was driven, by the computer's time zone.
+const SELECT_EVENINGS: &str = "
+    SELECT evenings.id,
+        CASE WHEN evenings.name <> '' THEN evenings.name ELSE coalesce(round.name, '') END,
+        evenings.started_at, evenings.finished_at, evenings.state,
+        coalesce(evenings.date, round.date, date(evenings.started_at, 'localtime'),
+            (SELECT CASE WHEN json_valid(document)
+                 THEN date(json_extract(document, '$.started_at'), 'localtime') END
+             FROM results WHERE results.id = round.race_result)),
+        coalesce(evenings.track_id, round.track_id),
+        evenings.entrants, evenings.plan, evenings.cancelled,
+        round.id, series.id, series.name, series.closed,
+        (SELECT count(*) FROM series_rounds AS other
+         WHERE other.series_id = round.series_id
+             AND (other.date IS NULL, coalesce(other.date, ''), other.id)
+                 <= (round.date IS NULL, coalesce(round.date, ''), round.id)),
+        round.race_result, series.entrants, series.plan
+    FROM evenings
+    LEFT JOIN series_rounds AS round ON round.id = evenings.round_id
+    LEFT JOIN series ON series.id = round.series_id";
 
+/// The JSON of column `index` of `row`, if it has any.
+fn json_if_any<T: DeserializeOwned>(
+    row: &rusqlite::Row<'_>,
+    index: usize,
+) -> rusqlite::Result<Option<T>> {
+    match row.get_ref(index)? {
+        rusqlite::types::ValueRef::Null => Ok(None),
+        _ => json_column(row, index).map(Some),
+    }
+}
+
+/// An evening of [`SELECT_EVENINGS`]; its entrants may still name somebody
+/// deleted since.
 fn evening_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Evening> {
     let state: State = json_column(row, 4)?;
+    let started_at: Option<String> = row.get(2)?;
+    let begun = started_at.is_some();
+    let entrants: Option<Vec<EntrantInput>> = json_if_any(row, 7)?;
+    let plan: Option<Vec<TemplateSection>> = json_if_any(row, 8)?;
+    let round = match row.get(10)? {
+        None => None,
+        Some(round) => Some(EveningRound {
+            round,
+            series: row.get(11)?,
+            series_name: row.get(12)?,
+            closed: row.get(13)?,
+            number: row.get(14)?,
+            race: row.get(15)?,
+        }),
+    };
+    let day = EveningDay {
+        date: row.get(5)?,
+        track: row.get(6)?,
+        own_entrants: entrants.is_some(),
+        entrants: match entrants {
+            Some(own) => own,
+            None if begun => Vec::new(),
+            None => json_if_any(row, 16)?.unwrap_or_default(),
+        },
+        own_plan: begun || plan.is_some(),
+        plan: match plan {
+            _ if begun => (state.sections.iter())
+                .map(|section| TemplateSection {
+                    kind: section.kind,
+                    race_profile: section.race_profile.clone(),
+                })
+                .collect(),
+            Some(own) => own,
+            None => json_if_any(row, 17)?.unwrap_or_default(),
+        },
+        round,
+        cancelled: row.get(9)?,
+    };
     Ok(Evening {
         id: row.get(0)?,
         name: row.get(1)?,
-        started_at: row.get(2)?,
+        started_at,
         finished_at: row.get(3)?,
         sections: state.sections,
         current: state.current,
         running: state.running,
         series: state.series,
+        day,
     })
 }
 
@@ -646,42 +826,96 @@ impl Database {
         Ok(())
     }
 
-    /// Every evening, the open one first, then the newest first.
-    pub fn evenings(&self) -> Result<Vec<Evening>, DbError> {
-        let mut statement = self.conn().prepare(&format!(
-            "SELECT {EVENING_COLUMNS} FROM evenings
-             ORDER BY finished_at IS NOT NULL, started_at DESC, id DESC"
-        ))?;
-        readable("an evening", statement.query_map([], evening_from_row)?)
+    /// The evenings of [`SELECT_EVENINGS`] with `rest` after it.
+    fn evenings_where(&self, rest: &str) -> Result<Vec<Evening>, DbError> {
+        let mut evenings = {
+            let mut statement = self.conn().prepare(&format!("{SELECT_EVENINGS} {rest}"))?;
+            readable("an evening", statement.query_map([], evening_from_row)?)?
+        };
+        for evening in &mut evenings {
+            self.leave_out_deleted(evening)?;
+        }
+        Ok(evenings)
     }
 
+    fn leave_out_deleted(&self, evening: &mut Evening) -> Result<(), DbError> {
+        let entrants = std::mem::take(&mut evening.day.entrants);
+        evening.day.entrants = self.entrants_left(entrants)?;
+        Ok(())
+    }
+
+    /// Every evening begun, the open one first, then the newest first.
+    pub fn evenings(&self) -> Result<Vec<Evening>, DbError> {
+        self.evenings_where(
+            "WHERE evenings.started_at IS NOT NULL
+             ORDER BY evenings.finished_at IS NOT NULL, evenings.started_at DESC,
+                 evenings.id DESC",
+        )
+    }
+
+    /// Every evening, planned ones too: the one under way first, then those
+    /// planned by date, the next first and those without a date last, then
+    /// those done or cancelled, the newest first.
+    pub fn all_evenings(&self) -> Result<Vec<Evening>, DbError> {
+        let mut evenings = self.evenings_where("ORDER BY evenings.id")?;
+        evenings.sort_by(|a, b| {
+            let group = |evening: &Evening| match evening.status() {
+                EveningStatus::UnderWay => 0,
+                EveningStatus::Planned => 1,
+                EveningStatus::Done | EveningStatus::Cancelled => 2,
+            };
+            group(a).cmp(&group(b)).then_with(|| {
+                let (first, second) = (&a.day.date, &b.day.date);
+                if group(a) == 2 {
+                    second.cmp(first).then(b.id.cmp(&a.id))
+                } else {
+                    (first.is_none(), first, a.id).cmp(&(second.is_none(), second, b.id))
+                }
+            })
+        });
+        Ok(evenings)
+    }
+
+    /// Evening `id`, planned or begun.
     pub fn evening(&self, id: EveningId) -> Result<Option<Evening>, DbError> {
-        Ok(self
+        self.one_evening("WHERE evenings.id = ?1", [id.0])
+    }
+
+    /// The evening `round` is.
+    pub fn evening_of_round(&self, round: RoundId) -> Result<Option<Evening>, DbError> {
+        self.one_evening("WHERE evenings.round_id = ?1", [round.0])
+    }
+
+    fn one_evening(
+        &self,
+        rest: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Option<Evening>, DbError> {
+        let mut evening = self
             .conn()
             .query_row(
-                &format!("SELECT {EVENING_COLUMNS} FROM evenings WHERE id = ?1"),
-                [id.0],
+                &format!("{SELECT_EVENINGS} {rest}"),
+                params,
                 evening_from_row,
             )
-            .optional()?)
+            .optional()?;
+        if let Some(evening) = &mut evening {
+            self.leave_out_deleted(evening)?;
+        }
+        Ok(evening)
     }
 
     /// The evening still open, if there is one.
     pub fn open_evening(&self) -> Result<Option<Evening>, DbError> {
-        Ok(self
-            .conn()
-            .query_row(
-                &format!(
-                    "SELECT {EVENING_COLUMNS} FROM evenings WHERE finished_at IS NULL
-                     ORDER BY id DESC LIMIT 1"
-                ),
-                [],
-                evening_from_row,
-            )
-            .optional()?)
+        self.one_evening(
+            "WHERE evenings.started_at IS NOT NULL AND evenings.finished_at IS NULL
+             ORDER BY evenings.id DESC LIMIT 1",
+            [],
+        )
     }
 
-    /// Saves a new evening (its id is set); only while no other is open.
+    /// Saves a new evening begun without being planned (its id and day are
+    /// set); only while no other is open.
     pub fn create_evening(&self, evening: &mut Evening) -> Result<(), EveningError> {
         evening.name = checked_name(&evening.name)?;
         if evening.sections.is_empty() || evening.sections.len() > MAX_EVENING_SECTIONS {
@@ -701,19 +935,24 @@ impl Database {
             ],
         )?;
         evening.id = self.conn().last_insert_rowid();
+        self.read_day(evening)?;
         Ok(())
     }
 
-    /// Writes where `evening` stands.
+    /// Reads the day of `evening`, saved, as it is in the database now.
+    pub(crate) fn read_day(&self, evening: &mut Evening) -> Result<(), DbError> {
+        if let Some(saved) = self.evening(EveningId(evening.id))? {
+            evening.day = saved.day;
+        }
+        Ok(())
+    }
+
+    /// Writes where `evening` stands: its sections, runs and end, not its
+    /// name nor its day.
     pub fn save_evening(&self, evening: &Evening) -> Result<(), EveningError> {
         let changed = self.conn().execute(
-            "UPDATE evenings SET name = ?2, finished_at = ?3, state = ?4 WHERE id = ?1",
-            params![
-                evening.id,
-                evening.name,
-                evening.finished_at,
-                evening.state_json()
-            ],
+            "UPDATE evenings SET finished_at = ?2, state = ?3 WHERE id = ?1",
+            params![evening.id, evening.finished_at, evening.state_json()],
         )?;
         if changed == 0 {
             return Err(EveningError::UnknownEvening);
@@ -721,15 +960,19 @@ impl Database {
         Ok(())
     }
 
-    /// Deletes an evening; the results of its runs stay.
+    /// Deletes an evening; the results of its runs stay, and so does the
+    /// round it was, with the results it counts: it has an evening not
+    /// begun again. [`Self::delete_day`] deletes both.
     pub fn delete_evening(&self, id: EveningId) -> Result<(), EveningError> {
-        let deleted = self
-            .conn()
-            .execute("DELETE FROM evenings WHERE id = ?1", [id.0])?;
-        if deleted == 0 {
-            return Err(EveningError::UnknownEvening);
-        }
-        Ok(())
+        self.atomically(|_| {
+            let evening = self.evening(id)?.ok_or(EveningError::UnknownEvening)?;
+            self.conn()
+                .execute("DELETE FROM evenings WHERE id = ?1", [id.0])?;
+            if let Some(round) = evening.day.round {
+                self.add_evening_of_round(RoundId(round.round))?;
+            }
+            Ok(())
+        })
     }
 
     /// The evening whose sections count run `run` now, if any: not one it
@@ -777,8 +1020,9 @@ impl Database {
     }
 
     /// Assigns the final race of `evening` and the qualifying before it to
-    /// a round of a series: the first time to the series and round chosen
-    /// (`choice`; without a round the next without a race), afterwards to
+    /// a round of a series: the first time to the round it is or, if it is
+    /// none, to the series and round chosen (`choice`; without a round the
+    /// next without a race), which it then is; afterwards to
     /// the round it went to, replacing what the evening assigned before
     /// when a section was repeated. Answers whether the evening changed;
     /// it is to be saved then.
@@ -798,7 +1042,9 @@ impl Database {
         let (series, round) = match &evening.series {
             Some(held) => (SeriesId(held.series), RoundId(held.round)),
             None => {
-                let Some((series, round)) = choice else {
+                let own = evening.day.round.as_ref();
+                let own = own.map(|own| (SeriesId(own.series), Some(RoundId(own.round))));
+                let Some((series, round)) = own.or(choice) else {
                     return Ok(false);
                 };
                 let Some(run) = race_run.as_deref() else {
@@ -807,7 +1053,12 @@ impl Database {
                 let Some((id, _)) = self.whole_run_result(run)? else {
                     return Ok(false);
                 };
-                let round = self.assign_result(series, round, id)?;
+                let round = self.atomically(|_| {
+                    let round = self.assign_result(series, round, id)?;
+                    self.make_evening_of_round(EveningId(evening.id), round)?;
+                    Ok::<_, SeriesError>(round)
+                })?;
+                self.read_day(evening)?;
                 evening.series = Some(EveningSeries {
                     series: series.0,
                     round: round.0,
@@ -1211,6 +1462,7 @@ mod tests {
         };
         let choice = Some((series, Some(round)));
         let mut evening = evening();
+        db.create_evening(&mut evening).unwrap();
         drive(&mut evening, "p");
         save("p", ResultKind::Practice);
         drive(&mut evening, "q");
@@ -1227,6 +1479,10 @@ mod tests {
         assert_eq!(held[0].race, Some(r2.0));
         assert_eq!(held[0].qualifying, Some(q.0));
         assert!(db.assignments(r1).unwrap().is_empty());
+        // It took the place of the evening planned for the round.
+        let day = evening.day.round.clone().unwrap();
+        assert_eq!((day.round, day.race), (round.0, Some(r2.0)));
+        assert_eq!(db.all_evenings().unwrap().len(), 1);
         // Nothing new: nothing to do, also if the choice changed since.
         assert!(!db.assign_evening_series(&mut evening, None).unwrap());
         // The final repeated: the new race replaces the old in its round.

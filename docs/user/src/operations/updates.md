@@ -259,7 +259,9 @@ Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
 
 Updating to 0.4.0 needs nothing from you either. From 0.1.0 and 0.2.0 you can update directly; the sections before this one then hold for you too.
 
-This update leaves the database's format of 0.3.0 as it is, so coming from 0.3.0 there is no [backup before the update](#the-backup-before-an-update). Make one yourself.
+The database gets a new format at the first start, after the [backup before the update](#the-backup-before-an-update). SlotPilot 0.3.0 cannot read it any more: to go back, restore that backup.
+
+Your race series and race evenings stay as they are, with their results and tables, and an evening that is open goes on where it was.
 
 ### Speech output
 

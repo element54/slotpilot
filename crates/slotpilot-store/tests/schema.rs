@@ -3386,6 +3386,8 @@ fn series_files_match_the_schema() {
         drop_results: 1,
         tie_break: TieBreak::LastRound,
         closed: true,
+        entrants: Vec::new(),
+        plan: Vec::new(),
         rounds: vec![
             SeriesRound {
                 id: 3,
@@ -3394,6 +3396,8 @@ fn series_files_match_the_schema() {
                 track: Some("home".to_owned()),
                 race: Some(5),
                 qualifying: Some(4),
+                evening: None,
+                cancelled: false,
             },
             SeriesRound {
                 id: 4,
@@ -3402,6 +3406,8 @@ fn series_files_match_the_schema() {
                 track: None,
                 race: None,
                 qualifying: None,
+                evening: None,
+                cancelled: false,
             },
         ],
     };

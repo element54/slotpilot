@@ -8,6 +8,12 @@
 //! Points schemes may be saved as templates beside the three built in
 //! ([`PointsScheme::builtin`]); a series takes a copy when it is created,
 //! so changing the template later changes no series.
+//!
+//! Every round is a race evening ([`crate::evening`]), from its planning
+//! on, and may be done without one begun: with a race assigned by hand or
+//! imported. The series keeps its regular drivers and its plan, which its
+//! evenings follow until they have their own or begin
+//! ([`crate::evening_plan`]).
 
 use std::collections::HashMap;
 use std::fmt;
@@ -16,6 +22,8 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
+use crate::entrants::EntrantInput;
+use crate::evening::{TemplateSection, json_column};
 use crate::results::{RaceResult, ResultId, ResultKind, results_touched};
 use crate::series_table::{Table, series_table};
 
@@ -208,6 +216,15 @@ pub struct SeriesRound {
     /// The qualifying's id, for the pole.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub qualifying: Option<i64>,
+    /// The evening the round is; not in the API yet.
+    #[serde(skip)]
+    #[cfg_attr(feature = "openapi", schema(ignore))]
+    pub evening: Option<i64>,
+    /// The evening does not take place: no result is assigned to the round
+    /// unless it is chosen; not in the API yet.
+    #[serde(skip)]
+    #[cfg_attr(feature = "openapi", schema(ignore))]
+    pub cancelled: bool,
 }
 
 /// A series with its rounds, by date (rounds without one last), then in
@@ -225,6 +242,18 @@ pub struct Series {
     /// Closed: read only, offered nowhere to assign results.
     pub closed: bool,
     pub rounds: Vec<SeriesRound>,
+    /// The regular drivers with their cars, whom its evenings begin with
+    /// unless they have their own; without anybody deleted since. Not in
+    /// the API yet.
+    #[serde(skip)]
+    #[cfg_attr(feature = "openapi", schema(ignore))]
+    pub entrants: Vec<EntrantInput>,
+    /// What its evenings drive unless they have their own plan; a copy, so
+    /// changing or deleting the template it came from changes nothing. Not
+    /// in the API yet.
+    #[serde(skip)]
+    #[cfg_attr(feature = "openapi", schema(ignore))]
+    pub plan: Vec<TemplateSection>,
 }
 
 /// What the user enters to create or change a series.
@@ -400,7 +429,7 @@ impl SeriesInput {
 }
 
 impl RoundInput {
-    fn checked(&self) -> Result<RoundInput, SeriesError> {
+    pub(crate) fn checked(&self) -> Result<RoundInput, SeriesError> {
         let date = self
             .date
             .as_deref()
@@ -440,7 +469,8 @@ pub fn fits(kind: SeriesKind, result: &RaceResult) -> bool {
     }
 }
 
-const SERIES_COLUMNS: &str = "id, name, kind, scheme, drop_results, tie_break, closed";
+const SERIES_COLUMNS: &str =
+    "id, name, kind, scheme, drop_results, tie_break, closed, entrants, plan";
 
 /// A series row before its rounds are read.
 fn series_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Series> {
@@ -457,6 +487,8 @@ fn series_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Series> {
         tie_break: TieBreak::parse(&tie_break),
         closed: row.get::<_, i64>(6)? != 0,
         rounds: Vec::new(),
+        entrants: json_column(row, 7)?,
+        plan: json_column(row, 8)?,
     })
 }
 
@@ -542,7 +574,7 @@ impl Database {
             .query_map([], series_from_row)?
             .collect::<Result<Vec<_>, _>>()?;
         for series in &mut list {
-            series.rounds = self.rounds(SeriesId(series.id))?;
+            self.complete_series(series)?;
         }
         Ok(list)
     }
@@ -558,17 +590,26 @@ impl Database {
             .optional()?;
         match series {
             Some(mut series) => {
-                series.rounds = self.rounds(id)?;
+                self.complete_series(&mut series)?;
                 Ok(Some(series))
             }
             None => Ok(None),
         }
     }
 
+    /// Reads the rounds of `series`, and leaves out who was deleted.
+    fn complete_series(&self, series: &mut Series) -> Result<(), DbError> {
+        series.rounds = self.rounds(SeriesId(series.id))?;
+        series.entrants = self.entrants_left(std::mem::take(&mut series.entrants))?;
+        Ok(())
+    }
+
     fn rounds(&self, series: SeriesId) -> Result<Vec<SeriesRound>, DbError> {
         let mut statement = self.conn().prepare(
-            "SELECT id, name, date, track_id, race_result, qualifying_result FROM series_rounds
-             WHERE series_id = ?1 ORDER BY date IS NULL, date, id",
+            "SELECT round.id, round.name, round.date, round.track_id, round.race_result,
+                 round.qualifying_result, evenings.id, coalesce(evenings.cancelled, 0)
+             FROM series_rounds AS round LEFT JOIN evenings ON evenings.round_id = round.id
+             WHERE round.series_id = ?1 ORDER BY round.date IS NULL, round.date, round.id",
         )?;
         let rounds = statement
             .query_map([series.0], |row| {
@@ -579,6 +620,8 @@ impl Database {
                     track: row.get(3)?,
                     race: row.get(4)?,
                     qualifying: row.get(5)?,
+                    evening: row.get(6)?,
+                    cancelled: row.get(7)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -587,7 +630,7 @@ impl Database {
 
     /// The series, or the error for an unknown one or, with `open`, a
     /// closed one.
-    fn series_to_change(&self, id: SeriesId, open: bool) -> Result<Series, SeriesError> {
+    pub(crate) fn series_to_change(&self, id: SeriesId, open: bool) -> Result<Series, SeriesError> {
         let series = self.series(id)?.ok_or(SeriesError::UnknownSeries)?;
         if open && series.closed {
             return Err(SeriesError::Closed);
@@ -647,28 +690,35 @@ impl Database {
         self.series(id)?.ok_or(SeriesError::UnknownSeries)
     }
 
-    /// Deletes a series with its rounds; the results stay.
+    /// Deletes a series with its rounds; the results stay, and so do the
+    /// evenings begun, which then are of no series.
     pub fn delete_series(&self, id: SeriesId) -> Result<(), SeriesError> {
-        let deleted = self
-            .conn()
-            .execute("DELETE FROM series WHERE id = ?1", [id.0])?;
-        if deleted == 0 {
-            return Err(SeriesError::UnknownSeries);
-        }
-        results_touched();
-        Ok(())
+        self.atomically(|_| {
+            for round in self.series_to_change(id, false)?.rounds {
+                self.remove_round(RoundId(round.id))?;
+            }
+            self.conn()
+                .execute("DELETE FROM series WHERE id = ?1", [id.0])?;
+            results_touched();
+            Ok(())
+        })
     }
 
-    /// Plans a round of an open series.
+    /// Plans a round of an open series, an evening not begun.
     pub fn add_round(&self, series: SeriesId, input: &RoundInput) -> Result<RoundId, SeriesError> {
         self.series_to_change(series, true)?;
         let input = input.checked()?;
-        self.conn().execute(
-            "INSERT INTO series_rounds (series_id, name, date, track_id) VALUES (?1, ?2, ?3, ?4)",
-            params![series.0, input.name, input.date, input.track],
-        )?;
-        results_touched();
-        Ok(RoundId(self.conn().last_insert_rowid()))
+        self.atomically(|_| {
+            self.conn().execute(
+                "INSERT INTO series_rounds (series_id, name, date, track_id)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![series.0, input.name, input.date, input.track],
+            )?;
+            let round = RoundId(self.conn().last_insert_rowid());
+            self.add_evening_of_round(round)?;
+            results_touched();
+            Ok(round)
+        })
     }
 
     /// The series round `round` belongs to.
@@ -695,20 +745,20 @@ impl Database {
         Ok(())
     }
 
-    /// Deletes a round; its results stay saved.
+    /// Deletes a round; its results stay saved, and so does its evening if
+    /// it began, which then is of no series.
     pub fn delete_round(&self, round: RoundId) -> Result<(), SeriesError> {
         let series = self.series_of_round(round)?;
         self.series_to_change(series, true)?;
-        self.conn()
-            .execute("DELETE FROM series_rounds WHERE id = ?1", [round.0])?;
+        self.atomically(|_| self.remove_round(round))?;
         results_touched();
         Ok(())
     }
 
     /// Assigns result `result` to round `round` of `series`: a race or the
     /// overall result of a race in heats as the round's race, a qualifying
-    /// as its qualifying. Without a round, to the first round without a
-    /// race, or to a new one (named after nothing, dated the day the
+    /// as its qualifying. Without a round, to the first round not cancelled
+    /// without a race, or to a new one (named after nothing, dated the day the
     /// result was driven, on its track) if every round has one. A result
     /// assigned to another round of the series moves; one the round had
     /// in that place is replaced. Answers the round.
@@ -736,7 +786,7 @@ impl Database {
                     }
                     round
                 }
-                None => match held.rounds.iter().find(|r| r.race.is_none()) {
+                None => match (held.rounds.iter()).find(|r| r.race.is_none() && !r.cancelled) {
                     Some(open) => RoundId(open.id),
                     None => {
                         let date: Option<String> = self
@@ -771,6 +821,11 @@ impl Database {
             self.conn().execute(
                 &format!("UPDATE series_rounds SET {column} = ?2 WHERE id = ?1"),
                 params![round.0, result.0],
+            )?;
+            // It took place after all.
+            self.conn().execute(
+                "UPDATE evenings SET cancelled = 0 WHERE round_id = ?1 AND cancelled",
+                [round.0],
             )?;
             results_touched();
             Ok(round)

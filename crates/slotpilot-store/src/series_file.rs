@@ -163,6 +163,8 @@ mod tests {
             drop_results: 1,
             tie_break: TieBreak::Places,
             closed: false,
+            entrants: Vec::new(),
+            plan: Vec::new(),
             rounds: vec![
                 SeriesRound {
                     id: 1,
@@ -171,6 +173,8 @@ mod tests {
                     track: Some("home".to_owned()),
                     race: Some(5),
                     qualifying: None,
+                    evening: None,
+                    cancelled: false,
                 },
                 SeriesRound {
                     id: 2,
@@ -179,6 +183,8 @@ mod tests {
                     track: None,
                     race: None,
                     qualifying: None,
+                    evening: None,
+                    cancelled: false,
                 },
             ],
         };

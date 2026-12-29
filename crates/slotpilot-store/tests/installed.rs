@@ -9,7 +9,11 @@
 //! the menu or names of runs; they come with the migrations.
 //!
 //! `tests/data/v0.2.0/schema.sql` is the schema of a new database of 0.2.0
-//! (schema version 12), as its `sqlite_master` holds it.
+//! (schema version 12), as its `sqlite_master` holds it, and
+//! `tests/data/v0.3.0/schema.sql` that of 0.3.0 (schema version 19).
+//!
+//! `tests/data/series-and-evenings.sql` fills a database of any of them
+//! with series and race evenings as they kept them.
 //!
 //! `tests/data/before-start-modes/` holds a race profile with start lights
 //! as the versions before start modes wrote it (0.1.0 included): an
@@ -32,15 +36,17 @@ use slotpilot_core::TimeEnd;
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::lap_log::UsualLaps;
 use slotpilot_store::{
-    Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, ExtensionKind,
-    FalseStart, Level, LightType, ProfileDir, RaceProfile, RaceResult, RecordLap, Role,
-    SpeechEntryKind, SpeechSettings, StartLight, StartMode, StatisticsFilter, TrackButton,
-    TrackProfile, car_statistics, driver_statistics, pending_migrations, run_facts, track_record,
-    track_records, write_update_backup,
+    Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, EveningId,
+    EveningStatus, ExtensionKind, FalseStart, Level, LightType, ProfileDir, RaceProfile,
+    RaceResult, RecordLap, Role, SeriesId, SpeechEntryKind, SpeechSettings, StartLight, StartMode,
+    StatisticsFilter, TrackButton, TrackProfile, car_statistics, driver_statistics,
+    pending_migrations, run_facts, track_record, track_records, write_update_backup,
 };
 
 const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.1.0");
 const SCHEMA_OF_0_2_0: &str = include_str!("data/v0.2.0/schema.sql");
+const SCHEMA_OF_0_3_0: &str = include_str!("data/v0.3.0/schema.sql");
+const SERIES_AND_EVENINGS: &str = include_str!("data/series-and-evenings.sql");
 const BEFORE_START_MODES: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/before-start-modes");
 const RAIN_OF_0_2_0: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.2.0-rain");
@@ -569,7 +575,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 20));
+    assert_eq!((pending.from, pending.to), (12, 21));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
@@ -579,6 +585,175 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     drop(db);
     assert_eq!(schema_of(&path), new_schema());
     assert_eq!(pending_migrations(&path).unwrap(), None);
+}
+
+/// A database of 0.3.0 gets the schema of a new one too.
+#[test]
+fn the_database_of_version_0_3_0_gets_the_schema_of_a_new_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("slotpilot.db");
+    write_installed(&path, "0.3.0");
+    let pending = pending_migrations(&path).unwrap().unwrap();
+    assert_eq!((pending.from, pending.to), (19, 21));
+    drop(Database::open(&path).unwrap());
+    assert_eq!(schema_of(&path), new_schema());
+}
+
+/// The database of version `version` at `path`, with series and evenings.
+fn write_installed(path: &Path, version: &str) {
+    let schema = match version {
+        "0.1.0" => {
+            fs::copy(Path::new(DATA).join("slotpilot.db"), path).unwrap();
+            None
+        }
+        "0.2.0" => Some((SCHEMA_OF_0_2_0, 12)),
+        "0.3.0" => Some((SCHEMA_OF_0_3_0, 19)),
+        _ => panic!("no database of {version}"),
+    };
+    let conn = rusqlite::Connection::open(path).unwrap();
+    if let Some((schema, version)) = schema {
+        conn.execute_batch(schema).unwrap();
+        conn.execute_batch(
+            "INSERT INTO settings (key, value) VALUES ('session_lifetime_s', '43200');
+             INSERT INTO auto_backup_state (id, since) VALUES (1, 1797000000);
+             INSERT INTO signup_desk (id) VALUES (1);",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", version).unwrap();
+    }
+    conn.execute_batch(SERIES_AND_EVENINGS).unwrap();
+}
+
+/// The rows of `sql`, each as JSON.
+fn rows_of(path: &Path, sql: &str) -> Vec<String> {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    let mut statement = conn.prepare(sql).unwrap();
+    let rows = statement.query_map([], |row| row.get(0)).unwrap();
+    rows.collect::<Result<_, _>>().unwrap()
+}
+
+/// Series and race evenings of every version updated: the rounds, the
+/// tables and the evenings driven stay as they were, the open evening goes
+/// on, and every round is one evening.
+#[test]
+fn series_and_evenings_of_installed_versions_stay() {
+    for version in ["0.1.0", "0.2.0", "0.3.0"] {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("slotpilot.db");
+        write_installed(&path, version);
+        let rounds = "SELECT json_array(id, series_id, name, date, track_id, race_result,
+            qualifying_result) FROM series_rounds ORDER BY id";
+        let driven = "SELECT json_array(id, name, started_at, finished_at, state)
+            FROM evenings WHERE started_at IS NOT NULL ORDER BY id";
+        let before = (rows_of(&path, rounds), rows_of(&path, driven));
+        assert_eq!((before.0.len(), before.1.len()), (6, 5));
+
+        let db = Database::open(&path).unwrap();
+        assert_eq!(
+            (rows_of(&path, rounds), rows_of(&path, driven)),
+            before,
+            "{version}"
+        );
+        let cup = db.series(SeriesId(1)).unwrap().unwrap();
+        let order: Vec<_> = cup.rounds.iter().map(|round| round.id).collect();
+        assert_eq!(order, [1, 6, 4, 3, 5]);
+        let table = db.table_of(&cup).unwrap();
+        let points: Vec<_> = table
+            .rows
+            .iter()
+            .map(|row| {
+                let cells: Vec<_> = row.cells.iter().map(|cell| cell.points).collect();
+                (row.competitor.name.as_str(), row.total, cells)
+            })
+            .collect();
+        assert_eq!(
+            points,
+            [
+                ("Anna", 29, vec![Some(11), Some(10), None, Some(8), None]),
+                ("Bert", 26, vec![Some(8), Some(8), None, Some(10), None]),
+            ],
+            "{version}"
+        );
+        assert!(cup.entrants.is_empty() && cup.plan.is_empty());
+
+        // Each round is one evening: the one that drove for it, of two the
+        // one whose race counts, else one that never began.
+        let of_rounds: Vec<_> = (cup.rounds.iter())
+            .map(|round| {
+                let id = EveningId(round.evening.expect("an evening"));
+                let evening = db.evening(id).unwrap().unwrap();
+                assert_eq!(evening.day.round.as_ref().unwrap().round, round.id);
+                (evening.has_begun().then_some(id.0), evening.status())
+            })
+            .collect();
+        assert_eq!(
+            of_rounds,
+            [
+                (Some(1), EveningStatus::Done),
+                (Some(3), EveningStatus::Done),
+                (None, EveningStatus::Planned),
+                (None, EveningStatus::Done),
+                (None, EveningStatus::Planned),
+            ]
+        );
+        for alone in [2, 4] {
+            let evening = db.evening(EveningId(alone)).unwrap().unwrap();
+            assert_eq!(evening.day.round, None);
+            assert_eq!(evening.status(), EveningStatus::Done);
+        }
+        // The last to drive first, then what is planned, then what is done.
+        let shown: Vec<_> = db
+            .all_evenings()
+            .unwrap()
+            .into_iter()
+            .map(|evening| (evening.name, evening.day.date))
+            .collect();
+        let shown: Vec<_> = shown
+            .iter()
+            .map(|(name, date)| (name.as_str(), date.as_deref()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("Tonight", Some("2026-12-29")),
+                ("Night race", Some("2026-12-31")),
+                ("", None),
+                ("Fourth night", Some("2026-11-21")),
+                ("Third night", Some("2026-11-20")),
+                ("", Some("2026-10-30")),
+                ("Second night", Some("2026-10-09")),
+                ("Club night", Some("2026-10-02")),
+                ("", Some("2026-01-05")),
+            ],
+            "{version}"
+        );
+
+        // The open evening goes on where it was.
+        let mut open = db.open_evening().unwrap().unwrap();
+        assert_eq!((open.id, open.current), (5, Some(1)));
+        assert_eq!(open.run_saved("quali-5"), Some(1));
+        db.save_evening(&open).unwrap();
+        assert_eq!(db.open_evening().unwrap(), Some(open));
+
+        // Ids of deleted ones do not come back.
+        let new = db
+            .plan_evenings(
+                Some(SeriesId(1)),
+                &[slotpilot_store::EveningInput::default()],
+            )
+            .unwrap();
+        assert!(new[0].0 > 8 + 4, "{new:?}");
+        let cup = db.series(SeriesId(1)).unwrap().unwrap();
+        assert_eq!(cup.rounds.last().unwrap().id, 10);
+        drop(db);
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let broken: i64 = conn
+            .query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(broken, 0);
+    }
 }
 
 /// The speech settings as 0.1.0 to 0.3.0 kept them are read as the table

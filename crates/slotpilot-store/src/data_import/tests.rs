@@ -1155,6 +1155,113 @@ fn who_and_what_is_chosen_for_the_next_run_stays() {
 }
 
 #[test]
+fn who_and_what_is_planned_for_a_series_or_an_evening_stays() {
+    use crate::entrants::EntrantInput;
+    use crate::evening::{SectionKind, TemplateSection};
+    use crate::evening_plan::EveningInput;
+    // All of it with the series, or with an evening of its own.
+    for of_series in [true, false] {
+        let club = Club::new();
+        let first = club.import(&plain());
+        let drivers = club.db.drivers().expect("drivers");
+        let bo = drivers.iter().find(|driver| driver.name.full() == "Bo");
+        let team = &club.db.teams().expect("teams")[0];
+        let car = &club.db.cars().expect("cars")[0];
+        let target = |kind: &str, what: &str| {
+            let target = club.db.import_target(kind, key(what).as_str());
+            target.expect("a query").expect("made").id
+        };
+        let entrants = vec![EntrantInput {
+            driver: bo.expect("Bo").id.0,
+            car: Some(car.id.0),
+            team: Some(team.id.0),
+            co_drivers: Vec::new(),
+        }];
+        let plan = vec![TemplateSection {
+            kind: SectionKind::Race,
+            race_profile: target("template", "ten laps"),
+        }];
+        let mut evening = EveningInput {
+            name: "Tomorrow".to_owned(),
+            track: Some(target("track", "Oval")),
+            ..EveningInput::default()
+        };
+        if of_series {
+            let input = SeriesInput {
+                name: "Ours".to_owned(),
+                ..SeriesInput::default()
+            };
+            let series = SeriesId(club.db.create_series(&input).expect("a series").id);
+            club.db
+                .set_series_entrants(series, &entrants)
+                .expect("entrants");
+            club.db.set_series_plan(series, &plan).expect("a plan");
+            club.db
+                .plan_evenings(Some(series), &[evening])
+                .expect("planned");
+        } else {
+            evening.entrants = Some(entrants);
+            evening.plan = Some(plan);
+            club.db.plan_evenings(None, &[evening]).expect("planned");
+        }
+        let kept: Vec<_> = (club.undo(first.import).kept.into_iter())
+            .map(|kept| (kept.name, kept.because))
+            .collect();
+        for name in ["Bo", &team.name, &car.name, "Oval", "Ten Laps"] {
+            let expected = (name.to_owned(), KeptBecause::Used);
+            assert!(kept.contains(&expected), "{expected:?} in {kept:?}");
+        }
+    }
+}
+
+#[test]
+fn an_imported_series_planned_further_is_changed() {
+    let mut choice = everything();
+    choice.kinds.insert(ImportKind::Series);
+    let club = Club::new();
+    let first = club.import_as(&with_series(plain()), &choice);
+    let series = club.db.series_list().expect("series").remove(0);
+    let round = series.rounds[0].id;
+    // Known by the same hash as before there were planned evenings.
+    for (kind, id, sql) in [
+        (
+            "series",
+            series.id,
+            "SELECT json_array(name, kind, scheme, drop_results, tie_break) FROM series",
+        ),
+        (
+            "round",
+            round,
+            "SELECT json_array(name, date, track_id) FROM series_rounds",
+        ),
+    ] {
+        let row: String = (club.db.conn())
+            .query_row(sql, [], |row| row.get(0))
+            .expect("a row");
+        assert_eq!(
+            undo::row_hash(&club.db, kind, id).expect("a hash"),
+            hash(&row)
+        );
+    }
+    let plan = [crate::evening::TemplateSection {
+        kind: crate::evening::SectionKind::Race,
+        race_profile: "laps-10".to_owned(),
+    }];
+    club.db
+        .set_series_plan(SeriesId(series.id), &plan)
+        .expect("a plan");
+    let report = club.undo(first.import);
+    let kept = Kept {
+        kind: ImportKind::Series,
+        name: "Cup".to_owned(),
+        because: KeptBecause::Changed,
+    };
+    assert!(report.kept.contains(&kept), "{:?}", report.kept);
+    // Its round went with the day, and the evening with the round.
+    assert!(club.db.all_evenings().expect("evenings").is_empty());
+}
+
+#[test]
 fn whoever_a_result_that_cannot_be_read_may_name_stays() {
     let club = Club::new();
     let first = club.import(&plain());

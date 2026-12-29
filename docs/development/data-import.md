@@ -157,7 +157,7 @@ What becomes of what:
 
 `Database::undo_import` deletes the import's records and rebuilds. What no other import brings goes, what one brings too goes back to what that one has. Then everything made for an import and needed by none any more goes: drivers, teams, cars, track and race profiles, points tables.
 
-- **What is used by something else or was changed since stays** and is named (`Report::kept`): a driver in a team or in another result, a renamed track, a photo added. It is looked at again whenever an import is taken back. If a saved result or a profile cannot be read, nobody knows whom it names, so what it may be about stays too.
+- **What is used by something else or was changed since stays** and is named (`Report::kept`): a driver in a team, in another result or planned for a series or a race evening, a race profile in one of their plans, a renamed track, a photo added. It is looked at again whenever an import is taken back. If a saved result or a profile cannot be read, nobody knows whom it names, so what it may be about stays too.
 - **Corrections and penalties** of a result that goes are lost with it; the report counts these races as `changed`.
 - **Rounds of other series** the user put such a result into stay, without it. The report counts these races as `changed` too. Overall results of race days are counted there as well, though `removed` counts only races.
 - **Laps deleted from the lap log** leave day totals by drive (`lap_day_totals.drive`), so these go too.

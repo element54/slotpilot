@@ -506,6 +506,8 @@ mod tests {
             drop_results: 0,
             tie_break: TieBreak::Places,
             closed: false,
+            entrants: Vec::new(),
+            plan: Vec::new(),
             rounds: (0..rounds)
                 .map(|index| SeriesRound {
                     id: index as i64 + 1,
@@ -514,6 +516,8 @@ mod tests {
                     track: None,
                     race: Some(100 + index as i64),
                     qualifying: None,
+                    evening: None,
+                    cancelled: false,
                 })
                 .collect(),
         }

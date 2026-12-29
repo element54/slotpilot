@@ -9,6 +9,7 @@ use rusqlite::{OptionalExtension, params};
 use crate::cars::CarId;
 use crate::db::{Database, DbError};
 use crate::drivers::DriverId;
+use crate::entrants::EntrantInput;
 use crate::profile_dir::ProfileKind;
 use crate::teams::TeamId;
 
@@ -44,10 +45,22 @@ pub(super) fn row_hash(db: &Database, kind: &str, id: i64) -> Result<String, DbE
         "car" => "SELECT json_array(name, maker, model, class, scale) FROM cars WHERE id = ?1",
         "points" => "SELECT json_array(name, scheme) FROM points_schemes WHERE id = ?1",
         "series" => {
-            "SELECT json_array(name, kind, scheme, drop_results, tie_break)
+            // As before a series had drivers and a plan while it has none,
+            // so that one imported then is not taken for changed.
+            "SELECT CASE WHEN entrants = '[]' AND plan = '[]'
+                 THEN json_array(name, kind, scheme, drop_results, tie_break)
+                 ELSE json_array(name, kind, scheme, drop_results, tie_break, entrants, plan) END
              FROM series WHERE id = ?1"
         }
-        _ => "SELECT json_array(name, date, track_id) FROM series_rounds WHERE id = ?1",
+        _ => {
+            // The same while nothing but its race is known of its evening.
+            "SELECT CASE WHEN EXISTS (SELECT 1 FROM evenings WHERE round_id = series_rounds.id
+                     AND (started_at IS NOT NULL OR entrants IS NOT NULL OR plan IS NOT NULL
+                         OR cancelled))
+                 THEN json_array(name, date, track_id, 'planned')
+                 ELSE json_array(name, date, track_id) END
+             FROM series_rounds WHERE id = ?1"
+        }
     };
     let row: Option<String> = db
         .conn()
@@ -57,7 +70,7 @@ pub(super) fn row_hash(db: &Database, kind: &str, id: i64) -> Result<String, DbE
     Ok(row.map(|row| hash(&row)).unwrap_or_default())
 }
 
-/// Who and what the results left name.
+/// Who and what the results left, and the series and evenings, name.
 #[derive(Default)]
 struct InResults {
     drivers: HashSet<i64>,
@@ -65,7 +78,7 @@ struct InResults {
     cars: HashSet<i64>,
     tracks: HashSet<String>,
     race_profiles: HashSet<String>,
-    /// A result cannot be read, so it may name anybody and anything.
+    /// One of them cannot be read, so it may name anybody and anything.
     unread: bool,
 }
 
@@ -126,7 +139,8 @@ impl Database {
             tally.there = 0;
             *tally != Default::default()
         });
-        let used = self.in_results()?;
+        let mut used = self.in_results()?;
+        self.add_planned(&mut used)?;
         let mut profiles = Vec::new();
         for (kind, shown) in MADE {
             for (key, target) in self.unneeded(kind)? {
@@ -323,6 +337,7 @@ impl Database {
                     || named(
                         "SELECT 1 FROM lap_drives WHERE track = ?1 AND ?2 = ?2
                          UNION ALL SELECT 1 FROM series_rounds WHERE track_id = ?1
+                         UNION ALL SELECT 1 FROM evenings WHERE track_id = ?1
                          UNION ALL SELECT 1 FROM lap_day_totals WHERE track = ?1",
                     )?
             }
@@ -332,11 +347,37 @@ impl Database {
                     || named(
                         "SELECT 1 FROM lap_drives WHERE race_profile = ?1
                          UNION ALL SELECT 1 FROM evening_templates WHERE instr(sections, ?2)
-                         UNION ALL SELECT 1 FROM evenings WHERE instr(state, ?2)",
+                         UNION ALL SELECT 1 FROM series WHERE instr(plan, ?2)
+                         UNION ALL SELECT 1 FROM evenings
+                             WHERE instr(state, ?2) OR instr(plan, ?2)",
                     )?
             }
             _ => false,
         })
+    }
+
+    /// Adds who is planned to drive in series and evenings.
+    fn add_planned(&self, used: &mut InResults) -> Result<(), DbError> {
+        let lists = self
+            .conn()
+            .prepare(
+                "SELECT entrants FROM series
+                 UNION ALL SELECT entrants FROM evenings WHERE entrants IS NOT NULL",
+            )?
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        for list in lists {
+            let Ok(entrants) = serde_json::from_str::<Vec<EntrantInput>>(&list) else {
+                used.unread = true;
+                continue;
+            };
+            for entrant in entrants {
+                used.drivers.extend(entrant.drivers());
+                used.teams.extend(entrant.team);
+                used.cars.extend(entrant.car);
+            }
+        }
+        Ok(())
     }
 
     fn in_results(&self) -> Result<InResults, DbError> {
