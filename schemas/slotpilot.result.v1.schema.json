@@ -390,6 +390,22 @@
           "type": "array",
           "items": { "type": "integer", "minimum": 1 }
         },
+        "runs": {
+          "description": "In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. Missing in any other run and in results saved before.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["run", "lane", "laps", "timed_laps"],
+            "properties": {
+              "run": { "description": "Which run (group), counting from 1 in driving order.", "type": "integer", "minimum": 1 },
+              "lane": { "description": "The lane driven on, counting from 1.", "type": "integer", "minimum": 1, "maximum": 16 },
+              "laps": { "description": "How many of lap_times_s are of it.", "type": "integer", "minimum": 0 },
+              "timed_laps": { "description": "How many of timed_laps are of it.", "type": "integer", "minimum": 0 }
+            }
+          }
+        },
         "untimed_laps": {
           "description": "In a result taken over from another race program: how many laps it counts beyond lap_times_s, whose times are not known; negative if it counts fewer than there are times. Missing: none.",
           "type": "integer"
@@ -591,7 +607,7 @@
       "additionalProperties": false,
       "required": ["id", "lane", "driver", "correction", "revoked", "at_s"],
       "properties": {
-        "id": { "description": "Counting from 0 in the order made; events refer to it.", "type": "integer", "minimum": 0 },
+        "id": { "description": "Counting from 0 in the order made, without those of a qualifying run thrown away; events refer to it.", "type": "integer", "minimum": 0 },
         "lane": {
           "description": "The lane of the entry it is for, counting from 1.",
           "type": ["integer", "null"],
@@ -644,6 +660,11 @@
         "at_s": {
           "description": "The race clock when it was made; null if made after the run.",
           "type": ["number", "null"]
+        },
+        "run": {
+          "description": "The run of a qualifying of several it is for, counting from 1; lane is the lane of that run, and laps count in it. Missing in any other run.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -652,7 +673,7 @@
       "additionalProperties": false,
       "required": ["id", "lane", "driver", "penalty", "status", "lap", "at_s", "source"],
       "properties": {
-        "id": { "description": "Counting from 0 in the order given; events refer to it.", "type": "integer", "minimum": 0 },
+        "id": { "description": "Counting from 0 in the order given, without those of a qualifying run thrown away; events refer to it.", "type": "integer", "minimum": 0 },
         "lane": {
           "description": "The lane of the entry it is for, counting from 1; null in the overall result of a race in heats.",
           "type": ["integer", "null"],
@@ -715,6 +736,11 @@
         "source": {
           "description": "race_control, or the race profile for a false_start, for pressing the lane's chaos button (chaos), or for a pit stop beyond the most allowed or one missing of those required (pit_stops).",
           "enum": ["race_control", "false_start", "chaos", "pit_stops", "driver_changes"]
+        },
+        "run": {
+          "description": "The run of a qualifying of several it is for, counting from 1; lane is the lane of that run. Missing in any other run.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -871,6 +897,11 @@
               "default": false
             }
           }
+        },
+        "run": {
+          "description": "The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own. Missing in any other run and in results saved before.",
+          "type": "integer",
+          "minimum": 1
         },
         "tires": {
           "description": "Only for tire_change: the type put on; for rain_warning: what comes, rain for rain and slick for dry weather.",

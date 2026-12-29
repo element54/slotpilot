@@ -591,6 +591,7 @@ pub(crate) mod tests {
 
     fn entry(position: usize, id: i64, name: &str, laps: &[f64]) -> ResultEntry {
         ResultEntry {
+            runs: Vec::new(),
             reaction_s: None,
             start_gap_s: None,
             metre_lap: None,

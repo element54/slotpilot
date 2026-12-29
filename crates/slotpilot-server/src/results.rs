@@ -190,6 +190,7 @@ fn result(
                 let entry = row.entry.unwrap_or_default();
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
+                    runs: Vec::new(),
                     reaction_s: row.reaction.map(seconds),
                     start_gap_s: row.start_gap.map(seconds),
                     metre_lap: row.metre_lap,

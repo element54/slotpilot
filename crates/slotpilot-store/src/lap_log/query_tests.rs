@@ -71,6 +71,7 @@ fn filled() -> Database {
         }
     }
     let target = PenaltyTarget {
+        run: None,
         lane: Some(1),
         driver: Some(10),
     };
@@ -342,6 +343,7 @@ fn laps_deleted_never_come_back() {
     // The saved result is corrected.
     let mut corrected = race.clone();
     let target = PenaltyTarget {
+        run: None,
         lane: Some(1),
         driver: Some(10),
     };

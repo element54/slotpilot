@@ -204,6 +204,13 @@ pub struct ResultEntry {
     /// saved before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub laps_off_pace: Vec<usize>,
+    /// In a qualifying of several runs (groups, or one after another), the
+    /// runs the entry was to drive in, in order: `lap_times_s` and `timed_laps`
+    /// have the laps of all of them one after the other. `lane` is then
+    /// that of the best lap. Missing in any other run and in results saved
+    /// before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<ResultRun>,
     /// In a result taken over from another race program: how many laps it
     /// counts beyond `lap_times_s`, whose times are not known; negative if
     /// it counts fewer than there are times.
@@ -409,6 +416,79 @@ impl ResultEntry {
             .or_else(|| self.best_lap_s.filter(|&best| laps.all(|lap| best < lap)))
     }
 
+    /// The laps that are corrected and struck together: those of each run
+    /// of a qualifying, else all of them.
+    pub(crate) fn stints(&self) -> Vec<Stint> {
+        if self.runs.is_empty() {
+            return vec![Stint {
+                run: None,
+                lane: self.lane,
+                laps: 0..self.lap_times_s.len(),
+                timed: 0..self.timed_laps.len(),
+            }];
+        }
+        let (mut laps, mut timed) = (0, 0);
+        self.runs
+            .iter()
+            .map(|run| {
+                let stint = Stint {
+                    run: Some(run.run),
+                    lane: Some(run.lane),
+                    laps: laps..(laps + run.laps).min(self.lap_times_s.len()),
+                    timed: timed..(timed + run.timed_laps).min(self.timed_laps.len()),
+                };
+                (laps, timed) = (stint.laps.end, stint.timed.end);
+                stint
+            })
+            .collect()
+    }
+
+    /// The lane lap `index` (from 0) of `lap_times_s` was driven on.
+    pub fn lane_of_lap(&self, index: usize) -> Option<usize> {
+        let mut stints = self.stints().into_iter();
+        stints
+            .find(|stint| stint.laps.contains(&index))
+            .map_or(self.lane, |stint| stint.lane)
+    }
+
+    /// The lane lap `lap` (from 1) as driven, before corrections, was
+    /// driven on.
+    pub fn lane_of_driven_lap(&self, lap: usize) -> Option<usize> {
+        let mut stints = self.stints().into_iter();
+        stints
+            .find(|stint| stint.timed.contains(&(lap.saturating_sub(1))))
+            .map_or(self.lane, |stint| stint.lane)
+    }
+
+    /// Whether the entry drove on lane `lane` in run `run` of a qualifying;
+    /// `None` if it does not say.
+    fn drove_in(&self, run: Option<usize>, lane: usize) -> Option<bool> {
+        let run = run.filter(|_| !self.runs.is_empty())?;
+        Some(self.runs.iter().any(|r| (r.run, r.lane) == (run, lane)))
+    }
+
+    /// Makes the best lap the best of what is left of each run once the
+    /// `struck` best laps of it (by run, in order) are struck, and the lane
+    /// that of its run.
+    pub(crate) fn set_best_of_runs(&mut self, struck: &[usize]) {
+        let best = self
+            .stints()
+            .into_iter()
+            .zip(struck)
+            .filter_map(|(stint, &struck)| {
+                let mut laps = self.lap_times_s[stint.laps].to_vec();
+                laps.sort_by(f64::total_cmp);
+                laps.get(struck).map(|&lap| (lap, stint.lane))
+            })
+            // Of equal laps the one driven first.
+            .min_by(|a, b| a.0.total_cmp(&b.0));
+        self.best_lap_s = best.map(|(lap, _)| lap);
+        self.lane = best
+            .map(|(_, lane)| lane)
+            .or_else(|| self.runs.first().map(|run| Some(run.lane)))
+            .flatten();
+    }
+
     /// Makes the best lap that of the laps with a time and of `named`
     /// ([`Self::best_beyond_laps`]) once the `struck` best of them are
     /// struck. `named` is kept beside it unless the best lap says it. No
@@ -539,6 +619,33 @@ pub struct ResultTimedLap {
     /// Missing: false, as in results saved before.
     #[serde(default, skip_serializing_if = "is_false")]
     pub off_pace: bool,
+}
+
+/// The laps of an entry in one run of a qualifying of several.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ResultRun {
+    /// Which run (group), counting from 1 in driving order.
+    pub run: usize,
+    /// The lane driven on, counting from 1.
+    pub lane: usize,
+    /// How many of `lap_times_s` are of it.
+    pub laps: usize,
+    /// How many of `timed_laps` are of it.
+    pub timed_laps: usize,
+}
+
+/// The laps of an entry that belong together, see [`ResultEntry::stints`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Stint {
+    /// Of a qualifying of several, counting from 1.
+    pub run: Option<usize>,
+    pub lane: Option<usize>,
+    /// Which of `lap_times_s`.
+    pub laps: std::ops::Range<usize>,
+    /// Which of `timed_laps`.
+    pub timed: std::ops::Range<usize>,
 }
 
 fn is_none_untimed(laps: &i64) -> bool {
@@ -816,6 +923,11 @@ pub struct ResultEvent {
     /// warning (`rain` for rain, `slick` for dry weather); only for those.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tires: Option<TireKind>,
+    /// The run it belongs to, counting from 1, in a qualifying of several,
+    /// each with a race clock of its own; missing in any other run and in
+    /// results saved before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<usize>,
 }
 
 impl ResultEvent {
@@ -1719,7 +1831,8 @@ impl RaceResult {
     /// per event in the order they are kept, with the driver of the lane
     /// and who gave the command (`by_token`: whether that is the name of an
     /// API token). A chaos input that several lanes share has them all in
-    /// `lane` (`1, 2`), and their drivers in `driver`.
+    /// `lane` (`1, 2`), and their drivers in `driver`. `run` is the run of
+    /// a qualifying of several.
     /// Times in seconds with a decimal point; empty cells for values not
     /// given.
     pub fn events_csv(&self) -> String {
@@ -1740,14 +1853,19 @@ impl RaceResult {
             "by",
             "by_token",
             "tires",
+            "run",
         ]
         .iter()
         .map(|name| (*name).to_owned())
         .collect();
-        let driver = |lane: usize| {
+        let driver = |run: Option<usize>, lane: usize| {
             self.entries
                 .iter()
-                .find(|entry| entry.lane == Some(lane))
+                .find(|entry| {
+                    entry
+                        .drove_in(run, lane)
+                        .unwrap_or(entry.lane == Some(lane))
+                })
                 .and_then(|entry| entry.driver.as_ref())
                 .map_or_else(String::new, ResultDriver::shown_name)
         };
@@ -1755,7 +1873,7 @@ impl RaceResult {
         for event in &self.events {
             let lanes = event.every_lane().iter();
             let numbers: Vec<String> = lanes.clone().map(usize::to_string).collect();
-            let mut drivers: Vec<String> = lanes.map(|lane| driver(*lane)).collect();
+            let mut drivers: Vec<String> = lanes.map(|lane| driver(event.run, *lane)).collect();
             drivers.retain(|name| !name.is_empty());
             let row = [
                 seconds(event.at_s),
@@ -1777,6 +1895,7 @@ impl RaceResult {
                     .map_or_else(String::new, |by| by.name.clone()),
                 optional(event.by.as_ref().map(|by| by.token)),
                 event.tires.as_ref().map_or_else(String::new, name_of),
+                optional(event.run),
             ];
             csv.push_str(&csv_row(&row));
         }
@@ -1857,6 +1976,7 @@ pub(crate) mod tests {
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![
                 ResultEntry {
+                    runs: Vec::new(),
                     reaction_s: None,
                     start_gap_s: None,
                     metre_lap: None,
@@ -1898,6 +2018,7 @@ pub(crate) mod tests {
                     lap_drivers: Vec::new(),
                 },
                 ResultEntry {
+                    runs: Vec::new(),
                     reaction_s: None,
                     start_gap_s: None,
                     metre_lap: None,
@@ -1933,6 +2054,7 @@ pub(crate) mod tests {
             ],
             events: vec![
                 ResultEvent {
+                    run: None,
                     lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Chaos,
@@ -1953,6 +2075,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    run: None,
                     lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Countdown,
@@ -1976,6 +2099,7 @@ pub(crate) mod tests {
                     }),
                 },
                 ResultEvent {
+                    run: None,
                     lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::PersonalBest,
@@ -1996,6 +2120,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    run: None,
                     lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Pass,
@@ -2016,6 +2141,7 @@ pub(crate) mod tests {
                     by: None,
                 },
                 ResultEvent {
+                    run: None,
                     lanes: Vec::new(),
                     tires: None,
                     kind: ResultEventKind::Pass,
@@ -2250,6 +2376,7 @@ pub(crate) mod tests {
     fn writes_the_events_as_csv_with_the_driver_of_each_lane() {
         let mut result = sample();
         result.events.push(ResultEvent {
+            run: None,
             lanes: Vec::new(),
             tires: None,
             kind: ResultEventKind::Sector,
@@ -2279,21 +2406,21 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector,speed_m_s,by,by_token,tires"
+            "at_s,kind,lane,driver,lap,pass,time_s,duration_s,position,place,penalty,sector,speed_m_s,by,by_token,tires,run"
         );
-        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,,,,,");
-        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,,,Overlay,true,");
+        assert_eq!(lines[1], "3.200,chaos,1,,1,,,12.500,,,,,,,,,");
+        assert_eq!(lines[2], "-6.250,countdown,,,0,,,,,,,,,Overlay,true,,");
         assert_eq!(
             lines[3],
-            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,,,,,"
+            "8.100,personal_best,2,\"Anna, \"\"the fast\"\"\",2,,4.000,,,,,,,,,,"
         );
         assert_eq!(
             lines[4],
-            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,,,,,"
+            "8.100,pass,2,\"Anna, \"\"the fast\"\"\",2,lap,4.000,,,,,,,,,,"
         );
-        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,,,,,");
-        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2,,,,");
-        assert_eq!(lines[7], "9.400,speed,1,,1,,,,,,,,4.250,,,");
+        assert_eq!(lines[5], "8.900,pass,1,,1,too_soon,,,,,,,,,,,");
+        assert_eq!(lines[6], "9.400,sector,1,,1,,,,,,,2,,,,,");
+        assert_eq!(lines[7], "9.400,speed,1,,1,,,,,,,,4.250,,,,");
         assert_eq!(lines[8], "");
     }
 
@@ -2302,6 +2429,7 @@ pub(crate) mod tests {
         let mut result = sample();
         result.events = vec![
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::RefuelEnter,
@@ -2322,6 +2450,7 @@ pub(crate) mod tests {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Refuel,
@@ -2352,7 +2481,7 @@ pub(crate) mod tests {
         assert!(json["events"][0].get("place").is_none());
         let csv = result.events_csv();
         let lines: Vec<&str> = csv.split("\r\n").collect();
-        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,,");
+        assert_eq!(lines[2], "20.000,refuel,1,,4,,,3.500,,zone,,,,,,,");
     }
 
     #[test]
@@ -2582,6 +2711,7 @@ pub(crate) mod tests {
     fn a_reaction_is_an_event_with_its_time() {
         let mut result = sample();
         result.events = vec![ResultEvent {
+            run: None,
             lanes: Vec::new(),
             tires: None,
             kind: ResultEventKind::Reaction,
@@ -2607,7 +2737,7 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[1],
-            "0.400,reaction,2,\"Anna, \"\"the fast\"\"\",0,,0.400,,,,,,,,,"
+            "0.400,reaction,2,\"Anna, \"\"the fast\"\"\",0,,0.400,,,,,,,,,,"
         );
     }
 

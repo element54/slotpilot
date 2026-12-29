@@ -248,6 +248,7 @@ impl Session {
             .map(|view| {
                 let meta = self.penalty_meta.get(&(view.heat, view.record.id.0));
                 let penalty = ResultPenalty {
+                    run: None,
                     id: view.record.id.0,
                     lane: Some(view.lane + 1),
                     driver: None,
@@ -279,6 +280,7 @@ impl Session {
             .map(|view| {
                 let at_ms = self.correction_at.get(&(view.heat, view.record.id.0));
                 let correction = ResultCorrection {
+                    run: None,
                     id: view.record.id.0,
                     lane: Some(view.lane + 1),
                     driver: None,

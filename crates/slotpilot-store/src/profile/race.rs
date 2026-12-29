@@ -111,8 +111,11 @@ impl Default for QualifyingSettings {
 /// Who drives when in qualifying; the participants come from the lanes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QualifyingStyle {
-    /// Everyone at once, each on their own lane.
+    /// Everyone once: at the same time, each on their own lane, or in
+    /// groups if there are more than lanes.
     Simultaneous,
+    /// In groups, everyone once on every lane; the best lap of all counts.
+    EveryLane,
     /// One after another, all on `lane` (counting from 0).
     OneAtATime { lane: usize },
 }
@@ -156,6 +159,7 @@ impl RaceProfile {
             },
             style: match (file.qualifying.format, file.qualifying.lane) {
                 (StyleFile::Simultaneous, None) => QualifyingStyle::Simultaneous,
+                (StyleFile::EveryLane, None) => QualifyingStyle::EveryLane,
                 (StyleFile::OneAtATime, Some(lane)) if (1..=MAX_LANES).contains(&lane) => {
                     QualifyingStyle::OneAtATime { lane: lane - 1 }
                 }
@@ -164,7 +168,7 @@ impl RaceProfile {
                         "qualifying: one_at_a_time needs a lane from 1 to {MAX_LANES}"
                     )));
                 }
-                (StyleFile::Simultaneous, Some(_)) => {
+                (StyleFile::Simultaneous | StyleFile::EveryLane, Some(_)) => {
                     return Err(invalid("qualifying: lane is only for one_at_a_time"));
                 }
             },
@@ -336,10 +340,11 @@ impl RaceProfile {
                 },
                 format: match self.qualifying.style {
                     QualifyingStyle::Simultaneous => StyleFile::Simultaneous,
+                    QualifyingStyle::EveryLane => StyleFile::EveryLane,
                     QualifyingStyle::OneAtATime { .. } => StyleFile::OneAtATime,
                 },
                 lane: match self.qualifying.style {
-                    QualifyingStyle::Simultaneous => None,
+                    QualifyingStyle::Simultaneous | QualifyingStyle::EveryLane => None,
                     QualifyingStyle::OneAtATime { lane } => Some(lane + 1),
                 },
             },
@@ -562,7 +567,10 @@ fn simultaneous() -> StyleFile {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum StyleFile {
+    /// Everyone once, in groups if there are more than lanes: the name is
+    /// from when only as many as lanes could drive.
     Simultaneous,
+    EveryLane,
     OneAtATime,
 }
 

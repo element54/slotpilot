@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use slotpilot_core::TimedLap;
 
-use crate::results::{RaceResult, ResultEntry, ResultKind, TireKind};
+use crate::results::{RaceResult, ResultEntry, ResultKind, Stint, TireKind};
 
 use super::notes::{millis, pauses, several_runs};
 use super::{DriveHead, DrivenLap, LapNotes, LapStint, PassReason, utc_millis};
@@ -111,12 +111,16 @@ pub(super) fn project(result: &RaceResult, notes: &LapNotes) -> Rows {
     };
     let mut free: Vec<&LapStint> = notes.stints.iter().collect();
     let mut taken: HashSet<usize> = notes.stints.iter().map(|stint| stint.entry).collect();
-    for (index, entry) in result.entries.iter().enumerate() {
-        let raw = laps_as_timed(result, index);
-        let stint = take_stint(&mut free, entry, &raw);
+    let of_entries = result.entries.iter().enumerate();
+    // The runs of a qualifying of several each count for themselves.
+    for (index, entry, own) in of_entries
+        .flat_map(|(index, entry)| entry.stints().into_iter().map(move |s| (index, entry, s)))
+    {
+        let raw = laps_as_timed(result, index, &own);
+        let stint = take_stint(&mut free, entry, &own, &raw);
         let number = stint.map_or_else(
             || {
-                let wanted = entry.lane.filter(|lane| !taken.contains(lane));
+                let wanted = own.lane.filter(|lane| !taken.contains(lane));
                 let number =
                     wanted.unwrap_or_else(|| taken.iter().max().map_or(1, |most| most + 1));
                 taken.insert(number);
@@ -132,7 +136,9 @@ pub(super) fn project(result: &RaceResult, notes: &LapNotes) -> Rows {
                 .map(|stint| stint.laps.iter().map(|lap| (lap.number, lap)).collect())
                 .unwrap_or_default(),
             raw,
-            length_mm: length_of(notes, entry.lane),
+            length_mm: length_of(notes, own.lane),
+            laps: laps_of(result, index, &own),
+            own,
             begun,
         };
         projection.rows(index, &mut rows);
@@ -173,13 +179,22 @@ fn uncounted(notes: &LapNotes, begun: i64) -> Vec<PassRow> {
 }
 
 /// The laps of entry `index` as timed; where the result keeps none, its lap
-/// times one after the other.
-fn laps_as_timed(result: &RaceResult, index: usize) -> Vec<TimedLap> {
-    let raw = result.raw_laps(index);
+/// times one after the other. `own` says which of the entry's.
+fn laps_as_timed(result: &RaceResult, index: usize, own: &Stint) -> Vec<TimedLap> {
+    let raw = result.raw_laps(index, own.run);
     if !raw.is_empty() {
         return raw;
     }
-    one_by_one(&result.entries[index].lap_times_s)
+    one_by_one(&result.entries[index].lap_times_s[own.laps.clone()])
+}
+
+/// How many laps the result counts of entry `index` in `own`.
+fn laps_of(result: &RaceResult, index: usize, own: &Stint) -> usize {
+    if own.run.is_none() {
+        return result.entries[index].laps;
+    }
+    let by_hand = result.book(index, own.run).lap_adjustment(0);
+    usize::try_from((own.laps.len() as i64).saturating_add(by_hand)).unwrap_or(0)
 }
 
 fn one_by_one(times_s: &[f64]) -> Vec<TimedLap> {
@@ -202,6 +217,7 @@ fn one_by_one(times_s: &[f64]) -> Vec<TimedLap> {
 fn take_stint<'a>(
     free: &mut Vec<&'a LapStint>,
     entry: &ResultEntry,
+    own: &Stint,
     raw: &[TimedLap],
 ) -> Option<&'a LapStint> {
     let driver = entry.driver.as_ref().map(|driver| driver.id);
@@ -214,7 +230,7 @@ fn take_stint<'a>(
             .count();
         2 * same_laps + usize::from(stint.driver == driver)
     };
-    let on_lane = |stint: &&LapStint| stint.lane == entry.lane;
+    let on_lane = |stint: &&LapStint| stint.lane == own.lane;
     let several = free.iter().filter(|stint| on_lane(stint)).count() > 1;
     let (index, _) = free
         .iter()
@@ -235,6 +251,9 @@ struct Entry<'a> {
     notes: HashMap<usize, &'a DrivenLap>,
     /// Its laps as timed.
     raw: Vec<TimedLap>,
+    /// Which of the entry's laps these are, and how many count.
+    own: Stint,
+    laps: usize,
     length_mm: Option<u32>,
     begun: i64,
 }
@@ -243,11 +262,12 @@ impl Entry<'_> {
     fn rows(&self, index: usize, rows: &mut Rows) {
         let entry = self.entry;
         // Each lap of the result with the lap driven whose pass ended it.
-        let mut traced = self.result.book(index).trace(0, &self.raw);
-        let as_corrected = traced.len() == entry.lap_times_s.len();
+        let mut traced = self.result.book(index, self.own.run).trace(0, &self.raw);
+        let times = &entry.lap_times_s[self.own.laps.clone()];
+        let as_corrected = traced.len() == times.len();
         if !as_corrected {
             // Not as its corrections say: the lap times stand.
-            traced = one_by_one(&entry.lap_times_s)
+            traced = one_by_one(times)
                 .into_iter()
                 .map(|lap| (lap, None))
                 .collect();
@@ -261,7 +281,7 @@ impl Entry<'_> {
         self.pauses(&mut laps);
         self.circumstances(&mut laps);
         // More laps than were timed: added by hand, or all there is.
-        let more = entry.laps.saturating_sub(laps.len());
+        let more = self.laps.saturating_sub(laps.len());
         if more > 0 {
             let last = laps.last();
             laps.push(LapRow {
@@ -293,7 +313,7 @@ impl Entry<'_> {
     fn blank(&self) -> LapRow {
         LapRow {
             entry: self.number,
-            lane: self.entry.lane,
+            lane: self.own.lane,
             laps: 1,
             team: self.entry.team.as_ref().and_then(|team| team.id),
             car: self.entry.car.as_ref().map(|car| car.id),
@@ -328,17 +348,17 @@ impl Entry<'_> {
         let timing = driven.and_then(|driven| {
             let found = entry
                 .lap_timing
-                .binary_search_by_key(&driven, |lap| lap.lap);
+                .binary_search_by_key(&(self.own.timed.start + driven), |lap| lap.lap);
             found.ok().map(|index| &entry.lap_timing[index])
         });
         LapRow {
             number: Some(at + 1),
             driven,
-            counted: at < entry.laps,
+            counted: at < self.laps,
             ended_ms: ended_ms.unwrap_or(self.begun),
             time_known: ended_ms.is_some(),
             clock_ms,
-            time_ms: Some(millis(entry.lap_times_s[at])),
+            time_ms: Some(millis(entry.lap_times_s[self.own.laps.start + at])),
             sectors_ms: timing
                 .filter(|timing| timing.sectors_s.iter().any(Option::is_some))
                 .map(|timing| {
@@ -360,7 +380,7 @@ impl Entry<'_> {
     fn driver(&self, at: usize, note: Option<&DrivenLap>) -> Option<i64> {
         let entry = self.entry;
         let started = entry.driver.as_ref().map(|driver| driver.id);
-        match entry.lap_drivers.get(at) {
+        match entry.lap_drivers.get(self.own.laps.start + at) {
             Some(driver) => Some(*driver),
             None if entry.team.is_some() => note.and_then(|note| note.driver).or(started),
             None => started,
@@ -420,7 +440,9 @@ impl Entry<'_> {
                     }
                 });
             }
-            lap.pit_stop = lap.driven.map(|driven| stops.contains(&driven));
+            lap.pit_stop = lap
+                .driven
+                .map(|driven| stops.contains(&(self.own.timed.start + driven)));
             let Some(clock) = lap.clock_ms else { continue };
             if lap.driven.is_some() {
                 let from = gauges.partition_point(|gauge| millis(gauge.at_s) + 1 < clock);
@@ -444,7 +466,7 @@ impl Entry<'_> {
         let at_ms = note.and_then(|note| note.ended_ms);
         PassRow {
             entry: Some(self.number),
-            lane: self.entry.lane,
+            lane: self.own.lane,
             at_ms: at_ms.unwrap_or(self.begun),
             time_known: at_ms.is_some(),
             clock_ms: note

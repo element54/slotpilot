@@ -376,6 +376,7 @@ impl Club {
         let mut result = saved.result.clone();
         let entry = &result.entries[0];
         let target = PenaltyTarget {
+            run: None,
             driver: entry.driver.as_ref().map(|driver| driver.id),
             lane: entry.lane,
         };
@@ -535,6 +536,7 @@ fn a_penalty_taken_back_keeps_a_named_best_lap_and_the_result_changed() {
     let mut result = saved.result.clone();
     let entry = &result.entries[0];
     let target = PenaltyTarget {
+        run: None,
         driver: entry.driver.as_ref().map(|driver| driver.id),
         lane: entry.lane,
     };

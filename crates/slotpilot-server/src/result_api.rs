@@ -693,6 +693,11 @@ struct GivePenalty {
     /// replacement time above 0 (times in milliseconds), or
     /// disqualification.
     penalty: ResultPenaltyKind,
+    /// Which of the entry's runs, counting from 1, in a qualifying of
+    /// several; missing: the last. Laps are struck within it.
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    run: Option<usize>,
     /// What it is for, e.g. the name of the catalog entry; at most 60
     /// characters, unless the catalog of the result's race profile has
     /// it.
@@ -792,6 +797,7 @@ async fn give_penalty(
     let target = PenaltyTarget {
         lane: body.lane,
         driver: body.driver,
+        run: body.run,
     };
     let race_catalog = state.race_catalog.clone();
     change_result(&state, &headers, id, move |result| {
@@ -864,6 +870,11 @@ struct MakeCorrection {
     lane: Option<usize>,
     #[serde(default)]
     driver: Option<i64>,
+    /// Which of the entry's runs, counting from 1, in a qualifying of
+    /// several; missing: the last. Laps count within it.
+    #[serde(default)]
+    #[schema(minimum = 1)]
+    run: Option<usize>,
     correction: ResultCorrectionKind,
 }
 
@@ -919,6 +930,7 @@ async fn correct(
     let target = PenaltyTarget {
         lane: body.lane,
         driver: body.driver,
+        run: body.run,
     };
     change_result(&state, &headers, id, move |result| {
         result
@@ -1530,6 +1542,7 @@ mod tests {
             mini: false,
             length: Some(ResultLength::Laps { laps: 2 }),
             entries: vec![ResultEntry {
+                runs: Vec::new(),
                 reaction_s: None,
                 start_gap_s: None,
                 metre_lap: None,

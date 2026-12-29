@@ -212,9 +212,9 @@ pub use results::{
     ResultGauges, ResultHeat, ResultId, ResultKind, ResultKnockout, ResultLapLevel,
     ResultLapTiming, ResultLength, ResultLevel, ResultLevels, ResultPenalty, ResultPenaltyError,
     ResultPenaltyKind, ResultPenaltyStatus, ResultPitStop, ResultProfile, ResultRain,
-    ResultRanking, ResultRefuel, ResultRound, ResultSharedPlace, ResultTeam, ResultTimedLap,
-    ResultTireChange, ResultTireGauge, ResultTires, SavedResult, TireKind, UnreadResults,
-    titled_csv, utc_timestamp,
+    ResultRanking, ResultRefuel, ResultRound, ResultRun, ResultSharedPlace, ResultTeam,
+    ResultTimedLap, ResultTireChange, ResultTireGauge, ResultTires, SavedResult, TireKind,
+    UnreadResults, titled_csv, utc_timestamp,
 };
 pub use roster_file::{
     CARS_FORMAT, CARS_VERSION, CarsFile, DRIVERS_FORMAT, DRIVERS_VERSION, DriverChoice,

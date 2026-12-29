@@ -66,6 +66,7 @@ fn saved(result: RaceResult) -> SavedResult {
 }
 
 const FIRST: PenaltyTarget = PenaltyTarget {
+    run: None,
     lane: Some(1),
     driver: Some(7),
 };

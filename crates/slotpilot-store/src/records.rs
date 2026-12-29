@@ -322,7 +322,9 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
         .flat_map(move |entry| {
             laps_in(saved, entry, from).map(move |lap| RecordLap {
                 time_s: lap.time_s,
-                lane: entry.lane,
+                lane: lap
+                    .index
+                    .map_or(entry.lane, |index| entry.lane_of_lap(index)),
                 driver: lap.driver.cloned(),
                 car: entry.car.clone(),
                 lap: lap.index.map(|index| index + 1),
@@ -351,7 +353,7 @@ fn timing_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
             entry.lap_timing.iter().flat_map(move |lap| {
                 let record = move |time_s: f64| RecordLap {
                     time_s,
-                    lane: entry.lane,
+                    lane: entry.lane_of_driven_lap(lap.lap),
                     driver: entry.driver_of_driven_lap(lap.lap).cloned(),
                     car: entry.car.clone(),
                     lap: Some(lap.lap),
@@ -890,5 +892,24 @@ mod tests {
         assert_eq!(track_record(&results, "home"), Some(4.0));
         assert_eq!(track_records(&results)[0].fastest.lap, Some(1));
         assert_eq!(ghost_laps(&results)["home"].drivers[0].time_ms, 4_000);
+    }
+
+    #[test]
+    fn a_lap_of_a_qualifying_of_several_runs_counts_for_the_lane_driven_on() {
+        let mut result = run("home", &[4.0, 3.8, 3.9], &[]);
+        result.kind = crate::results::ResultKind::Qualifying;
+        let of = |run, lane, laps| crate::results::ResultRun {
+            run,
+            lane,
+            laps,
+            timed_laps: 0,
+        };
+        result.entries[0].runs = vec![of(1, 1, 2), of(2, 2, 1)];
+        result.entries[0].lane = Some(1);
+        let records = &track_records(&[saved(1, result)])[0];
+        let lanes: Vec<_> = (records.lanes.iter())
+            .map(|lane| (lane.lane.unwrap(), lane.time_s))
+            .collect();
+        assert_eq!(lanes, [(1, 3.8), (2, 3.9)]);
     }
 }

@@ -182,6 +182,7 @@ impl RunLog {
 
     fn event(kind: ResultEventKind, moment: &Moment, lap: usize) -> ResultEvent {
         ResultEvent {
+            run: None,
             lanes: Vec::new(),
             kind,
             at_s: millis_to_seconds(moment.elapsed_ms),

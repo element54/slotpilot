@@ -291,6 +291,7 @@ fn the_session_learns_the_track_record_from_the_saved_results() {
     app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
     let mut saved = app.roster().db().results().unwrap().remove(0);
     saved.result.entries.push(slotpilot_store::ResultEntry {
+        runs: Vec::new(),
         reaction_s: None,
         start_gap_s: None,
         metre_lap: None,

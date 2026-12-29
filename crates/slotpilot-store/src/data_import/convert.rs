@@ -327,6 +327,7 @@ impl EntryRecord {
             .best_ms
             .or_else(|| driven.iter().map(|lap| lap.1).min());
         ResultEntry {
+            runs: Vec::new(),
             position,
             lane: self.lane.map(|lane| lane as usize),
             driver: self.who.driver,

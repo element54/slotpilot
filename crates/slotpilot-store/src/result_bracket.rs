@@ -181,6 +181,7 @@ mod tests {
     fn a_disqualified_entry_goes_last_and_those_sharing_with_it_close_up() {
         let mut result = bracket_result();
         let target = |id: i64| PenaltyTarget {
+            run: None,
             lane: None,
             driver: Some(id),
         };

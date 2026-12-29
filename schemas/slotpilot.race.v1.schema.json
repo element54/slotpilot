@@ -137,7 +137,7 @@
       }
     },
     "qualifying": {
-      "description": "Optional. Default: 2 minutes, everyone at once.",
+      "description": "Optional. Default: 2 minutes, everyone once.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -146,8 +146,8 @@
           "$ref": "#/$defs/length"
         },
         "format": {
-          "description": "simultaneous: everyone at once, each on their own lane. one_at_a_time: one after another, all on `lane`. Default: simultaneous.",
-          "enum": ["simultaneous", "one_at_a_time"]
+          "description": "simultaneous: everyone once, each on their own lane, in groups if there are more drivers than lanes. every_lane: in groups, everyone once on every lane; the best lap of all counts. one_at_a_time: one after another, all on `lane`. Default: simultaneous.",
+          "enum": ["simultaneous", "every_lane", "one_at_a_time"]
         },
         "lane": {
           "description": "The lane of one_at_a_time qualifying, counting from 1; only for one_at_a_time.",

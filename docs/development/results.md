@@ -88,6 +88,10 @@ A [data import](data-import.md) brings results this track saw before SlotPilot. 
   - Results measured here count with every lap, as in the records: the lanes have a shortest lap time of their own. So do those of other installations, whose best laps are under a track of their own that has no usual time here. The fun facts also leave out who has a best lap measured here under half the usual time.
 - **The slide show's** latest races leave them out.
 - **Laps without times:** `untimed_laps` of an entry says how many laps it counts beyond `lap_times_s`, so a penalty or a correction later starts from the right number. Entries with neither lane nor driver cannot be told apart if there are several: penalties and corrections refuse them (`RaceResult::entry_of`).
+- **A qualifying of several runs** (groups, or one after another) saves one result. `runs` of an entry (`ResultRun`: `run`, `lane`, `laps`, `timed_laps`) says how its `lap_times_s` and `timed_laps`, which have the laps of all runs one after the other, fall into them (`ResultEntry::stints`); its `lane` is that of the best lap.
+  - A penalty or correction there belongs to one run (`run`, with the lane of that run): laps are counted, corrected and struck within it. Named without a run, the entry's last is meant (`PenaltyTarget`); the entry is told by its driver, not by its lane. Disqualified in one run is disqualified.
+  - Events have their `run` too, as every run has a race clock of its own.
+  - The laps of a run count for the lane driven on, in the records (`lane_of_lap`) and in the lap log (one stint per run).
 
 ### The lap log
 

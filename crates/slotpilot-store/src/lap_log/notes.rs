@@ -195,6 +195,10 @@ impl LapNotes {
         let wall = WallClock::of(result);
         for (index, entry) in result.entries.iter().enumerate() {
             let Some(lane) = entry.lane else { continue };
+            // Several runs, each with a clock of its own: not to be told.
+            if !entry.runs.is_empty() {
+                continue;
+            }
             let alone = |other: &ResultEntry| other.lane != Some(lane);
             let (before, after) = (&result.entries[..index], &result.entries[index + 1..]);
             if !before.iter().chain(after).all(alone) {

@@ -241,6 +241,7 @@ pub(super) fn number(db: &Database, sql: &str) -> i64 {
 fn change(result: &mut RaceResult, dice: &mut Dice) {
     let entry = &result.entries[dice.below(result.entries.len())];
     let target = PenaltyTarget {
+        run: None,
         lane: entry.lane,
         driver: entry.driver.as_ref().map(|driver| driver.id),
     };
@@ -420,6 +421,7 @@ fn a_lap_keeps_all_that_is_known_of_it_through_corrections() {
     assert!(row(3).6.1);
     // Struck and taken back again, the lap is as it was.
     let target = PenaltyTarget {
+        run: None,
         lane: Some(1),
         driver: Some(10),
     };
@@ -1075,4 +1077,49 @@ fn measure_reading_and_deleting_two_hundred_thousand_laps() {
         "deleting all: {:?}, {steps} steps, the longest {longest:?}",
         begun.elapsed()
     );
+}
+
+#[test]
+fn a_qualifying_in_groups_keeps_the_laps_with_the_lane_of_each_run() {
+    let db = database();
+    let mut result = run(
+        ResultKind::Qualifying,
+        &[vec![4_000, 4_100, 3_900], vec![4_200, 4_050]],
+        false,
+    );
+    let mut noted = notes(&result);
+    // Driver 10 in both groups, on lanes 1 and 2; driver 20 in the first.
+    let of = |run, lane, laps| crate::results::ResultRun {
+        run,
+        lane,
+        laps,
+        timed_laps: laps,
+    };
+    result.entries[0].runs = vec![of(1, 1, 2), of(2, 2, 1)];
+    result.entries[0].timed_laps[2].end_s = 3.9;
+    result.entries[1].runs = vec![of(1, 2, 2)];
+    let mut later = noted.stints[0].clone();
+    later.lane = Some(2);
+    later.laps = later.laps.split_off(2);
+    later.entry = 3;
+    noted.stints[0].laps.truncate(2);
+    noted.stints.push(later);
+    let saved = db.save_run_result("run", &result, Some(&noted)).unwrap();
+    saved.laps.unwrap();
+    let laps = |driver: i64, lane: usize| {
+        let sql =
+            format!("SELECT sum(laps) FROM lap_log WHERE driver = {driver} AND lane = {lane}");
+        number(&db, &sql)
+    };
+    assert_eq!((laps(10, 1), laps(10, 2), laps(20, 2)), (2, 1, 2));
+    // Taken over from the result alone, they are the same.
+    let id = db.save_result("old", &result).unwrap();
+    db.take_over_results(1_000, |_| false).unwrap();
+    let sql = |lane: usize| {
+        format!(
+            "SELECT sum(laps) FROM lap_log WHERE result = {} AND driver = 10 AND lane = {lane}",
+            id.0
+        )
+    };
+    assert_eq!((number(&db, &sql(1)), number(&db, &sql(2))), (2, 1));
 }

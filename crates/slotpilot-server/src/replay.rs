@@ -2154,6 +2154,7 @@ mod tests {
             })
             .collect();
         ResultEntry {
+            runs: Vec::new(),
             reaction_s: None,
             start_gap_s: None,
             metre_lap: None,
@@ -2195,6 +2196,7 @@ mod tests {
 
     fn event(kind: ResultEventKind, at_s: f64, lane: Option<usize>) -> ResultEvent {
         ResultEvent {
+            run: None,
             lanes: Vec::new(),
             kind,
             at_s,

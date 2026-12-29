@@ -15,7 +15,8 @@ use crate::results::{
 };
 
 /// What a correction did. Laps count from 1, as the corrected laps stood
-/// when it was made; times in milliseconds.
+/// when it was made (in a qualifying of several runs those of its run);
+/// times in milliseconds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -46,6 +47,10 @@ pub struct ResultCorrection {
     pub revoked: bool,
     /// The race clock when it was made.
     pub at_s: Option<f64>,
+    /// The run of a qualifying of several it is for, counting from 1; its
+    /// `lane` is then the lane of that run. Missing in any other run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<usize>,
 }
 
 /// Why a correction could not be made or taken back in a result.
@@ -70,8 +75,9 @@ pub enum ResultCorrectionError {
 }
 
 impl RaceResult {
-    /// Makes `correction` after the run for the entry `target`, and
-    /// classifies the result again. Returns the correction's id.
+    /// Makes `correction` after the run for the entry `target` (in its run,
+    /// if the qualifying had several), and classifies the result again.
+    /// Returns the correction's id.
     pub fn correct(
         &mut self,
         target: PenaltyTarget,
@@ -86,11 +92,15 @@ impl RaceResult {
         let index = self
             .entry_of(target)
             .ok_or(ResultCorrectionError::UnknownEntry)?;
+        let stint = self
+            .stint_of(index, target)
+            .ok_or(ResultCorrectionError::UnknownEntry)?;
         self.keep_timed_laps(index);
-        let laps = self.book(index).apply(0, &self.raw_laps(index));
+        let book = self.book(index, stint.run);
+        let laps = book.apply(0, &self.raw_laps(index, stint.run));
         let count = (laps.len() as i64)
             .saturating_add(self.entries[index].untimed_laps)
-            .saturating_add(self.lap_adjustment(index));
+            .saturating_add(book.lap_adjustment(0));
         // After the run any lap may end later; only the next lap bounds it.
         let open = Timestamp::from_millis(u64::MAX / 4);
         CorrectionBook::check(core_correction(correction), &laps, count, open).map_err(
@@ -101,48 +111,47 @@ impl RaceResult {
             },
         )?;
         let entry = &self.entries[index];
-        let id = self.corrections.len();
+        let id = self.corrections.iter().map(|c| c.id + 1).max().unwrap_or(0);
         self.corrections.push(ResultCorrection {
             id,
-            lane: entry.lane,
+            lane: stint.lane,
             driver: entry.driver.clone(),
             correction,
             revoked: false,
             at_s: None,
+            run: stint.run,
         });
         self.apply_corrections(index);
-        self.log_after(ResultEventKind::Correction, index, None, Some(id));
+        self.log_after(ResultEventKind::Correction, index, &stint, None, Some(id));
         self.classify(index);
         Ok(id)
     }
 
     /// Takes the correction `id` back after the run, the latest of its
-    /// entry still in force, and classifies the result again.
+    /// entry (in its run) still in force, and classifies the result again.
     pub fn revoke_correction(&mut self, id: usize) -> Result<(), ResultCorrectionError> {
-        let record = self
-            .corrections
-            .get(id)
-            .ok_or(ResultCorrectionError::UnknownCorrection)?;
+        let at = self.corrections.iter().position(|c| c.id == id);
+        let at = at.ok_or(ResultCorrectionError::UnknownCorrection)?;
+        let record = &self.corrections[at];
         let latest = self
             .corrections
             .iter()
             .rev()
             .find(|other| {
-                other.lane == record.lane && other.driver == record.driver && !other.revoked
+                (other.run, other.lane, &other.driver) == (record.run, record.lane, &record.driver)
+                    && !other.revoked
             })
             .map(|latest| latest.id);
         if latest != Some(id) {
             return Err(ResultCorrectionError::NotLatest);
         }
-        let index = self
-            .entries
-            .iter()
-            .position(|entry| entry.lane == record.lane && entry.driver == record.driver);
-        self.corrections[id].revoked = true;
-        if let Some(index) = index {
+        let found = self.meant(record.run, record.lane, record.driver.as_ref());
+        self.corrections[at].revoked = true;
+        if let Some((index, stint)) = found {
             self.keep_timed_laps(index);
             self.apply_corrections(index);
-            self.log_after(ResultEventKind::CorrectionRevoked, index, None, Some(id));
+            let kind = ResultEventKind::CorrectionRevoked;
+            self.log_after(kind, index, &stint, None, Some(id));
             self.classify(index);
         }
         Ok(())
@@ -150,26 +159,33 @@ impl RaceResult {
 
     /// Laps entry `index` got or lost by hand, by the corrections in force.
     pub(crate) fn lap_adjustment(&self, index: usize) -> i64 {
-        self.book(index).lap_adjustment(0)
+        let stints = self.entries[index].stints().into_iter();
+        stints
+            .map(|stint| self.book(index, stint.run).lap_adjustment(0))
+            .fold(0, i64::saturating_add)
     }
 
-    /// The corrections in force for entry `index`, as the race logic
-    /// applies them, on lane 0.
-    pub(crate) fn book(&self, index: usize) -> CorrectionBook {
-        let entry = &self.entries[index];
+    /// The corrections in force for entry `index` (in run `run`, if the
+    /// qualifying had several), as the race logic applies them, on lane 0.
+    pub(crate) fn book(&self, index: usize, run: Option<usize>) -> CorrectionBook {
         let mut book = CorrectionBook::new();
         for record in &self.corrections {
-            if record.lane == entry.lane && record.driver == entry.driver && !record.revoked {
+            let for_it =
+                record.run == run && self.is_for(index, run, record.lane, record.driver.as_ref());
+            if for_it && !record.revoked {
                 book.give(0, core_correction(record.correction));
             }
         }
         book
     }
 
-    /// Entry `index`'s laps as timed.
-    pub(crate) fn raw_laps(&self, index: usize) -> Vec<TimedLap> {
-        self.entries[index]
-            .timed_laps
+    /// Entry `index`'s laps as timed, in run `run` if the qualifying had
+    /// several.
+    pub(crate) fn raw_laps(&self, index: usize, run: Option<usize>) -> Vec<TimedLap> {
+        let entry = &self.entries[index];
+        let stint = entry.stints().into_iter().find(|stint| stint.run == run);
+        stint
+            .map_or(&[][..], |stint| &entry.timed_laps[stint.timed])
             .iter()
             .map(|lap| {
                 let end = Timestamp::from_duration(millis(lap.end_s));
@@ -215,9 +231,19 @@ impl RaceResult {
     /// qualifying) laps in line with its corrections in force; laps in
     /// races and heats follow when it is classified.
     fn apply_corrections(&mut self, index: usize) {
-        let book = self.book(index);
-        let laps = book.apply(0, &self.raw_laps(index));
-        let adjustment = book.lap_adjustment(0);
+        let mut laps = Vec::new();
+        let mut counted = 0i64;
+        let mut of_runs = Vec::new();
+        for stint in self.entries[index].stints() {
+            let book = self.book(index, stint.run);
+            let driven = book.apply(0, &self.raw_laps(index, stint.run));
+            let count = (driven.len() as i64)
+                .saturating_add(self.entries[index].untimed_laps)
+                .saturating_add(book.lap_adjustment(0));
+            counted = counted.saturating_add(count.max(0));
+            of_runs.push(driven.len());
+            laps.extend(driven);
+        }
         let kind = self.kind;
         let entry = &mut self.entries[index];
         // Without any lap times, only the number of laps can change.
@@ -228,6 +254,9 @@ impl RaceResult {
         entry.laps_off_pace = (1..=laps.len())
             .filter(|&lap| laps[lap - 1].off_pace)
             .collect();
+        for (run, laps) in entry.runs.iter_mut().zip(of_runs) {
+            run.laps = laps;
+        }
         if !entry.lap_drivers.is_empty() {
             entry.lap_drivers = laps
                 .iter()
@@ -237,13 +266,14 @@ impl RaceResult {
                 })
                 .collect();
         }
-        entry.set_best_lap(named, 0);
+        if entry.runs.is_empty() {
+            entry.set_best_lap(named, 0);
+        } else {
+            entry.set_best_of_runs(&vec![0; entry.runs.len()]);
+        }
         match kind {
             ResultKind::Qualifying => {
-                let count = (laps.len() as i64)
-                    .saturating_add(entry.untimed_laps)
-                    .saturating_add(adjustment);
-                entry.laps = usize::try_from(count).unwrap_or(0);
+                entry.laps = usize::try_from(counted).unwrap_or(0);
             }
             _ => {
                 entry.time_s = laps.last().map(|lap| {
@@ -291,11 +321,13 @@ mod tests {
     /// The sample's winner: lane 2, driver 7, laps of 4.1 and 4.0 s, done
     /// at 8.1 s.
     const WINNER: PenaltyTarget = PenaltyTarget {
+        run: None,
         lane: Some(2),
         driver: Some(7),
     };
     /// The second: lane 1, one lap of 4.5 s, 5 s penalty, 9.5 s in all.
     const SECOND: PenaltyTarget = PenaltyTarget {
+        run: None,
         lane: Some(1),
         driver: None,
     };
@@ -536,6 +568,7 @@ mod tests {
     #[test]
     fn corrections_are_written_with_their_kind() {
         let correction = ResultCorrection {
+            run: None,
             id: 0,
             lane: Some(2),
             driver: None,
@@ -718,6 +751,7 @@ mod tests {
             (entry.lane, entry.driver) = (None, None);
         }
         let target = PenaltyTarget {
+            run: None,
             lane: None,
             driver: None,
         };
@@ -725,5 +759,153 @@ mod tests {
             result.correct(target, ResultCorrectionKind::AdjustLaps { laps: 1 }),
             Err(ResultCorrectionError::UnknownEntry)
         );
+    }
+
+    /// A qualifying in two groups that both drove in twice: driver 7 on
+    /// lanes 1 and 2, driver 8 on lanes 2 and 1.
+    fn in_two_runs() -> RaceResult {
+        let mut result = sample();
+        result.kind = ResultKind::Qualifying;
+        result.penalties.clear();
+        result.events.truncate(1);
+        let laps = [
+            (7, [(1, vec![4.2, 4.1]), (2, vec![4.0, 4.3])]),
+            (8, [(2, vec![4.4, 3.9]), (1, vec![4.5])]),
+        ];
+        for (entry, (driver, runs)) in result.entries.iter_mut().zip(laps) {
+            entry.driver = Some(crate::results::ResultDriver {
+                id: driver,
+                name: format!("Driver {driver}"),
+                short_name: String::new(),
+                birth_year: None,
+            });
+            entry.runs = (runs.iter().enumerate())
+                .map(|(index, (lane, laps))| crate::results::ResultRun {
+                    run: index + 1,
+                    lane: *lane,
+                    laps: laps.len(),
+                    timed_laps: laps.len(),
+                })
+                .collect();
+            entry.timed_laps = Vec::new();
+            for (_, laps) in &runs {
+                let mut clock = 0.0;
+                for lap in laps {
+                    clock += lap;
+                    entry.timed_laps.push(ResultTimedLap {
+                        off_pace: false,
+                        time_s: *lap,
+                        end_s: round_ms(clock),
+                    });
+                }
+            }
+            entry.lap_times_s = runs.iter().flat_map(|(_, laps)| laps.clone()).collect();
+            entry.laps = entry.lap_times_s.len();
+            entry.penalty_s = 0.0;
+            entry.time_s = None;
+            entry.set_best_of_runs(&[0, 0]);
+        }
+        result.classify(0);
+        result
+    }
+
+    fn of_driver(driver: i64, run: Option<usize>) -> PenaltyTarget {
+        PenaltyTarget {
+            run,
+            lane: None,
+            driver: Some(driver),
+        }
+    }
+
+    fn ranking(result: &RaceResult) -> Vec<(i64, Option<usize>, Option<f64>, usize)> {
+        let ranked = result.entries.iter();
+        ranked
+            .map(|entry| {
+                let driver = entry.driver.as_ref().unwrap().id;
+                (driver, entry.lane, entry.best_lap_s, entry.laps)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_best_lap_of_all_runs_counts_with_its_lane() {
+        let result = in_two_runs();
+        assert_eq!(
+            ranking(&result),
+            [(8, Some(2), Some(3.9), 3), (7, Some(2), Some(4.0), 4)]
+        );
+        let lanes = |entry: usize, laps: usize| -> Vec<_> {
+            let entry = &result.entries[entry];
+            (0..laps).map(|lap| entry.lane_of_lap(lap)).collect()
+        };
+        assert_eq!(lanes(0, 3), [Some(2), Some(2), Some(1)]);
+        assert_eq!(lanes(1, 4), [Some(1), Some(1), Some(2), Some(2)]);
+        assert_eq!(result.entries[1].lane_of_driven_lap(3), Some(2));
+    }
+
+    #[test]
+    fn a_correction_is_for_one_run_of_a_qualifying_of_several() {
+        let mut result = in_two_runs();
+        // The best lap goes: the best of the other run counts, on its lane.
+        let delete = ResultCorrectionKind::RemoveLap { lap: 2 };
+        let first = result.correct(of_driver(8, Some(1)), delete).unwrap();
+        assert_eq!(
+            ranking(&result),
+            [(7, Some(2), Some(4.0), 4), (8, Some(2), Some(4.4), 2)]
+        );
+        assert_eq!(
+            (result.corrections[0].run, result.corrections[0].lane),
+            (Some(1), Some(2))
+        );
+        assert_eq!(result.events.last().unwrap().run, Some(1));
+        // Unnamed, the latest run is meant; laps count within it.
+        let set = ResultCorrectionKind::SetLapTime {
+            lap: 1,
+            time_ms: 3_800,
+        };
+        let second = result.correct(of_driver(8, None), set).unwrap();
+        assert_eq!(
+            ranking(&result),
+            [(8, Some(1), Some(3.8), 2), (7, Some(2), Some(4.0), 4)]
+        );
+        let runs: Vec<_> = result.entries[0].runs.iter().map(|run| run.laps).collect();
+        assert_eq!(runs, [1, 1]);
+        // That of the other run is no newer one.
+        result.revoke_correction(first).unwrap();
+        result.revoke_correction(second).unwrap();
+        assert_eq!(ranking(&result), ranking(&in_two_runs()));
+        assert_eq!(
+            result.correct(of_driver(8, Some(3)), delete),
+            Err(ResultCorrectionError::UnknownEntry)
+        );
+    }
+
+    #[test]
+    fn a_penalty_strikes_the_best_laps_of_its_run() {
+        let mut result = in_two_runs();
+        let laps = crate::results::ResultPenaltyKind::Laps { laps: 1 };
+        // One of a run thrown away left a gap in the numbers.
+        let id = result
+            .give_penalty(of_driver(8, Some(1)), laps, None)
+            .unwrap();
+        result.penalties[0].id = 4;
+        assert_eq!(id, 0);
+        let more = result.give_penalty(of_driver(8, None), laps, None).unwrap();
+        assert_eq!(more, 5);
+        assert_eq!(
+            ranking(&result),
+            [(7, Some(2), Some(4.0), 4), (8, Some(2), Some(4.4), 3)]
+        );
+        assert_eq!(result.entries[1].laps_deducted, 2);
+        result.revoke_penalty(4).unwrap();
+        assert_eq!(ranking(&result)[0], (8, Some(2), Some(3.9), 3));
+        result.revoke_penalty(5).unwrap();
+        assert_eq!(ranking(&result), ranking(&in_two_runs()));
+        let out = crate::results::ResultPenaltyKind::Disqualified {};
+        result
+            .give_penalty(of_driver(8, Some(1)), out, None)
+            .unwrap();
+        assert_eq!(ranking(&result)[1].0, 8);
+        assert!(result.entries[1].disqualified);
     }
 }

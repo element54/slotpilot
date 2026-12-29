@@ -9688,6 +9688,11 @@ export interface components {
        *     disqualification.
        */
       penalty: components['schemas']['ResultPenaltyKind'];
+      /**
+       * @description Which of the entry's runs, counting from 1, in a qualifying of
+       *     several; missing: the last. Laps are struck within it.
+       */
+      run?: number | null;
     };
     /** @description What became of a sign-up, as its guest sees it. */
     GuestSignup: {
@@ -11052,6 +11057,11 @@ export interface components {
       driver?: number | null;
       /** @description The entry: its lane (from 1) and driver. */
       lane?: number | null;
+      /**
+       * @description Which of the entry's runs, counting from 1, in a qualifying of
+       *     several; missing: the last. Laps count within it.
+       */
+      run?: number | null;
     };
     /**
      * @description Where the browser stands: `GET /api/me`, and the answer to setup and
@@ -12579,13 +12589,13 @@ export interface components {
          */
         order: 'pursuit' | 'handicap';
       };
-      /** @description Optional. Default: 2 minutes, everyone at once. */
+      /** @description Optional. Default: 2 minutes, everyone once. */
       qualifying?: {
         /**
-         * @description simultaneous: everyone at once, each on their own lane. one_at_a_time: one after another, all on `lane`. Default: simultaneous.
+         * @description simultaneous: everyone once, each on their own lane, in groups if there are more drivers than lanes. every_lane: in groups, everyone once on every lane; the best lap of all counts. one_at_a_time: one after another, all on `lane`. Default: simultaneous.
          * @enum {unknown}
          */
-        format?: 'simultaneous' | 'one_at_a_time';
+        format?: 'simultaneous' | 'every_lane' | 'one_at_a_time';
         /** @description The lane of one_at_a_time qualifying, counting from 1; only for one_at_a_time. */
         lane?: number | null;
         /** @description How long each participant drives. Default: 120 seconds. */
@@ -12904,12 +12914,14 @@ export interface components {
         name: string;
         short_name: string;
       };
-      /** @description Counting from 0 in the order made; events refer to it. */
+      /** @description Counting from 0 in the order made, without those of a qualifying run thrown away; events refer to it. */
       id: number;
       /** @description The lane of the entry it is for, counting from 1. */
       lane: number | null;
       /** @description Taken back: it has no effect. */
       revoked: boolean;
+      /** @description The run of a qualifying of several it is for, counting from 1; lane is the lane of that run, and laps count in it. Missing in any other run. */
+      run?: number;
     };
     RaceResultEntry: {
       best_lap_s: components['schemas']['RaceResultOptionalSeconds'];
@@ -13009,6 +13021,17 @@ export interface components {
       position: number;
       /** @description The reaction time of the start: from the green (in a pursuit race the lane's own green) to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept. */
       reaction_s?: components['schemas']['RaceResultSeconds'];
+      /** @description In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. Missing in any other run and in results saved before. */
+      runs?: {
+        /** @description The lane driven on, counting from 1. */
+        lane: number;
+        /** @description How many of lap_times_s are of it. */
+        laps: number;
+        /** @description Which run (group), counting from 1 in driving order. */
+        run: number;
+        /** @description How many of timed_laps are of it. */
+        timed_laps: number;
+      }[];
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
       scale?: number;
       /** @description In the overall result of a tournament bracket: the places the entry shares with others out in the same round, from and to both included (e.g. 5 to 8); position still counts on one by one. Missing for a place of one. */
@@ -13169,6 +13192,8 @@ export interface components {
       place?: 'start_finish' | 'sensor' | 'zone';
       /** @description The position a lane finished in; null otherwise. */
       position: number | null;
+      /** @description The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own. Missing in any other run and in results saved before. */
+      run?: number;
       /** @description Only for sector: the timing point the car passed, counting from 1 in the direction of travel, start/finish not among them. For sector_time: the sector timed, sector n ending at timing point n and the last at start/finish. */
       sector?: number;
       /** @description Only for speed and top_speed: the model's own speed in metres per second. */
@@ -13189,7 +13214,7 @@ export interface components {
         name: string;
         short_name: string;
       };
-      /** @description Counting from 0 in the order given; events refer to it. */
+      /** @description Counting from 0 in the order given, without those of a qualifying run thrown away; events refer to it. */
       id: number;
       /** @description The lane of the entry it is for, counting from 1; null in the overall result of a race in heats. */
       lane: number | null;
@@ -13218,6 +13243,8 @@ export interface components {
             /** @constant */
             kind: 'disqualified';
           };
+      /** @description The run of a qualifying of several it is for, counting from 1; lane is the lane of that run. Missing in any other run. */
+      run?: number;
       /**
        * @description race_control, or the race profile for a false_start, for pressing the lane's chaos button (chaos), or for a pit stop beyond the most allowed or one missing of those required (pit_stops).
        * @enum {unknown}
@@ -13438,7 +13465,8 @@ export interface components {
     };
     /**
      * @description What a correction did. Laps count from 1, as the corrected laps stood
-     *     when it was made; times in milliseconds.
+     *     when it was made (in a qualifying of several runs those of its run);
+     *     times in milliseconds.
      */
     ResultCorrectionKind:
       | {

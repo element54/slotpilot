@@ -49,9 +49,11 @@ impl Qualifiers {
     /// after another.
     pub fn format(&self, style: QualifyingStyle, lanes: usize) -> QualifyingFormat {
         match style {
-            QualifyingStyle::Simultaneous => QualifyingFormat::Simultaneous {
-                lanes: (0..lanes).map(|lane| self.participant(lane)).collect(),
-            },
+            QualifyingStyle::Simultaneous | QualifyingStyle::EveryLane => {
+                QualifyingFormat::Simultaneous {
+                    lanes: (0..lanes).map(|lane| self.participant(lane)).collect(),
+                }
+            }
             QualifyingStyle::OneAtATime { lane } => QualifyingFormat::OneAtATime {
                 lane,
                 order: (0..self.0.len()).map(number).collect(),

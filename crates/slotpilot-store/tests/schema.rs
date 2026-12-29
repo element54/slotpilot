@@ -861,6 +861,7 @@ fn schema_and_parser_agree_on_race_profiles() {
             json!({"format": "simultaneous", "lane": null}),
         ),
         set(&base, "qualifying", json!({"lane": null})),
+        set(&base, "qualifying", json!({"format": "every_lane"})),
         set(&base, "qualifying", one_at_a_time.clone()),
         set(
             &set(&base, "qualifying", one_at_a_time),
@@ -936,6 +937,11 @@ fn schema_and_parser_agree_on_race_profiles() {
             &base,
             "qualifying",
             json!({"format": "simultaneous", "lane": 1}),
+        ),
+        set(
+            &base,
+            "qualifying",
+            json!({"format": "every_lane", "lane": 1}),
         ),
         set(&base, "qualifying", json!({"lane": 1})),
         set(&base, "qualifying", json!({"format": "relay"})),
@@ -1617,6 +1623,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         length: Some(ResultLength::Time { duration_s: 300.0 }),
         entries: vec![
             ResultEntry {
+                runs: Vec::new(),
                 reaction_s: Some(0.312),
                 start_gap_s: Some(2.5),
                 metre_lap: Some(47),
@@ -1658,6 +1665,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 lap_drivers: Vec::new(),
             },
             ResultEntry {
+                runs: Vec::new(),
                 reaction_s: None,
                 start_gap_s: None,
                 metre_lap: None,
@@ -1693,6 +1701,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
         ],
         events: vec![
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::DrivingShareShort,
@@ -1713,6 +1722,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Chaos,
@@ -1736,6 +1746,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Countdown,
@@ -1759,6 +1770,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 }),
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Pass,
@@ -1779,6 +1791,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Finished,
@@ -1799,6 +1812,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Refuel,
@@ -1819,6 +1833,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Pass,
@@ -1839,6 +1854,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::LaneGreen,
@@ -1859,6 +1875,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 by: None,
             },
             ResultEvent {
+                run: None,
                 lanes: Vec::new(),
                 tires: None,
                 kind: ResultEventKind::Reaction,
@@ -2134,6 +2151,7 @@ fn penalised_sample() -> slotpilot_store::RaceResult {
     let mut result = result_sample();
     let first = &result.entries[0];
     let target = PenaltyTarget {
+        run: None,
         lane: first.lane,
         driver: first.driver.as_ref().map(|driver| driver.id),
     };
@@ -2176,6 +2194,7 @@ fn a_struck_best_lap_without_lap_times_matches_the_schema() {
     (entry.laps, entry.untimed_laps) = (5, 5);
     entry.best_lap_s = Some(4.0);
     let target = PenaltyTarget {
+        run: None,
         lane: entry.lane,
         driver: entry.driver.as_ref().map(|driver| driver.id),
     };
@@ -2213,6 +2232,7 @@ fn corrected_sample() -> slotpilot_store::RaceResult {
     .enumerate()
     {
         result.corrections.push(ResultCorrection {
+            run: None,
             id,
             lane: first.lane,
             driver: first.driver.clone(),
@@ -2232,6 +2252,31 @@ fn corrected_sample() -> slotpilot_store::RaceResult {
     });
     result.events.push(event);
     result
+}
+
+#[test]
+fn the_result_of_a_qualifying_of_several_runs_matches_the_schema() {
+    let mut result = corrected_sample();
+    result.kind = slotpilot_store::ResultKind::Qualifying;
+    result.entries[0].runs = vec![slotpilot_store::ResultRun {
+        run: 2,
+        lane: 2,
+        laps: result.entries[0].lap_times_s.len(),
+        timed_laps: result.entries[0].timed_laps.len(),
+    }];
+    for correction in &mut result.corrections {
+        correction.run = Some(2);
+    }
+    for event in &mut result.events {
+        event.run = Some(2);
+    }
+    let value: Value = serde_json::from_str(&result.to_json()).unwrap();
+    assert_eq!(value["events"][0]["run"], json!(2));
+    assert!(validator(RESULT_SCHEMA).is_valid(&value), "{value:#}");
+    assert_eq!(
+        serde_json::from_value::<slotpilot_store::RaceResult>(value).unwrap(),
+        result
+    );
 }
 
 #[test]
@@ -2264,6 +2309,8 @@ fn results_with_corrections_match_the_schema() {
         ),
         set(&value, "corrections/2/correction/time_ms", json!(4.25)),
         set(&value, "corrections/3/correction/kind", json!("set_laps")),
+        set(&value, "corrections/0/run", json!(0.5)),
+        set(&value, "entries/0/runs", json!([{"run": 1, "lane": 2}])),
         without(&value, "entries/0/timed_laps/0/end_s"),
         set(&value, "entries/0/timed_laps/0/lap", json!(1)),
     ] {
@@ -3318,7 +3365,7 @@ fn the_schemas_state_the_parsers_most_lanes() {
     let result: Value = serde_json::from_str(RESULT_SCHEMA).unwrap();
     let mut maxima = Vec::new();
     lane_maxima(&result, &mut maxima);
-    assert_eq!(maxima.len(), 4);
+    assert_eq!(maxima.len(), 5);
     assert!(
         maxima.iter().all(|&most| most == MAX_LANES as u64),
         "{maxima:?}"

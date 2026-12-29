@@ -202,7 +202,7 @@ impl Session {
                     },
                 },
                 lane: match profile.qualifying.style {
-                    QualifyingStyle::Simultaneous => None,
+                    QualifyingStyle::Simultaneous | QualifyingStyle::EveryLane => None,
                     QualifyingStyle::OneAtATime { lane } => Some(lane),
                 },
                 run: match &self.heat {

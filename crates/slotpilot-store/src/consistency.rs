@@ -120,10 +120,14 @@ impl RaceResult {
     /// timed; `None` where it cannot be told.
     fn lap_ends(&self, index: usize) -> Option<Vec<f64>> {
         let entry = &self.entries[index];
+        if !entry.runs.is_empty() {
+            // Each run has a clock of its own.
+            return None;
+        }
         let ends: Vec<f64> = match self.kind {
             ResultKind::Race | ResultKind::Heat if !entry.timed_laps.is_empty() => self
-                .book(index)
-                .apply(0, &self.raw_laps(index))
+                .book(index, None)
+                .apply(0, &self.raw_laps(index, None))
                 .iter()
                 .map(|lap| seconds(lap.end.since_origin()))
                 .collect(),
@@ -370,6 +374,7 @@ mod tests {
         result
             .correct(
                 crate::results::PenaltyTarget {
+                    run: None,
                     lane: Some(1),
                     driver: Some(7),
                 },
@@ -425,6 +430,7 @@ mod tests {
         result
             .give_penalty(
                 crate::results::PenaltyTarget {
+                    run: None,
                     lane: Some(1),
                     driver: Some(7),
                 },

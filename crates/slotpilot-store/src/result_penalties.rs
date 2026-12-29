@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::results::{
     RaceResult, ResultDriver, ResultEntry, ResultEvent, ResultEventKind, ResultKind, ResultRanking,
+    Stint,
 };
 
 /// What a penalty takes; times in milliseconds.
@@ -95,6 +96,10 @@ pub struct ResultPenalty {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub source: PenaltySource,
+    /// The run of a qualifying of several it is for, counting from 1; its
+    /// `lane` is then the lane of that run. Missing in any other run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<usize>,
 }
 
 /// The entry of a result a penalty is for: its lane and driver.
@@ -103,6 +108,9 @@ pub struct PenaltyTarget {
     /// Counting from 1; `None` in the overall result of a race in heats.
     pub lane: Option<usize>,
     pub driver: Option<i64>,
+    /// Which of its runs, counting from 1, in a qualifying of several;
+    /// `None`: the last it drove in.
+    pub run: Option<usize>,
 }
 
 impl PenaltyTarget {
@@ -153,16 +161,22 @@ impl RaceResult {
         let index = self
             .entry_of(target)
             .ok_or(ResultPenaltyError::UnknownEntry)?;
+        let stint = self
+            .stint_of(index, target)
+            .ok_or(ResultPenaltyError::UnknownEntry)?;
         let entry = &self.entries[index];
-        let id = self.penalties.len();
+        let id = self.penalties.iter().map(|p| p.id + 1).max().unwrap_or(0);
         let status = match penalty {
             ResultPenaltyKind::StopAndGo { .. } => ResultPenaltyStatus::Replaced,
             _ => ResultPenaltyStatus::Active,
         };
-        let lap = self.gross_laps(index);
+        let lap = match stint.run {
+            Some(_) => stint.laps.len(),
+            None => self.gross_laps(index),
+        };
         self.penalties.push(ResultPenalty {
             id,
-            lane: entry.lane,
+            lane: stint.lane,
             driver: entry.driver.clone(),
             penalty,
             status,
@@ -170,9 +184,10 @@ impl RaceResult {
             at_s: None,
             name,
             source: PenaltySource::RaceControl,
+            run: stint.run,
         });
         self.add_time(index, effect_time(penalty, status));
-        self.log_after(ResultEventKind::Penalty, index, Some(id), None);
+        self.log_after(ResultEventKind::Penalty, index, &stint, Some(id), None);
         self.classify(index);
         Ok(id)
     }
@@ -180,22 +195,19 @@ impl RaceResult {
     /// Takes the penalty `id` back after the run and classifies the result
     /// again.
     pub fn revoke_penalty(&mut self, id: usize) -> Result<(), ResultPenaltyError> {
-        let record = self
-            .penalties
-            .get(id)
-            .ok_or(ResultPenaltyError::UnknownPenalty)?;
+        let at = self.penalties.iter().position(|p| p.id == id);
+        let at = at.ok_or(ResultPenaltyError::UnknownPenalty)?;
+        let record = &self.penalties[at];
         if record.status == ResultPenaltyStatus::Revoked {
             return Err(ResultPenaltyError::Revoked);
         }
         let time = effect_time(record.penalty, record.status);
-        let index = self
-            .entries
-            .iter()
-            .position(|entry| entry.lane == record.lane && entry.driver == record.driver);
-        self.penalties[id].status = ResultPenaltyStatus::Revoked;
-        if let Some(index) = index {
+        let found = self.meant(record.run, record.lane, record.driver.as_ref());
+        self.penalties[at].status = ResultPenaltyStatus::Revoked;
+        if let Some((index, stint)) = found {
             self.add_time(index, -time);
-            self.log_after(ResultEventKind::PenaltyRevoked, index, Some(id), None);
+            let kind = ResultEventKind::PenaltyRevoked;
+            self.log_after(kind, index, &stint, Some(id), None);
             self.classify(index);
         }
         Ok(())
@@ -213,19 +225,20 @@ impl RaceResult {
     }
 
     /// An event after the run about a penalty or a correction, at the
-    /// race clock the run ended with.
+    /// race clock the run (that of `stint`) ended with.
     pub(crate) fn log_after(
         &mut self,
         kind: ResultEventKind,
         index: usize,
+        stint: &Stint,
         penalty: Option<usize>,
         correction: Option<usize>,
     ) {
         let lap = self.gross_laps(index);
-        let entry = &self.entries[index];
         let at_s = self
             .events
             .iter()
+            .filter(|event| event.run == stint.run)
             .map(|event| event.at_s)
             .fold(0.0, f64::max);
         self.events.push(ResultEvent {
@@ -234,7 +247,7 @@ impl RaceResult {
             kind,
             at_s,
             lap,
-            lane: entry.lane,
+            lane: stint.lane,
             time_s: None,
             duration_s: None,
             position: None,
@@ -247,6 +260,7 @@ impl RaceResult {
             driver: None,
             device: None,
             by: None,
+            run: stint.run,
         });
     }
 
@@ -256,30 +270,32 @@ impl RaceResult {
     pub(crate) fn classify(&mut self, index: usize) {
         let kind = self.kind;
         let gross = self.gross_laps(index);
-        let (laps, disqualified) = {
-            let entry = &self.entries[index];
+        let stints = self.entries[index].stints();
+        let mut struck = vec![0; stints.len()];
+        let mut disqualified = false;
+        for (stint, laps) in stints.iter().zip(&mut struck) {
             let mine = self.penalties.iter().filter(|penalty| {
-                penalty.lane == entry.lane
-                    && penalty.driver == entry.driver
+                penalty.run == stint.run
+                    && self.is_for(index, stint.run, penalty.lane, penalty.driver.as_ref())
                     && penalty.status == ResultPenaltyStatus::Active
             });
-            let mut laps = 0;
-            let mut disqualified = false;
             for penalty in mine {
                 match penalty.penalty {
                     ResultPenaltyKind::Laps { laps: more } => {
-                        laps = usize::saturating_add(laps, more)
+                        *laps = usize::saturating_add(*laps, more)
                     }
                     ResultPenaltyKind::Disqualified {} => disqualified = true,
                     _ => {}
                 }
             }
-            (laps, disqualified)
-        };
+        }
+        let laps = struck.iter().copied().fold(0, usize::saturating_add);
         let entry = &mut self.entries[index];
         entry.laps_deducted = laps;
         entry.disqualified = disqualified;
-        if kind == ResultKind::Qualifying {
+        if !entry.runs.is_empty() {
+            entry.set_best_of_runs(&struck);
+        } else if kind == ResultKind::Qualifying {
             entry.set_best_lap(entry.best_beyond_laps(), laps);
         } else if kind != ResultKind::Meeting {
             entry.laps = gross.saturating_sub(laps);
@@ -386,9 +402,59 @@ impl RaceResult {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, entry)| target.matches(entry.lane, entry.driver.as_ref()))
+            .filter(|(_, entry)| {
+                // Whoever drove in several runs is told by who they are:
+                // their lane is only that of the best lap.
+                let driver = entry.driver.as_ref();
+                let lane = match (driver, &entry.runs[..]) {
+                    (Some(_), [_, ..]) => target.lane,
+                    _ => entry.lane,
+                };
+                let runs = &mut entry.runs.iter();
+                target.matches(lane, driver)
+                    && target.run.is_none_or(|run| runs.any(|r| r.run == run))
+            })
             .map(|(index, _)| index);
         found.next().filter(|_| found.next().is_none())
+    }
+
+    /// The laps of entry `index` that `target` means: those of its run, or
+    /// of the last run of the entry; all, unless the qualifying had
+    /// several.
+    pub(crate) fn stint_of(&self, index: usize, target: PenaltyTarget) -> Option<Stint> {
+        let mut stints = self.entries[index].stints().into_iter();
+        match target.run {
+            Some(run) => stints.find(|stint| stint.run == Some(run)),
+            None => stints.next_back(),
+        }
+    }
+
+    /// Whether a penalty or correction of `driver` on `lane` in run `run`
+    /// is for entry `index`.
+    pub(crate) fn is_for(
+        &self,
+        index: usize,
+        run: Option<usize>,
+        lane: Option<usize>,
+        driver: Option<&ResultDriver>,
+    ) -> bool {
+        let entry = &self.entries[index];
+        let mut stints = entry.stints().into_iter();
+        entry.driver.as_ref() == driver && stints.any(|s| (s.run, s.lane) == (run, lane))
+    }
+
+    /// The entry, with its laps, that a penalty or correction of `driver`
+    /// on `lane` in run `run` is for.
+    pub(crate) fn meant(
+        &self,
+        run: Option<usize>,
+        lane: Option<usize>,
+        driver: Option<&ResultDriver>,
+    ) -> Option<(usize, Stint)> {
+        let mut entries = 0..self.entries.len();
+        let index = entries.find(|&index| self.is_for(index, run, lane, driver))?;
+        let mut stints = self.entries[index].stints().into_iter();
+        Some((index, stints.find(|stint| stint.run == run)?))
     }
 
     /// Entry `index`'s laps before any were taken off by penalties: in
@@ -451,11 +517,13 @@ mod tests {
 
     /// The sample's second entry: lane 1, no driver.
     const SECOND: PenaltyTarget = PenaltyTarget {
+        run: None,
         lane: Some(1),
         driver: None,
     };
     /// The sample's winner: lane 2, driver 7.
     const WINNER: PenaltyTarget = PenaltyTarget {
+        run: None,
         lane: Some(2),
         driver: Some(7),
     };
@@ -608,6 +676,7 @@ mod tests {
     fn revoking_a_penalty_of_the_run_takes_its_time_back() {
         let mut result = sample();
         result.penalties.push(ResultPenalty {
+            run: None,
             id: 0,
             lane: Some(1),
             driver: None,
@@ -650,6 +719,7 @@ mod tests {
     fn practice_and_unknown_entries_take_no_penalties() {
         let mut result = sample();
         let unknown = PenaltyTarget {
+            run: None,
             lane: Some(2),
             driver: None,
         };

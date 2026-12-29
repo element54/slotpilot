@@ -10277,6 +10277,14 @@
           "penalty": {
             "$ref": "#/components/schemas/ResultPenaltyKind",
             "description": "What it takes: a time above 0, laps above 0, a stop-and-go with a\nreplacement time above 0 (times in milliseconds), or\ndisqualification."
+          },
+          "run": {
+            "description": "Which of the entry's runs, counting from 1, in a qualifying of\nseveral; missing: the last. Laps are struck within it.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13624,6 +13632,14 @@
           "lane": {
             "description": "The entry: its lane (from 1) and driver.",
             "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "run": {
+            "description": "Which of the entry's runs, counting from 1, in a qualifying of\nseveral; missing: the last. Laps count within it.",
+            "minimum": 1,
             "type": [
               "integer",
               "null"
@@ -17058,7 +17074,7 @@
           },
           "qualifying": {
             "additionalProperties": false,
-            "description": "Optional. Default: 2 minutes, everyone at once.",
+            "description": "Optional. Default: 2 minutes, everyone once.",
             "else": {
               "properties": {
                 "lane": {
@@ -17078,9 +17094,10 @@
             },
             "properties": {
               "format": {
-                "description": "simultaneous: everyone at once, each on their own lane. one_at_a_time: one after another, all on `lane`. Default: simultaneous.",
+                "description": "simultaneous: everyone once, each on their own lane, in groups if there are more drivers than lanes. every_lane: in groups, everyone once on every lane; the best lap of all counts. one_at_a_time: one after another, all on `lane`. Default: simultaneous.",
                 "enum": [
                   "simultaneous",
+                  "every_lane",
                   "one_at_a_time"
                 ]
               },
@@ -18094,7 +18111,7 @@
             ]
           },
           "id": {
-            "description": "Counting from 0 in the order made; events refer to it.",
+            "description": "Counting from 0 in the order made, without those of a qualifying run thrown away; events refer to it.",
             "minimum": 0,
             "type": "integer"
           },
@@ -18110,6 +18127,11 @@
           "revoked": {
             "description": "Taken back: it has no effect.",
             "type": "boolean"
+          },
+          "run": {
+            "description": "The run of a qualifying of several it is for, counting from 1; lane is the lane of that run, and laps count in it. Missing in any other run.",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -18472,6 +18494,44 @@
             "$ref": "#/components/schemas/RaceResultSeconds",
             "description": "The reaction time of the start: from the green (in a pursuit race the lane's own green) to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept."
           },
+          "runs": {
+            "description": "In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. Missing in any other run and in results saved before.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "lane": {
+                  "description": "The lane driven on, counting from 1.",
+                  "maximum": 16,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "laps": {
+                  "description": "How many of lap_times_s are of it.",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "run": {
+                  "description": "Which run (group), counting from 1 in driving order.",
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "timed_laps": {
+                  "description": "How many of timed_laps are of it.",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "run",
+                "lane",
+                "laps",
+                "timed_laps"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "scale": {
             "description": "The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown.",
             "maximum": 1000,
@@ -18804,6 +18864,11 @@
               "null"
             ]
           },
+          "run": {
+            "description": "The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own. Missing in any other run and in results saved before.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "sector": {
             "description": "Only for sector: the timing point the car passed, counting from 1 in the direction of travel, start/finish not among them. For sector_time: the sector timed, sector n ending at timing point n and the last at start/finish.",
             "minimum": 1,
@@ -18886,7 +18951,7 @@
             ]
           },
           "id": {
-            "description": "Counting from 0 in the order given; events refer to it.",
+            "description": "Counting from 0 in the order given, without those of a qualifying run thrown away; events refer to it.",
             "minimum": 0,
             "type": "integer"
           },
@@ -18972,6 +19037,11 @@
               }
             ],
             "type": "object"
+          },
+          "run": {
+            "description": "The run of a qualifying of several it is for, counting from 1; lane is the lane of that run. Missing in any other run.",
+            "minimum": 1,
+            "type": "integer"
           },
           "source": {
             "description": "race_control, or the race profile for a false_start, for pressing the lane's chaos button (chaos), or for a pit stop beyond the most allowed or one missing of those required (pit_stops).",
@@ -19511,7 +19581,7 @@
         "type": "object"
       },
       "ResultCorrectionKind": {
-        "description": "What a correction did. Laps count from 1, as the corrected laps stood\nwhen it was made; times in milliseconds.",
+        "description": "What a correction did. Laps count from 1, as the corrected laps stood\nwhen it was made (in a qualifying of several runs those of its run);\ntimes in milliseconds.",
         "oneOf": [
           {
             "description": "The lap held a pass the sensor missed: it became two laps of half\nits time each.",

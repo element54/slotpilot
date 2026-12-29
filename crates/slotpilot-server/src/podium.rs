@@ -111,6 +111,7 @@ mod tests {
 
     fn entry(position: usize, lane: Option<usize>, driver: Option<i64>) -> ResultEntry {
         ResultEntry {
+            runs: Vec::new(),
             reaction_s: None,
             start_gap_s: None,
             metre_lap: None,
