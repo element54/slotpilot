@@ -818,6 +818,8 @@ The event log records what happened in a run, for the log page, the analysis and
 - in a pursuit race each lane's own green (`lane_green`, see [Pursuit races](#the-pursuit-start-in-the-session));
 - penalties and corrections (with their ids), driver changes and breaches of the change rules, pit stops, sector times and speeds, tires and rain, knock-outs, track records and sensor bounce, each described in its section.
 
+The lap of an entry is that of who it is about. `Moment` has the laps twice, as in a qualifying one at a time the track lane does not say who that is: `laps` by track lane (who drives there, or drove there last), for passes, sectors and the like, and `row_laps` by standings row, for penalties, corrections and announced events.
+
 Some entries name their device:
 
 - lost, interrupted and restored connections;

@@ -5,6 +5,7 @@ use std::time::Duration;
 use crate::correction::{
     Correction, CorrectionBook, CorrectionError, CorrectionId, CorrectionRecord, TimedLap,
 };
+use crate::heats::Seat;
 use crate::lap::Rejection;
 use crate::penalty::{Penalty, PenaltyBook, PenaltyError, PenaltyId, PenaltyRecord};
 use crate::race::{
@@ -182,6 +183,8 @@ pub struct Qualifying {
     /// The run under way, or the next to start.
     next_run: usize,
     current: Option<Run>,
+    /// The run begun last, under way or driven.
+    latest_run: Option<usize>,
     /// The race clock at the end of the run that ended last.
     last_run_time: Duration,
     /// Race control ended the whole qualifying.
@@ -244,6 +247,7 @@ impl Qualifying {
             runs,
             next_run: 0,
             current: None,
+            latest_run: None,
             last_run_time: Duration::ZERO,
             ended: false,
             penalties: PenaltyBook::default(),
@@ -284,6 +288,26 @@ impl Qualifying {
             .iter()
             .map(|&i| self.entries[i].participant)
             .collect()
+    }
+
+    /// The run under way, else the one driven last; `None` before the first.
+    /// Runs count from 0 in driving order.
+    pub fn latest_run(&self) -> Option<usize> {
+        self.latest_run
+    }
+
+    /// Who drives on which track lane in run `run`; nobody in one the
+    /// qualifying does not have.
+    pub fn seats(&self, run: usize) -> Vec<Seat> {
+        self.runs.get(run).map_or_else(Vec::new, |entries| {
+            entries
+                .iter()
+                .map(|&i| Seat {
+                    lane: self.entries[i].lane,
+                    participant: self.entries[i].participant,
+                })
+                .collect()
+        })
     }
 
     /// Who drives on `lane` (counting from 0) in the run under way; `None`
@@ -347,6 +371,7 @@ impl Qualifying {
             tires: None,
             rain: None,
         };
+        self.latest_run = Some(self.next_run);
         self.current = Some(Run {
             entries,
             race: Race::start(track, rules, at),
@@ -818,6 +843,28 @@ mod tests {
         q.end_run(t(1_000)).unwrap();
         q.start_run(t(2_000)).unwrap();
         assert_eq!(q.participant_on(1), Some(B));
+    }
+
+    #[test]
+    fn tells_who_drives_where_in_each_run_and_which_was_the_latest() {
+        let seat = |lane, participant| Seat { lane, participant };
+        let q = simultaneous(QualifyingLength::Laps(3), &[Some(A), None, Some(B)]);
+        assert_eq!(q.seats(0), [seat(0, A), seat(2, B)]);
+        assert_eq!(q.seats(1), []);
+
+        let mut q = one_at_a_time(QualifyingLength::Laps(1), &[A, B, C]);
+        assert_eq!(
+            (q.seats(0), q.seats(1)),
+            (vec![seat(1, A)], vec![seat(1, B)])
+        );
+        assert_eq!(q.latest_run(), None);
+        q.start_run(START).unwrap();
+        assert_eq!(q.latest_run(), Some(0));
+        q.record(1, t(4_000));
+        assert_eq!(q.latest_run(), Some(0), "between the runs the one driven");
+        q.start_run(t(10_000)).unwrap();
+        q.end(t(12_000)).unwrap();
+        assert_eq!(q.latest_run(), Some(1), "over before the last run");
     }
 
     /// Who has finished, in the given order of the participants.

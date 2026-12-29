@@ -27,8 +27,9 @@ impl Session {
             };
             if self.run.is_some() {
                 let moment = self.moment(now);
+                let on = (view.row, view.lane);
                 self.log
-                    .penalty(kind, view.lane, view.record.id.0, view.heat, &moment);
+                    .penalty(kind, on, view.record.id.0, view.heat, &moment);
             }
             if status == PenaltyStatus::Served {
                 self.announcements
@@ -170,14 +171,14 @@ impl Session {
             },
         );
         self.concerns_penalty(heat, id);
-        let lane = self.penalty_lane(heat, id);
+        let on = self.penalty_place(heat, id);
         if self.run.is_some() {
             let moment = self.moment_in(heat, at);
             self.log
-                .penalty(ResultEventKind::Penalty, lane, id.0, heat, &moment);
+                .penalty(ResultEventKind::Penalty, on, id.0, heat, &moment);
         }
         self.say_now(AnnouncementDto::Penalty {
-            lane,
+            lane: on.1,
             penalty: penalty_dto(penalty),
         });
         self.save_again(heat);
@@ -186,12 +187,13 @@ impl Session {
         Ok(())
     }
 
-    /// The track lane of penalty `id` (of heat `heat`).
-    fn penalty_lane(&self, heat: Option<usize>, id: PenaltyId) -> usize {
+    /// The standings row and the track lane of penalty `id` (of heat
+    /// `heat`).
+    fn penalty_place(&self, heat: Option<usize>, id: PenaltyId) -> (usize, usize) {
         self.penalty_views()
             .into_iter()
             .find(|view| view.heat == heat && view.record.id == id)
-            .map_or(0, |view| view.lane)
+            .map_or((0, 0), |view| (view.row, view.lane))
     }
 
     /// Takes penalty `id` (of heat `heat` in a race in heats) back. For
@@ -229,11 +231,11 @@ impl Session {
         self.penalty_seen
             .insert((heat, id.0), PenaltyStatus::Revoked);
         self.concerns_penalty(heat, id);
-        let lane = self.penalty_lane(heat, id);
+        let on = self.penalty_place(heat, id);
         if self.run.is_some() {
             let moment = self.moment_in(heat, at);
             self.log
-                .penalty(ResultEventKind::PenaltyRevoked, lane, id.0, heat, &moment);
+                .penalty(ResultEventKind::PenaltyRevoked, on, id.0, heat, &moment);
         }
         self.save_again(heat);
         self.observe(at);
@@ -405,13 +407,13 @@ impl Session {
         if self.run.is_none() {
             return;
         }
-        let lane = self
+        let on = self
             .correction_views()
             .into_iter()
             .find(|view| view.heat == heat && view.record.id == id)
-            .map_or(0, |view| view.lane);
+            .map_or((0, 0), |view| (view.row, view.lane));
         let moment = self.moment_in(heat, at);
-        self.log.correction(kind, lane, id.0, heat, &moment);
+        self.log.correction(kind, on, id.0, heat, &moment);
     }
 
     /// Gives the penalties the race profile holds for the run that just

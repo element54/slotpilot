@@ -38,8 +38,12 @@ pub struct Moment {
     pub elapsed_ms: u64,
     /// The heat of a race in heats it belongs to, by index.
     pub heat: Option<usize>,
-    /// Laps so far, by track lane counting from 0.
+    /// Laps so far of who drives on each track lane counting from 0, or
+    /// drove there last while nobody does.
     pub laps: Vec<usize>,
+    /// Laps so far, by standings row: the track lane, in qualifying the
+    /// participant, who may drive on another lane or not at all right now.
+    pub row_laps: Vec<usize>,
     /// The tank of each track lane in percent; `None` without fuel.
     pub fuel: Vec<Option<u8>>,
     /// Penalty time so far in milliseconds, by track lane.
@@ -59,6 +63,7 @@ impl Moment {
             elapsed_ms: 0,
             heat: None,
             laps: Vec::new(),
+            row_laps: Vec::new(),
             fuel: Vec::new(),
             penalties: Vec::new(),
             pending: true,
@@ -68,6 +73,10 @@ impl Moment {
 
     fn laps_of(&self, lane: usize) -> usize {
         self.laps.get(lane).copied().unwrap_or(0)
+    }
+
+    fn laps_of_row(&self, row: usize) -> usize {
+        self.row_laps.get(row).copied().unwrap_or(0)
     }
 
     /// The lap the leader is driving.
@@ -279,13 +288,14 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
-    /// `kind` happened to penalty `id` of the driver on `lane` (a track
-    /// lane) at `moment`: given, taken back, served or replaced. `heat`,
-    /// if given, is the heat it belongs to, also one driven before.
+    /// `kind` happened to penalty `id` of the driver of standings row `row`
+    /// on track lane `lane` at `moment`: given, taken back, served or
+    /// replaced. `heat`, if given, is the heat it belongs to, also one
+    /// driven before.
     pub fn penalty(
         &mut self,
         kind: ResultEventKind,
-        lane: usize,
+        (row, lane): (usize, usize),
         id: usize,
         heat: Option<usize>,
         moment: &Moment,
@@ -293,7 +303,7 @@ impl RunLog {
         let event = ResultEvent {
             lane: Some(lane + 1),
             penalty: Some(id),
-            ..Self::event(kind, moment, moment.laps_of(lane) + 1)
+            ..Self::event(kind, moment, moment.laps_of_row(row) + 1)
         };
         self.push(moment, false, event);
         if let (Some(heat), Some(entry)) = (heat, self.entries.last_mut()) {
@@ -311,12 +321,12 @@ impl RunLog {
         });
     }
 
-    /// Race control made or took back (`kind`) correction `id` of `lane`
-    /// (in heat `heat`) at `moment`.
+    /// Race control made or took back (`kind`) correction `id` of standings
+    /// row `row` on track lane `lane` (in heat `heat`) at `moment`.
     pub fn correction(
         &mut self,
         kind: ResultEventKind,
-        lane: usize,
+        (row, lane): (usize, usize),
         id: usize,
         heat: Option<usize>,
         moment: &Moment,
@@ -324,7 +334,7 @@ impl RunLog {
         let event = ResultEvent {
             lane: Some(lane + 1),
             correction: Some(id),
-            ..Self::event(kind, moment, moment.laps_of(lane))
+            ..Self::event(kind, moment, moment.laps_of_row(row))
         };
         self.push(moment, false, event);
         if let (Some(heat), Some(entry)) = (heat, self.entries.last_mut()) {
@@ -344,7 +354,8 @@ impl RunLog {
     }
 
     /// A race event was announced at `moment`; `device` of the track
-    /// profile caused it if given: a chaos input or a lost connection.
+    /// profile caused it if given: a chaos input or a lost connection. The
+    /// lane of an event is a standings row.
     pub fn announced(
         &mut self,
         event: &AnnouncementDto,
@@ -389,22 +400,22 @@ impl RunLog {
                 }
             }
             AnnouncementDto::TimeUp => Self::event(kind, moment, moment.lap_under_way()),
-            AnnouncementDto::FinalLap { lane } => lane_event(lane, moment.laps_of(lane) + 1),
+            AnnouncementDto::FinalLap { lane } => lane_event(lane, moment.laps_of_row(lane) + 1),
             AnnouncementDto::PersonalBest { lane, time_ms }
             | AnnouncementDto::FastestLap { lane, time_ms }
             | AnnouncementDto::TrackRecord { lane, time_ms } => ResultEvent {
                 time_s: Some(millis_to_seconds(time_ms)),
-                ..lane_event(lane, moment.laps_of(lane))
+                ..lane_event(lane, moment.laps_of_row(lane))
             },
             AnnouncementDto::TopSpeed {
                 lane, speed_mm_s, ..
             } => ResultEvent {
                 speed_m_s: Some(f64::from(speed_mm_s) / 1_000.0),
-                ..lane_event(lane, moment.laps_of(lane) + 1)
+                ..lane_event(lane, moment.laps_of_row(lane) + 1)
             },
             AnnouncementDto::Finished { lane, position } => ResultEvent {
                 position: Some(position),
-                ..lane_event(lane, moment.laps_of(lane))
+                ..lane_event(lane, moment.laps_of_row(lane))
             },
             AnnouncementDto::LeadChange { lane }
             | AnnouncementDto::FuelLow { lane, .. }
@@ -412,14 +423,14 @@ impl RunLog {
             | AnnouncementDto::TiresLow { lane, .. }
             | AnnouncementDto::TiresWorn { lane }
             | AnnouncementDto::KnockoutWarning { lane }
-            | AnnouncementDto::KnockedOut { lane } => lane_event(lane, moment.laps_of(lane)),
+            | AnnouncementDto::KnockedOut { lane } => lane_event(lane, moment.laps_of_row(lane)),
             AnnouncementDto::TiresChanged { lane, rain } => ResultEvent {
                 tires: Some(if rain {
                     TireKind::Rain
                 } else {
                     TireKind::Slick
                 }),
-                ..lane_event(lane, moment.laps_of(lane))
+                ..lane_event(lane, moment.laps_of_row(lane))
             },
             AnnouncementDto::RainComing { in_ms } | AnnouncementDto::RainEnding { in_ms } => {
                 let rain = matches!(event, AnnouncementDto::RainComing { .. });
@@ -548,7 +559,7 @@ impl RunLog {
         let event = ResultEvent {
             lane: Some(lane + 1),
             time_s: Some(seconds(time)),
-            ..Self::event(ResultEventKind::Reaction, moment, moment.laps_of(lane))
+            ..Self::event(ResultEventKind::Reaction, moment, moment.laps_of_row(lane))
         };
         self.push(moment, false, event);
     }
@@ -686,6 +697,7 @@ mod tests {
             elapsed_ms: at_ms,
             heat: None,
             laps: laps.to_vec(),
+            row_laps: laps.to_vec(),
             fuel: Vec::new(),
             penalties: Vec::new(),
             pending: false,
@@ -994,6 +1006,7 @@ mod tests {
             elapsed_ms: 0,
             heat: Some(2),
             laps: vec![0, 0],
+            row_laps: vec![0, 0],
             fuel: Vec::new(),
             penalties: Vec::new(),
             pending: false,

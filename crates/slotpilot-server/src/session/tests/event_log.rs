@@ -222,6 +222,67 @@ fn the_pass_that_ends_a_qualifying_run_is_logged_at_the_time_of_its_race_clock()
     }
 }
 
+/// A qualifying one at a time on lane 0 is logged by the laps of who
+/// drives there, not of the driver the lane is assigned to.
+#[test]
+fn the_laps_logged_in_a_qualifying_one_at_a_time_are_of_who_drives() {
+    use ResultEventKind as K;
+    let mut setup = qualifying(
+        QualifyingLength::Laps(3),
+        QualifyingStyle::OneAtATime { lane: 0 },
+    );
+    let mut journal = Vec::new();
+    setup.command_at(0, Command::Start).unwrap();
+    for at in [4_000, 8_000, 12_000] {
+        setup.pass(0, at);
+    }
+    // The run is over; the second one's times are apart from the first's.
+    setup.command_at(20_000, Command::Start).unwrap();
+    setup.pass(0, 34_000);
+    setup.pass(1, 34_500);
+    setup.command_at(35_000, Command::Pause).unwrap();
+    setup.command_at(36_000, Command::Resume).unwrap();
+    // To the driver who has driven, and to the one driving.
+    give(&mut setup, 37_000, 0, PenaltyDto::Laps { laps: 1 });
+    give(&mut setup, 38_000, 1, PenaltyDto::Laps { laps: 1 });
+    correct(&mut setup, 39_000, 0, CorrectionDto::AdjustLaps { laps: 1 });
+    setup.pass(0, 40_000);
+    let laps = |session: &Session| -> Vec<_> {
+        let events = session.log.events(None);
+        let wanted = events
+            .iter()
+            .filter(|e| !matches!(e.kind, K::PowerOn | K::PowerOff | K::FastestLap));
+        wanted.map(|e| (e.kind, e.at_s, e.lap)).collect()
+    };
+    let expected = [
+        (K::Start, 0.0, 1),
+        (K::Start, 0.0, 1),
+        (K::Pass, 4.0, 1),
+        (K::Pass, 8.0, 2),
+        (K::Pass, 12.0, 3),
+        (K::Pass, 14.0, 1),
+        // On a lane nobody drives on.
+        (K::Pass, 14.5, 0),
+        (K::Pause, 15.0, 2),
+        (K::Resume, 16.0, 2),
+        (K::Penalty, 17.0, 4),
+        (K::Penalty, 18.0, 2),
+        (K::Correction, 19.0, 4),
+        (K::Pass, 20.0, 2),
+    ];
+    assert_eq!(laps(&setup.session), expected);
+
+    // The same again from the journal.
+    journal_of(&mut setup, &mut journal);
+    let mut again = qualifying(
+        QualifyingLength::Laps(3),
+        QualifyingStyle::OneAtATime { lane: 0 },
+    );
+    again.session.offer_recovery(journal, Some(40_000));
+    again.session.recover().unwrap();
+    assert_eq!(laps(&again.session)[..expected.len()], expected);
+}
+
 #[test]
 fn penalties_and_corrections_after_a_heat_are_logged_at_its_end() {
     let mut setup = heats_with_clock(RaceClockOnPause::Runs);
