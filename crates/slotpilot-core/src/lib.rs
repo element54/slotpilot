@@ -63,7 +63,7 @@ pub use practice::{Practice, PracticeEnd, PracticeRanking, PracticeRules, Practi
 pub use practice_announce::PracticeAnnouncer;
 pub use pursuit::{PursuitOrder, PursuitRules};
 pub use qualifying::{
-    ParticipantId, Qualifying, QualifyingControlError, QualifyingFormat, QualifyingLength,
+    Drive, ParticipantId, Qualifying, QualifyingControlError, QualifyingFormat, QualifyingLength,
     QualifyingPass, QualifyingRejection, QualifyingRules, QualifyingSetupError, QualifyingStanding,
     QualifyingState,
 };

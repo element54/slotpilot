@@ -380,13 +380,14 @@ pub(super) fn mode(mode: RaceMode) -> Mode {
 }
 
 /// A qualifying's event for the browsers. Participants are named by their
-/// row of the qualifying standings.
+/// row of the qualifying standings. `None` for an event the browsers are
+/// not told of.
 pub(super) fn qualifying_announcement_dto(
     event: QualifyingAnnouncement,
     qualifiers: &Qualifiers,
-) -> AnnouncementDto {
+) -> Option<AnnouncementDto> {
     let lane = |participant| qualifiers.row(participant);
-    match event {
+    Some(match event {
         QualifyingAnnouncement::Started => AnnouncementDto::RaceStarted,
         QualifyingAnnouncement::Restarted => AnnouncementDto::RaceRestarted,
         QualifyingAnnouncement::Paused => AnnouncementDto::RacePaused,
@@ -403,10 +404,11 @@ pub(super) fn qualifying_announcement_dto(
             lane: lane(participant),
             position,
         },
+        QualifyingAnnouncement::GroupOver { .. } => return None,
         QualifyingAnnouncement::Over { pole } => AnnouncementDto::RaceOver {
             winner: pole.map(lane),
         },
-    }
+    })
 }
 
 /// The event for the browsers; `lane` turns the race's lanes into track

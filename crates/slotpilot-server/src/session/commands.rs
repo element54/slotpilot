@@ -594,8 +594,11 @@ impl Session {
                         qualifiers,
                         ..
                     }) => {
-                        for event in announcer.discard() {
-                            self.say(qualifying_announcement_dto(event, &qualifiers), now);
+                        let events = announcer.discard().into_iter();
+                        for event in
+                            events.filter_map(|e| qualifying_announcement_dto(e, &qualifiers))
+                        {
+                            self.say(event, now);
                         }
                     }
                     Some(Heat::Meeting { .. }) | None => {}

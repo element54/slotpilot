@@ -59,10 +59,10 @@ impl Session {
             }) => qualifying
                 .penalties()
                 .into_iter()
-                .map(|(participant, record)| PenaltyView {
+                .map(|(drive, record)| PenaltyView {
                     heat: None,
-                    row: qualifiers.row(participant),
-                    lane: qualifying.lane_of(participant).unwrap_or_default(),
+                    row: qualifiers.row(drive.participant),
+                    lane: drive.lane,
                     record,
                 })
                 .collect(),
@@ -266,10 +266,10 @@ impl Session {
             }) => qualifying
                 .corrections()
                 .into_iter()
-                .map(|(participant, record)| CorrectionView {
+                .map(|(drive, record)| CorrectionView {
                     heat: None,
-                    row: qualifiers.row(participant),
-                    lane: qualifying.lane_of(participant).unwrap_or_default(),
+                    row: qualifiers.row(drive.participant),
+                    lane: drive.lane,
                     record,
                 })
                 .collect(),

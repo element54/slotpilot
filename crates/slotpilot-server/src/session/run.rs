@@ -186,7 +186,7 @@ impl Session {
                 }
                 let events: Vec<_> = events
                     .into_iter()
-                    .map(|event| qualifying_announcement_dto(event, qualifiers))
+                    .filter_map(|event| qualifying_announcement_dto(event, qualifiers))
                     .collect();
                 for event in events {
                     self.say(event, now);

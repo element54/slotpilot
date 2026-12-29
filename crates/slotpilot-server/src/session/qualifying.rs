@@ -32,8 +32,11 @@ impl Session {
         } else {
             QualifyingAnnouncer::start(&qualifying)
         };
-        for event in events {
-            self.say(qualifying_announcement_dto(event, &qualifiers), now);
+        for event in events
+            .into_iter()
+            .filter_map(|event| qualifying_announcement_dto(event, &qualifiers))
+        {
+            self.say(event, now);
         }
         Ok(Heat::Qualifying {
             qualifying: Box::new(qualifying),

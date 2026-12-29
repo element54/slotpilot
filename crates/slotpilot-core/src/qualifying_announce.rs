@@ -31,6 +31,12 @@ pub enum QualifyingAnnouncement {
         participant: ParticipantId,
         position: usize,
     },
+    /// The run of group `run` (counting from 0) is over; `leader` tops the
+    /// standings of the qualifying at that moment, if anyone set a time.
+    GroupOver {
+        run: usize,
+        leader: Option<ParticipantId>,
+    },
     /// The whole qualifying is over; `pole` tops the standings, if anyone
     /// set a time.
     Over {
@@ -53,14 +59,17 @@ pub enum QualifyingAnnouncement {
 /// - [`QualifyingAnnouncement::RunOver`]: only when drivers go one at a
 ///   time (more than one run), for every run that ends, also the last one
 ///   and one race control ends early.
+/// - [`QualifyingAnnouncement::GroupOver`] in its place when they go in
+///   groups, once per group.
 /// - [`QualifyingAnnouncement::Over`] once, when the qualifying is over.
 #[derive(Debug, Clone)]
 pub struct QualifyingAnnouncer {
-    /// The laps last seen of each participant.
-    laps: Vec<(ParticipantId, usize)>,
+    /// The laps last seen of each participant in each run.
+    laps: Vec<(usize, ParticipantId, usize)>,
     fastest_lap: Option<Duration>,
-    /// Who drives in the run under way, as last seen; empty between runs.
-    run: Vec<ParticipantId>,
+    /// The run under way with who drives in it, as last seen; `None`
+    /// between runs.
+    run: Option<(usize, Vec<ParticipantId>)>,
     state: QualifyingState,
     over: bool,
 }
@@ -84,12 +93,27 @@ impl QualifyingAnnouncer {
         let mut announcer = Self {
             laps: Vec::new(),
             fastest_lap: None,
-            run: Vec::new(),
+            run: None,
             state: qualifying.state(),
             over: false,
         };
         announcer.see_run(qualifying);
         announcer
+    }
+
+    /// The run under way was thrown away and is driven again, see
+    /// [`Qualifying::discard_run`]: what `qualifying` still has is the mark
+    /// for the fastest lap.
+    pub fn run_discarded(&mut self, qualifying: &Qualifying) {
+        if let Some((run, _)) = self.run.take() {
+            self.laps.retain(|(of, _, _)| *of != run);
+        }
+        self.state = qualifying.state();
+        self.fastest_lap = qualifying
+            .standings()
+            .iter()
+            .flat_map(|standing| qualifying.lap_times(standing.participant))
+            .min();
     }
 
     /// The qualifying is thrown away; nothing is observed after this.
@@ -113,8 +137,10 @@ impl QualifyingAnnouncer {
             _ => {}
         }
         let standings = qualifying.standings();
-        for standing in &standings {
-            self.lap(standing, &mut events);
+        for run in 0..qualifying.run_count() {
+            for standing in &qualifying.run_standings(run) {
+                self.lap(run, standing, &mut events);
+            }
         }
         if was == Running && state == Paused {
             events.push(QualifyingAnnouncement::Paused);
@@ -123,8 +149,22 @@ impl QualifyingAnnouncer {
             qualifying.state(),
             QualifyingState::Running | QualifyingState::Paused
         );
-        if !running && qualifying.run_count() > 1 {
-            for participant in std::mem::take(&mut self.run) {
+        let leader = standings
+            .iter()
+            .find(|s| s.best_lap.is_some() && !s.disqualified)
+            .map(|s| s.participant);
+        let ended = self
+            .run
+            .take()
+            .filter(|_| !running && qualifying.run_count() > 1);
+        if let Some((run, participants)) = ended {
+            if qualifying.in_groups() {
+                events.push(QualifyingAnnouncement::GroupOver { run, leader });
+            }
+            for participant in participants {
+                if qualifying.in_groups() {
+                    break;
+                }
                 if let Some(index) = standings.iter().position(|s| s.participant == participant) {
                     events.push(QualifyingAnnouncement::RunOver {
                         participant,
@@ -136,11 +176,7 @@ impl QualifyingAnnouncer {
         self.see_run(qualifying);
         if qualifying.is_over() {
             self.over = true;
-            let pole = standings
-                .iter()
-                .find(|s| s.best_lap.is_some() && !s.disqualified)
-                .map(|s| s.participant);
-            events.push(QualifyingAnnouncement::Over { pole });
+            events.push(QualifyingAnnouncement::Over { pole: leader });
         }
         events
     }
@@ -148,18 +184,26 @@ impl QualifyingAnnouncer {
     /// Notes who drives in the run under way.
     fn see_run(&mut self, qualifying: &Qualifying) {
         self.run = match qualifying.state() {
-            QualifyingState::Running | QualifyingState::Paused => qualifying.run_participants(),
-            QualifyingState::BetweenRuns | QualifyingState::Over => Vec::new(),
+            QualifyingState::Running | QualifyingState::Paused => qualifying
+                .current_run()
+                .map(|run| (run, qualifying.run_participants())),
+            QualifyingState::BetweenRuns | QualifyingState::Over => None,
         };
     }
 
-    fn lap(&mut self, standing: &QualifyingStanding, events: &mut Vec<QualifyingAnnouncement>) {
+    fn lap(
+        &mut self,
+        run: usize,
+        standing: &QualifyingStanding,
+        events: &mut Vec<QualifyingAnnouncement>,
+    ) {
         let participant = standing.participant;
-        let seen = match self.laps.iter_mut().find(|(p, _)| *p == participant) {
-            Some((_, laps)) => laps,
+        let of = |(r, p, _): &&mut (usize, ParticipantId, usize)| (*r, *p) == (run, participant);
+        let seen = match self.laps.iter_mut().find(of) {
+            Some((_, _, laps)) => laps,
             None => {
-                self.laps.push((participant, 0));
-                &mut self.laps.last_mut().expect("just pushed").1
+                self.laps.push((run, participant, 0));
+                &mut self.laps.last_mut().expect("just pushed").2
             }
         };
         if standing.laps <= *seen {
@@ -222,6 +266,67 @@ mod tests {
         let mut q = qualifying(format, laps);
         q.start_run(START).unwrap();
         q
+    }
+
+    #[test]
+    fn a_group_ends_with_who_leads_the_qualifying() {
+        let seat = |lane, participant| crate::Seat { lane, participant };
+        let format = QualifyingFormat::Groups {
+            runs: vec![vec![seat(0, A), seat(1, B)], vec![seat(0, C)]],
+        };
+        let mut q = qualifying(format, 1);
+        q.start_run(START).unwrap();
+        let (mut announcer, _) = QualifyingAnnouncer::start(&q);
+        q.record(0, t(4_000));
+        assert_eq!(announcer.observe(&q), []);
+        q.record(1, t(4_500));
+        let leader = Some(A);
+        let over = |run| QualifyingAnnouncement::GroupOver { run, leader };
+        assert_eq!(announcer.observe(&q), [over(0)]);
+
+        // The second group is driven twice; the fastest lap of its first
+        // go is no mark any more.
+        q.start_run(t(10_000)).unwrap();
+        assert_eq!(announcer.observe(&q), [QualifyingAnnouncement::Started]);
+        q.correct(C, crate::Correction::AdjustLaps(-1), t(10_100))
+            .unwrap_err();
+        q.discard_run().unwrap();
+        announcer.run_discarded(&q);
+        assert_eq!(announcer.observe(&q), []);
+        q.start_run(t(20_000)).unwrap();
+        assert_eq!(announcer.observe(&q), [QualifyingAnnouncement::Started]);
+        q.record(0, t(24_200));
+        assert_eq!(
+            announcer.observe(&q),
+            [over(1), QualifyingAnnouncement::Over { pole: leader }]
+        );
+    }
+
+    #[test]
+    fn a_lap_of_a_run_thrown_away_is_no_mark_any_more() {
+        let seat = |lane, participant| crate::Seat { lane, participant };
+        let format = QualifyingFormat::Groups {
+            runs: vec![vec![seat(0, A)], vec![seat(0, B)]],
+        };
+        let mut q = qualifying(format, 2);
+        q.start_run(START).unwrap();
+        let (mut announcer, _) = QualifyingAnnouncer::start(&q);
+        q.record(0, t(4_000));
+        q.record(0, t(8_000));
+        announcer.observe(&q);
+        q.start_run(t(10_000)).unwrap();
+        q.record(0, t(13_000));
+        let time = ms(3_000);
+        let fastest = |participant, time| QualifyingAnnouncement::FastestLap { participant, time };
+        assert!(announcer.observe(&q).contains(&fastest(B, time)));
+        q.discard_run().unwrap();
+        announcer.run_discarded(&q);
+        q.start_run(t(20_000)).unwrap();
+        q.record(0, t(23_500));
+        assert_eq!(
+            announcer.observe(&q),
+            [QualifyingAnnouncement::Started, fastest(B, ms(3_500))]
+        );
     }
 
     /// One at a time on lane 2, in the order A, B, C; no run started yet.

@@ -48,6 +48,10 @@ pub enum QualifyingFormat {
         lane: usize,
         order: Vec<ParticipantId>,
     },
+    /// Participants drive in groups, one run per group in the given order
+    /// (see [`crate::group_heats`] and [`crate::rotation_heats`]). Whoever
+    /// sits in several drives in each; the best lap of all counts.
+    Groups { runs: Vec<Vec<Seat>> },
 }
 
 /// Why a qualifying could not be set up.
@@ -55,8 +59,10 @@ pub enum QualifyingFormat {
 pub enum QualifyingSetupError {
     /// The track has no such lane.
     UnknownLane(usize),
-    /// The participant appears more than once.
+    /// The participant appears more than once, in groups in one group.
     DuplicateParticipant(ParticipantId),
+    /// Two drive on the lane in one group.
+    DuplicateLane(usize),
 }
 
 /// Where a qualifying stands.
@@ -124,8 +130,11 @@ pub enum QualifyingRejection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QualifyingStanding {
     pub participant: ParticipantId,
-    /// The lane the participant drives on, counting from 0.
+    /// The lane the participant drives on, counting from 0; who drives in
+    /// several runs, the one they set their best lap on (without a lap,
+    /// that of their first run).
     pub lane: usize,
+    /// In all their runs.
     pub laps: usize,
     pub last_lap: Option<Duration>,
     pub best_lap: Option<Duration>,
@@ -134,14 +143,25 @@ pub struct QualifyingStanding {
     /// The participant's best laps struck by penalties; `best_lap` is the
     /// best of the rest.
     pub struck_laps: usize,
-    /// The participant has driven their run to its end, which stays so
-    /// while others still drive. Not while they drive or are still to
+    /// The participant has driven their run (each, if they have several)
+    /// to its end, which stays so while others still drive. Not while they drive or are still to
     /// come, nor when race control ended the run before.
     pub finished: bool,
     pub disqualified: bool,
 }
 
-/// One participant and what they have driven so far.
+/// A participant in one of their runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Drive {
+    pub participant: ParticipantId,
+    /// Counting from 0 in driving order.
+    pub run: usize,
+    /// The track lane, counting from 0.
+    pub lane: usize,
+}
+
+/// A participant in one of their runs and what they have driven in it so
+/// far.
 #[derive(Debug, Clone)]
 struct Entry {
     participant: ParticipantId,
@@ -167,26 +187,36 @@ struct Run {
 ///
 /// Participants drive in runs that race control starts one by one; between
 /// runs nothing is timed. A simultaneous qualifying has a single run with
-/// everyone; one at a time has one run per participant. Within a run, laps
+/// everyone; one at a time has one run per participant; in groups there is
+/// one per group, and a participant may drive in several. Within a run, laps
 /// are timed with the track's minimum lap time and first-pass rule, and
 /// pauses and the time limit behave as in a race in which every driver
 /// finishes on their own. A run ends when all its participants have
 /// finished, or early when race control ends it.
+///
+/// Penalties and corrections are for a participant in one of their runs:
+/// laps are struck and corrected among those of that run. Disqualified is
+/// the participant, whatever the run.
 #[derive(Debug, Clone)]
 pub struct Qualifying {
     track: TrackSettings,
     rules: QualifyingRules,
     /// In the given order: lane order or driving order.
+    participants: Vec<ParticipantId>,
+    /// One for each participant in each of their runs; those of a run
+    /// thrown away stay behind, in no run any more.
     entries: Vec<Entry>,
     /// Indices into `entries` for each run, in driving order.
     runs: Vec<Vec<usize>>,
+    /// Drivers go in groups.
+    in_groups: bool,
     /// The run under way, or the next to start.
     next_run: usize,
     current: Option<Run>,
     /// The run begun last, under way or driven.
     latest_run: Option<usize>,
-    /// The race clock at the end of the run that ended last.
-    last_run_time: Duration,
+    /// The race clock at the end of each run that ended.
+    run_times: Vec<Duration>,
     /// Race control ended the whole qualifying.
     ended: bool,
     /// Per entry (its index stands for the lane).
@@ -209,46 +239,60 @@ impl Qualifying {
                 Err(QualifyingSetupError::UnknownLane(lane))
             }
         };
-        let seats: Vec<(ParticipantId, usize)> = match &format {
-            QualifyingFormat::Simultaneous { lanes } => lanes
-                .iter()
-                .enumerate()
-                .filter_map(|(lane, p)| p.map(|p| check_lane(lane).map(|lane| (p, lane))))
-                .collect::<Result<_, _>>()?,
+        let in_groups = matches!(format, QualifyingFormat::Groups { .. });
+        let seats: Vec<Vec<Seat>> = match format {
+            QualifyingFormat::Simultaneous { lanes } => {
+                let on = |(lane, p): (usize, Option<ParticipantId>)| {
+                    p.map(|participant| Seat { lane, participant })
+                };
+                vec![lanes.into_iter().enumerate().filter_map(on).collect()]
+            }
             QualifyingFormat::OneAtATime { lane, order } => {
-                let lane = check_lane(*lane)?;
-                order.iter().map(|&p| (p, lane)).collect()
+                check_lane(lane)?;
+                for (i, &participant) in order.iter().enumerate() {
+                    if order[..i].contains(&participant) {
+                        return Err(QualifyingSetupError::DuplicateParticipant(participant));
+                    }
+                }
+                order
+                    .into_iter()
+                    .map(|participant| vec![Seat { lane, participant }])
+                    .collect()
             }
+            QualifyingFormat::Groups { runs } => runs,
         };
-        for (i, &(participant, _)) in seats.iter().enumerate() {
-            if seats[..i].iter().any(|&(p, _)| p == participant) {
-                return Err(QualifyingSetupError::DuplicateParticipant(participant));
+        let mut participants = Vec::new();
+        let mut entries = Vec::new();
+        let mut runs = Vec::new();
+        for seats in seats.into_iter().filter(|seats| !seats.is_empty()) {
+            for (i, seat) in seats.iter().enumerate() {
+                check_lane(seat.lane)?;
+                if seats[..i].iter().any(|s| s.participant == seat.participant) {
+                    let twice = QualifyingSetupError::DuplicateParticipant(seat.participant);
+                    return Err(twice);
+                }
+                if seats[..i].iter().any(|s| s.lane == seat.lane) {
+                    return Err(QualifyingSetupError::DuplicateLane(seat.lane));
+                }
+                if !participants.contains(&seat.participant) {
+                    participants.push(seat.participant);
+                }
             }
+            let first = entries.len();
+            entries.extend(seats.iter().map(|&seat| Entry::new(seat)));
+            runs.push((first..entries.len()).collect());
         }
-        let entries: Vec<Entry> = seats
-            .into_iter()
-            .map(|(participant, lane)| Entry {
-                participant,
-                lane,
-                lap_times: Vec::new(),
-                lap_ends: Vec::new(),
-                finished_at: None,
-            })
-            .collect();
-        let runs = match format {
-            _ if entries.is_empty() => Vec::new(),
-            QualifyingFormat::Simultaneous { .. } => vec![(0..entries.len()).collect()],
-            QualifyingFormat::OneAtATime { .. } => (0..entries.len()).map(|i| vec![i]).collect(),
-        };
         Ok(Self {
             track,
             rules,
+            participants,
             entries,
             runs,
+            in_groups,
             next_run: 0,
             current: None,
             latest_run: None,
-            last_run_time: Duration::ZERO,
+            run_times: Vec::new(),
             ended: false,
             penalties: PenaltyBook::default(),
             corrections: CorrectionBook::new(),
@@ -273,9 +317,21 @@ impl Qualifying {
     }
 
     /// How many runs the qualifying has: one when everyone drives at once,
-    /// one per participant when they drive one at a time.
+    /// one per participant when they drive one at a time, else one per
+    /// group.
     pub fn run_count(&self) -> usize {
         self.runs.len()
+    }
+
+    /// Whether drivers go in groups, see [`QualifyingFormat::Groups`].
+    pub fn in_groups(&self) -> bool {
+        self.in_groups
+    }
+
+    /// Whether run `run` was driven, to its end or until race control ended
+    /// it.
+    pub fn run_driven(&self, run: usize) -> bool {
+        run < self.next_run || self.ended && self.latest_run == Some(run)
     }
 
     /// Who drives in the run under way, or in the next run between runs.
@@ -312,12 +368,57 @@ impl Qualifying {
         })
     }
 
-    /// The track lane `participant` drives on.
-    pub fn lane_of(&self, participant: ParticipantId) -> Option<usize> {
-        self.entries
+    /// The runs `participant` drives in, in driving order.
+    pub fn drives(&self, participant: ParticipantId) -> Vec<Drive> {
+        self.drive_entries(participant)
+            .map(|(run, index)| Drive {
+                participant,
+                run,
+                lane: self.entries[index].lane,
+            })
+            .collect()
+    }
+
+    /// The runs `participant` drives in with their entries, in driving
+    /// order.
+    fn drive_entries(
+        &self,
+        participant: ParticipantId,
+    ) -> impl DoubleEndedIterator<Item = (usize, usize)> + '_ {
+        self.runs
             .iter()
-            .find(|entry| entry.participant == participant)
-            .map(|entry| entry.lane)
+            .enumerate()
+            .filter_map(move |(run, seats)| {
+                seats
+                    .iter()
+                    .find(|&&index| self.entries[index].participant == participant)
+                    .map(|&index| (run, index))
+            })
+    }
+
+    /// The entry of `participant` in run `run`, or in the latest run of
+    /// theirs begun (before their first, that one).
+    fn entry_in(&self, participant: ParticipantId, run: Option<usize>) -> Option<usize> {
+        if let Some(run) = run {
+            let mut drives = self.drive_entries(participant);
+            return drives.find(|(of, _)| *of == run).map(|(_, index)| index);
+        }
+        self.drive_entries(participant)
+            .rfind(|&(run, _)| Some(run) <= self.latest_run)
+            .or_else(|| self.drive_entries(participant).next())
+            .map(|(_, index)| index)
+    }
+
+    /// The run and seat of entry `index`; `None` once the run was thrown
+    /// away.
+    fn drive_of(&self, index: usize) -> Option<Drive> {
+        let run = self.runs.iter().position(|seats| seats.contains(&index))?;
+        let entry = &self.entries[index];
+        Some(Drive {
+            participant: entry.participant,
+            run,
+            lane: entry.lane,
+        })
     }
 
     /// Who drives on `lane` (counting from 0) in the run under way; `None`
@@ -412,6 +513,23 @@ impl Qualifying {
         Ok(())
     }
 
+    /// Drops the run under way, e.g. after a false start: its laps,
+    /// penalties and corrections go, and the same run is next to start
+    /// again.
+    pub fn discard_run(&mut self) -> Result<(), QualifyingControlError> {
+        self.run_mut(QualifyingControlError::NoRun)?;
+        self.current = None;
+        // The books keep their numbers: what they hold of the entries left
+        // behind shows nowhere any more.
+        let first = self.entries.len();
+        for seat in self.seats(self.next_run) {
+            self.entries.push(Entry::new(seat));
+        }
+        self.runs[self.next_run] = (first..self.entries.len()).collect();
+        self.latest_run = self.next_run.checked_sub(1);
+        Ok(())
+    }
+
     /// The run under way, or `between_runs` as the error if there is none.
     fn run_mut(
         &mut self,
@@ -431,7 +549,7 @@ impl Qualifying {
         }
         if let Some(run) = &mut self.current {
             run.race.end(at).map_err(map_control_error)?;
-            self.last_run_time = run.race.elapsed(at);
+            self.run_times.push(run.race.elapsed(at));
         }
         self.current = None;
         self.ended = true;
@@ -457,9 +575,20 @@ impl Qualifying {
     /// Like [`Self::run_elapsed`], but once a run has ended the time at
     /// which it did, until the next one starts.
     pub fn last_run_elapsed(&self, now: Timestamp) -> Duration {
-        self.current
-            .as_ref()
-            .map_or(self.last_run_time, |run| run.race.elapsed(now))
+        self.current.as_ref().map_or_else(
+            || self.run_times.last().copied().unwrap_or_default(),
+            |run| run.race.elapsed(now),
+        )
+    }
+
+    /// The race clock of run `run` at `now`, or at its end once it ended;
+    /// zero before its start.
+    pub fn elapsed_in(&self, run: usize, now: Timestamp) -> Duration {
+        match self.run_times.get(run) {
+            Some(&time) => time,
+            None if self.latest_run == Some(run) => self.run_elapsed(now),
+            None => Duration::ZERO,
+        }
     }
 
     /// Records a pass at start/finish on `lane` (counting from 0).
@@ -467,7 +596,7 @@ impl Qualifying {
         if self.is_over() {
             return QualifyingPass::Rejected(QualifyingRejection::Over);
         }
-        let Some(run) = &mut self.current else {
+        let Some(run) = &self.current else {
             return QualifyingPass::Rejected(QualifyingRejection::NoRun);
         };
         let Some(seat) = run
@@ -478,12 +607,15 @@ impl Qualifying {
             return QualifyingPass::Rejected(QualifyingRejection::LaneNotInRun);
         };
         let index = run.entries[seat];
-        if self.penalties.disqualified(index) {
+        if self.disqualified(self.entries[index].participant) {
             return QualifyingPass::Rejected(QualifyingRejection::Disqualified);
         }
         if self.entries[index].finished_at.is_some() {
             return QualifyingPass::Rejected(QualifyingRejection::AlreadyFinished);
         }
+        let Some(run) = &mut self.current else {
+            return QualifyingPass::Rejected(QualifyingRejection::NoRun);
+        };
         let (lap, finished) = match run.race.record(seat, at) {
             RacePass::Started => return QualifyingPass::Started,
             RacePass::Rejected(why) => return QualifyingPass::Rejected(map_rejection(why)),
@@ -531,19 +663,36 @@ impl Qualifying {
         laps.get(self.penalties.laps(index)).copied()
     }
 
-    /// Gives `penalty` to `participant` at `at`, also between runs and
-    /// after the qualifying. Laps strike the participant's best laps;
-    /// time penalties and stop-and-gos do not exist in qualifying.
+    /// Whether `participant` is disqualified, in whatever run of theirs.
+    fn disqualified(&self, participant: ParticipantId) -> bool {
+        self.drive_entries(participant)
+            .any(|(_, index)| self.penalties.disqualified(index))
+    }
+
+    /// Gives `penalty` to `participant` at `at`, in the latest run of
+    /// theirs begun; see [`Self::penalize_in`].
     pub fn penalize(
         &mut self,
         participant: ParticipantId,
         penalty: Penalty,
         at: Timestamp,
     ) -> Result<PenaltyId, PenaltyError> {
+        self.penalize_in(participant, None, penalty, at)
+    }
+
+    /// Gives `penalty` to `participant` in run `run` of theirs (`None`: the
+    /// latest begun) at `at`, also between runs and after the qualifying.
+    /// Laps strike the participant's best laps of that run; time penalties
+    /// and stop-and-gos do not exist in qualifying.
+    pub fn penalize_in(
+        &mut self,
+        participant: ParticipantId,
+        run: Option<usize>,
+        penalty: Penalty,
+        at: Timestamp,
+    ) -> Result<PenaltyId, PenaltyError> {
         let index = self
-            .entries
-            .iter()
-            .position(|entry| entry.participant == participant)
+            .entry_in(participant, run)
             .ok_or(PenaltyError::UnknownLane)?;
         if matches!(penalty, Penalty::Time(_) | Penalty::StopAndGo) {
             return Err(PenaltyError::NotAllowed);
@@ -558,15 +707,23 @@ impl Qualifying {
 
     /// Takes the penalty `id` back.
     pub fn revoke_penalty(&mut self, id: PenaltyId) -> Result<PenaltyRecord, PenaltyError> {
+        let records = self.penalties.records();
+        if records
+            .get(id.0)
+            .is_some_and(|record| self.drive_of(record.lane).is_none())
+        {
+            return Err(PenaltyError::UnknownPenalty);
+        }
         self.penalties.revoke(id)
     }
 
-    /// Every penalty given, with its participant, in order.
-    pub fn penalties(&self) -> Vec<(ParticipantId, PenaltyRecord)> {
+    /// Every penalty given, with whom and in which run, in order; without
+    /// those of a run thrown away, whose numbers are left out.
+    pub fn penalties(&self) -> Vec<(Drive, PenaltyRecord)> {
         self.penalties
             .records()
             .iter()
-            .map(|record| (self.entries[record.lane].participant, *record))
+            .filter_map(|record| Some((self.drive_of(record.lane)?, *record)))
             .collect()
     }
 
@@ -589,21 +746,32 @@ impl Qualifying {
         usize::try_from(count).unwrap_or(0)
     }
 
-    /// Corrects the laps of `participant` at `at`, also between runs and
-    /// after the qualifying. It changes the participant's laps and best
-    /// lap; one that brings a driver of the run under way to the laps to
-    /// drive finishes them with their last lap, and the run ends at `at`
-    /// if they were the last.
+    /// Corrects the laps of `participant` at `at` in the latest run of
+    /// theirs begun; see [`Self::correct_in`].
     pub fn correct(
         &mut self,
         participant: ParticipantId,
         correction: Correction,
         at: Timestamp,
     ) -> Result<CorrectionId, CorrectionError> {
+        self.correct_in(participant, None, correction, at)
+    }
+
+    /// Corrects the laps of `participant` in run `run` of theirs (`None`:
+    /// the latest begun) at `at`, also between runs and after the
+    /// qualifying; laps count from 1 in that run. It changes the participant's laps and best
+    /// lap; one that brings a driver of the run under way to the laps to
+    /// drive finishes them with their last lap, and the run ends at `at`
+    /// if they were the last.
+    pub fn correct_in(
+        &mut self,
+        participant: ParticipantId,
+        run: Option<usize>,
+        correction: Correction,
+        at: Timestamp,
+    ) -> Result<CorrectionId, CorrectionError> {
         let index = self
-            .entries
-            .iter()
-            .position(|entry| entry.participant == participant)
+            .entry_in(participant, run)
             .ok_or(CorrectionError::UnknownLane)?;
         let laps = self.timed_laps(index);
         CorrectionBook::check(correction, &laps, self.lap_count(index) as i64, at)?;
@@ -622,7 +790,7 @@ impl Qualifying {
             .is_some_and(|run| run.entries.contains(&index));
         if !driving
             || self.entries[index].finished_at.is_some()
-            || self.penalties.disqualified(index)
+            || self.disqualified(self.entries[index].participant)
             || !self.reached_lap_limit(index)
         {
             return;
@@ -634,108 +802,204 @@ impl Qualifying {
         self.finish_run_if_done(at.max(last));
     }
 
-    /// Takes the correction `id` back; only the latest of its participant.
+    /// Takes the correction `id` back; only the latest of its participant
+    /// in its run.
     pub fn revoke_correction(
         &mut self,
         id: CorrectionId,
     ) -> Result<CorrectionRecord, CorrectionError> {
+        let records = self.corrections.records();
+        if records
+            .get(id.0)
+            .is_some_and(|record| self.drive_of(record.lane).is_none())
+        {
+            return Err(CorrectionError::UnknownCorrection);
+        }
         self.corrections.revoke(id)
     }
 
-    /// Every correction made, with its participant, in order.
-    pub fn corrections(&self) -> Vec<(ParticipantId, CorrectionRecord)> {
+    /// Every correction made, with for whom and in which run, in order;
+    /// without those of a run thrown away, whose numbers are left out.
+    pub fn corrections(&self) -> Vec<(Drive, CorrectionRecord)> {
         self.corrections
             .records()
             .iter()
-            .map(|record| (self.entries[record.lane].participant, *record))
+            .filter_map(|record| Some((self.drive_of(record.lane)?, *record)))
             .collect()
     }
 
     /// Ends the run under way at `at` once each of its participants has
     /// finished or is disqualified.
     fn finish_run_if_done(&mut self, at: Timestamp) {
-        let Some(run) = &mut self.current else {
+        let Some(run) = &self.current else {
             return;
         };
         let done = run.entries.iter().all(|&index| {
-            self.entries[index].finished_at.is_some() || self.penalties.disqualified(index)
+            let entry = &self.entries[index];
+            entry.finished_at.is_some() || self.disqualified(entry.participant)
         });
-        if done {
+        if let Some(run) = self.current.as_mut().filter(|_| done) {
             let _ = run.race.end(at);
             self.finish_run(at);
         }
     }
 
     fn finish_run(&mut self, at: Timestamp) {
-        self.last_run_time = self.run_elapsed(at);
+        self.run_times.push(self.run_elapsed(at));
         self.current = None;
         self.next_run += 1;
     }
 
-    /// The result so far, best first: by best lap, then by who set that
-    /// time first (controller time). Participants without a lap come last
-    /// in their given order, which also breaks any remaining tie.
+    /// The result so far over all runs, best first: by best lap, then by
+    /// who set that time first (controller time). Participants without a
+    /// lap come last in their given order, which also breaks any remaining
+    /// tie.
     pub fn standings(&self) -> Vec<QualifyingStanding> {
-        let mut order: Vec<(usize, Option<(Duration, Timestamp)>)> =
-            (0..self.entries.len()).map(|i| (i, self.best(i))).collect();
-        order.sort_by_key(|&(i, best)| (self.penalties.disqualified(i), best.is_none(), best, i));
-        order
-            .into_iter()
-            .map(|(i, best)| {
-                let entry = &self.entries[i];
-                QualifyingStanding {
-                    participant: entry.participant,
-                    lane: entry.lane,
-                    laps: self.lap_count(i),
-                    last_lap: self.timed_laps(i).last().map(|lap| lap.time),
-                    best_lap: best.map(|(lap, _)| lap),
-                    best_lap_at: best.map(|(_, at)| at),
-                    struck_laps: self.penalties.laps(i),
-                    finished: entry.finished_at.is_some(),
-                    disqualified: self.penalties.disqualified(i),
-                }
+        in_order(self.participants.iter().map(|&participant| {
+            let drives: Vec<usize> = self
+                .drive_entries(participant)
+                .map(|(_, index)| index)
+                .collect();
+            self.standing(participant, &drives)
+        }))
+    }
+
+    /// The standings of run `run` alone, ordered like [`Self::standings`];
+    /// empty for one the qualifying does not have.
+    pub fn run_standings(&self, run: usize) -> Vec<QualifyingStanding> {
+        let entries = self.runs.get(run).map_or(&[][..], Vec::as_slice);
+        in_order(
+            entries
+                .iter()
+                .map(|&index| self.standing(self.entries[index].participant, &[index])),
+        )
+    }
+
+    /// How `participant` stands by their entries `drives`, in driving
+    /// order.
+    fn standing(&self, participant: ParticipantId, drives: &[usize]) -> QualifyingStanding {
+        let best = drives
+            .iter()
+            .filter_map(|&index| {
+                self.best(index)
+                    .map(|best| (best, self.entries[index].lane))
             })
+            .min_by_key(|(best, _)| *best);
+        let laps = drives.iter().rev().map(|&index| self.timed_laps(index));
+        QualifyingStanding {
+            participant,
+            lane: best.map_or_else(
+                || drives.first().map_or(0, |&index| self.entries[index].lane),
+                |(_, lane)| lane,
+            ),
+            laps: drives.iter().map(|&index| self.lap_count(index)).sum(),
+            last_lap: laps
+                .filter_map(|laps| laps.last().map(|lap| lap.time))
+                .next(),
+            best_lap: best.map(|((lap, _), _)| lap),
+            best_lap_at: best.map(|((_, at), _)| at),
+            struck_laps: drives
+                .iter()
+                .map(|&index| self.penalties.laps(index))
+                .fold(0, usize::saturating_add),
+            finished: drives
+                .iter()
+                .all(|&index| self.entries[index].finished_at.is_some()),
+            disqualified: self.disqualified(participant),
+        }
+    }
+
+    /// The times of the laps `participant` has driven, in order over all
+    /// their runs, as corrected.
+    pub fn lap_times(&self, participant: ParticipantId) -> Vec<Duration> {
+        self.drive_entries(participant)
+            .flat_map(|(_, index)| self.timed_laps(index))
+            .map(|lap| lap.time)
             .collect()
     }
 
-    /// The times of the laps `participant` has driven, in order, as
+    /// The times of the laps `participant` has driven in run `run`, as
     /// corrected.
-    pub fn lap_times(&self, participant: ParticipantId) -> Vec<Duration> {
-        self.entries
+    pub fn lap_times_in(&self, participant: ParticipantId, run: usize) -> Vec<Duration> {
+        let laps = self.entry_in(participant, Some(run));
+        laps.map_or_else(Vec::new, |index| self.timed_laps(index))
             .iter()
-            .position(|entry| entry.participant == participant)
-            .map_or_else(Vec::new, |index| {
-                self.timed_laps(index).iter().map(|lap| lap.time).collect()
-            })
+            .map(|lap| lap.time)
+            .collect()
+    }
+
+    /// The laps of `participant` in run `run` as [`Self::lap_times_in`]
+    /// counts them, with those added or taken off by hand.
+    pub fn laps_in(&self, participant: ParticipantId, run: usize) -> usize {
+        self.entry_in(participant, Some(run))
+            .map_or(0, |index| self.lap_count(index))
     }
 
     /// The laps `participant` has driven as timed, before any correction,
-    /// each ending at the time since their first pass (a [`Timestamp`]).
+    /// in order over all their runs, each ending at the time since their
+    /// first pass of its run (a [`Timestamp`]).
     pub fn raw_laps(&self, participant: ParticipantId) -> Vec<TimedLap> {
-        let Some(entry) = self.entries.iter().find(|e| e.participant == participant) else {
-            return Vec::new();
-        };
-        let origin = entry
-            .lap_times
-            .first()
-            .zip(entry.lap_ends.first())
-            .and_then(|(&time, end)| end.since(Timestamp::from_duration(time)));
-        let origin = Timestamp::from_duration(origin.unwrap_or_default());
-        entry
-            .lap_times
-            .iter()
-            .zip(&entry.lap_ends)
-            .map(|(&time, end)| {
-                let end = Timestamp::from_duration(end.since(origin).unwrap_or_default());
-                TimedLap::new(time, end)
-            })
+        self.drive_entries(participant)
+            .flat_map(|(_, index)| self.entries[index].raw_laps())
             .collect()
+    }
+
+    /// The laps `participant` has driven in run `run` as timed, see
+    /// [`Self::raw_laps`].
+    pub fn raw_laps_in(&self, participant: ParticipantId, run: usize) -> Vec<TimedLap> {
+        self.entry_in(participant, Some(run))
+            .map_or_else(Vec::new, |index| self.entries[index].raw_laps())
     }
 
     /// The grid for the following race, pole position first.
     pub fn grid(&self) -> Vec<ParticipantId> {
         self.standings().iter().map(|s| s.participant).collect()
     }
+}
+
+impl Entry {
+    /// One that drove nothing yet.
+    fn new(seat: Seat) -> Self {
+        Self {
+            participant: seat.participant,
+            lane: seat.lane,
+            lap_times: Vec::new(),
+            lap_ends: Vec::new(),
+            finished_at: None,
+        }
+    }
+
+    /// The laps as timed, each ending at the time since the first pass.
+    fn raw_laps(&self) -> Vec<TimedLap> {
+        let origin = self
+            .lap_times
+            .first()
+            .zip(self.lap_ends.first())
+            .and_then(|(&time, end)| end.since(Timestamp::from_duration(time)));
+        let origin = Timestamp::from_duration(origin.unwrap_or_default());
+        self.lap_times
+            .iter()
+            .zip(&self.lap_ends)
+            .map(|(&time, end)| {
+                let end = Timestamp::from_duration(end.since(origin).unwrap_or_default());
+                TimedLap::new(time, end)
+            })
+            .collect()
+    }
+}
+
+/// `standings`, given in the order that breaks the last tie, best first.
+fn in_order(standings: impl Iterator<Item = QualifyingStanding>) -> Vec<QualifyingStanding> {
+    let mut standings: Vec<_> = standings.collect();
+    standings.sort_by_key(|s| {
+        (
+            s.disqualified,
+            s.best_lap.is_none(),
+            s.best_lap,
+            s.best_lap_at,
+        )
+    });
+    standings
 }
 
 fn map_control_error(error: ControlError) -> QualifyingControlError {
@@ -827,6 +1091,224 @@ mod tests {
         Qualifying::new(track(2), rules(length), format).unwrap()
     }
 
+    const D: ParticipantId = ParticipantId(40);
+
+    /// `participants` in groups on a track of 2 lanes, one lap per run; with
+    /// `rotation` everyone on every lane.
+    fn in_groups(participants: &[ParticipantId], rotation: bool) -> Qualifying {
+        let runs = if rotation {
+            crate::rotation_heats(participants, &[0, 1], crate::LaneRotation::Sequential)
+        } else {
+            crate::group_heats(
+                participants,
+                &[0, 1],
+                crate::GroupSeeding::Consecutive,
+                None,
+            )
+        };
+        let format = QualifyingFormat::Groups { runs };
+        Qualifying::new(track(2), rules(QualifyingLength::Laps(1)), format).unwrap()
+    }
+
+    /// Drives the next run from `at` with a lap of so many ms on each lane.
+    fn drive_run(q: &mut Qualifying, at: u64, laps: [u64; 2]) {
+        q.start_run(t(at)).unwrap();
+        for (lane, lap) in laps.into_iter().enumerate() {
+            assert_eq!(
+                q.record(lane, t(at + lap)),
+                QualifyingPass::Finished(ms(lap))
+            );
+        }
+    }
+
+    fn placed(standings: &[QualifyingStanding]) -> Vec<(ParticipantId, Option<u128>)> {
+        let best = |s: &QualifyingStanding| s.best_lap.map(|lap| lap.as_millis());
+        standings.iter().map(|s| (s.participant, best(s))).collect()
+    }
+
+    #[test]
+    fn more_drivers_than_lanes_go_in_groups_for_one_grid() {
+        let mut q = in_groups(&[A, B, C, D], false);
+        assert_eq!((q.run_count(), q.in_groups()), (2, true));
+        assert_eq!(q.run_participants(), [A, B]);
+        drive_run(&mut q, 0, [4_000, 3_900]);
+        assert_eq!(q.state(), QualifyingState::BetweenRuns);
+        assert!(q.run_driven(0) && !q.run_driven(1));
+        assert_eq!(
+            placed(&q.standings()),
+            [(B, Some(3_900)), (A, Some(4_000)), (C, None), (D, None)]
+        );
+        drive_run(&mut q, 60_000, [3_800, 4_100]);
+        assert!(q.is_over());
+        assert_eq!(q.grid(), [C, B, A, D]);
+        assert_eq!(
+            placed(&q.run_standings(1)),
+            [(C, Some(3_800)), (D, Some(4_100))]
+        );
+        assert_eq!(q.run_standings(2), []);
+        assert!(q.standings().iter().all(|s| s.finished));
+    }
+
+    #[test]
+    fn on_every_lane_the_best_lap_counts_with_its_lane() {
+        let mut q = in_groups(&[A, B, C], true);
+        assert_eq!(q.run_count(), 3);
+        let drives = |p| -> Vec<_> { q.drives(p).iter().map(|d| (d.run, d.lane)).collect() };
+        let of_a = drives(A);
+        assert_eq!(of_a.len(), 2, "each lane once");
+        assert_ne!(of_a[0].1, of_a[1].1);
+        // A is slow on their first lane and fast on their second.
+        for run in 0..3 {
+            let seats = q.seats(run);
+            let lap = |lane: usize| {
+                let on = seats.iter().find(|seat| seat.lane == lane).unwrap();
+                match on.participant {
+                    A if (run, lane) == of_a[1] => 3_000,
+                    A => 5_000,
+                    _ => 4_000 + 10 * run as u64,
+                }
+            };
+            drive_run(&mut q, 60_000 * run as u64, [lap(0), lap(1)]);
+        }
+        let first = &q.standings()[0];
+        assert_eq!((first.participant, first.lane), (A, of_a[1].1));
+        assert_eq!((first.laps, first.best_lap), (2, Some(ms(3_000))));
+        assert!(first.finished);
+        assert_eq!(q.lap_times(A), [ms(5_000), ms(3_000)]);
+        assert_eq!(q.lap_times_in(A, of_a[1].0), [ms(3_000)]);
+        assert_eq!(q.laps_in(A, of_a[0].0), 1);
+        assert_eq!(
+            q.raw_laps_in(A, of_a[1].0)[0].end,
+            Timestamp::from_millis(3_000)
+        );
+        assert_eq!(q.run_standings(of_a[0].0).last().unwrap().participant, A);
+    }
+
+    #[test]
+    fn a_penalty_and_a_correction_are_for_one_run_the_latest_unless_named() {
+        let mut q = in_groups(&[A, B], true);
+        drive_run(&mut q, 0, [4_000, 4_500]);
+        let first = q.drives(A)[0];
+        // Before A drives again, the run they drove.
+        q.penalize(A, Penalty::Laps(1), t(10_000)).unwrap();
+        assert_eq!(q.penalties()[0].0, first);
+        assert_eq!(q.standings()[0].participant, B);
+        q.start_run(t(60_000)).unwrap();
+        let second = q.drives(A)[1];
+        q.correct(A, Correction::AdjustLaps(1), t(61_000)).unwrap();
+        assert_eq!(q.corrections()[0].0, second);
+        q.record(second.lane, t(63_000));
+        assert!(!q.is_over(), "B still drives");
+        q.record(first.lane, t(64_000));
+        assert!(q.is_over());
+        let correction = Correction::SetLapTime {
+            lap: 1,
+            time: ms(2_500),
+        };
+        q.correct_in(B, Some(1), correction, t(70_000)).unwrap();
+        assert_eq!(q.standings()[0].best_lap, Some(ms(2_500)));
+        // An earlier run can be named; one they do not drive in cannot.
+        q.penalize_in(B, Some(0), Penalty::Laps(1), t(80_000))
+            .unwrap();
+        assert_eq!(q.penalties()[1].0.run, 0);
+        assert_eq!(
+            q.standings()[0].best_lap,
+            Some(ms(2_500)),
+            "the other run's"
+        );
+        assert_eq!(
+            q.penalize_in(B, Some(2), Penalty::Laps(1), t(80_000)),
+            Err(PenaltyError::UnknownLane)
+        );
+    }
+
+    #[test]
+    fn disqualified_in_one_run_is_disqualified() {
+        let mut q = in_groups(&[A, B, C], true);
+        drive_run(&mut q, 0, [4_000, 4_500]);
+        let out = q.seats(0)[0].participant;
+        q.penalize(out, Penalty::Disqualified, t(10_000)).unwrap();
+        assert_eq!(q.standings().last().unwrap().participant, out);
+        let again = q.drives(out)[1];
+        while q.current_run() != Some(again.run) {
+            drive_run(&mut q, 20_000, [4_000, 4_000]);
+        }
+        q.start_run(t(60_000)).unwrap();
+        assert_eq!(
+            q.record(again.lane, t(64_000)),
+            QualifyingPass::Rejected(QualifyingRejection::Disqualified)
+        );
+        q.record(1 - again.lane, t(65_000));
+        assert_ne!(q.current_run(), Some(again.run), "nobody waits for them");
+    }
+
+    #[test]
+    fn a_run_thrown_away_leaves_nothing_and_is_driven_again() {
+        let mut q = in_groups(&[A, B, C, D], false);
+        assert_eq!(q.discard_run(), Err(QualifyingControlError::NoRun));
+        q.start_run(t(0)).unwrap();
+        q.record(0, t(4_000));
+        q.penalize(A, Penalty::Laps(1), t(4_000)).unwrap();
+        q.record(1, t(5_000));
+        assert_eq!(q.discard_run(), Err(QualifyingControlError::NoRun));
+
+        q.start_run(t(60_000)).unwrap();
+        q.record(0, t(63_000));
+        let lost = q.penalize(C, Penalty::Laps(1), t(64_000)).unwrap();
+        let wrong = q.correct(C, Correction::AdjustLaps(1), t(64_000)).unwrap();
+        q.discard_run().unwrap();
+        assert_eq!((q.current_run(), q.latest_run()), (Some(1), Some(0)));
+        assert_eq!(q.state(), QualifyingState::BetweenRuns);
+        assert_eq!(q.penalties().len(), 1, "that of the first group stays");
+        assert_eq!(q.corrections(), []);
+        assert_eq!(q.revoke_penalty(lost), Err(PenaltyError::UnknownPenalty));
+        assert_eq!(
+            q.revoke_correction(wrong),
+            Err(CorrectionError::UnknownCorrection)
+        );
+        assert_eq!(q.lap_times(C), []);
+        assert_eq!(q.lap_times(B), [ms(5_000)]);
+
+        drive_run(&mut q, 120_000, [4_200, 4_100]);
+        assert_eq!(q.grid(), [D, C, B, A]);
+        let id = q.penalize(C, Penalty::Laps(1), t(200_000)).unwrap();
+        assert!(id > lost, "no number twice");
+    }
+
+    #[test]
+    fn every_run_keeps_its_time() {
+        let mut q = in_groups(&[A, B, C, D], false);
+        drive_run(&mut q, 0, [4_000, 5_000]);
+        q.start_run(t(60_000)).unwrap();
+        assert_eq!(q.elapsed_in(0, t(61_000)), ms(5_000));
+        assert_eq!(q.elapsed_in(1, t(61_000)), ms(1_000));
+        assert_eq!(q.elapsed_in(2, t(61_000)), ms(0));
+        q.end(t(63_000)).unwrap();
+        assert_eq!(q.elapsed_in(1, t(90_000)), ms(3_000));
+        assert!(q.run_driven(1));
+    }
+
+    #[test]
+    fn a_group_has_everyone_and_every_lane_once() {
+        let seat = |lane, participant| Seat { lane, participant };
+        let refused = |run: Vec<Seat>| {
+            let format = QualifyingFormat::Groups { runs: vec![run] };
+            Qualifying::new(track(2), rules(QualifyingLength::Laps(1)), format).err()
+        };
+        assert_eq!(
+            refused(vec![seat(0, A), seat(1, A)]),
+            Some(QualifyingSetupError::DuplicateParticipant(A))
+        );
+        assert_eq!(
+            refused(vec![seat(0, A), seat(0, B)]),
+            Some(QualifyingSetupError::DuplicateLane(0))
+        );
+        assert_eq!(
+            refused(vec![seat(2, A)]),
+            Some(QualifyingSetupError::UnknownLane(2))
+        );
+    }
+
     #[test]
     fn tells_when_a_lane_of_the_run_finished() {
         let mut q = simultaneous(QualifyingLength::Laps(1), &[Some(A), None, Some(B)]);
@@ -867,7 +1349,13 @@ mod tests {
             (q.seats(0), q.seats(1)),
             (vec![seat(1, A)], vec![seat(1, B)])
         );
-        assert_eq!((q.lane_of(C), q.lane_of(ParticipantId(9))), (Some(1), None));
+        let drive = |participant, run, lane| Drive {
+            participant,
+            run,
+            lane,
+        };
+        assert_eq!(q.drives(C), [drive(C, 2, 1)]);
+        assert_eq!(q.drives(ParticipantId(9)), []);
         assert_eq!((q.latest_run(), q.current_run()), (None, Some(0)));
         q.start_run(START).unwrap();
         assert_eq!(q.latest_run(), Some(0));
@@ -1046,7 +1534,7 @@ mod tests {
         assert!(q.is_over());
         let id = q.penalize(A, Penalty::Disqualified, t(9_000)).unwrap();
         assert_eq!(q.grid(), [B, A]);
-        assert_eq!(q.penalties()[0].0, A);
+        assert_eq!(q.penalties()[0].0.participant, A);
         q.revoke_penalty(id).unwrap();
         assert_eq!(q.grid(), [A, B]);
     }
@@ -1065,7 +1553,7 @@ mod tests {
         assert_eq!(q.lap_times(A), [ms(4_000), ms(3_500), ms(3_500)]);
         assert_eq!(q.standings()[0].laps, 3);
         assert_eq!(q.standings()[0].best_lap_at, Some(t(7_500)));
-        assert_eq!(q.corrections()[0].0, A);
+        assert_eq!(q.corrections()[0].0.participant, A);
         q.revoke_correction(id).unwrap();
         assert_eq!(best_laps(&q)[0].0, B);
         assert_eq!(
