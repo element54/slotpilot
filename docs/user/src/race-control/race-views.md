@@ -222,7 +222,7 @@ A short gap, e.g. the moment a phone takes to reconnect after a login, raises no
 
 You can set the race up on the **Race** page, switch to the big screen and run it from there. The **Race** page can also switch by itself when you start: choose the view or preset under **Show after the start** (see [Show a race view after the start](practice-qualifying-race.md#show-a-race-view-after-the-start)).
 
-- **Buttons**: logged in as race control, every race view shows race control's buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over. They show over the view or at the bottom of the winner screen. The views built in make room for them and draw everything a little smaller; layouts of your own and views of plugins do not, there the buttons lie over the bottom edge.
+- **Buttons**: logged in as race control, every race view shows race control's buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over. They show over the view or at the bottom of the winner screen. **End with result** asks there as on the **Race** page, also for [metre laps still missing](heats.md#ending-the-race-early). The views built in make room for them and draw everything a little smaller; layouts of your own and views of plugins do not, there the buttons lie over the bottom edge.
 - **Keys**: **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)).
 - **Notices**: beside the buttons the view says what the **Race** page says in its notices, e.g. why a start is held back.
 
@@ -286,7 +286,7 @@ Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare play
 
 Other screens in the same place:
 
-- **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)).
+- **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next, with the metre lap also at which mark each car starts (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)).
 - **During a race evening**, while it is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)).
 - **Tournament bracket**: in a race with one, the views show the bracket between the duels.
 

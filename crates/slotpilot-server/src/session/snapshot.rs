@@ -580,8 +580,10 @@ impl Session {
                                 .then(|| seat_metre_lap(meeting, index, seat.lane))
                                 .flatten(),
                             position: meeting.position(index, seat.lane),
-                            starts_within_lap: meeting.starts_within_lap(index, seat.lane),
-                            start_position: meeting.start_position(index, seat.lane),
+                            starts_within_lap: goes_on(meeting, index, seat),
+                            start_position: goes_on(meeting, index, seat)
+                                .then(|| meeting.start_position(index, seat.lane))
+                                .flatten(),
                         })
                         .collect(),
                     driven: meeting.heat_driven(index),
@@ -678,6 +680,21 @@ impl Session {
             rounds,
         })
     }
+}
+
+/// Whether the car of `seat` starts heat `heat` within its lap. Of the
+/// heats to come only in its driver's next: from which mark the later ones
+/// start is not known yet.
+fn goes_on(meeting: &Meeting, heat: usize, seat: &Seat) -> bool {
+    let drives_before = (0..heat)
+        .filter(|&before| !meeting.heat_driven(before))
+        .any(|before| {
+            let seats = &meeting.heats()[before].seats;
+            seats
+                .iter()
+                .any(|other| other.participant == seat.participant)
+        });
+    !drives_before && meeting.starts_within_lap(heat, seat.lane)
 }
 
 /// What race control enters after heat `heat` for the driver on track lane

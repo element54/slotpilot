@@ -218,8 +218,8 @@ pub struct SeatDto {
     #[schema(nullable = false)]
     pub position: Option<u32>,
     /// The car starts this heat within a lap, where it stopped in its
-    /// driver's last heat, as far as the heats before are driven; missing
-    /// where it starts from the grid.
+    /// driver's heat before; missing where it starts from the grid, and as
+    /// long as its driver has another heat to drive before this one.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     pub starts_within_lap: bool,

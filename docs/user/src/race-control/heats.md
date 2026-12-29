@@ -95,27 +95,46 @@ Between heats, race views keep the heat just driven until the start lights count
 
 In a time race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap), every driver drives one long distance over all their heats. When the time of a heat is up, the cars stay where they stopped:
 
-1. Leave each car at its mark, or put it at the same mark on the lane of its driver's next heat. A driver who sits out a heat goes on from there later.
+1. Leave each car at its mark, or put it at the same mark on the lane of its driver's next heat. A driver who sits out a heat goes on from there later. If you like, [note where the cars stand](#noting-where-the-cars-stand).
 2. In the next heat it starts from that mark. The first time it crosses the line, it completes the lap begun in the heat before. That lap counts, but its time does not: it is never a best lap (lists of laps mark it with "*"), and the driver gets no reaction time in this heat.
 3. After a driver's last heat, enter the metre lap in the **Metre lap** box. Only this one counts: the result is all laps plus that metre lap.
 
 - A heat after which every driver has another one to come is over by itself 3 seconds after its time, once the cars have rolled out. A lap that a device reports later than that is lost.
-- The **Metre lap** box has a field for every lane, also for drivers with more heats to come. What you enter for them does not count.
+- The **Metre lap** box asks for the drivers whose last heat this was. Drivers with more heats to come are below them, under **Start of the next heat: optional, does not count**.
 - The power comes back on between the heats: hands off the controllers until the cars stand where they start.
 - A car that did not cross the line in its first heat, because it stood before the line at the start, starts from there again.
 - **Discard heat**: put the cars back where they stood before it.
 - **Heats and final**: the heats are one distance, and the final is a new one. Everyone starts it at the line, and its own metre lap counts.
 - **Tournament bracket**: each duel is one distance over its two runs, so the metre lap after the second run counts. The next round starts at the line.
-- **End with result** ends the race without metre laps for those who have none yet.
+- **End with result** before all heats are driven asks for the metre laps still missing, see [Ending the race early](#ending-the-race-early).
 
 > **Note:** Race profiles made before follow this rule too: earlier versions asked for the metre lap after every heat, added all of them up, and started every heat at the line. Saved results stay as they are.
+
+### Noting where the cars stand
+
+After a heat, the **Where the cars stand** box beside the standings has a field for every driver who drives on from where their car stopped, also for those who sit out the next heat. Enter the mark and click **Note positions**. In the last heat of some drivers, you can enter it for the others in the **Metre lap** box right away.
+
+- The heat plan then says **Starts at 47** at the driver's next heat, and so does the [finish screen of the heat](#the-finish-screen-of-a-heat). Without an entry both say **Starts where the car stands**.
+- It is optional and counts for nothing. An empty field changes nothing in the race.
+- You can correct or clear it until the driver's next heat starts.
+- After **Discard heat**, the positions from before that heat apply again.
+
+### Ending the race early
+
+If you click **End with result** before every driver has a metre lap, a dialog asks for the missing ones, so that everyone is ranked alike:
+
+1. While a heat is still under way, pause it first, so that the cars stand still.
+2. Enter for each driver how far their car got on the last lap they drove. The position you noted last is filled in; **Outdated: has driven on since** marks one from before the driver's latest heat. An empty field counts 0.
+3. Click **End with result**. The race is over, the heats not driven yet are left out, and the metre laps cannot be changed afterwards. **Cancel** or Esc goes back to the race.
+
+In a tournament bracket it asks only for the drivers of duels in their second run, as no other duel can be decided.
 
 ## The finish screen of a heat
 
 After each heat but the last, every race view shows the heat's finish screen until the next heat starts:
 
 - the heat's result on a podium;
-- who drives next, with fuel or tire wear also the tank and tires each driver starts with;
+- who drives next, with fuel or tire wear also the tank and tires each driver starts with, and with the [metre lap](#the-metre-lap-in-heats) the mark their car starts at;
 - the standings so far.
 
 Each display can switch it off with its winner screen. See [The winner screen](race-views.md#the-winner-screen).

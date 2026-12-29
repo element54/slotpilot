@@ -1,8 +1,10 @@
 // Asking before something that cannot be undone (ConfirmDialog.svelte),
-// before the plugins of a package are approved (PluginApproval.svelte), and
-// who a name typed in setup is (NamesakeDialog.svelte).
+// before the plugins of a package are approved (PluginApproval.svelte), who
+// a name typed in setup is (NamesakeDialog.svelte), and for the metre laps
+// missing before a race in heats ends early (EndRaceDialog.svelte).
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
+import EndRaceDialog from '../EndRaceDialog.svelte';
 import NamesakeDialog from '../NamesakeDialog.svelte';
 import PluginApproval from '../PluginApproval.svelte';
 import type { ApprovalWithdrawn, Plugin } from './api';
@@ -10,6 +12,7 @@ import { deleteQuestion } from './deleteQuestion';
 import type { Namesake, NamesakeAnswer } from './guests';
 import type { MessageKey, Params } from './i18n';
 import { mayLeave } from './leaveGuard';
+import type { DriverMetreLap, Snapshot } from './protocol';
 
 interface ConfirmOptions {
   /** The confirm button's text; by default "OK". */
@@ -110,6 +113,28 @@ export function askNamesake(
         name,
         namesakes,
         onanswer: (answer: NamesakeAnswer | null) => {
+          void unmount(dialog);
+          resolve(answer);
+        },
+      },
+    });
+  });
+}
+
+/** Asks for the metre laps still missing before the race in heats of
+ * `snapshot` ends now (its `open_metre_laps`), which also asks whether it
+ * shall; `null` if it goes on. */
+export function askMetreLaps(
+  t: (key: MessageKey, params?: Params) => string,
+  snapshot: Pick<Snapshot, 'meeting' | 'state' | 'track'>,
+): Promise<DriverMetreLap[] | null> {
+  return new Promise((resolve) => {
+    const dialog = mount(EndRaceDialog, {
+      target: document.body,
+      props: {
+        t,
+        snapshot,
+        onanswer: (answer: DriverMetreLap[] | null) => {
           void unmount(dialog);
           resolve(answer);
         },

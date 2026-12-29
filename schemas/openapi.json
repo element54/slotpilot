@@ -20298,7 +20298,7 @@
             "type": "integer"
           },
           "starts_within_lap": {
-            "description": "The car starts this heat within a lap, where it stopped in its\ndriver's last heat, as far as the heats before are driven; missing\nwhere it starts from the grid.",
+            "description": "The car starts this heat within a lap, where it stopped in its\ndriver's heat before; missing where it starts from the grid, and as\nlong as its driver has another heat to drive before this one.",
             "type": "boolean"
           },
           "tires": {

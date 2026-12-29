@@ -1,7 +1,7 @@
 <script lang="ts">
   // The race page from the start lights on: the standings with the heat
   // plan on the left; on the right what race control has to do or has done
-  // (metre laps, the form for a penalty or a correction opened from a
+  // (metre laps, where the cars stand between heats, the form for a penalty or a correction opened from a
   // driver's row, the list of both), the standings over all heats and the
   // race evening; a tournament bracket below over the whole width. Where
   // there is less room, one below the other, what is to be filled in first.
@@ -12,6 +12,7 @@
   import MeetingStandings from './MeetingStandings.svelte';
   import MetreLapPanel from './MetreLapPanel.svelte';
   import { runMetreLapDigits } from './lib/metreLaps';
+  import PositionsPanel from './PositionsPanel.svelte';
   import RaceEntries from './RaceEntries.svelte';
   import RaceFormPanel from './RaceFormPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
@@ -19,6 +20,7 @@
   import type { Connection } from './lib/connection.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { heatPlanPlace } from './lib/meeting';
+  import { metreLapFields, positionFields } from './lib/markEntry';
   import { penaltyKindsFor } from './lib/penalties';
   import { can } from './lib/permissions';
   import type { ClientMessage, Snapshot, Status } from './lib/protocol';
@@ -62,7 +64,16 @@
   });
   /** Not before the start, nor while the lights count down. */
   const giving = $derived(snapshot.state !== 'setup' && !countingDown);
-  const enteringMetreLaps = $derived(snapshot.state === 'metre_laps' && can(role, 'control_race'));
+  /** Not in a heat that is nobody's last: it is over by itself once the
+   * cars have rolled out, and the positions come then. */
+  const enteringMetreLaps = $derived(
+    snapshot.state === 'metre_laps' &&
+      can(role, 'control_race') &&
+      metreLapFields(snapshot, t).owed.length > 0,
+  );
+  const positions = $derived(
+    can(role, 'control_race') && !countingDown ? positionFields(snapshot, t) : [],
+  );
 
   let opened = $state<RaceForm | null>(null);
   /** The button that opened the form: the focus goes back there. */
@@ -95,6 +106,7 @@
     may.penalties ||
       may.corrections ||
       enteringMetreLaps ||
+      positions.length > 0 ||
       Boolean(snapshot.evening) ||
       (meeting?.standings.length ?? 0) > 0,
   );
@@ -121,7 +133,7 @@
 
     {#if beside}
       <div class="side">
-        {#if form || enteringMetreLaps}
+        {#if form || enteringMetreLaps || positions.length > 0}
           <div class="act">
             {#if form}
               {#key form}
@@ -137,6 +149,15 @@
               {/key}
             {/if}
             {#if enteringMetreLaps}<MetreLapPanel {snapshot} {send} {t} />{/if}
+            {#if meeting && positions.length > 0}
+              <PositionsPanel
+                {meeting}
+                fields={positions}
+                perLap={snapshot.track.marks_per_lap ?? null}
+                {send}
+                {t}
+              />
+            {/if}
           </div>
         {/if}
         <div class="rest">

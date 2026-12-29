@@ -942,6 +942,30 @@ fn positions_are_noted_between_the_heats_and_shown_where_the_cars_go_on() {
 }
 
 #[test]
+fn only_a_drivers_next_heat_says_where_the_car_starts() {
+    let mut setup = meeting(3, 1, rotation(), &[1, 2, 3]);
+    let mut profile = race_profile("r", RaceMode::Time(Duration::from_secs(10)));
+    profile.meeting = Some(rotation());
+    profile.rules.time_end = TimeEnd::MetreLap;
+    setup
+        .session
+        .set_profiles(vec![track_profile("a", 3)], vec![profile])
+        .unwrap();
+    to_time_up(&mut setup);
+    setup.at(11_000);
+    setup
+        .session
+        .enter_metre_laps(&[Some(47), Some(12), None])
+        .unwrap();
+    let start = |heat| {
+        let of_first = seats(&setup, heat).into_iter().find(|seat| seat.0 == 1);
+        of_first.map(|seat| (seat.3, seat.4)).unwrap()
+    };
+    assert_eq!(start(1), (true, Some(47)));
+    assert_eq!(start(2), (false, None));
+}
+
+#[test]
 fn a_position_is_noted_in_no_other_race() {
     let mut setup = metre_race(10);
     to_time_up(&mut setup);

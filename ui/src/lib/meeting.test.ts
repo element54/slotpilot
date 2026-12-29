@@ -94,6 +94,7 @@ describe('heats', () => {
     expect(heatStatus(plan, 1, 'between_runs')).toBe('next');
     expect(heatStatus(plan, 1, 'running')).toBe('driving');
     expect(heatStatus(plan, 1, 'paused')).toBe('driving');
+    expect(heatStatus(plan, 1, 'metre_laps')).toBe('driving');
     expect(heatStatus(plan, 2, 'running')).toBe('planned');
     expect(heatStatus(meeting(heats, null), 1, 'over')).toBe('planned');
   });

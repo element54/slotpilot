@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { confirmDialog } from './confirm';
+import { askMetreLaps, confirmDialog } from './confirm';
 import type { DeviceStatus, Snapshot, StartLights } from './protocol';
 import { translate } from './i18n';
 import {
@@ -15,7 +15,7 @@ import {
 import type { ClientMessage } from './protocol';
 import { driverRef } from './testDrivers';
 
-vi.mock('./confirm', () => ({ confirmDialog: vi.fn() }));
+vi.mock('./confirm', () => ({ askMetreLaps: vi.fn(), confirmDialog: vi.fn() }));
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -181,15 +181,34 @@ describe('the question before a command', () => {
     });
   });
 
-  it('says in heats that those of this heat and the heats to come are lost', () => {
-    const heats = snapshot({ state: 'metre_laps', meeting: {} as Snapshot['meeting'] });
-    expect(commandQuestion('end', heats, t)?.detail).toBe(
-      'The metre laps of this heat are not counted, not even those typed in, and cannot be added afterwards; those of earlier heats stay. Heats not driven yet are left out.',
-    );
+  it('says nothing of metre laps in a heat in which nobody owes one', () => {
+    const meeting = { open_metre_laps: [] } as unknown as Snapshot['meeting'];
+    const heats = snapshot({ state: 'metre_laps', meeting });
+    expect(commandQuestion('end', heats, t)?.text).toBe('End the race now with a result?');
     // Discarding the heat asks as ever.
     expect(commandQuestion('discard_heat', heats, t)?.text).toBe(
       'Discard the heat? It will be driven again.',
     );
+  });
+
+  it('takes the metre laps still missing instead of the question', async () => {
+    const sent: ClientMessage[] = [];
+    const meeting = {
+      open_metre_laps: [{ driver: 7, outdated: false }],
+    } as unknown as Snapshot['meeting'];
+    const give = (command: 'end' | 'discard') =>
+      giveCommand(command, snapshot({ state: 'paused', meeting }), (m) => sent.push(m), t);
+    vi.mocked(askMetreLaps).mockResolvedValueOnce(null);
+    expect(await give('end')).toBe(false);
+    expect(sent).toEqual([]);
+    vi.mocked(askMetreLaps).mockResolvedValueOnce([{ driver: 7, marks: 47 }]);
+    expect(await give('end')).toBe(true);
+    expect(sent).toEqual([{ type: 'end', metre_laps: [{ driver: 7, marks: 47 }] }]);
+    expect(confirmDialog).not.toHaveBeenCalled();
+    // Any other command asks as ever.
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true);
+    expect(await give('discard')).toBe(true);
+    expect(sent[1]).toEqual({ type: 'discard' });
   });
 
   it('holds the end back until it is confirmed', async () => {

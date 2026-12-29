@@ -157,6 +157,21 @@ describe('the race page during a run', () => {
     expect(html(waiting, null)).not.toContain(t('metre_lap.confirm'));
   });
 
+  it("asks for no metre lap after a heat that is nobody's last, but for positions after it", () => {
+    const heats = meeting().heats.map((heat) => ({
+      ...heat,
+      seats: heat.seats.map((seat) => ({ ...seat, metre_lap: 'position' })),
+    }));
+    const rolling = snapshot({ state: 'metre_laps', meeting: meeting({ heats }) });
+    expect(html(rolling, 'race_control')).not.toContain(t('metre_lap.confirm'));
+    const between = snapshot({ state: 'between_runs', meeting: meeting({ heats }) });
+    expect(html(between, 'race_control')).toContain(t('positions.save'));
+    expect(html(between, null)).not.toContain(t('positions.save'));
+    // Where the heats finish the lap, nothing is asked for.
+    const other = snapshot({ state: 'between_runs', meeting: meeting() });
+    expect(html(other, 'race_control')).not.toContain(t('positions.save'));
+  });
+
   it('writes the laps with the metre lap, in words for screen readers', () => {
     const over = snapshot({
       state: 'over',

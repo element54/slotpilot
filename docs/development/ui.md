@@ -810,7 +810,7 @@ In the views it says beside the buttons what the race page says in notices (why 
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
-Commands that cannot be undone ask first, the same on the race page, over the views and by key: `giveCommand` (`ui/src/lib/raceControl.ts`) asks what `commandQuestion` says (`end`, `discard`, `discard_heat`, `restart`). Ending while the metre laps wait for their entry (state `metre_laps`) has a question of its own: it names what is lost, the metre laps (in heats this heat's, and the heats not driven yet), and its button says "End without metre laps".
+Commands that cannot be undone ask first, the same on the race page, over the views and by key: `giveCommand` (`ui/src/lib/raceControl.ts`) asks what `commandQuestion` says (`end`, `discard`, `discard_heat`, `restart`). Ending while the metre laps wait for their entry (state `metre_laps`) has a question of its own: it names what is lost, and its button says "End without metre laps". A race in heats with metre laps still missing (`meeting.open_metre_laps`) asks for those instead, in a dialog of its own (`askMetreLaps` in `ui/src/lib/confirm.ts`, `EndRaceDialog.svelte`).
 
 Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page shows who is ready in setup at the lanes or at the first heat's seats ([Setup on the race page](#setup-on-the-race-page)), between heats at the next heat's seats in the plan, each with a button to mark the lane ready or not ready (`set_ready`) for race control.
 
@@ -845,7 +845,7 @@ While the snapshot's `state` is `setup` and no start lights count down, the race
 From the start lights on the race page shows `ui/src/RaceRun.svelte`:
 
 - **Left:** the standings (`RaceStandings.svelte`) and in a race in heats the heat plan ([Race control's page](racing.md#race-controls-page)).
-- **Right:** the form open for a penalty or a correction, the metre laps (`MetreLapPanel.svelte`), the standings over all heats, the penalties and corrections of the run on show (`RaceEntries.svelte`, its data from `raceEntries` in `ui/src/lib/raceEntries.ts`) and the race evening. Who sees none of these has the standings over the whole width.
+- **Right:** the form open for a penalty or a correction, the metre laps (`MetreLapPanel.svelte`), between heats where the cars stand (`PositionsPanel.svelte`), the standings over all heats, the penalties and corrections of the run on show (`RaceEntries.svelte`, its data from `raceEntries` in `ui/src/lib/raceEntries.ts`) and the race evening. Who sees none of these has the standings over the whole width.
 - **Below, over the whole width,** the bracket of a tournament.
 
 **Penalties and corrections** are given at the driver's row (`give_penalties`, `correct_laps`), whose buttons open `RaceFormPanel.svelte`:
@@ -855,7 +855,7 @@ From the start lights on the race page shows `ui/src/RaceRun.svelte`:
 - A row that moves would lose the focus in the browser; the standings give it back, as the next Space would pause the race.
 - While the start lights count down the buttons are hidden but keep their room.
 
-**Width:** `RaceRun.svelte` is a container with two columns from 1000 px, else the form and the metre laps stand above the standings and the rest below. The standings are a container too: with less room the buttons show only their icon, then the type is smaller and the photos go (the class `compact`, by the measured width: below 860 px, with the buttons beside a tank or tires below 1200 px), and below 690 px each row stands on several lines. Tank and tires share a column. The buttons at the end of a row must stay in sight at every width: the name's column has a smallest width and breaks long words, and with less room the word beside a bar goes below it.
+**Width:** `RaceRun.svelte` is a container with two columns from 1000 px, else the form, the metre laps and the positions stand above the standings and the rest below. The standings are a container too: with less room the buttons show only their icon, then the type is smaller and the photos go (the class `compact`, by the measured width: below 860 px, with the buttons beside a tank or tires below 1200 px), and below 690 px each row stands on several lines. Tank and tires share a column. The buttons at the end of a row must stay in sight at every width: the name's column has a smallest width and breaks long words, and with less room the word beside a bar goes below it.
 
 **Command bar** (`.controls` in `App.svelte`): it stays at the top while the page scrolls, and tells its height as `--below-controls`, so what is scrolled to stays clear of it.
 

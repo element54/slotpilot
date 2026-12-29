@@ -2,7 +2,7 @@
 // on the race page and over the race views.
 
 import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
-import { confirmDialog } from './confirm';
+import { askMetreLaps, confirmDialog } from './confirm';
 import { missingDevicesNotices, updatingNotice } from './deviceStatus';
 import { leftOutNotice } from './field';
 import type { MessageKey, Translate } from './i18n';
@@ -81,18 +81,17 @@ const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
 /** What is asked before `command`, with what is lost below it (`detail`)
  * and the text of the button that gives it; `null` where nothing is.
  * Ending while the metre laps wait for their entry leaves them out, which
- * the plain question would not tell. */
+ * the plain question would not tell; where the snapshot names those missing
+ * in a race in heats, `giveCommand` asks for them instead. */
 export function commandQuestion(
   command: RaceCommand,
   snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting'>,
   t: Translate,
 ): { text: string; confirm: string; detail?: string } | null {
-  if (command === 'end' && snapshot.state === 'metre_laps') {
+  if (command === 'end' && snapshot.state === 'metre_laps' && !inHeats(snapshot)) {
     return {
       text: t('confirm.end_metre_laps'),
-      detail: t(
-        inHeats(snapshot) ? 'confirm.end_metre_laps_heat_detail' : 'confirm.end_metre_laps_detail',
-      ),
+      detail: t('confirm.end_metre_laps_detail'),
       confirm: t('action.end_without_metre_laps'),
     };
   }
@@ -126,14 +125,21 @@ export function notReadyQuestion(
 }
 
 /** Gives `command`, after asking where it cannot be undone, and before a
- * start that not everyone is ready for (which then starts anyway). Whether
- * it was given. */
+ * start that not everyone is ready for (which then starts anyway). A race
+ * in heats ending with the metre lap ends with those still missing, asked
+ * for instead of the plain question. Whether it was given. */
 export async function giveCommand(
   command: RaceCommand,
   snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'ready' | 'track'>,
   send: (message: ClientMessage) => void,
   t: Translate,
 ): Promise<boolean> {
+  if (command === 'end' && (snapshot.meeting?.open_metre_laps ?? []).length > 0) {
+    const metreLaps = await askMetreLaps(t, snapshot);
+    if (metreLaps === null) return false;
+    send({ type: 'end', metre_laps: metreLaps });
+    return true;
+  }
   const question = commandQuestion(command, snapshot, t);
   if (question && !(await confirmDialog(t, question.text, { ...question, danger: true })))
     return false;

@@ -31,9 +31,9 @@ const de = {
   'gap.marks': { one: '+{count} Teilstrich', other: '+{count} Teilstriche' },
   'laps.metre_lap_spoken': '{laps} und {marks}',
   'laps.off_pace':
-    'Zählt als Runde, ihre Zeit aber nicht: im Durchgang davor begonnen oder nach Ablauf der Zeit ausgerollt',
+    'Zählt als Runde, ihre Zeit aber nicht: im Lauf davor begonnen oder nach Ablauf der Zeit ausgerollt',
   'laps.off_pace_note':
-    '* Zählt als Runde, ihre Zeit aber nicht (beste Runde, Schnitt, Rekorde): Die Runde wurde im Durchgang davor begonnen oder nach Ablauf der Zeit ausgerollt.',
+    '* Zählt als Runde, ihre Zeit aber nicht (beste Runde, Schnitt, Rekorde): Die Runde wurde im Lauf davor begonnen oder nach Ablauf der Zeit ausgerollt.',
   'laps.count': { one: '{count} Runde', other: '{count} Runden' },
   'marks.count': { one: '{count} Teilstrich', other: '{count} Teilstriche' },
   'standing.finished': 'Im Ziel',
@@ -56,8 +56,6 @@ const de = {
   'confirm.end_metre_laps': 'Rennen ohne die Meterrunden beenden?',
   'confirm.end_metre_laps_detail':
     'Die Meterrunden zählen dann nicht, auch schon eingetippte nicht, und lassen sich nicht nachtragen. Bei gleicher Rundenzahl gewinnt, wer die letzte Runde früher beendet hat.',
-  'confirm.end_metre_laps_heat_detail':
-    'Die Meterrunden dieses Laufs zählen dann nicht, auch schon eingetippte nicht, und lassen sich nicht nachtragen; die früherer Läufe bleiben. Noch nicht gefahrene Läufe entfallen.',
   'action.end_without_metre_laps': 'Ohne Meterrunden beenden',
   'confirm.discard': '{kind} verwerfen? Es gibt kein Ergebnis.',
   'confirm.restart':
@@ -407,10 +405,22 @@ const de = {
   'metre_lap.enter':
     'Die Zeit ist um, der Strom ist aus. Erfasse je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0. Bei einem Rennen in Läufen zählt sie nur nach dem letzten Lauf eines Fahrers.',
   'metre_lap.hint':
-    'Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. Erst mit dem Bestätigen ist das Rennen (oder der Lauf) zu Ende, danach lassen sich die Werte nicht mehr ändern. Beenden lässt sie jetzt weg.',
+    'Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. Erst mit dem Bestätigen ist das Rennen (oder der Lauf) zu Ende, danach lassen sich die Werte nicht mehr ändern.',
+  'metre_lap.positions': 'Start des nächsten Laufs: freiwillig, zählt nicht',
   'metre_lap.confirm': 'Bestätigen',
   'metre_lap.invalid': 'Bitte ganze Zahlen ab 0 eingeben.',
   'metre_lap.too_large': 'Die Bahn hat {count} Teilstriche je Runde: Der größte ist {largest}.',
+  'positions.title': 'Wo die Autos stehen',
+  'positions.field': 'Position des Autos (Teilstriche), freiwillig',
+  'positions.hint':
+    'Jedes Auto fährt im nächsten Lauf seines Fahrers dort weiter, wo es stehen blieb. Trägst du den Teilstrich ein, zeigen ihn der Laufplan und der Bildschirm nach dem Lauf („Start bei 47“), damit das Auto richtig steht. Er zählt nicht. Bleibt ein Feld leer, startet das Auto, wo es steht. Ändern kannst du ihn, bis der nächste Lauf des Fahrers beginnt.',
+  'positions.save': 'Positionen übernehmen',
+  'end_metre_laps.title': 'Rennen mit Wertung beenden',
+  'end_metre_laps.text':
+    'Trage für jeden Fahrer ohne Meterrunde ein, wie weit sein Auto in der zuletzt gefahrenen Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0. Das lässt sich danach nicht mehr ändern, und noch nicht gefahrene Läufe entfallen.',
+  'end_metre_laps.running':
+    'Der Lauf ist noch im Gang: Erst Pause drücken, damit die Autos stehen.',
+  'end_metre_laps.outdated': 'Veraltet: seitdem weitergefahren',
   'corrections.driver': 'Fahrer',
   'corrections.kind': 'Korrektur',
   'corrections.kind.split_lap': 'Runde hinzufügen: Runde teilen',
@@ -2630,7 +2640,7 @@ const de = {
   'analysis.events': 'Ereignisse',
   'analysis.no_events': 'Noch keine Ereignisse',
   'analysis.off_pace':
-    'Eine Lücke in einer Linie und * in den Tabellen: Die Runde zählt, ihre Zeit aber nicht (im Durchgang davor begonnen oder nach Ablauf der Zeit ausgerollt).',
+    'Eine Lücke in einer Linie und * in den Tabellen: Die Runde zählt, ihre Zeit aber nicht (im Lauf davor begonnen oder nach Ablauf der Zeit ausgerollt).',
   'analysis.no_laps': 'Noch keine Rundenzeiten.',
   'analysis.title': 'Analyse',
   'analysis.event_lap': 'Runde {lap}: {text}',
@@ -2945,6 +2955,8 @@ const de = {
   'meeting.status.driving': 'läuft',
   'meeting.status.next': 'als Nächstes',
   'meeting.status.driven': 'gefahren',
+  'meeting.starts_at': 'Start bei {mark}',
+  'meeting.starts_where_it_stands': 'Startet, wo das Auto steht',
   'meeting.standings': 'Gesamtwertung',
   'meeting.round.heats': 'Vorläufe',
   'meeting.round.final': 'Finale',

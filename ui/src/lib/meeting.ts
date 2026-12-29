@@ -108,7 +108,9 @@ type HeatStatus = 'driven' | 'driving' | 'next' | 'planned';
 export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): HeatStatus {
   if (meeting.heats[index]?.driven) return 'driven';
   if (meeting.current_heat !== index) return 'planned';
-  return state === 'running' || state === 'paused' ? 'driving' : 'next';
+  // The time up, it is not over before its metre laps are in.
+  const driving = state === 'running' || state === 'paused' || state === 'metre_laps';
+  return driving ? 'driving' : 'next';
 }
 
 /** The heat driven now or next, which the service names once the race in

@@ -1,7 +1,8 @@
 <script lang="ts">
   // A race in heats for race control: the heat plan with the heat under
   // way or next, whose drivers show the fuel and tires they start with,
-  // the tires coloured by the run's rules as in the race views. Before the
+  // the tires coloured by the run's rules as in the race views, and where
+  // their car starts if it goes on within a lap. Before the
   // first heat and between two the next one's drivers show whether they are
   // ready, with race control's button to say so. Below a tournament bracket
   // the plan is folded.
@@ -13,6 +14,7 @@
   import { laneName } from './lib/lanes';
   import { entrantName, entrantOf, heatStatus, heatTitle, nextHeat } from './lib/meeting';
   import { setupFuel } from './lib/laneRows';
+  import { startText } from './lib/markEntry';
   import type { ClientMessage, Meeting, Snapshot } from './lib/protocol';
   import { readyState } from './lib/ready';
 
@@ -69,6 +71,7 @@
             {@const asked = index === next ? readyState(ready, seat.lane) : null}
             {@const fuel =
               seat.fuel ?? (inSetup && index === next ? setupFuel(snapshot, seat.lane) : null)}
+            {@const start = heat.driven ? null : startText(seat, t)}
             <li style:--lane-color={lanes[seat.lane]?.color}>
               <div class="seat">
                 <span>
@@ -87,6 +90,7 @@
                   />
                 {/if}
               </div>
+              {#if start}<div class="start">{start}</div>{/if}
               {#if fuel}<FuelBar {fuel} {t} label />{/if}
               {#if seat.tires}<TireBar tires={seat.tires} rules={snapshot.tires} {t} label />{/if}
             </li>
@@ -188,6 +192,11 @@
   .lane {
     color: var(--muted);
     margin-right: 6px;
+  }
+
+  .start {
+    font-size: var(--text-sm);
+    font-weight: 700;
   }
 
   .badge {

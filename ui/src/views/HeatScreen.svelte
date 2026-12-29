@@ -3,7 +3,7 @@
   // covers every race view, from the end of a heat until the next one is
   // started. Large the heat's result, on the winner screen's podium or in a
   // list; beside it who drives next, always whole, with the tank and tires
-  // they start with, and below, in the room left, the standings of the
+  // they start with and where their car goes on within its lap, and below, in the room left, the standings of the
   // round so far. After the last heat the winner screen shows the overall
   // result.
   import { lapsWithMetreLap, runMetreLapDigits } from '../lib/metreLaps';
@@ -17,6 +17,7 @@
   import ResultPodium from './ResultPodium.svelte';
   import { formatLapTime } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
+  import { startText } from '../lib/markEntry';
   import { heatLabel, heatOf } from '../lib/meeting';
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
   import { sessionLabel } from '../lib/session';
@@ -68,6 +69,7 @@
   const round = $derived(meeting.heats[heat]?.round ?? 'heats');
   const next = $derived(nextSeats(meeting, drivers));
   const gauges = $derived(nextGauges(next));
+  const starting = $derived(next.some((seat) => startText(seat, t) !== null));
   const own = $derived(ownDrivers(meeting, heat, lanes));
   const isOwn = (entry: PodiumEntry) => entry.driver !== null && own.includes(entry.driver.id);
   const heights = $derived(sideRows(standings.entries.length, next.length));
@@ -209,6 +211,7 @@
           class="rows columns next"
           class:gauged={gauges.length > 0}
           class:stacked={gauges.length > 1}
+          class:starting
           style:--row={heights.nextRow}
         >
           <h2>{heatLabel(meeting, snapshot.state, t)}</h2>
@@ -220,6 +223,7 @@
             >
               <span class="chip">{seat.lane + 1}</span>
               <span class="name"><DriverName name={seat.name} /></span>
+              {#if starting}<span class="start">{startText(seat, t)}</span>{/if}
               {#if gauges.length > 0}
                 <span class="gauges">
                   {#if seat.fuel}<FuelBar fuel={seat.fuel} {t} label />{/if}
@@ -357,6 +361,27 @@
         calc((12 * min(0.42 * var(--row), var(--largest)) + var(--edge)) * var(--v)),
         max-content
       );
+  }
+
+  /* Where each car starts within its lap: long texts in two lines. */
+  .next.starting {
+    --start: calc(9 * min(0.36 * var(--row), 18) * var(--v));
+    --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr) fit-content(var(--start));
+  }
+
+  .next.starting.gauged {
+    --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr) fit-content(var(--start))
+      minmax(
+        calc((12 * min(0.42 * var(--row), var(--largest)) + var(--edge)) * var(--v)),
+        max-content
+      );
+  }
+
+  .start {
+    font-size: calc(min(0.36 * var(--row), 18) * var(--v));
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: right;
   }
 
   .gauges {

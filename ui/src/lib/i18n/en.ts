@@ -49,8 +49,6 @@ const en: Record<keyof typeof de, Message> = {
   'confirm.end_metre_laps': 'End the race without the metre laps?',
   'confirm.end_metre_laps_detail':
     'The metre laps are not counted, not even those typed in, and cannot be added afterwards. On the same laps, whoever completed the last lap first wins.',
-  'confirm.end_metre_laps_heat_detail':
-    'The metre laps of this heat are not counted, not even those typed in, and cannot be added afterwards; those of earlier heats stay. Heats not driven yet are left out.',
   'action.end_without_metre_laps': 'End without metre laps',
   'confirm.start_not_ready': {
     one: 'Not everyone is ready ({lanes} waits) – start anyway?',
@@ -401,10 +399,21 @@ const en: Record<keyof typeof de, Message> = {
   'metre_lap.enter':
     'The time is up and the power is off. Enter for each lane how far its car got on the last lap, in marks along the track; an empty field counts 0. In a race in heats it counts only after a driver’s last heat.',
   'metre_lap.hint':
-    'On the same laps more marks win, then who completed the last lap first. Only once you confirm is the race (or heat) over, and the values cannot be changed afterwards. Ending the race now leaves them out.',
+    'On the same laps more marks win, then who completed the last lap first. Only once you confirm is the race (or heat) over, and the values cannot be changed afterwards.',
+  'metre_lap.positions': 'Start of the next heat: optional, does not count',
   'metre_lap.confirm': 'Confirm',
   'metre_lap.invalid': 'Enter whole numbers from 0.',
   'metre_lap.too_large': 'The track has {count} marks per lap: the largest is {largest}.',
+  'positions.title': 'Where the cars stand',
+  'positions.field': 'Position of the car (marks), optional',
+  'positions.hint':
+    'Each car goes on in its driver’s next heat from where it stopped. If you enter the mark along the track, the heat plan and the screen after the heat show it (“Starts at 47”), so that the car is put in the right place. It counts for nothing. If a field stays empty, the car starts where it stands. You can change it until the driver’s next heat starts.',
+  'positions.save': 'Note positions',
+  'end_metre_laps.title': 'End the race with a result',
+  'end_metre_laps.text':
+    'Enter for every driver without a metre lap how far the car got on the last lap driven, in marks along the track; an empty field counts 0. This cannot be changed afterwards, and heats not driven yet are left out.',
+  'end_metre_laps.running': 'The heat is still under way: pause first, so that the cars stand.',
+  'end_metre_laps.outdated': 'Outdated: has driven on since',
   'corrections.driver': 'Driver',
   'corrections.kind': 'Correction',
   'corrections.kind.split_lap': 'Add a lap: split a lap in two',
@@ -2903,6 +2912,8 @@ const en: Record<keyof typeof de, Message> = {
   'meeting.status.driving': 'running',
   'meeting.status.next': 'next',
   'meeting.status.driven': 'driven',
+  'meeting.starts_at': 'Starts at {mark}',
+  'meeting.starts_where_it_stands': 'Starts where the car stands',
   'meeting.standings': 'Overall standings',
   'meeting.round.heats': 'Heats',
   'meeting.round.final': 'Final',
