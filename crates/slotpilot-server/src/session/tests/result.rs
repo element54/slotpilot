@@ -123,7 +123,7 @@ fn a_consistency_race_in_heats_places_by_the_spread_over_the_heats() {
 #[test]
 fn a_finished_race_is_saved_once_with_every_lap() {
     let mut setup = Setup::new(RaceMode::Laps(2));
-    setup.session.set_lane_entries(vec![driver(0)]);
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
     setup.command_at(0, Command::Start).unwrap();
     setup.pass(0, 4_000);
     setup.pass(1, 4_500);
@@ -152,7 +152,6 @@ fn a_finished_race_is_saved_once_with_every_lap() {
         result.entries[0].driver.as_ref().map(|d| d.name.as_str()),
         Some("Driver 0")
     );
-    assert!(result.entries[1].driver.is_none());
     // Nothing more once it is saved, also not when going back to setup.
     setup.command_at(10_000, Command::BackToSetup).unwrap();
     assert_eq!(results(&mut setup), (vec![], vec![]));

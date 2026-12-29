@@ -7163,6 +7163,31 @@ export interface components {
           type: 'set_entrants';
         }
       | {
+          entrants: components['schemas']['EntrantInput'][];
+          /** @enum {string} */
+          type: 'add_entrants';
+        }
+      | {
+          /** Format: int64 */
+          driver: number;
+          /** @enum {string} */
+          type: 'remove_entrant';
+        }
+      | {
+          /** Format: int64 */
+          driver: number;
+          to: number;
+          /** @enum {string} */
+          type: 'move_entrant';
+        }
+      | {
+          /** Format: int64 */
+          driver: number;
+          lane: number | null;
+          /** @enum {string} */
+          type: 'place_entrant';
+        }
+      | {
           order: components['schemas']['StartOrder'];
           /** @enum {string} */
           type: 'set_start_order';
@@ -8272,7 +8297,7 @@ export interface components {
      *     - `unknown_driver` (404): No driver with that id.
      *     - `unknown_car` (404): No car with that id.
      *     - `unknown_team` (404): No team with that id.
-     *     - `driver_twice` (400): A driver is listed twice in a team or on a lane.
+     *     - `driver_twice` (400): A driver is listed twice in a team, on a lane or in the field.
      *     - `empty_name` (400): A name must not be empty.
      *     - `invalid_short_name` (400): A short name has exactly 3 characters, without spaces.
      *     - `invalid_birth_date` (400): The birth date is no real date as `YYYY-MM-DD`, before 1900 or in the future.
@@ -8322,6 +8347,7 @@ export interface components {
      *     - `not_allowed` (409): The command does not fit the state of the race now.
      *     - `no_profiles` (409): The profile folder has no usable track or race profile.
      *     - `no_entrants` (409): A race in heats needs at least one driver.
+     *     - `drivers_without_lane` (409): More drivers are in the field than have a lane, and the chosen kind is driven once, by those on the lanes: nothing starts until everyone has a lane or a race in heats is chosen.
      *     - `not_simulated` (409): The simulator is not the track's controller.
      *     - `chaos_switch_on` (409): A chaos switch is on: nothing starts or resumes until it is off.
      *     - `not_ready` (409): The race profile starts only once every lane with a driver is ready, and some are not: start with `anyway` to start all the same.
@@ -8495,6 +8521,7 @@ export interface components {
       | 'not_allowed'
       | 'no_profiles'
       | 'no_entrants'
+      | 'drivers_without_lane'
       | 'not_simulated'
       | 'chaos_switch_on'
       | 'not_ready'
@@ -8944,6 +8971,18 @@ export interface components {
       sectors: boolean;
       speed_trap: boolean;
       start_lights: boolean;
+    };
+    /**
+     * @description Someone in the field, the one list of drivers for every kind of run,
+     *     with their lane.
+     */
+    FieldEntry: components['schemas']['Entrant'] & {
+      /**
+       * @description The lane of the chosen track (counting from 0) they have in every
+       *     run but a race in heats, which seats everyone in turn; `null`: they
+       *     wait without one.
+       */
+      lane: number | null;
     };
     /** @description What a firmware image is, held against the connected device. */
     FirmwareCheck: {
@@ -12056,6 +12095,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#drivers_without_lane'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#chaos_switch_on'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_ready'
@@ -14329,6 +14369,15 @@ export interface components {
        */
       corrections: components['schemas']['CorrectionEntry'][];
       /**
+       * @description In setup, who of the field (the status's `field`) keeps the next
+       *     start from beginning, as they have no lane and would be left out: a
+       *     start is refused with `drivers_without_lane`. Only for a race
+       *     without heats, a mini race and qualifying: practice starts without
+       *     those who wait, and a race in heats seats everyone. Missing when
+       *     nobody does.
+       */
+      drivers_without_lane?: components['schemas']['Entrant'][];
+      /**
        * Format: int64
        * @description Race time in milliseconds.
        */
@@ -14857,6 +14906,7 @@ export interface components {
       | 'import_running'
       | 'chaos_switch_on'
       | 'no_entrants'
+      | 'drivers_without_lane'
       | 'recovery_offered'
       | 'run_over'
       | 'not_allowed'
@@ -15025,6 +15075,13 @@ export interface components {
        *     connection to each stands.
        */
       devices: components['schemas']['DeviceDto'][];
+      /**
+       * @description The field: who drives, one list for practice, qualifying and races,
+       *     in race control's order, with their cars and lanes. A race in heats
+       *     drives it in its start order (the snapshot's `meeting.entrants`).
+       *     Kept when the kind, the profiles or the track change.
+       */
+      field: components['schemas']['FieldEntry'][];
       /**
        * @description The last laps could not be written to the lap log; tried again until
        *     it works. The run and its results go on without it.
@@ -16225,6 +16282,7 @@ export interface components {
       | 'unknown_team'
       | 'driver_twice'
       | 'no_entrants'
+      | 'drivers_without_lane'
       | 'not_connected'
       | 'not_simulated'
       | 'chaos_switch_on'
@@ -17947,7 +18005,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description No command the service can read: not JSON, an unknown `type` or a field missing (`bad_request`); `probe_ack`, which only the WebSocket takes (`websocket_only`); a driver twice on a lane (`driver_twice`); settings that make no valid race, e.g. a mini race of 0 laps (`invalid`); a metre lap that is no mark of the track (`mark_too_large`) */
+      /** @description No command the service can read: not JSON, an unknown `type` or a field missing (`bad_request`); `probe_ack`, which only the WebSocket takes (`websocket_only`); a driver twice on a lane or in the field (`driver_twice`); settings that make no valid race, e.g. a mini race of 0 laps (`invalid`); a metre lap that is no mark of the track (`mark_too_large`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -18006,7 +18064,7 @@ export interface operations {
           };
         };
       };
-      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); a race without heats, a mini race and qualifying start only once everyone in the field has a lane (`drivers_without_lane`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -18023,6 +18081,7 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_ready'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_simulated'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_entrants'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#drivers_without_lane'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#no_profiles'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#nothing_to_replay';
           };

@@ -166,6 +166,8 @@ async function raceProfile(api: APIRequestContext, changes: Record<string, unkno
 
 /** Puts a driver with a car on each lane; a team of two on the second. */
 async function takeLanes(club: Pick<Club, 'api' | 'driverIds' | 'carIds'>, team: number | null) {
+  // Nobody of a race before waits beside them.
+  await command(club.api, { type: 'set_entrants', entrants: [] });
   for (let lane = 0; lane < LANES; lane++) {
     const inTeam = lane === 1 && team !== null;
     await command(club.api, {

@@ -220,21 +220,17 @@ impl App {
                 team,
                 co_drivers,
             } => {
-                if !self.session().in_setup() {
-                    return Err(ErrorCode::NotAllowed);
+                // Nobody starts for further drivers.
+                if let (None, Some(_)) = (driver, co_drivers.first()) {
+                    return Err(ErrorCode::UnknownDriver);
                 }
-                let assignment = LaneAssignment {
-                    driver: driver.map(DriverId),
-                    car: car.map(CarId),
-                    team: team.map(TeamId),
-                    co_drivers: co_drivers.into_iter().map(DriverId).collect(),
-                };
-                self.roster
-                    .db()
-                    .set_lane_assignment(lane, &assignment)
-                    .map_err(assign_error)?;
-                self.refresh_lanes();
-                return Ok(());
+                let entrant = driver.map(|driver| EntrantInput {
+                    driver,
+                    car,
+                    team,
+                    co_drivers,
+                });
+                return self.assign_lane(lane, entrant, car);
             }
             ClientMessage::SelectKind { kind } => {
                 return self.change(|session| session.select_kind(kind));
@@ -247,7 +243,23 @@ impl App {
             ClientMessage::SetMini { mini } => {
                 return self.change(|session| session.set_mini(mini));
             }
-            ClientMessage::SetEntrants { entrants } => return self.set_entrants(&entrants),
+            ClientMessage::SetEntrants { entrants } => {
+                let entrants = self.wanted_entrants(&entrants)?;
+                return self.change(|session| session.set_entrants(entrants));
+            }
+            ClientMessage::AddEntrants { entrants } => {
+                let entrants = self.wanted_entrants(&entrants)?;
+                return self.change(|session| session.add_entrants(entrants));
+            }
+            ClientMessage::RemoveEntrant { driver } => {
+                return self.change(|session| session.remove_entrant(driver));
+            }
+            ClientMessage::MoveEntrant { driver, to } => {
+                return self.change(|session| session.move_entrant(driver, to));
+            }
+            ClientMessage::PlaceEntrant { driver, lane } => {
+                return self.change(|session| session.place_entrant(driver, lane));
+            }
             ClientMessage::SetStartOrder { order } => {
                 return self.change(|session| session.set_start_order(order));
             }
@@ -360,6 +372,10 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::DiscardHeat
         | ClientMessage::BackToSetup
         | ClientMessage::SetEntrants { .. }
+        | ClientMessage::AddEntrants { .. }
+        | ClientMessage::RemoveEntrant { .. }
+        | ClientMessage::MoveEntrant { .. }
+        | ClientMessage::PlaceEntrant { .. }
         | ClientMessage::SetStartOrder { .. }
         | ClientMessage::DrawStartOrder
         | ClientMessage::RecoverRun
@@ -382,20 +398,6 @@ fn sim_error(error: SimError) -> ErrorCode {
     }
 }
 
-fn assign_error(error: RecordError) -> ErrorCode {
-    match error {
-        RecordError::Invalid(Invalid::Lane(_)) => ErrorCode::UnknownLane,
-        RecordError::Invalid(Invalid::UnknownDriver(_)) => ErrorCode::UnknownDriver,
-        RecordError::Invalid(Invalid::UnknownCar(_)) => ErrorCode::UnknownCar,
-        RecordError::Invalid(Invalid::UnknownTeam(_)) => ErrorCode::UnknownTeam,
-        RecordError::Invalid(Invalid::DriverTwice(_)) => ErrorCode::DriverTwice,
-        error => {
-            tracing::error!("cannot assign the lane: {error}");
-            ErrorCode::NotAllowed
-        }
-    }
-}
-
 fn error_code(error: SessionError) -> ErrorCode {
     match error {
         SessionError::NotAllowed => ErrorCode::NotAllowed,
@@ -408,6 +410,8 @@ fn error_code(error: SessionError) -> ErrorCode {
         SessionError::Invalid => ErrorCode::Invalid,
         SessionError::MarkTooLarge => ErrorCode::MarkTooLarge,
         SessionError::UnknownDriver => ErrorCode::UnknownDriver,
+        SessionError::DriverTwice => ErrorCode::DriverTwice,
+        SessionError::DriversWithoutLane => ErrorCode::DriversWithoutLane,
         SessionError::NotReady => ErrorCode::NotReady,
     }
 }

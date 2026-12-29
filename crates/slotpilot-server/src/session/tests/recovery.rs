@@ -170,7 +170,7 @@ fn an_interrupted_race_in_heats_keeps_its_run_and_saved_heats() {
 fn a_race_over_in_the_journal_hands_its_result_over_in_case_it_was_lost() {
     let mut before = Setup::new(RaceMode::Laps(2));
     let mut journal = Vec::new();
-    before.session.set_lane_entries(vec![driver(0)]);
+    before.session.set_lane_entries(vec![driver(0), driver(1)]);
     before.command_at(0, Command::Start).unwrap();
     before.pass(0, 4_000);
     before.pass(0, 7_900);

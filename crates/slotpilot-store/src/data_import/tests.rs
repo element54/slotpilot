@@ -248,6 +248,7 @@ struct Club {
     profiles: ProfileDir,
     photos: Photos,
     melodies: Melodies,
+    field: InField,
 }
 
 impl Club {
@@ -260,6 +261,7 @@ impl Club {
             photos: Photos::new(dir.path()),
             melodies: Melodies::new(dir.path()),
             profiles,
+            field: InField::default(),
             dir,
         }
     }
@@ -270,6 +272,7 @@ impl Club {
             photos: &self.photos,
             melodies: &self.melodies,
             chosen: ("standard", "laps-10"),
+            field: &self.field,
         }
     }
 
@@ -1123,6 +1126,32 @@ fn a_result_that_cannot_be_read_is_left_alone_and_told_of() {
     club.undo(second.import);
     let races = club.undo(first.import).kinds[&ImportKind::Races];
     assert_eq!((races.removed, races.changed), (2, 1));
+}
+
+#[test]
+fn who_and_what_is_chosen_for_the_next_run_stays() {
+    let mut club = Club::new();
+    let first = club.import(&plain());
+    let drivers = club.db.drivers().expect("drivers");
+    let bo = drivers.iter().find(|driver| driver.name.full() == "Bo");
+    let team = &club.db.teams().expect("teams")[0];
+    let car = &club.db.cars().expect("cars")[0];
+    club.field = InField {
+        drivers: [bo.expect("Bo").id.0].into(),
+        teams: [team.id.0].into(),
+        cars: [car.id.0].into(),
+    };
+    let kept: Vec<_> = (club.undo(first.import).kept.into_iter())
+        .map(|kept| (kept.kind, kept.name, kept.because))
+        .collect();
+    for (kind, name) in [
+        (ImportKind::Names, "Bo"),
+        (ImportKind::Names, team.name.as_str()),
+        (ImportKind::Cars, car.name.as_str()),
+    ] {
+        let expected = (kind, name.to_owned(), KeptBecause::Used);
+        assert!(kept.contains(&expected), "{expected:?} in {kept:?}");
+    }
 }
 
 #[test]

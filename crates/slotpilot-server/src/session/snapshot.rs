@@ -241,6 +241,7 @@ impl Session {
                     )
                 },
             ready: self.ready_dto(),
+            drivers_without_lane: self.drivers_without_lane(),
             chaos_switches: {
                 // One that several lanes share shows for each of them.
                 let mut on: Vec<Option<usize>> = Vec::new();
@@ -302,6 +303,7 @@ impl Session {
             recovery: self.recovery.as_ref().map(|r| r.info.clone()),
             mini: self.mini,
             setup_length: self.setup_length(),
+            field: self.field_entries(),
             penalty_rules: PenaltyRulesDto {
                 catalog: profile
                     .penalties
@@ -491,7 +493,7 @@ impl Session {
                     entries
                 }
             }
-            None if self.kind == SessionKind::Race && self.profile().meeting.is_some() => {
+            None if self.heats_next() => {
                 let entrants = self.start_order();
                 self.plan_meeting(entrants.len())
                     .map(|meeting| heat_lane_entries(&meeting, &entrants, latest_heat(&meeting)))

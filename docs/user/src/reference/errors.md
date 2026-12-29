@@ -104,7 +104,11 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 ### driver_twice
 
-**400 Bad Request.** A driver is listed twice in a team or on a lane.
+**400 Bad Request.** A driver is listed twice in a team or among the drivers of the next run.
+
+### drivers_without_lane
+
+**409 Conflict.** More drivers are chosen than the track has lanes, and this kind of run would leave some out. Choose a race profile with heats, take drivers out or start a practice.
 
 ### empty_name
 
@@ -750,7 +754,11 @@ A chaos switch is on: nothing starts or resumes until it is off.
 
 ### driver_twice
 
-A driver is listed twice in a team or on a lane.
+A driver is listed twice in a team or among the drivers of the next run.
+
+### drivers_without_lane
+
+More drivers are chosen than the track has lanes, and this kind of run would leave some out. Choose a race profile with heats, take drivers out or start a practice.
 
 ### import_running
 

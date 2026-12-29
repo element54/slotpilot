@@ -239,7 +239,7 @@ Several race profiles exist side by side (e.g. short and long lap race); a race 
 
 Profiles are stored as JSON files, one per profile, versioned and with a JSON Schema, so they can be shared; everything else is in SQLite. In `slotpilot-core` they map to `TrackSettings` and `RaceRules`.
 
-Writes to SQLite that must happen all together or not at all go through `Database::atomically`: a savepoint, a transaction of its own or a part of one begun already, so such writes nest (the journal, deleting a driver, deciding a sign-up, teams, lane assignments, presets, the import of drivers and cars, the series import). Only the migrations and the writes of users and logins, which take the database `&mut` and so never run inside one, begin transactions of their own.
+Writes to SQLite that must happen all together or not at all go through `Database::atomically`: a savepoint, a transaction of its own or a part of one begun already, so such writes nest (the journal, deleting a driver, deciding a sign-up, teams, presets, the import of drivers and cars, the series import). Only the migrations and the writes of users and logins, which take the database `&mut` and so never run inside one, begin transactions of their own.
 
 ### Race control
 
@@ -449,8 +449,8 @@ The page is `ui/src/CommandLogPage.svelte` (`/command-log`, `view_command_log`),
 
 What race control chose in setup survives a restart of the service.
 
-- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: drivers and cars by id, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the series and round results go to, `series`, see [Race series](results.md#race-series), the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs), and the lengths set in place of the race profile's, `lengths`, see [The length in setup](racing.md#the-length-in-setup)).
-- Fields added later have serde defaults, so choices kept by an older version still load (`series`, `qualifying_best`, `next_run_name` and `lengths` missing: none).
+- `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: the [field](drivers-cars-teams.md#the-field) by id (`entrants`) with the lanes of its entries and the cars of lanes without a driver (`lanes`), the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the series and round results go to, `series`, see [Race series](results.md#race-series), the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs), and the lengths set in place of the race profile's, `lengths`, see [The length in setup](racing.md#the-length-in-setup)).
+- Fields added later have serde defaults, so choices kept by an older version still load (`series`, `qualifying_best`, `next_run_name` and `lengths` missing: none). Choices without `lanes` are those of 0.3.0 or before, see [Updating from 0.3.0](drivers-cars-teams.md#updating-from-030).
 - `app/journal.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
 
 ## Crash recovery
@@ -461,7 +461,7 @@ A run under way survives a crash of the service: it is journaled in the database
 
 While a run is under way the session journals it (`journal.rs`):
 
-- a `Begin` entry with the profiles as JSON, lanes, entrants and start order, in a pursuit race the start gap of each lane in ms (`start_gaps_ms`, worked out from the qualifying when the run began; empty otherwise and in older journals, which then start everyone together), and on a Carrera Control Unit how the run keeps its fuel (`control_unit`, see [Fuel on a Control Unit](racing.md#fuel-on-a-control-unit));
+- a `Begin` entry with the profiles as JSON, lanes, entrants (the field), the lane of each (`places`, missing in journals of 0.3.0 and before) and start order, in a pursuit race the start gap of each lane in ms (`start_gaps_ms`, worked out from the qualifying when the run began; empty otherwise and in older journals, which then start everyone together), and on a Carrera Control Unit how the run keeps its fuel (`control_unit`, see [Fuel on a Control Unit](racing.md#fuel-on-a-control-unit));
 - then every accepted command and every pass, leave, sector, speed trap and refuel point entry and exit with its device and its time on the race clock, and run ids; the metre laps race control entered (`MetreLaps`, see [The metre lap](racing.md#the-metre-lap)) and the end of a heat that ended by itself instead (`HeatRolledOut`) too.
 
 `app/journal.rs` writes the entries through `slotpilot-store/src/journal.rs`, and the race clock at most once a second. Both are taken from the session in `App::publish` together and written in one transaction (`Database::write_journal`, all or nothing; the journal mode and `synchronous` stay SQLite's defaults). Leaving the run clears the journal. A write that fails (e.g. a full disk) loses nothing: `JournalBacklog` (`journal.rs`) holds its changes, logs once, and writes them first at the next publish, so the journal keeps every entry in order (what came before a clear is dropped, since the clear makes it moot).

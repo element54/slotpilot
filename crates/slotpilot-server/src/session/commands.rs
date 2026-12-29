@@ -31,6 +31,9 @@ impl Session {
             return ButtonPress::Refused(CommandAction::Start, StartRefusal::RecoveryOffered);
         }
         match self.snapshot().state {
+            RaceStatus::Setup if !self.drivers_without_lane().is_empty() => {
+                ButtonPress::Refused(CommandAction::Start, StartRefusal::DriversWithoutLane)
+            }
             RaceStatus::Setup | RaceStatus::BetweenRuns if !self.not_ready_lanes().is_empty() => {
                 ButtonPress::Refused(CommandAction::Start, StartRefusal::NotReady)
             }
@@ -282,6 +285,9 @@ impl Session {
         if matches!(command, Command::Start | Command::Resume) && !self.chaos_switches.is_empty() {
             return Err(SessionError::ChaosSwitchOn);
         }
+        if command == Command::Start && !self.drivers_without_lane().is_empty() {
+            return Err(SessionError::DriversWithoutLane);
+        }
         if command != Command::Pause {
             self.switch_paused = false;
         }
@@ -397,6 +403,8 @@ impl Session {
         if self.in_setup() {
             self.journal_changes.push(JournalChange::Clear);
             self.choose_stored_race();
+            // A run continued from its journal had the lanes as that has.
+            self.show_field();
         } else {
             self.journal(JournalEntry::Command {
                 command,

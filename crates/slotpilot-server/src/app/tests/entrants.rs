@@ -75,7 +75,7 @@ fn race_control_chooses_the_drivers_of_a_race_in_heats() {
         .db()
         .delete_driver(DriverId(bert), app.roster().photos())
         .unwrap();
-    app.refresh_lanes();
+    app.refresh_field();
     let mut names = entrant_names(&app);
     names.sort();
     assert_eq!(names, ["Anna Berg", "Carl"]);
@@ -128,19 +128,214 @@ fn lanes_are_assigned_only_before_the_start_and_by_race_control() {
     );
 }
 
+/// Who is in the field, by name, each with their lane.
+fn field(app: &App) -> Vec<(String, Option<u64>)> {
+    status(app)["field"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            let name = entry["driver"]["name"].as_str().unwrap().to_owned();
+            (name, entry["lane"].as_u64())
+        })
+        .collect()
+}
+
+fn at(name: &str, lane: impl Into<Option<u64>>) -> (String, Option<u64>) {
+    (name.to_owned(), lane.into())
+}
+
+fn command(app: &App, message: Value) -> Result<(), ErrorCode> {
+    app.handle(&message.to_string(), STAFF)
+}
+
 #[test]
-fn the_snapshot_shows_assignments_made_before_the_service_started() {
+fn race_control_fills_and_changes_the_field() {
+    let (app, _events, _folder) = app();
+    let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len() as u64;
+    let names: Vec<String> = (0..=lanes).map(|n| format!("Driver {n}")).collect();
+    let ids: Vec<i64> = names.iter().map(|name| add_driver(&app, name)).collect();
+    let all: Vec<Value> = ids
+        .iter()
+        .map(|id| json!({"driver": id, "car": null}))
+        .collect();
+    let mut updates = app.subscribe();
+    command(&app, json!({"type": "add_entrants", "entrants": all})).unwrap();
+    assert!(sent(&mut updates).contains(&"status".to_owned()));
+    // More than lanes: the last waits, and no race starts without them.
+    assert_eq!(field(&app).last(), Some(&at(&names[lanes as usize], None)));
+    let start = json!({"type": "start"});
+    assert_eq!(
+        command(&app, start.clone()),
+        Err(ErrorCode::DriversWithoutLane)
+    );
+    let left_out = &snapshot(&app)["drivers_without_lane"];
+    assert_eq!(
+        left_out[0]["driver"]["name"],
+        names[lanes as usize].as_str()
+    );
+
+    let place = json!({"type": "place_entrant", "driver": ids[lanes as usize], "lane": 0});
+    command(&app, place).unwrap();
+    assert_eq!(field(&app)[0], at(&names[0], None));
+    command(&app, json!({"type": "remove_entrant", "driver": ids[0]})).unwrap();
+    assert!(snapshot(&app).get("drivers_without_lane").is_none());
+    let last = ids[lanes as usize];
+    command(
+        &app,
+        json!({"type": "move_entrant", "driver": last, "to": 0}),
+    )
+    .unwrap();
+    assert_eq!(field(&app)[0], at(&names[lanes as usize], 0));
+    assert_eq!(
+        command(&app, json!({"type": "remove_entrant", "driver": ids[0]})),
+        Err(ErrorCode::UnknownDriver)
+    );
+    assert_eq!(command(&app, start), Ok(()));
+}
+
+#[test]
+fn a_field_with_someone_or_something_unknown_is_refused() {
     let (app, _events, _folder) = app();
     let anna = add_driver(&app, "Anna");
+    let bert = add_driver(&app, "Bert");
+    let assign = |rest: Value| {
+        let mut message = json!({"type": "assign_lane", "lane": 0, "driver": anna, "car": null});
+        for (key, value) in rest.as_object().unwrap() {
+            message[key] = value.clone();
+        }
+        command(&app, message)
+    };
+    assert_eq!(assign(json!({"team": 9})), Err(ErrorCode::UnknownTeam));
+    assert_eq!(
+        assign(json!({"co_drivers": [bert, bert]})),
+        Err(ErrorCode::DriverTwice)
+    );
+    assert_eq!(
+        assign(json!({"driver": null, "co_drivers": [bert]})),
+        Err(ErrorCode::UnknownDriver)
+    );
+    let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
+    assert_eq!(assign(json!({"lane": lanes})), Err(ErrorCode::UnknownLane));
+    let twice = json!([{"driver": anna, "car": null}, {"driver": anna, "car": null}]);
+    assert_eq!(
+        command(&app, json!({"type": "set_entrants", "entrants": twice})),
+        Err(ErrorCode::DriverTwice)
+    );
+    assert_eq!(
+        command(
+            &app,
+            json!({"type": "add_entrants", "entrants": [{"driver": 99, "car": null}]})
+        ),
+        Err(ErrorCode::UnknownDriver)
+    );
+    assert!(field(&app).is_empty());
+}
+
+#[test]
+fn a_team_whose_starter_was_deleted_starts_with_the_next() {
+    let (app, _events, _folder) = app();
+    let [anna, bert, carl] = ["Anna", "Bert", "Carl"].map(|name| add_driver(&app, name));
+    let team = json!({"type": "assign_lane", "lane": 1, "driver": anna, "car": null, "co_drivers": [bert]});
+    command(&app, team).unwrap();
+    let single = json!({"type": "assign_lane", "lane": 0, "driver": carl, "car": null});
+    command(&app, single).unwrap();
+    for (gone, left) in [
+        (anna, vec![at("Bert", 1), at("Carl", 0)]),
+        (carl, vec![at("Bert", 1)]),
+    ] {
+        app.roster()
+            .db()
+            .delete_driver(DriverId(gone), app.roster().photos())
+            .unwrap();
+        app.refresh_field();
+        assert_eq!(field(&app), left);
+    }
+}
+
+/// The database of 0.3.0 with Anna and Bert on lanes 1 and 3 (and Emil on
+/// one the track does not have), and Carl, Dora and Anna chosen for a race
+/// in heats; `heats` was chosen last.
+fn installed(folder: &TempDir, heats: bool) -> Arc<Mutex<Database>> {
+    let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+    let (app, _events) = app_on(folder, db.clone());
+    choose_three_lanes(&app, folder);
+    choose_heats(&app, folder);
+    let [anna, bert, carl, dora, emil] =
+        ["Anna", "Bert", "Carl", "Dora", "Emil"].map(|name| add_driver(&app, name));
+    let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
+    if !heats {
+        command(&app, json!({"type": "select_kind", "kind": "practice"})).unwrap();
+    }
+    drop(app);
+    let mut held = db.lock().unwrap();
+    for (lane, driver) in [(0, anna), (2, bert), (lanes, emil)] {
+        let assignment = slotpilot_store::LaneAssignment::single(Some(DriverId(driver)), None);
+        held.set_lane_assignment(lane, &assignment).unwrap();
+    }
+    let mut choices: Value = serde_json::from_str(&held.setup_choices().unwrap().unwrap()).unwrap();
+    choices.as_object_mut().unwrap().remove("lanes");
+    choices["order"] = "manual".into();
+    choices["entrants"] = [carl, dora, anna]
+        .map(|driver| json!({"driver": driver, "car": null}))
+        .to_vec()
+        .into();
+    held.set_setup_choices(&choices.to_string()).unwrap();
+    drop(held);
+    db
+}
+
+#[test]
+fn an_update_from_0_3_0_takes_over_the_list_of_what_was_chosen_last() {
+    let folder = tempfile::tempdir().unwrap();
+    let db = installed(&folder, true);
+    let (app, _events) = app_on(&folder, db.clone());
+    let heats = [at("Carl", 0), at("Dora", 1), at("Anna", 2)];
+    assert_eq!(field(&app), heats);
+    assert_eq!(entrant_names(&app), ["Carl", "Dora", "Anna"]);
+
+    // Taken over once: from then on the field is kept with the choices.
+    let away = json!({"type": "place_entrant", "driver": 3, "lane": null});
+    command(&app, away).unwrap();
+    drop(app);
+    let (app, _events) = app_on(&folder, db);
+    assert_eq!(
+        field(&app),
+        [at("Carl", None), at("Dora", 1), at("Anna", 2)]
+    );
+
+    let folder = tempfile::tempdir().unwrap();
+    let db = installed(&folder, false);
+    let (app, _events) = app_on(&folder, db.clone());
+    assert_eq!(field(&app), [at("Anna", 0), at("Bert", 2)]);
+    assert!(snapshot(&app).get("drivers_without_lane").is_none());
+    let clear = json!({"type": "assign_lane", "lane": 0, "driver": null, "car": null});
+    command(&app, clear).unwrap();
+    drop(app);
+    let (app, _events) = app_on(&folder, db);
+    assert_eq!(field(&app), [at("Bert", 2)]);
+}
+
+#[test]
+fn a_car_on_a_lane_without_a_driver_is_kept_across_a_restart() {
+    let folder = tempfile::tempdir().unwrap();
+    let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+    let (app, _events) = app_on(&folder, db.clone());
+    let car = |name: &str| CarInput {
+        name: name.into(),
+        ..CarInput::default()
+    };
+    let gt3 = app.roster().db().create_car(&car("GT3")).unwrap().id.0;
+    let assign = json!({"type": "assign_lane", "lane": 1, "driver": null, "car": gt3});
+    command(&app, assign).unwrap();
+    drop(app);
+    let (app, _events) = app_on(&folder, db);
+    let shown = |app: &App| snapshot(app)["track"]["lanes"][1]["car"]["name"].clone();
+    assert_eq!(shown(&app), "GT3");
     app.roster()
         .db()
-        .set_lane_assignment(0, &LaneAssignment::single(Some(DriverId(anna)), None))
+        .delete_car(CarId(gt3), app.roster().car_photos())
         .unwrap();
-    // Changes made outside the WebSocket show up after a refresh.
-    assert_eq!(snapshot(&app)["track"]["lanes"][0]["driver"], Value::Null);
-    app.refresh_lanes();
-    assert_eq!(
-        snapshot(&app)["track"]["lanes"][0]["driver"]["name"],
-        "Anna"
-    );
+    app.refresh_field();
+    assert_eq!(shown(&app), Value::Null);
 }

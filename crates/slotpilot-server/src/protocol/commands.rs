@@ -197,10 +197,14 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     ReloadProfiles,
-    /// Put a driver and a car on `lane` (counting from 0) for the next
-    /// races; `null` leaves the lane without one. A team drives with `team`
-    /// (a saved one) or `co_drivers` (the other drivers, in the order
-    /// offered; also without a saved team); `driver` starts.
+    /// Put a driver and a car on `lane` of the chosen track (counting from
+    /// 0) for the next runs. A team drives with `team` (a saved one) or
+    /// `co_drivers` (the other drivers, in the order offered; also without
+    /// a saved team); `driver` starts. Whoever is put on a lane is in the
+    /// field: a driver who is in it already moves there and changes places
+    /// with who has the lane, a new one comes in for who has it. `null`
+    /// leaves the lane without a driver: who had it leaves the field, or
+    /// waits without a lane if others wait already.
     ///
     /// Role: race control.
     AssignLane {
@@ -224,12 +228,42 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     Weather { rain: bool },
-    /// Who drives in a race with more drivers than lanes, each with a car,
-    /// in the order race control chose. Replaces the whole list.
+    /// Who drives, each with a car, in the order race control chose: the
+    /// field, one list for every kind of run (the status's `field`).
+    /// Replaces the whole list. Who was in it keeps their lane; the others
+    /// get the lanes that are free.
     ///
     /// Role: race control.
     SetEntrants { entrants: Vec<EntrantInput> },
-    /// How the start order of such a race is decided.
+    /// Add drivers or teams at the end of the field, on the lanes that are
+    /// free unless others wait without one already. Drivers who are in it
+    /// already stay as they are; a team with one of them is refused
+    /// (`driver_twice`).
+    ///
+    /// Role: race control.
+    AddEntrants { entrants: Vec<EntrantInput> },
+    /// Take driver `driver`, or the team they start for, out of the field.
+    /// Their lane goes to the first who waits without one.
+    ///
+    /// Role: race control.
+    RemoveEntrant { driver: i64 },
+    /// Put driver `driver`, or the team they start for, at place `to` of
+    /// the field (counting from 0; the last beyond its end). Lanes stay as
+    /// they are.
+    ///
+    /// Role: race control.
+    MoveEntrant { driver: i64, to: usize },
+    /// Give driver `driver` of the field, or the team they start for,
+    /// `lane` of the chosen track (counting from 0), changing places with
+    /// who has it; `null`: they wait without a lane.
+    ///
+    /// Role: race control.
+    PlaceEntrant {
+        driver: i64,
+        #[schema(required = true)]
+        lane: Option<usize>,
+    },
+    /// How the start order of a race in heats is decided.
     ///
     /// Role: race control.
     SetStartOrder { order: StartOrder },

@@ -43,64 +43,138 @@ impl Session {
         Ok(())
     }
 
-    /// Sets who drives what on each lane, as the browsers should show it.
+    /// Takes who drives what on each lane as the field, in place of the one
+    /// before: as versions up to 0.3.0 kept it.
     pub fn set_lane_entries(&mut self, entries: Vec<LaneEntry>) {
-        self.lane_entries = entries;
+        self.field = Field::of_lanes(entries, self.track.lanes.len());
+        self.show_field();
+    }
+
+    /// Whether the next start begins a race in heats.
+    pub fn heats_next(&self) -> bool {
+        self.kind == SessionKind::Race && self.profile().meeting.is_some()
+    }
+
+    /// Shows the field on the lanes, after it changed.
+    pub(super) fn show_field(&mut self) {
+        self.lane_entries = self.field.lane_entries();
         self.name_lanes();
         self.seats_changed();
     }
 
     /// Shows the years of birth of the drivers on the track's lanes who
-    /// share their name with another there; entries of lanes the track
-    /// does not have are in no run.
-    pub(super) fn name_lanes(&mut self) {
-        let lanes = self.track.lanes.len();
+    /// share their name with another there; who waits without a lane is in
+    /// no run.
+    fn name_lanes(&mut self) {
         show_needed_years(
             self.lane_entries
                 .iter_mut()
-                .take(lanes)
                 .flat_map(|entry| entry.drivers.iter_mut().chain(&mut entry.driver)),
         );
     }
 
-    /// Chooses who drives in a race in heats, in race control's order.
-    /// Only in setup; nobody twice.
-    pub fn set_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
+    /// Makes `change` to who is in the field or in which order. Only in
+    /// setup.
+    fn change_field(
+        &mut self,
+        change: impl FnOnce(&mut Field) -> Result<(), SessionError>,
+    ) -> Result<(), SessionError> {
         self.ensure_setup()?;
-        self.forget_pending();
-        let mut ids: Vec<i64> = entrants
-            .iter()
-            .flat_map(|entrant| {
-                std::iter::once(entrant.driver.id).chain(
-                    entrant
-                        .drivers
-                        .iter()
-                        .map(|d| d.id)
-                        .filter(|&id| id != entrant.driver.id),
-                )
-            })
-            .collect();
-        let count = ids.len();
-        ids.sort_unstable();
-        ids.dedup();
-        let twice = ids.len() != count;
-        if twice {
-            return Err(SessionError::NotAllowed);
+        change(&mut self.field)?;
+        if self.heats_next() {
+            // Other drivers than those the last start was for.
+            self.forget_pending();
         }
-        self.entrants = entrants;
-        let drawn = |entrant: &EntrantDto| self.draw.contains(&entrant.driver.id);
-        if self.order == StartOrder::Random && !self.entrants.iter().all(drawn) {
-            self.draw();
-        }
-        self.seats_changed();
+        self.draw_newcomers();
+        self.show_field();
         Ok(())
     }
 
-    /// The entrants as they are chosen, by id, e.g. to read their names
-    /// again after a change.
+    /// Draws the random start order again if someone in the field is not in
+    /// it.
+    fn draw_newcomers(&mut self) {
+        let drawn = |entrant: &EntrantDto| self.draw.contains(&entrant.driver.id);
+        if self.order == StartOrder::Random && !self.field.entrants().all(drawn) {
+            self.draw();
+        }
+    }
+
+    /// Chooses who drives, in race control's order; nobody twice. Who was
+    /// in the field keeps their lane, the others get the free ones. Only in
+    /// setup.
+    pub fn set_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
+        self.change_field(|field| field.set(entrants))
+    }
+
+    /// Adds `entrants` at the end of the field; drivers who are in it stay
+    /// as they are. Only in setup.
+    pub fn add_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
+        self.change_field(|field| field.add(entrants))
+    }
+
+    /// Takes driver `id`, or the team they start for, out of the field.
+    /// Only in setup.
+    pub fn remove_entrant(&mut self, id: i64) -> Result<(), SessionError> {
+        self.change_field(|field| field.remove(id))
+    }
+
+    /// Puts driver `id`, or the team they start for, at place `to` of the
+    /// field, from 0. Only in setup.
+    pub fn move_entrant(&mut self, id: i64, to: usize) -> Result<(), SessionError> {
+        self.change_field(|field| field.reorder(id, to))
+    }
+
+    /// Gives driver `id` of the field, or the team they start for, `lane`,
+    /// changing places with who has it; without one they wait. Only in
+    /// setup.
+    pub fn place_entrant(&mut self, id: i64, lane: Option<usize>) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        self.field.place(id, lane)?;
+        self.show_field();
+        Ok(())
+    }
+
+    /// Puts `entrant` on `lane`, or only `car` for nobody, which changes the
+    /// field with it ([`Field::assign`]). Only in setup.
+    pub fn assign_lane(
+        &mut self,
+        lane: usize,
+        entrant: Option<EntrantDto>,
+        car: Option<CarRef>,
+    ) -> Result<(), SessionError> {
+        self.ensure_setup()?;
+        self.field.assign(lane, entrant, car)?;
+        self.draw_newcomers();
+        self.show_field();
+        Ok(())
+    }
+
+    /// The field as the browsers see it: drivers who share their name with
+    /// another in it show their years of birth.
+    pub(super) fn field_entries(&self) -> Vec<FieldEntryDto> {
+        let mut entries = self.field.entries();
+        show_needed_years(entries.iter_mut().flat_map(|entry| {
+            let entrant = &mut entry.entrant;
+            entrant.drivers.iter_mut().chain([&mut entrant.driver])
+        }));
+        entries
+    }
+
+    /// Who of the field keeps the next start from beginning: those without
+    /// a lane, where the chosen kind is driven by those on the lanes and
+    /// nobody else. Practice goes on without them, and a race in heats
+    /// seats everyone.
+    pub fn drivers_without_lane(&self) -> Vec<EntrantDto> {
+        if !self.in_setup() || self.kind == SessionKind::Practice || self.heats_next() {
+            return Vec::new();
+        }
+        self.field.waiting().cloned().collect()
+    }
+
+    /// The field, by id, e.g. to read the names again after a change.
     pub fn entrant_ids(&self) -> Vec<EntrantInput> {
-        self.entrants
-            .iter()
+        self.field
+            .entrants()
             .map(|entrant| EntrantInput {
                 driver: entrant.driver.id,
                 car: entrant.car.as_ref().map(|car| car.id),
@@ -115,11 +189,22 @@ impl Session {
             .collect()
     }
 
-    /// Replaces the entrants with fresh copies of themselves, e.g. after a
-    /// driver was renamed or deleted. A race under way keeps its own.
-    pub fn refresh_entrants(&mut self, entrants: Vec<EntrantDto>) {
-        self.entrants = entrants;
-        self.seats_changed();
+    /// The car on each lane nobody is on, by lane and id.
+    pub fn lane_car_ids(&self) -> BTreeMap<usize, i64> {
+        self.field
+            .lane_cars()
+            .iter()
+            .enumerate()
+            .filter_map(|(lane, car)| Some((lane, car.as_ref()?.id)))
+            .collect()
+    }
+
+    /// Replaces the field with fresh copies of its entries and cars, e.g.
+    /// after a driver was renamed or deleted. A race under way keeps its
+    /// own.
+    pub fn refresh_field(&mut self, entrants: Vec<EntrantDto>, lane_cars: Vec<Option<CarRef>>) {
+        self.field.refresh(entrants, lane_cars);
+        self.show_field();
     }
 
     /// Chooses how the start order is decided. Only in setup.
@@ -145,7 +230,7 @@ impl Session {
     }
 
     fn draw(&mut self) {
-        self.draw = self.entrants.iter().map(|e| e.driver.id).collect();
+        self.draw = self.field.entrants().map(|e| e.driver.id).collect();
         shuffle(&mut self.draw);
     }
 
@@ -156,7 +241,7 @@ impl Session {
             StartOrder::Random => Some(self.draw.as_slice()),
             StartOrder::Qualifying => self.qualifying_result.as_deref(),
         };
-        let mut entrants = self.entrants.clone();
+        let mut entrants: Vec<EntrantDto> = self.field.entrants().cloned().collect();
         if let Some(ranking) = ranking {
             // A stable sort: drivers not ranked keep race control's order.
             entrants.sort_by_key(|entrant| {
@@ -303,15 +388,10 @@ impl Session {
         &self.race_profile
     }
 
-    /// Everyone on the lanes and among the entrants, as lanes' entries.
+    /// Everyone in the field and on the lanes, as lanes' entries.
     pub fn everyone(&self) -> Vec<LaneEntry> {
-        let entrants = self.entrants.iter().map(|entrant| LaneEntry {
-            driver: Some(entrant.driver.clone()),
-            car: None,
-            team: entrant.team.clone(),
-            drivers: entrant.drivers.clone(),
-        });
-        self.lane_entries.iter().cloned().chain(entrants).collect()
+        let field = self.field.entrants().cloned().map(LaneEntry::from);
+        self.lane_entries.iter().cloned().chain(field).collect()
     }
 
     /// The track profile `id`, if there is one.
@@ -334,6 +414,10 @@ impl Session {
             kind: self.kind,
             mini: self.mini,
             entrants: self.entrant_ids(),
+            lanes: Some(LaneChoices {
+                places: self.field.places(),
+                cars: self.lane_car_ids(),
+            }),
             order: self.order,
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
@@ -365,8 +449,12 @@ impl Session {
     }
 
     /// Takes the choices kept from before a restart, with `entrants` as
-    /// the drivers and cars of `choices` still exist. Profiles that are
-    /// gone stay as chosen now. Only in setup.
+    /// the drivers and cars of `choices` still exist, on the lanes they
+    /// had. Profiles that are gone stay as chosen now. Only in setup.
+    ///
+    /// In choices kept up to 0.3.0 the entrants were those of a race in
+    /// heats; if anything else is chosen, the field is who was on the lanes
+    /// ([`Self::set_lane_entries`]), which only the database has.
     pub fn restore_choices(
         &mut self,
         choices: &SetupChoices,
@@ -394,8 +482,21 @@ impl Session {
         self.next_run_name = checked_run_name(choices.next_run_name.as_deref())
             .ok()
             .flatten();
-        self.seats_changed();
-        self.set_entrants(entrants)
+        self.forget_pending();
+        let lanes = self.track.lanes.len();
+        match &choices.lanes {
+            Some(kept) => {
+                let places = places_of(&entrants, &choices.entrants, &kept.places);
+                self.field = Field::restored(entrants, &places, Vec::new(), lanes);
+            }
+            None => {
+                self.field = Field::new(lanes);
+                self.field.set(entrants)?;
+            }
+        }
+        self.draw_newcomers();
+        self.show_field();
+        Ok(())
     }
 
     /// Whether nothing runs, so profiles and lanes may change.
@@ -431,6 +532,26 @@ impl Session {
             Err(SessionError::NotAllowed)
         }
     }
+}
+
+/// The lane each of `entrants` has: that of the entry of `kept`, on its
+/// lane of `places`, one of its drivers was in. Who was deleted since is
+/// missing among them, or their team starts with another driver.
+fn places_of(
+    entrants: &[EntrantDto],
+    kept: &[EntrantInput],
+    places: &[Option<usize>],
+) -> Vec<Option<usize>> {
+    entrants
+        .iter()
+        .map(|entrant| {
+            let id = entrant.driver.id;
+            let index = kept
+                .iter()
+                .position(|kept| kept.driver == id || kept.co_drivers.contains(&id))?;
+            places.get(index).copied().flatten()
+        })
+        .collect()
 }
 
 /// The length of a race profile that the length of `kind` is; none for a

@@ -36,6 +36,11 @@ pub struct Status {
     /// a knock-out race of one run and practice that ends freely.
     #[schema(required = true)]
     pub setup_length: Option<SetupLengthDto>,
+    /// The field: who drives, one list for practice, qualifying and races,
+    /// in race control's order, with their cars and lanes. A race in heats
+    /// drives it in its start order (the snapshot's `meeting.entrants`).
+    /// Kept when the kind, the profiles or the track change.
+    pub field: Vec<FieldEntryDto>,
     /// The penalty catalog and stop-and-go rules of what is chosen: the
     /// race profile, or a mini race's defaults.
     pub penalty_rules: PenaltyRulesDto,

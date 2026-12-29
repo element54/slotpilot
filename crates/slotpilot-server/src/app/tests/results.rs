@@ -107,7 +107,8 @@ fn the_name_of_the_next_run_survives_a_restart_of_the_service() {
 
 /// Three guests: two drivers named Jonas Keller born 1987 and 2001 and Anna Berg born
 /// 1990, on the first three lanes.
-fn same_named_drivers(app: &App) {
+fn same_named_drivers(app: &App, folder: &TempDir) {
+    choose_three_lanes(app, folder);
     for (lane, (name, date)) in [
         ("Jonas Keller", "1987-05-03"),
         ("Jonas Keller", "2001-11-30"),
@@ -116,8 +117,9 @@ fn same_named_drivers(app: &App) {
     .into_iter()
     .enumerate()
     {
-        let db = app.roster().db();
-        let id = db
+        let id = app
+            .roster()
+            .db()
             .create_driver(&DriverInput {
                 birth_date: Some(Some(date.to_owned())),
                 guest: Some(true),
@@ -125,16 +127,9 @@ fn same_named_drivers(app: &App) {
             })
             .unwrap()
             .id;
-        db.set_lane_assignment(
-            lane,
-            &LaneAssignment {
-                driver: Some(id),
-                ..LaneAssignment::default()
-            },
-        )
-        .unwrap();
+        let assign = json!({"type": "assign_lane", "lane": lane, "driver": id.0, "car": null});
+        app.handle(&assign.to_string(), STAFF).unwrap();
     }
-    app.refresh_lanes();
 }
 
 /// What nothing public may have: the full dates, Anna's year, and that
@@ -165,8 +160,8 @@ fn assert_only_needed_years(what: &str, text: &str) {
 
 #[test]
 fn what_is_public_has_at_most_the_years_of_namesakes() {
-    let (app, _events, _folder) = app();
-    same_named_drivers(&app);
+    let (app, _events, folder) = app();
+    same_named_drivers(&app, &folder);
     app.handle(r#"{"type":"select_kind","kind":"race"}"#, STAFF)
         .unwrap();
     let mut updates = app.subscribe();
@@ -201,7 +196,7 @@ fn what_is_public_has_at_most_the_years_of_namesakes() {
         driver.birth_date = Some(Some("1987-05-03".to_owned()));
         db.update_driver(DriverId(1), &driver).unwrap();
     }
-    app.refresh_lanes();
+    app.refresh_field();
     app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
     let setup = snapshot(&app)["track"].to_string();
     assert!(
@@ -213,33 +208,28 @@ fn what_is_public_has_at_most_the_years_of_namesakes() {
 }
 
 #[test]
-fn a_driver_on_a_lane_the_track_does_not_have_needs_no_year() {
-    let (app, _events, _folder) = app();
-    same_named_drivers(&app);
-    let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
-    {
-        let db = app.roster().db();
-        db.set_lane_assignment(1, &LaneAssignment::default())
-            .unwrap();
-        db.set_lane_assignment(
-            lanes,
-            &LaneAssignment {
-                driver: Some(DriverId(2)),
-                ..LaneAssignment::default()
-            },
-        )
-        .unwrap();
-    }
-    app.refresh_lanes();
+fn a_driver_who_waits_without_a_lane_needs_no_year() {
+    let (app, _events, folder) = app();
+    same_named_drivers(&app, &folder);
+    let wait = r#"{"type":"place_entrant","driver":2,"lane":null}"#;
+    app.handle(wait, STAFF).unwrap();
     let setup = snapshot(&app)["track"].to_string();
     assert!(setup.contains("Jonas Keller"));
     assert!(!setup.contains("birth_year"), "{setup}");
+    // The field lists both, and tells them apart.
+    let years: Vec<_> = status(&app)["field"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| entry["driver"]["birth_year"].as_i64())
+        .collect();
+    assert_eq!(years, [Some(1987), Some(2001), None]);
 }
 
 #[test]
 fn drivers_of_a_race_in_heats_and_of_teams_show_the_years_they_need() {
-    let (app, _events, _folder) = app();
-    same_named_drivers(&app);
+    let (app, _events, folder) = app();
+    same_named_drivers(&app, &folder);
     let entrant = |driver, co_drivers| EntrantInput {
         driver,
         car: None,

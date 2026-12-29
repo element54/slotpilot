@@ -151,6 +151,15 @@ fn writes_the_status() {
         presets_revision: 1_766_000_000_009,
         roster_revision: 1_766_000_000_011,
         control_unit: None,
+        field: vec![FieldEntryDto {
+            entrant: EntrantDto {
+                driver: DriverRef::named(7, "Anna", "ANN"),
+                car: None,
+                team: None,
+                drivers: Vec::new(),
+            },
+            lane: Some(1),
+        }],
     };
     let value = serde_json::to_value(ServerMessage::Status(Box::new(status))).unwrap();
     assert_message(&value);
@@ -159,6 +168,12 @@ fn writes_the_status() {
         json!({
             "type": "status",
             "backup": "failed",
+            "field": [{
+                "driver": {"id": 7, "name": "Anna", "first_name": "Anna", "last_name": null,
+                           "short_name": "ANN", "spoken_name": null, "photo": null,
+                           "melody": null},
+                "car": null, "team": null, "drivers": [], "lane": 1
+            }],
             "lap_log_failing": false,
             "devices": [
                 {

@@ -72,6 +72,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
         Ws::UnknownTeam => ErrorCode::UnknownTeam,
         Ws::DriverTwice => ErrorCode::DriverTwice,
         Ws::NoEntrants => ErrorCode::NoEntrants,
+        Ws::DriversWithoutLane => ErrorCode::DriversWithoutLane,
         Ws::NotConnected => ErrorCode::NotConnected,
         Ws::NotSimulated => ErrorCode::NotSimulated,
         Ws::ChaosSwitchOn => ErrorCode::ChaosSwitchOn,
@@ -111,7 +112,7 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                               unknown `type` or a field missing \
                                               (`bad_request`); `probe_ack`, which only the \
                                               WebSocket takes (`websocket_only`); a driver \
-                                              twice on a lane (`driver_twice`); settings that \
+                                              twice on a lane or in the field (`driver_twice`); settings that \
                                               make no valid race, e.g. a mini race of 0 laps \
                                               (`invalid`); a metre lap that is no mark of \
                                               the track (`mark_too_large`)"),
@@ -138,7 +139,10 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                            simulated passes and \
                                            buttons need the simulator as the controller \
                                            (`not_simulated`); a race in heats needs drivers \
-                                           (`no_entrants`); the profile folder has no usable \
+                                           (`no_entrants`); a race without heats, a mini \
+                                           race and qualifying start only once everyone in \
+                                           the field has a lane (`drivers_without_lane`); \
+                                           the profile folder has no usable \
                                            profiles (`no_profiles`); the saved result to \
                                            replay has no heats saved to play \
                                            (`nothing_to_replay`)"),
@@ -534,6 +538,7 @@ mod tests {
             Ws::UnknownTeam,
             Ws::DriverTwice,
             Ws::NoEntrants,
+            Ws::DriversWithoutLane,
             Ws::NotConnected,
             Ws::NotSimulated,
             Ws::ChaosSwitchOn,
@@ -558,6 +563,7 @@ mod tests {
                 | Ws::UnknownTeam
                 | Ws::DriverTwice
                 | Ws::NoEntrants
+                | Ws::DriversWithoutLane
                 | Ws::NotConnected
                 | Ws::NotSimulated
                 | Ws::ChaosSwitchOn

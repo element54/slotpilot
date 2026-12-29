@@ -12,6 +12,7 @@ export const START_REFUSALS = [
   'import_running',
   'chaos_switch_on',
   'no_entrants',
+  'drivers_without_lane',
   'recovery_offered',
   'run_over',
   'not_allowed',

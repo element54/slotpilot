@@ -307,7 +307,16 @@ Your race profiles are converted, and it rains about as often and as long as bef
 
 > **Note:** SlotPilot 0.3.0 and older cannot read a race profile with rain at random once you have saved it in 0.4.0. Going back to 0.3.0, that profile is missing from the list, and its file stays where it is. Profiles you have not saved since the update still work there.
 
+### One list of drivers
+
+SlotPilot now keeps one list of drivers for every kind of run. Before, a race in heats had its own drivers beside those on the lanes. The update takes over the list that belongs to what you had chosen last: with a race in heats its drivers, otherwise the drivers on the lanes. The other list is dropped.
+
+- **A driver is on one lane only.** If a driver was on two, they keep the first.
+- **More drivers than lanes**: a race without heats, a mini race and a qualifying then do not start, so that nobody is left out by mistake.
+
 ### Programs that use the API
+
+The status has the drivers of the next run in `field`, whatever kind of run is chosen, and the commands `add_entrants`, `remove_entrant`, `move_entrant` and `place_entrant` change them. `assign_lane` and `set_entrants` change the same list: a driver put on a second lane moves there, a lane the track does not have is refused with `unknown_lane`, and a driver listed twice with [`driver_twice`](../reference/errors.md#driver_twice) instead of `not_allowed`. A start that would leave drivers out is refused with [`drivers_without_lane`](../reference/errors.md#drivers_without_lane).
 
 [Metre laps](../reference/api.md): track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
 

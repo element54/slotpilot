@@ -300,21 +300,20 @@ impl Database {
         Ok(match kind {
             "driver" => {
                 results.drivers.contains(&id)
-                    || any("SELECT 1 FROM lane_assignments WHERE driver_id = ?1
-                         UNION ALL SELECT 1 FROM lane_drivers WHERE driver_id = ?1
-                         UNION ALL SELECT 1 FROM team_members WHERE driver_id = ?1
+                    || files.field.drivers.contains(&id)
+                    || any("SELECT 1 FROM team_members WHERE driver_id = ?1
                          UNION ALL SELECT 1 FROM signups WHERE driver_id = ?1
                          UNION ALL SELECT 1 FROM laps WHERE driver = ?1")?
             }
             "team" => {
                 results.teams.contains(&id)
-                    || any("SELECT 1 FROM lane_assignments WHERE team_id = ?1
-                            UNION ALL SELECT 1 FROM laps WHERE team = ?1")?
+                    || files.field.teams.contains(&id)
+                    || any("SELECT 1 FROM laps WHERE team = ?1")?
             }
             "car" => {
                 results.cars.contains(&id)
-                    || any("SELECT 1 FROM lane_assignments WHERE car_id = ?1
-                            UNION ALL SELECT 1 FROM drivers WHERE preferred_car_id = ?1
+                    || files.field.cars.contains(&id)
+                    || any("SELECT 1 FROM drivers WHERE preferred_car_id = ?1
                             UNION ALL SELECT 1 FROM signups WHERE car_id = ?1
                             UNION ALL SELECT 1 FROM laps WHERE car = ?1")?
             }

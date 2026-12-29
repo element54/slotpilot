@@ -61,7 +61,7 @@ fn drivers_are_chosen_once_and_only_in_setup() {
     let mut setup = meeting(2, 2, rotation(), &[1, 2]);
     assert_eq!(
         setup.session.set_entrants(vec![entrant(1), entrant(1)]),
-        Err(SessionError::NotAllowed)
+        Err(SessionError::DriverTwice)
     );
     assert_eq!(start_order(&setup), [1, 2]);
     setup.command_at(0, Command::Start).unwrap();
@@ -106,7 +106,6 @@ fn a_random_start_order_stays_until_drawn_again() {
 #[test]
 fn the_start_order_can_come_from_the_last_qualifying() {
     let mut setup = meeting(2, 2, rotation(), &[3, 1, 2]);
-    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
     setup
         .session
         .set_start_order(StartOrder::Qualifying)
@@ -115,16 +114,25 @@ fn the_start_order_can_come_from_the_last_qualifying() {
     assert!(!setup.session.snapshot().meeting.unwrap().qualifying_result);
     assert_eq!(start_order(&setup), [3, 1, 2]);
 
+    // Drivers 1 and 2 qualify; driver 3 comes later.
+    setup
+        .session
+        .set_entrants(vec![entrant(1), entrant(2)])
+        .unwrap();
     setup.session.select_kind(SessionKind::Qualifying).unwrap();
     setup.command_at(0, Command::Start).unwrap();
-    setup.pass(0, 5_000);
-    setup.pass(1, 4_000);
+    setup.pass(0, 4_000);
+    setup.pass(1, 5_000);
     setup.command_at(6_000, Command::End).unwrap();
     setup.command_at(7_000, Command::Discard).unwrap();
     setup.session.select_kind(SessionKind::Race).unwrap();
+    setup
+        .session
+        .set_entrants(vec![entrant(3), entrant(1), entrant(2)])
+        .unwrap();
 
-    // Lane 1 (driver 2) was faster than lane 0 (driver 1); driver 3
-    // did not qualify and goes last.
+    // Driver 2 moved up to lane 0 and was faster than driver 1, who kept
+    // lane 1; driver 3 did not qualify and goes last.
     assert!(setup.session.snapshot().meeting.unwrap().qualifying_result);
     assert_eq!(start_order(&setup), [2, 1, 3]);
 }

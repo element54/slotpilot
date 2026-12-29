@@ -68,10 +68,14 @@ pub enum ErrorCode {
     UnknownCar,
     /// No team with that id.
     UnknownTeam,
-    /// A driver is listed twice in a team or on a lane.
+    /// A driver is listed twice in a team, on a lane or in the field.
     DriverTwice,
     /// A race in heats needs at least one driver.
     NoEntrants,
+    /// More drivers are in the field than have a lane, and the chosen kind
+    /// is driven once, by those on the lanes: nothing starts until everyone
+    /// has a lane or a race in heats is chosen.
+    DriversWithoutLane,
     /// The track controller is not connected, so nothing can start.
     NotConnected,
     /// The simulator is not the track's controller.

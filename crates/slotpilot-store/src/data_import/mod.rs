@@ -458,6 +458,16 @@ pub struct ImportFiles<'a> {
     pub melodies: &'a Melodies,
     /// The ids of the track and the race profile chosen now.
     pub chosen: (&'a str, &'a str),
+    /// Who and what is chosen for the next run.
+    pub field: &'a InField,
+}
+
+/// The ids of the drivers, teams and cars chosen for the next run.
+#[derive(Debug, Clone, Default)]
+pub struct InField {
+    pub drivers: BTreeSet<i64>,
+    pub teams: BTreeSet<i64>,
+    pub cars: BTreeSet<i64>,
 }
 
 /// What is kept of an import beside what it brings.

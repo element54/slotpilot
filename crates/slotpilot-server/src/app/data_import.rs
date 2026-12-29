@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicUsize;
 
 use slotpilot_import::Model;
 use slotpilot_store::data_import::{
-    Applied, Choice, DataImportError, ImportFiles, ImportHead, Report, TrialCopy,
+    Applied, Choice, DataImportError, ImportFiles, ImportHead, InField, Report, TrialCopy,
 };
 use slotpilot_store::{Database, IMPORT_BACKUP_PREFIX};
 
@@ -83,16 +83,25 @@ impl App {
 
     /// What an import looks at beside the database.
     fn with_import_files<T>(&self, work: impl FnOnce(ImportFiles<'_>) -> T) -> T {
-        let (track, race) = {
+        let (track, race, field) = {
             let session = self.session();
             let (track, race) = session.chosen_profiles();
-            (track.to_owned(), race.to_owned())
+            let mut field = InField::default();
+            for entrant in session.entrant_ids() {
+                field.drivers.insert(entrant.driver);
+                field.drivers.extend(entrant.co_drivers);
+                field.teams.extend(entrant.team);
+                field.cars.extend(entrant.car);
+            }
+            field.cars.extend(session.lane_car_ids().into_values());
+            (track.to_owned(), race.to_owned(), field)
         };
         work(ImportFiles {
             profiles: &self.profile_dir,
             photos: self.roster.photos(),
             melodies: self.roster.melodies(),
             chosen: (&track, &race),
+            field: &field,
         })
     }
 

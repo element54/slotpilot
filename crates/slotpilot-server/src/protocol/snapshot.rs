@@ -99,6 +99,15 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub ready: Option<ReadyDto>,
+    /// In setup, who of the field (the status's `field`) keeps the next
+    /// start from beginning, as they have no lane and would be left out: a
+    /// start is refused with `drivers_without_lane`. Only for a race
+    /// without heats, a mini race and qualifying: practice starts without
+    /// those who wait, and a race in heats seats everyone. Missing when
+    /// nobody does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub drivers_without_lane: Vec<EntrantDto>,
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,

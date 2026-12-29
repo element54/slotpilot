@@ -132,6 +132,8 @@ pub enum StartRefusal {
     ChaosSwitchOn,
     /// The race in heats has no entrants.
     NoEntrants,
+    /// Someone of the field has no lane, and the run would leave them out.
+    DriversWithoutLane,
     /// A run interrupted by a crash waits to be continued or thrown away
     /// by race control.
     RecoveryOffered,

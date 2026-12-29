@@ -105,10 +105,17 @@ impl Roster {
         }
     }
 
+    /// The car `id` as race views show it, if there is one.
+    pub fn car(&self, id: i64) -> Result<Option<CarRef>, EntrantError> {
+        let car = self.db().car(CarId(id));
+        let car = car.map_err(|error| EntrantError::Db(error.to_string()))?;
+        Ok(car.map(|car| self.car_ref(&car)))
+    }
+
     /// The drivers and cars of `wanted`, as race views show them. Unknown
-    /// drivers and cars are refused, or left out if `lenient`, e.g. after
-    /// they were deleted. Drivers of the same name show their years of
-    /// birth.
+    /// drivers, cars and teams are refused, or left out if `lenient`, e.g.
+    /// after they were deleted: a team whose starter is gone starts with
+    /// the next. Drivers of the same name show their years of birth.
     pub fn entrants(
         &self,
         wanted: &[EntrantInput],
@@ -125,12 +132,6 @@ impl Roster {
         };
         let mut entrants = Vec::new();
         for entrant in wanted {
-            let Some(driver) = drivers.iter().find(|d| d.id.0 == entrant.driver) else {
-                if lenient {
-                    continue;
-                }
-                return Err(EntrantError::UnknownDriver);
-            };
             let car = match entrant.car {
                 None => None,
                 Some(id) => match cars.iter().find(|c| c.id.0 == id) {
@@ -139,24 +140,30 @@ impl Roster {
                     None => return Err(EntrantError::UnknownCar),
                 },
             };
-            let mut crew = vec![self.driver_ref(driver)];
-            for id in &entrant.co_drivers {
+            let mut crew = Vec::new();
+            for id in std::iter::once(&entrant.driver).chain(&entrant.co_drivers) {
                 match drivers.iter().find(|d| d.id.0 == *id) {
                     Some(driver) => crew.push(self.driver_ref(driver)),
                     None if lenient => {}
                     None => return Err(EntrantError::UnknownDriver),
                 }
             }
+            let Some(starter) = crew.first().cloned() else {
+                continue;
+            };
             let saved = entrant
                 .team
                 .and_then(|id| teams.iter().find(|team| team.id.0 == id));
+            if entrant.team.is_some() && saved.is_none() && !lenient {
+                return Err(EntrantError::UnknownTeam);
+            }
             let team = match saved {
                 Some(team) => Some(self.team_ref(team)),
                 None if crew.len() > 1 => Some(spontaneous_team(&crew)),
                 None => None,
             };
             entrants.push(EntrantDto {
-                driver: self.driver_ref(driver),
+                driver: starter,
                 car,
                 drivers: if team.is_some() { crew } else { Vec::new() },
                 team,
@@ -170,7 +177,8 @@ impl Roster {
         Ok(entrants)
     }
 
-    /// Who drives what on each lane, for every lane that can exist. Which
+    /// Who drove what on each lane in an installation of 0.3.0 or before,
+    /// which kept it in the database, for every lane that can exist. Which
     /// years of birth show depends on the track, so none does here.
     pub fn lane_entries(&self) -> Result<Vec<LaneEntry>, DbError> {
         let (assignments, drivers, cars, teams) = {
@@ -264,6 +272,7 @@ pub fn spontaneous_team(crew: &[DriverRef]) -> TeamRef {
 pub enum EntrantError {
     UnknownDriver,
     UnknownCar,
+    UnknownTeam,
     Db(String),
 }
 

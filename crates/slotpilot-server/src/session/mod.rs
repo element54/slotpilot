@@ -42,10 +42,10 @@ use slotpilot_store::{
 use crate::protocol::{
     AnnouncementDto, BracketDto, CarRef, ChangeRuleDto, ConsistencyDto, ConsumptionDto,
     ControlUnitRunDto, CorrectionDto, CorrectionEntryDto, DriverRef, DuelDto, DuelSideDto,
-    EntrantDto, EntrantInput, FuelDto, FuelSourceDto, GapDto, HeatDto, KnockedOutDto, KnockoutDto,
-    LaneDto, LaneEntry, LapClockDto, MeetingDto, MeetingStandingDto, Mode, NamedPenaltyDto,
-    NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PlaceDto, PodiumDto,
-    PodiumRanking, PracticeDto, ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto,
+    EntrantDto, EntrantInput, FieldEntryDto, FuelDto, FuelSourceDto, GapDto, HeatDto,
+    KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, LapClockDto, MeetingDto, MeetingStandingDto,
+    Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PlaceDto,
+    PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto,
     RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto,
     RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, SetupLengthDto, Snapshot, SpeechDto,
     StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef,
@@ -75,6 +75,7 @@ mod control_unit;
 mod devices;
 mod dto;
 mod events;
+mod field;
 mod free_driving;
 mod heats;
 mod lap_notes;
@@ -92,6 +93,7 @@ mod snapshot;
 mod start;
 
 use self::dto::*;
+use self::field::Field;
 use self::free_driving::FreeDriving;
 use self::heats::*;
 pub use self::lap_notes::UnsavedLaps;
@@ -217,8 +219,13 @@ pub enum SessionError {
     /// A metre lap entered is no mark of the track: its profile says how
     /// many a lap has.
     MarkTooLarge,
-    /// The driver is not one of the lane's.
+    /// The driver is not one of the lane's, or not in the field.
     UnknownDriver,
+    /// A driver is listed twice in the field.
+    DriverTwice,
+    /// Someone of the field has no lane, and the run chosen would leave
+    /// them out.
+    DriversWithoutLane,
     /// The race profile starts only once every lane with a driver is
     /// ready, and some are not.
     NotReady,
@@ -338,10 +345,13 @@ pub struct Session {
     heat: Option<Heat>,
     /// Where the logos of the track profiles are served, by profile id.
     track_logos: HashMap<String, String>,
-    /// Drivers and cars by lane; lanes past the end have none.
+    /// The one list of who drives, for every kind of run, with their cars
+    /// and lanes.
+    field: Field,
+    /// Drivers and cars by lane, as `field` has them (`show_field`); while a
+    /// run continued from its journal is under way, as that has them. Lanes
+    /// past the end have none.
     lane_entries: Vec<LaneEntry>,
-    /// Who drives in a race in heats, in the order race control chose.
-    entrants: Vec<EntrantDto>,
     /// How the start order of a race in heats is decided.
     order: StartOrder,
     /// Driver ids in the order of the last random draw.
@@ -560,7 +570,13 @@ pub struct SetupChoices {
     pub race: String,
     pub kind: SessionKind,
     pub mini: MiniRace,
+    /// The field: who drives, for every kind of run. In choices kept up to
+    /// 0.3.0 (without `lanes`) only for a race in heats.
     pub entrants: Vec<EntrantInput>,
+    /// The lanes of the field; missing in choices kept up to 0.3.0, when
+    /// who drove on the lanes was in the database apart from `entrants`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lanes: Option<LaneChoices>,
     pub order: StartOrder,
     pub draw: Vec<i64>,
     pub qualifying_result: Option<Vec<i64>>,
@@ -581,6 +597,17 @@ pub struct SetupChoices {
     /// before they could be set.
     #[serde(default, skip_serializing_if = "Lengths::is_empty")]
     pub lengths: Lengths,
+}
+
+/// The lanes of the field, as [`SetupChoices`] keeps them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LaneChoices {
+    /// The lane of each of the entrants, in their order; `null` for who
+    /// waits without one.
+    pub places: Vec<Option<usize>>,
+    /// The car on each lane nobody is on, by lane.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub cars: BTreeMap<usize, i64>,
 }
 
 /// A command that waits for the start lights.
@@ -750,6 +777,7 @@ impl Session {
             return Err(SessionError::NoProfiles);
         };
         devices.set_track(track);
+        let field = Field::new(track.lanes.len());
         Ok(Self {
             track: track.clone(),
             race_profile: race_profile.clone(),
@@ -764,8 +792,8 @@ impl Session {
             kind: SessionKind::Race,
             heat: None,
             track_logos: HashMap::new(),
+            field,
             lane_entries: Vec::new(),
-            entrants: Vec::new(),
             order: StartOrder::default(),
             draw: Vec::new(),
             qualifying_result: None,

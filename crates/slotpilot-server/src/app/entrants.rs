@@ -1,7 +1,9 @@
-//! Drivers and cars: who drives on each lane, and the drivers chosen for
-//! a race in heats.
+//! The field: who drives, with their cars and lanes, for every kind of run.
+
+use std::collections::BTreeMap;
 
 use super::*;
+use crate::protocol::{CarRef, EntrantDto};
 
 impl App {
     /// Drivers, cars and photos, for the HTTP API.
@@ -9,38 +11,86 @@ impl App {
         &self.roster
     }
 
-    /// Reads who drives what on each lane, and the drivers chosen for a
-    /// race in heats, again and sends it to every browser; after a driver
-    /// or car changed.
-    pub fn refresh_lanes(&self) {
-        match self.roster.lane_entries() {
-            Ok(entries) => self.session().set_lane_entries(entries),
-            Err(error) => tracing::error!("cannot read the lane assignments: {error}"),
-        }
-        let wanted = self.session().entrant_ids();
-        match self.roster.entrants(&wanted, true) {
-            Ok(entrants) => self.session().refresh_entrants(entrants),
+    /// Reads the drivers, teams and cars of the field and on the lanes
+    /// again and sends it to every browser; after one of them changed. A
+    /// driver deleted leaves the field.
+    pub fn refresh_field(&self) {
+        let (wanted, cars) = {
+            let session = self.session();
+            (session.entrant_ids(), session.lane_car_ids())
+        };
+        let read = self
+            .roster
+            .entrants(&wanted, true)
+            .and_then(|entrants| Ok((entrants, self.lane_cars(&cars)?)));
+        match read {
+            Ok((entrants, cars)) => self.session().refresh_field(entrants, cars),
             Err(error) => tracing::error!("cannot read the chosen drivers: {error:?}"),
         }
         self.publish();
     }
 
-    /// Chooses the drivers of a race in heats, after checking they exist.
-    pub(super) fn set_entrants(&self, wanted: &[EntrantInput]) -> Result<(), ErrorCode> {
+    /// The cars of `ids`, by lane, that are still there.
+    pub(super) fn lane_cars(
+        &self,
+        ids: &BTreeMap<usize, i64>,
+    ) -> Result<Vec<Option<CarRef>>, EntrantError> {
+        let lanes = ids.keys().max().map_or(0, |last| last + 1);
+        (0..lanes)
+            .map(|lane| match ids.get(&lane) {
+                Some(&id) => self.roster.car(id),
+                None => Ok(None),
+            })
+            .collect()
+    }
+
+    /// The drivers, teams and cars of `wanted`, after checking they exist;
+    /// only in setup, where the field may change.
+    pub(super) fn wanted_entrants(
+        &self,
+        wanted: &[EntrantInput],
+    ) -> Result<Vec<EntrantDto>, ErrorCode> {
         if !self.session().in_setup() {
             return Err(ErrorCode::NotAllowed);
         }
-        let entrants = self
-            .roster
-            .entrants(wanted, false)
-            .map_err(|error| match error {
-                EntrantError::UnknownDriver => ErrorCode::UnknownDriver,
-                EntrantError::UnknownCar => ErrorCode::UnknownCar,
-                EntrantError::Db(error) => {
-                    tracing::error!("cannot read the chosen drivers: {error}");
-                    ErrorCode::NotAllowed
-                }
-            })?;
-        self.change(|session| session.set_entrants(entrants))
+        self.roster.entrants(wanted, false).map_err(entrant_error)
+    }
+
+    /// Puts `entrant` on `lane`, or only `car` for nobody.
+    pub(super) fn assign_lane(
+        &self,
+        lane: usize,
+        entrant: Option<EntrantInput>,
+        car: Option<i64>,
+    ) -> Result<(), ErrorCode> {
+        if !self.session().in_setup() {
+            return Err(ErrorCode::NotAllowed);
+        }
+        let entrant = match entrant {
+            Some(input) => self.wanted_entrants(&[input])?.pop(),
+            None => None,
+        };
+        let car = match car {
+            Some(id) => Some(
+                self.roster
+                    .car(id)
+                    .map_err(entrant_error)?
+                    .ok_or(ErrorCode::UnknownCar)?,
+            ),
+            None => None,
+        };
+        self.change(|session| session.assign_lane(lane, entrant, car))
+    }
+}
+
+fn entrant_error(error: EntrantError) -> ErrorCode {
+    match error {
+        EntrantError::UnknownDriver => ErrorCode::UnknownDriver,
+        EntrantError::UnknownCar => ErrorCode::UnknownCar,
+        EntrantError::UnknownTeam => ErrorCode::UnknownTeam,
+        EntrantError::Db(error) => {
+            tracing::error!("cannot read the chosen drivers: {error}");
+            ErrorCode::NotAllowed
+        }
     }
 }

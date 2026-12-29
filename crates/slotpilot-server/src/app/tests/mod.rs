@@ -4,9 +4,7 @@
 use std::fs;
 
 use serde_json::{Value, json};
-use slotpilot_store::{
-    CarInput, Database, DriverId, DriverInput, LaneAssignment, Melodies, Photos, SpeechOutput,
-};
+use slotpilot_store::{CarInput, Database, DriverId, DriverInput, Melodies, Photos, SpeechOutput};
 use tempfile::TempDir;
 
 use super::commands::required_role;
@@ -248,6 +246,21 @@ fn choose_heats(app: &App, folder: &TempDir) {
     fs::write(folder.path().join("races/heats.json"), profile.to_json()).unwrap();
     app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
     app.handle(r#"{"type":"select_race","id":"heats"}"#, STAFF)
+        .unwrap();
+}
+
+/// Adds a simulated track with three lanes and chooses it.
+fn choose_three_lanes(app: &App, folder: &TempDir) {
+    let lane = |color| json!({"color": color, "min_lap_s": 0.05});
+    let track = json!({
+        "format": "slotpilot.track", "version": 2, "name": "Three", "grid": "past_line",
+        "devices": [{"id": "sim", "name": "Simulator", "main": true,
+                     "connection": {"kind": "simulator"}}],
+        "lanes": [lane("#3b82f6"), lane("#ef4444"), lane("#22c55e")]
+    });
+    fs::write(folder.path().join("tracks/three.json"), track.to_string()).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"select_track","id":"three"}"#, STAFF)
         .unwrap();
 }
 

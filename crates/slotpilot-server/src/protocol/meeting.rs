@@ -121,6 +121,31 @@ pub struct EntrantDto {
     pub drivers: Vec<DriverRef>,
 }
 
+impl From<EntrantDto> for LaneEntry {
+    fn from(entrant: EntrantDto) -> Self {
+        LaneEntry {
+            driver: Some(entrant.driver),
+            car: entrant.car,
+            team: entrant.team,
+            drivers: entrant.drivers,
+        }
+    }
+}
+
+/// Someone in the field, the one list of drivers for every kind of run,
+/// with their lane.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = FieldEntry)]
+pub struct FieldEntryDto {
+    #[serde(flatten)]
+    pub entrant: EntrantDto,
+    /// The lane of the chosen track (counting from 0) they have in every
+    /// run but a race in heats, which seats everyone in turn; `null`: they
+    /// wait without one.
+    #[schema(required = true)]
+    pub lane: Option<usize>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = Round)]

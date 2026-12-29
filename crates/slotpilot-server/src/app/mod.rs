@@ -21,9 +21,8 @@ use slotpilot_store::lap_log::LapBatch;
 use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandButton, CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions,
-    Invalid, LaneAssignment, LoggedCommand, OnFailure, ProfileDir, Profiles, RecordError,
-    ResultKind, Role, SAFETY_BACKUP_PREFIX, SpeechSettings, StagedRestore, StartRefusal, TeamId,
-    checked_run_name, db, utc_timestamp,
+    LoggedCommand, OnFailure, ProfileDir, Profiles, ResultKind, Role, SAFETY_BACKUP_PREFIX,
+    SpeechSettings, StagedRestore, StartRefusal, TeamId, checked_run_name, db, utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -298,7 +297,7 @@ impl App {
         app.load_free_driving();
         app.load_appearance();
         app.restore_choices();
-        app.refresh_lanes();
+        app.refresh_field();
         app.find_interrupted_run();
         app.discard_unfinished_laps();
         app.load_evening();

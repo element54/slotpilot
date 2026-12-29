@@ -31,6 +31,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_car: true,
   unknown_team: true,
   driver_twice: true,
+  drivers_without_lane: true,
   empty_name: true,
   invalid_short_name: true,
   invalid_birth_date: true,

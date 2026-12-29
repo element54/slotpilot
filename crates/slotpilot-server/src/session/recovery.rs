@@ -55,7 +55,8 @@ impl Session {
             race_id: self.profile().id.clone(),
             race: self.profile().to_json(),
             lanes: self.lane_entries.clone(),
-            entrants: self.entrants.clone(),
+            entrants: self.field.entrants().cloned().collect(),
+            places: Some(self.field.places()),
             order: self.order,
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
@@ -81,6 +82,7 @@ impl Session {
             race,
             lanes,
             entrants,
+            places,
             order,
             draw,
             qualifying_result,
@@ -132,8 +134,26 @@ impl Session {
         }
         self.rules_version = *rules_version;
         self.kind = *kind;
+        let count = self.track.lanes.len();
+        self.field = match places {
+            Some(places) => {
+                let cars = lanes
+                    .iter()
+                    .map(|entry| entry.car.clone().filter(|_| entry.driver.is_none()))
+                    .collect();
+                Field::restored(entrants.clone(), places, cars, count)
+            }
+            // Begun when a race in heats had drivers of its own: the field
+            // is who drives in the run.
+            None if self.heats_next() => {
+                let mut field = Field::new(count);
+                field.set(entrants.clone())?;
+                field
+            }
+            None => Field::of_lanes(lanes.clone(), count),
+        };
+        // As they were, whatever the field makes of them.
         self.lane_entries = lanes.clone();
-        self.entrants = entrants.clone();
         self.order = *order;
         self.draw = draw.clone();
         self.qualifying_result = qualifying_result.clone();

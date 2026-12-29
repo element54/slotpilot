@@ -593,7 +593,7 @@ fn a_driver_is_on_one_entrant_only() {
         setup
             .session
             .set_entrants(vec![team_entrant(0), entrant(11)]),
-        Err(SessionError::NotAllowed)
+        Err(SessionError::DriverTwice)
     );
 }
 

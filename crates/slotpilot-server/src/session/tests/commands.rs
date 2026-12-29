@@ -59,7 +59,7 @@ fn discard_goes_back_to_setup() {
 #[test]
 fn restart_waits_for_the_next_start() {
     let mut setup = Setup::new(RaceMode::Laps(10));
-    setup.session.set_lane_entries(vec![driver(0)]);
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
     setup.command_at(0, Command::Start).unwrap();
     setup.pass(0, 4_000);
     setup.command_at(5_000, Command::Restart).unwrap();

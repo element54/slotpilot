@@ -388,7 +388,7 @@ error_codes! {
     UnknownCar = (NOT_FOUND, "Unknown car"),
     /// No team with that id.
     UnknownTeam = (NOT_FOUND, "Unknown team"),
-    /// A driver is listed twice in a team or on a lane.
+    /// A driver is listed twice in a team, on a lane or in the field.
     DriverTwice = (BAD_REQUEST, "Driver twice"),
     /// A name must not be empty.
     EmptyName = (BAD_REQUEST, "Empty name"),
@@ -502,6 +502,10 @@ error_codes! {
     NoProfiles = (CONFLICT, "No profiles"),
     /// A race in heats needs at least one driver.
     NoEntrants = (CONFLICT, "No entrants"),
+    /// More drivers are in the field than have a lane, and the chosen kind
+    /// is driven once, by those on the lanes: nothing starts until everyone
+    /// has a lane or a race in heats is chosen.
+    DriversWithoutLane = (CONFLICT, "Drivers without a lane"),
     /// The simulator is not the track's controller.
     NotSimulated = (CONFLICT, "Not simulated"),
     /// A chaos switch is on: nothing starts or resumes until it is off.

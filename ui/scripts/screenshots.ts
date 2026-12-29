@@ -922,6 +922,7 @@ async function podium(browser: Browser, base: string, camera: Camera, seeded: Se
   });
   await command(api, { type: 'select_track', id: track.id });
   await command(api, { type: 'select_race', id: sprint.id });
+  await command(api, { type: 'set_entrants', entrants: [] });
   for (const lane of [0, 1, 2]) {
     await command(api, {
       type: 'assign_lane',
@@ -1017,6 +1018,7 @@ async function fourDrivers(seeded: Seeded, race: string) {
   await command(api, { type: 'select_track', id: await clubTrack(api) });
   await command(api, { type: 'select_kind', kind: 'race' });
   await command(api, { type: 'select_race', id: race });
+  await command(api, { type: 'set_entrants', entrants: [] });
   for (const lane of [0, 1, 2, 3]) {
     await command(api, {
       type: 'assign_lane',

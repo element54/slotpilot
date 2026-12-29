@@ -49,6 +49,9 @@ impl LaneAssignment {
     }
 }
 
+/// Only versions up to 0.3.0 kept who drives on the lanes here. Since then
+/// the drivers of the next run are kept with the setup choices
+/// ([`Database::setup_choices`]); this is read once after an update.
 impl Database {
     /// The assignment of every lane, indexed by lane number from 0, always
     /// [`MAX_LANES`] entries. Unassigned lanes are empty.
@@ -103,8 +106,8 @@ impl Database {
     }
 
     /// Puts a driver (or team) and a car on `lane` (from 0), replacing what
-    /// was there. Everything named must exist, and no driver may be listed
-    /// twice.
+    /// was there, as versions up to 0.3.0 did; kept to try updates out.
+    /// Everything named must exist, and no driver may be listed twice.
     pub fn set_lane_assignment(
         &self,
         lane: usize,

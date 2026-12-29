@@ -1,39 +1,65 @@
 //! The setup choices and the journal of the run under way, kept in the
 //! database so that both survive a restart of the service.
 
+use slotpilot_store::DbError;
+
 use super::*;
 
 /// How often the race clock of a run under way is written to the journal.
 const JOURNAL_CLOCK_EVERY: Duration = Duration::from_secs(1);
 
 impl App {
-    /// Takes the setup choices kept from the last run of the service.
+    /// Takes the setup choices kept from the last run of the service. An
+    /// installation of 0.3.0 or before kept who drives in a race in heats
+    /// there and who drives on the lanes in the database: the field is the
+    /// one of the two that belongs to what was chosen last, so that nobody
+    /// drives whom race control did not choose for it.
     pub(super) fn restore_choices(&self) {
-        let stored = match self.roster.db().setup_choices() {
-            Ok(Some(stored)) => stored,
-            Ok(None) => return,
+        let choices = match self.stored_choices() {
+            Ok(choices) => choices,
             Err(error) => {
                 tracing::error!("cannot read the setup choices: {error}");
                 return;
             }
         };
-        let choices: SetupChoices = match serde_json::from_str(&stored) {
-            Ok(choices) => choices,
-            Err(error) => {
-                tracing::error!("the setup choices are broken, ignored: {error}");
-                return;
+        if let Some(choices) = &choices {
+            let entrants = match self.roster.entrants(&choices.entrants, true) {
+                Ok(entrants) => entrants,
+                Err(error) => {
+                    tracing::error!("cannot read the chosen drivers: {error:?}");
+                    Vec::new()
+                }
+            };
+            let cars = choices.lanes.as_ref().map(|lanes| &lanes.cars);
+            let cars = cars.map_or(Ok(Vec::new()), |cars| self.lane_cars(cars));
+            let mut session = self.session();
+            if let Err(error) = session.restore_choices(choices, entrants.clone()) {
+                tracing::error!("cannot restore the setup choices: {error:?}");
             }
-        };
-        let entrants = match self.roster.entrants(&choices.entrants, true) {
-            Ok(entrants) => entrants,
-            Err(error) => {
-                tracing::error!("cannot read the chosen drivers: {error:?}");
-                Vec::new()
+            match cars {
+                Ok(cars) => session.refresh_field(entrants, cars),
+                Err(error) => tracing::error!("cannot read the cars on the lanes: {error:?}"),
             }
-        };
-        if let Err(error) = self.session().restore_choices(&choices, entrants) {
-            tracing::error!("cannot restore the setup choices: {error:?}");
         }
+        if choices.is_some_and(|choices| choices.lanes.is_some()) || self.session().heats_next() {
+            return;
+        }
+        match self.roster.lane_entries() {
+            Ok(entries) => self.session().set_lane_entries(entries),
+            Err(error) => tracing::error!("cannot read the lane assignments: {error}"),
+        }
+    }
+
+    /// The setup choices kept; `None` without any, or if they are broken.
+    fn stored_choices(&self) -> Result<Option<SetupChoices>, DbError> {
+        let stored = self.roster.db().setup_choices()?;
+        Ok(stored.and_then(|stored| {
+            serde_json::from_str(&stored)
+                .inspect_err(|error| {
+                    tracing::error!("the setup choices are broken, ignored: {error}");
+                })
+                .ok()
+        }))
     }
 
     /// Writes the setup choices if they changed since they were last

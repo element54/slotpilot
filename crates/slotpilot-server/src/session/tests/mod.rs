@@ -29,6 +29,7 @@ mod control_unit;
 mod devices;
 mod event_log;
 mod events;
+mod field;
 mod free_driving;
 mod heats;
 mod knockout;

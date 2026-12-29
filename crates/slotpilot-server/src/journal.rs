@@ -81,7 +81,12 @@ pub enum JournalEntry {
         /// The race profile in its file format.
         race: String,
         lanes: Vec<LaneEntry>,
+        /// The field; in journals written up to 0.3.0 (without `places`)
+        /// only who drives in a race in heats.
         entrants: Vec<EntrantDto>,
+        /// The lane of each of `entrants`, if they have one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        places: Option<Vec<Option<usize>>>,
         order: StartOrder,
         draw: Vec<i64>,
         qualifying_result: Option<Vec<i64>>,

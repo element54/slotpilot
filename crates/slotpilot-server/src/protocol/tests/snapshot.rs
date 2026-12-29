@@ -224,6 +224,7 @@ fn writes_snapshots() {
             },
         ],
         ready: None,
+        drivers_without_lane: Vec::new(),
         chaos_switches: vec![Some(1), None],
         sensor_bounce: vec![0],
         corrections: vec![CorrectionEntryDto {

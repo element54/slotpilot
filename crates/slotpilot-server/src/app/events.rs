@@ -224,6 +224,7 @@ impl App {
             Err(code) => {
                 let reason = match code {
                     ErrorCode::NoEntrants => StartRefusal::NoEntrants,
+                    ErrorCode::DriversWithoutLane => StartRefusal::DriversWithoutLane,
                     ErrorCode::ChaosSwitchOn => StartRefusal::ChaosSwitchOn,
                     ErrorCode::ImportRunning => StartRefusal::ImportRunning,
                     _ => StartRefusal::NotAllowed,

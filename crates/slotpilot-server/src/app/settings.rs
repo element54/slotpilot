@@ -192,11 +192,11 @@ impl App {
         self.roster_revision.load(Ordering::SeqCst)
     }
 
-    /// A driver, team or car was made, changed or deleted: lanes and the
-    /// drivers of a race in heats show it, and race control's setup loads
-    /// what there is to choose from again.
+    /// A driver, team or car was made, changed or deleted: the field and
+    /// the lanes show it, and race control's setup loads what there is to
+    /// choose from again.
     pub fn roster_changed(&self) {
-        self.refresh_lanes();
+        self.refresh_field();
         self.roster_revision.fetch_add(1, Ordering::SeqCst);
         self.publish_status();
     }

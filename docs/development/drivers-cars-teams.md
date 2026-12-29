@@ -6,20 +6,20 @@ How drivers, cars and teams are stored and put on lanes, and how guests sign the
 
 Its code is spread over the store, the server, the session and the UI:
 
-- **Store:** drivers, cars, lane assignments, teams and guest sign-ups live in the database of the store (`drivers.rs`, `cars.rs`, `lanes.rs`, `teams.rs`, `signups.rs`). Photos, car images and winner melodies are files in the data directory beside it.
+- **Store:** drivers, cars, teams and guest sign-ups live in the database of the store (`drivers.rs`, `cars.rs`, `teams.rs`, `signups.rs`). Who drives next is part of the setup choices ([The field](#the-field)). Photos, car images and winner melodies are files in the data directory beside it.
 - **Server:** `roster.rs` builds each lane's driver, car and team for the snapshot, and `roster_api.rs` and `signup_api.rs` are the HTTP API for them.
 - **Session:** in setup, race control assigns drivers, cars and teams to lanes over the WebSocket. During a run the session keeps the driver changes of team lanes in `crews.rs`, and results keep who drove each lap.
 - **UI:** a page each for drivers, cars, teams and sign-ups, and the guests' own sign-up page.
 
 Sections:
 
-- [Drivers, cars and lane assignments](#drivers-cars-and-lane-assignments): names, photos and car images, track logos, the server side, winner melodies, car scale, the car form, lane assignments, pages with export and import.
+- [Drivers, cars and the field](#drivers-cars-and-the-field): names, photos and car images, track logos, the server side, winner melodies, car scale, the car form, the field, pages with export and import.
 - [Teams](#teams): storage, API and UI, driver changes by hand, who drove which lap, the change plan, procedure and rules, teams in a race in heats.
 - [Guest sign-up by QR code](#guest-sign-up-by-qr-code): storage, checks, photos, deciding, the API and the UI.
 
-## Drivers, cars and lane assignments
+## Drivers, cars and the field
 
-Drivers, cars and lane assignments are in the same database (`drivers.rs`, `cars.rs`, `lanes.rs`).
+Drivers and cars are in the same database (`drivers.rs`, `cars.rs`).
 
 ### Driver names
 
@@ -46,7 +46,7 @@ A driver has an optional birth date (`BirthDate` in `birth_date.rs`, the column 
 **The service decides**, not a view:
 
 - `show_needed_years` (`namesakes.rs` in the store) takes everyone of one run (or table) and gives those who share their name with another driver there their year, if they have one, and takes it from everybody else.
-- `DriverRef` carries the year as known in `known_year`, which is never serialised, and the year to show in `birth_year`. `Roster::entrants` fills it for a race in heats over all entrants and the members of their teams; `Session::name_lanes` over the drivers on the lanes the track has.
+- `DriverRef` carries the year as known in `known_year`, which is never serialised, and the year to show in `birth_year`. `Roster::entrants` fills it for the field over all entries and the members of their teams; `Session::name_lanes` over the drivers on the lanes the track has.
 - A result takes `birth_year` over with the driver (`ResultDriver::from`), so it keeps the year as at the run; the journal does too, so a recovered run shows it again. The winner screen and a replay take the driver from the drivers list as it is now, but the year from the result (`podium::known_driver`).
 - The tables over several results (series, evenings, statistics) take the year a result gave and show it only among the drivers of that table.
 
@@ -133,9 +133,24 @@ In the car form, maker, model and class are combo boxes (`ComboBox.svelte`, `pro
 - `matchingValues` narrows by what was typed, in any case.
 - The models offered are those of the maker typed, any case, or all while none is.
 
-### Lane assignments
+### The field
 
-Lanes are assigned over the WebSocket (`assign_lane`, only in setup). Any change to drivers or cars calls `App::refresh_lanes`, which publishes a new snapshot.
+Who drives next is one list for every kind of run, the field (`Field` in `session/field.rs`). It stays when the kind, the race profile or the track changes. An entry is an `EntrantDto` (driver, car, team with its drivers) with the lane it has; one without a lane waits. The lanes are nothing of their own: `Field::lane_entries` works out who is on each, and only the car of a lane without a driver is kept beside (`lane_cars`).
+
+- **Nobody is in it twice**, alone or in a team (`driver_twice`). Putting a driver on a lane who is in another entry takes them out of that one (`take_from_others`).
+- **Commands**, all only in setup: `assign_lane` as before the field, now a view on it (`Field::assign`: a driver of the field changes places, anyone else comes in for the one on the lane, nobody frees the lane), `place_entrant`, `add_entrants`, `remove_entrant`, `move_entrant` and `set_entrants` for the whole list. The names, cars and teams are read by `Roster::entrants` before the session takes them (`app/entrants.rs`).
+- **Free lanes** go to those waiting, in order, when entries are added, one with a lane leaves or the track changes. A lane race control freed while others wait stays free, so that they choose who gets it.
+- **A smaller track** lets those on its missing lanes wait; back on the larger one they have their lanes again.
+- **Who takes part:** a race in heats takes everyone (`heats_next`), any other run those on the lanes. A race without heats, a mini race and a qualifying never leave anyone out silently: while someone waits, `Session::drivers_without_lane` lists them in the snapshot and a start is refused (`drivers_without_lane`), also by a start button. Practice starts, and the others wait. With an empty field every lane drives.
+- **The status** has the field in order as `field`, the snapshot only the lanes.
+
+Any change to drivers, teams or cars calls `App::refresh_field`, which reads the field again and publishes it. A driver deleted leaves it; a team whose starter was deleted starts with the next.
+
+#### Updating from 0.3.0
+
+Versions up to 0.3.0 kept two lists: who drives on the lanes in the tables `lane_assignments` and `lane_drivers` (`lanes.rs`), and the entrants of a race in heats in the setup choices. The first start after the update takes over the one that belongs to what was chosen last (`App::restore_choices`): with a race in heats its entrants, in order, the first of them on the lanes; otherwise the drivers on the lanes the track has, by lane. The other one is dropped, since putting them together would bring in drivers nobody chose. From then on the choices have `lanes`, and the tables are read no more.
+
+An interrupted run of such a version is continued with the lanes as it began (its `Begin` has no `places`).
 
 ### Pages, export and import
 
@@ -171,11 +186,11 @@ A team drives one car on one lane with several drivers taking turns. It is eithe
 
 ### Storage and roster
 
-`teams.rs` in the store holds the tables `teams` and `team_members` (in order); `lane_assignments` has a `team_id` and `lane_drivers` holds the further drivers of a lane.
+`teams.rs` in the store holds the tables `teams` and `team_members` (in order).
 
-A `LaneAssignment` has the starting `driver`, the `car`, an optional saved `team` and `co_drivers`; a lane with a team or co-drivers is a team lane (`is_team`).
+An entry of the field (`EntrantInput`) has the starting `driver`, the `car`, an optional saved `team` and `co_drivers`; one with a team or co-drivers is a team.
 
-`roster.rs` gives such a lane a `TeamRef` and `drivers` (the starter first) in the `LaneEntry`, which the snapshot's track lanes carry as `team` and `drivers`. The `TeamRef` is a saved team's, or `spontaneous_team`:
+`roster.rs` gives it a `TeamRef` and `drivers` (the starter first), as the `LaneEntry` of its lane has them, which the snapshot's track lanes carry as `team` and `drivers`. The `TeamRef` is a saved team's, or `spontaneous_team`:
 
 - full names joined,
 - initials as short name,
@@ -248,10 +263,9 @@ The analysis, the log and the results name the driver of an event from the entri
 
 ### Teams in a race in heats
 
-An entrant (`EntrantDto`, `EntrantInput`) may carry a `team` and `drivers`/`co_drivers` (a saved team, or drivers put together; `Roster::entrants` builds them as `lane_entries` does).
+An entry of the field may be a team here as on a lane.
 
 - It goes by its starting driver's id everywhere (seats, standings, setup choices).
-- No driver may be on two entrants.
 
 `heat_lane_entries` gives each heat's lanes the team, so changes, the plan, the procedure and the rules work in every heat as in a race:
 

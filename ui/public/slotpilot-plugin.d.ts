@@ -976,6 +976,19 @@ export type Entrant = {
 export type EveningSectionStatus = 'pending' | 'done' | 'skipped';
 
 /**
+ * @description Someone in the field, the one list of drivers for every kind of run,
+ *     with their lane.
+ */
+export type FieldEntry = Entrant & {
+  /**
+   * @description The lane of the chosen track (counting from 0) they have in every
+   *     run but a race in heats, which seats everyone in turn; `null`: they
+   *     wait without one.
+   */
+  lane: number | null;
+};
+
+/**
  * @description A configuration an OSRP device held that was not the one the track
  *     profile gives it.
  * @enum {string}
@@ -1873,6 +1886,15 @@ export type Snapshot = {
    */
   corrections: CorrectionEntry[];
   /**
+   * @description In setup, who of the field (the status's `field`) keeps the next
+   *     start from beginning, as they have no lane and would be left out: a
+   *     start is refused with `drivers_without_lane`. Only for a race
+   *     without heats, a mini race and qualifying: practice starts without
+   *     those who wait, and a race in heats seats everyone. Missing when
+   *     nobody does.
+   */
+  drivers_without_lane?: Entrant[];
+  /**
    * Format: int64
    * @description Race time in milliseconds.
    */
@@ -2306,6 +2328,7 @@ export type StartRefusal =
   | 'import_running'
   | 'chaos_switch_on'
   | 'no_entrants'
+  | 'drivers_without_lane'
   | 'recovery_offered'
   | 'run_over'
   | 'not_allowed'
@@ -2329,6 +2352,13 @@ export type Status = {
    *     connection to each stands.
    */
   devices: DeviceDto[];
+  /**
+   * @description The field: who drives, one list for practice, qualifying and races,
+   *     in race control's order, with their cars and lanes. A race in heats
+   *     drives it in its start order (the snapshot's `meeting.entrants`).
+   *     Kept when the kind, the profiles or the track change.
+   */
+  field: FieldEntry[];
   /**
    * @description The last laps could not be written to the lap log; tried again until
    *     it works. The run and its results go on without it.

@@ -58,7 +58,8 @@ impl Session {
             self.ready.clear();
         }
         self.track = track;
-        self.name_lanes();
+        self.field.set_lanes(self.track.lanes.len());
+        self.show_field();
     }
 
     /// Takes the events and time of `controller` as device `id` from now
