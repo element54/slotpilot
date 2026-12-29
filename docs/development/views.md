@@ -423,7 +423,7 @@ The views built in are modules made by `ui/src/views/builtinViews.ts`, with the 
 - The props are getters (`getters`) over the interface: each reads the interface when the component reads the prop, and the interface reads the frame's state, so the component follows the snapshot, the lanes, the log and the language as it did as the frame's child, without a copy. `t` is the frame's function, which reads the language at each call.
 - `builtinView(id)` gives the module of a view. The map of the modules is checked to have every view built in when compiled (`satisfies Record<BuiltinViewName, …>`):
   - the eight views of a grid: `LayoutView` with the view's layout from the directory and the interface it is given, which hands it to its blocks ([Views built in made of blocks](#views-built-in-made-of-blocks));
-  - the phone: snapshot, lanes, speed, ghost, `t`, with its buttons from `commands`, chaos and pause or resume, and the lane choice when `lanes.canChoose`;
+  - the phone: snapshot, how a replay plays, lanes, speed, ghost, `t`, with its buttons from `commands`, chaos and pause or resume, and the lane choice when `lanes.canChoose`;
   - the chaos button: snapshot, `t`, whether a replay shows, chaos, race control's buttons, the run to recover and the lost connection;
   - the bracket: `BracketScreen` in its own look, the track logo and race control's buttons at its bottom.
 - `builtinViews.test.ts` mounts them with a fake Svelte `mount`:
@@ -431,6 +431,22 @@ The views built in are modules made by `ui/src/views/builtinViews.ts`, with the 
   - the props follow the interface (read from the phone and the bracket);
   - the commands of the phone and the chaos button go out as `commands` allows;
   - the race events the frame hears reach the log of the TV's foot and of the tower's column, each mounted over the interface its view was given, as its layout mounts it. No picture of the race views shows a log; see "Comparing the race views" in [building.md](building.md).
+
+## The race clock between snapshots
+
+The service sends the race about ten times a second. Printed as it comes, `Snapshot.elapsed_ms` would show some tenths twice and leave others out: snapshots are held up on the way or come several at once, and a track's controller may count in coarse steps. So the views built in, their blocks and the race page show a race clock that runs on by the browser's own clock and follows the snapshots:
+
+- **For a component:** `runningClock(snapshot, replay)` in `ui/src/lib/views/runningClock.svelte.ts` gives `elapsedMs`, to be used wherever the race clock is written, in place of `snapshot.elapsed_ms`: `raceClock(snapshot, elapsed)`, `clockFace` of the block and of the vintage clock, and `ViewTextData.elapsedMs` for the placeholders `clock`, `time_driven` and `time_left` (`showsRaceClock`). `snapshot` gives `null` while the component shows no clock.
+- **What it costs:** `elapsedMs` changes with each tenth, so only what reads it is worked out anew, and the page changes only where the text does. Frames are asked for only while the clock moves (`ClockDisplay`); a page in the background gets none, and its clock moves with the snapshots.
+- **Whether it runs** is the snapshot's `race_clock_running`: the core's `Race::clock_runs` (also of a practice, a qualifying run and a heat), in a replay `Segment::clock_runs_at`. In a pause that depends on the race profile (`race_clock`). Standing, the clock shows the service's time to the millisecond, also in a paused replay.
+- **Where it is** (`RunningClock` in `runningClock.ts`, tested with a clock of the tests' own):
+  - of the snapshots of the last 2 s the one least held up counts, as a late one only says too little;
+  - a small error is eased away by running up to 10 % faster or slower, so the clock never turns back while it runs, also when the state changes to a pause it runs on in;
+  - it jumps when the race clock is more than 500 ms ahead (at the race's own speed) or was put back by as much (a jump of a replay), on another run or heat, between the race and a replay, and when the clock starts or stands;
+  - a replay's `speed` counts; the blocks get it as the prop `replay`;
+  - it runs on for at most 1 s without another time of the race clock, then stands;
+  - it stays a millisecond short of a time limit until the service has reached it, so a countdown never shows `00:00` too soon.
+- **Only for show.** Times that count (laps, results, the race events' `at_ms`) come from the service as they are. Views and blocks of plugins get `elapsed_ms` as the service sends it, with `race_clock_running`. The laps under way have a clock of their own (`RunningLaps`), and the winner screen shows the time of a run that is over.
 
 ## Drawing a layout
 
@@ -473,14 +489,14 @@ The blocks a layout of one's own is made of first, built in, in `ui/src/views/bl
 
 | Block | Group | Shows | Lanes | Settings (all switches, default) | Props |
 |---|---|---|---|---|---|
-| `clock` | race | the race clock: the time left where the run has a time limit, else the time so far (`raceClock`, `clockText`), the caption of what it counts, a bar of the time done and on the right of the time the weather as the TV's head shows it (`WeatherBanner`, nothing while dry and quiet; `clockFace`) | no | `caption` on, `progress` on, `weather` on | snapshot, options, `t` |
+| `clock` | race | the race clock: the time left where the run has a time limit, else the time so far (`raceClock`, `clockText`), the caption of what it counts, a bar of the time done and on the right of the time the weather as the TV's head shows it (`WeatherBanner`, nothing while dry and quiet; `clockFace`) | no | `caption` on, `progress` on, `weather` on | snapshot, how a replay plays, options, `t` |
 | `laps` | race | the leader's laps, in a race over laps with the laps to drive after them, or the laps to go (`lapCount`) | no | `caption` on, `to_go` off | snapshot, options, `t` |
 | `standings` | race | the standings as a list, leader first, of the lanes shown (`viewRows`): place, the lane's colour, the driver (`DriverName`, one line) and the columns switched on, with a heading; best laps in the colours of the lane cards, the gap (or the spread of a consistency race, `raceGapText`) only in a race, the finish and the marks of a knock-out race (`FinishMark`) in the gap's place, the laps wider once a line has a metre lap; a narrow field leaves out the columns that give way first (`fittingColumns`: the last lap, then in a race the best lap, else the laps; `fittingChoice` below), and a tall, narrow one puts the numbers below the name, two rows a line with the lane's colour beside both and no heading of the name (`fittingStandings`, `fittingRows` below), never without columns | yes | `laps`, `last`, `best`, `gap`, all on | snapshot, lanes, options, `t`, area, unit |
 | `lane-cards` | race | the cards of the TV big screen (`LaneCards`), one per lane shown | yes | `pictures` (photo and car), `tiles` (best lap and gap with penalties and pit stops), `gauges` (tank and tires), all on | snapshot, lanes, speed, `t`, `parts` (worked out once per change of its settings, `readOnce`, as every card reads it) |
 | `start-lights` | race | the start lights of the start mode (`StartLightsPanel` in the size `fill`) and below them the start marks of the lanes shown (`LaneStartMark` after the lane's name in its colour, `laneStart` as in the lane blocks, so the ready marks only in setup; `startLightsShown`) | yes | `dark` on (the lamps unlit while nothing is lit), `marks` on | snapshot, lanes, options, `t` |
 | `status` | race | the race's state as the badge of the TV's head (`StateBadge`), with what matters most on top: a chaos switch holding the race, the finish once the first driver of a race has it (a chequered dot), the end (`raceStatus`) | no | none | snapshot, `t` |
 | `logo` | design | the one logo of a race view (`RaceLogo`: the track's, else the theme's, else SlotPilot's), with the image the layout gives the block in front of it | no | `display` on, `track` on | snapshot, track logo, whether the logo shows, image, options |
-| `header` | race | the head of the TV big screen (`TvHeader`), each part switched: the logo, the session, the weather, the state, the race clock (`headerParts`) | no | `logos` (the logo; the key from when it showed two), `session`, `weather`, `state`, `clock`, all on | snapshot, track logo, whether the logo shows, options, `t` |
+| `header` | race | the head of the TV big screen (`TvHeader`), each part switched: the logo, the session, the weather, the state, the race clock (`headerParts`) | no | `logos` (the logo; the key from when it showed two), `session`, `weather`, `state`, `clock`, all on | snapshot, how a replay plays, track logo, whether the logo shows, options, `t` |
 | `footer` | race | the foot of the TV big screen (`TvFooter`), each part switched: the fastest lap, the newest race event, the track (`footerParts`) | no | `fastest`, `event`, `track`, all on | snapshot, log, options, `t` |
 
 - **Settings.** The fields are described with SlotPilot's texts in every language as their labels (`messageText`, `switchSetting` in `lib/blocks/settings.ts`), the same form as a package's field, so the layout editor shows them as it shows a plugin's.
@@ -552,7 +568,7 @@ The blocks of the group `design`, built in as the others are (components in `ui/
   - **Filling.** `filledViewText(text, data)` fills a text from `ViewTextData` (the snapshot, `t`, the language, the display's clock and the name of the run), each value as the block that shows it alone writes it (the session as the TV's head, the laps as the block `laps`, the times as the race clock, the time of day as `time-of-day`, the weather as the head's banner).
   - **Before the first lap.** `leader`, `fastest_lap` and `fastest_driver` stay empty before a lap is driven, the names being the team's, else the driver's, else the lane's.
   - **Texts saved before.** A text without braces shows as written, untouched. A text whose braces break the rules (one without its partner, a placeholder or word the vocabulary does not know) shows whole as written too, as every text did before placeholders came, so a stored text with a stray brace keeps its look; the layout editor names the problem at the field (`textProblem`) but saves it. No layout of SlotPilot, example or picture's fixture holds a brace in a text.
-  - **Live.** The component fills the text anew with each snapshot (only a text with a brace is filled at all). Where it shows the time of day or the date (`textTicks`) it reads the display's clock again when what it shows changes, every second with `time_of_day|seconds`, else every minute, with `nextChange` of the block `time-of-day`, never per frame.
+  - **Live.** The component fills the text anew with each snapshot (only a text with a brace is filled at all), and one that shows the race clock with each tenth of it ([The race clock between snapshots](#the-race-clock-between-snapshots)). Where it shows the time of day or the date (`textTicks`) it reads the display's clock again when what it shows changes, every second with `time_of_day|seconds`, else every minute, with `nextChange` of the block `time-of-day`, never per frame.
   - **The name of the run.** The name race control gave the run is in no snapshot (its `next_run_name` is the name of the next run, which a run renamed on its result no longer matches): where a text names `event` on the race itself (`runNameWanted`: not in a preview or a replay, which show the race profile's name), the component reads it with `load`, the `RunNameReader` of `builtinBlocks.ts` (`GET /api/run` without a login, `null` without a run), when mounted and again whenever the state of the race changes; a name given later during a run shows from the next change of state.
 
 ## The blocks of commands
@@ -616,7 +632,7 @@ All parts are blocks of the group `race` without settings of their own, except t
 
 The TV big screen was the first view built in made of blocks ([Views built in made of blocks](#views-built-in-made-of-blocks)). Its three parts are in `ui/src/views/blocks/`:
 
-- `TvHeader.svelte`, the block `header`: the view's head (`header.view-head`), the logo and the session's title on the left, the weather, the state and the race clock on the right (snapshot, track logo, whether the logo shows, `t`, and as a block its settings, every part on by default);
+- `TvHeader.svelte`, the block `header`: the view's head (`header.view-head`), the logo and the session's title on the left, the weather, the state and the race clock on the right (snapshot, how a replay plays, track logo, whether the logo shows, `t`, and as a block its settings, every part on by default);
 - `LaneCards.svelte`, the block `lane-cards`: the grid of the lanes' cards (`.cards`), one card per lane shown, in lane order (snapshot, lanes, speed, `t`);
   - Each card is drawn in pixels of a draft (`--u`) and scaled to its slot, in one of two forms (`lib/views/laneCard.ts`). The broad form is the draft of 640 × 540 with the lap beside the last lap, scaled by the slot through container units (`min(100cqw / 640, 100cqh / 540)`, 650 high with both pictures above the name up to 8 : 5), as before. It has room for one bar and one line below the gap's value; cards that hold more (both bars, consumption lines, penalties and a pit stop below the gap) get a higher draft, so that nothing is cut, and their unit in pixels (`--u` inline).
   - The upright form is a draft 512 wide with the pictures above the name and the lap above the last lap, larger; it is as high as what the cards hold needs (`uprightHeight` of `CardContent`: pictures, speeds, tiles with the most lines below the gap of any card, the bars of tank and tires and their consumption lines), so all cards get one size. `cardForm` takes it where it makes the card larger, as for one to three lanes side by side on a wide screen, and gives its unit in pixels (`--u` inline).
@@ -637,7 +653,7 @@ The timing tower's two parts ([Views built in made of blocks](#views-built-in-ma
   - All rows are equally high, as high as the fullest needs, and shrink together where the board has less room. A cell whose lines are still too high or too wide for its row, the gap with its notes (penalties, pit stops) and the tank with the tires, is then drawn smaller by itself (`fitAlone` in `lib/fit.ts`, the largest share it fits at), so nothing is cut off. In dense rows and in a window up to 800 px high the notes stand side by side.
   - The laps' column is wider while a row shows a metre lap ("48 + 7", `metreLap`), and the column of tank and tires is headed by what it shows (`fuelHeading`: fuel, tires or both).
   - Copied into a grid, it is the area of its field, which only sizes the columns, as the name takes what the others leave.
-- `TowerSide.svelte`, the block `tower-side`: the column beside it (`aside`), the race clock, the fastest lap and the race events, newest first, each in a box (snapshot, log, `t`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the tower, where it stretches to the row anyway, and fills its field in a grid.
+- `TowerSide.svelte`, the block `tower-side`: the column beside it (`aside`), the race clock, the fastest lap and the race events, newest first, each in a box (snapshot, how a replay plays, log, `t`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the tower, where it stretches to the row anyway, and fills its field in a grid.
 
 In the stack the board takes the room left (`flex: 1`), the column beside it its own width. Its draft is 1280 × 800, so a copy, drawn at the 1600 × 900 reference, is a little smaller than the tower and may leave out the interval sooner.
 
@@ -673,7 +689,7 @@ A copy looks like the view on a screen of the 1600 × 900 shape; on another the 
 
 The sports gauges are made of their old root's two children ([Views built in made of blocks](#views-built-in-made-of-blocks)):
 
-- `sport-header` (`ui/src/views/blocks/SportHeader.svelte`): the view's head (`header.view-head`), the logo and the session's title on the left, the weather, the state while the run is not running and the race clock on the right (snapshot, track logo, whether the logo shows, `t`). It is the TV's head in a smaller size (the logo 44 design pixels high instead of 56) with the plain state pill of `app.css`, so it stays a block of its own rather than the block `header` with settings.
+- `sport-header` (`ui/src/views/blocks/SportHeader.svelte`): the view's head (`header.view-head`), the logo and the session's title on the left, the weather, the state while the run is not running and the race clock on the right (snapshot, how a replay plays, track logo, whether the logo shows, `t`). It is the TV's head in a smaller size (the logo 44 design pixels high instead of 56) with the plain state pill of `app.css`, so it stays a block of its own rather than the block `header` with settings.
 - `sport-dials` (`ui/src/views/blocks/SportDials.svelte`), with lanes: a card per lane shown with the lap time dial, the fuel gauge and the lap count on flip digits (snapshot, lanes, speed, `t`).
   - While the run has rain, the type of the tires (`TireType.svelte`, `typeShown` in `lib/tires.ts`) stands beside the position, without a wear bar.
   - The cards are in a grid of its own (`.cards`) of as many columns as `gridColumns` gives for their number, all dials on one scale around the fastest lap (`lib/views/sport.ts`).
@@ -707,7 +723,7 @@ The vintage board is made of its old root's two children ([Views built in made o
   - While the run has rain, the type of the tires (`TireType.svelte`) stands on a small plate of the board, ringed in brass, beside the lane's number (`--tire-type` the board's ink).
   - The board takes the room left in the root's row (`flex: 1`) and fills its field in a grid, as a column.
   - It sets the board's ink (`--vintage-ink`) itself, the colour it has from the root in the view, so that a copy keeps it.
-- `vintage-clock` (`ui/src/views/blocks/VintageClock.svelte`): the race clock beside it (`aside.board`), its dial of the time or laps done (`clockFace` in `lib/views/vintage.ts`), the time or laps as numbers and the fastest lap (snapshot, `t`), drawn smaller together where they are too high for it (`fitAlone`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the view, where it stretches to the row anyway, and fills its field in a grid.
+- `vintage-clock` (`ui/src/views/blocks/VintageClock.svelte`): the race clock beside it (`aside.board`), its dial of the time or laps done (`clockFace` in `lib/views/vintage.ts`), the time or laps as numbers and the fastest lap (snapshot, how a replay plays, `t`), drawn smaller together where they are too high for it (`fitAlone`). It is at least as high as its field (`min-height: 100%`), which changes nothing in the view, where it stretches to the row anyway, and fills its field in a grid.
 
 Both keep the board's palette (`--vintage-*`) and read no leader colour; the winner screen in the vintage look (`resultLook`, `.screen.vintage` in `ResultFrame.svelte`) and the bracket's prop `vintage` are as before.
 
@@ -726,7 +742,7 @@ The lane boards are a grey board per lane with a light field per value. Their th
   - **Narrow** from six lanes on (`NARROW_LANES`): no car's image, no speed of the best lap, the tires by their symbol, three recent laps instead of four, the gap and the pit stops in rows of their own.
   - The tank and the tires are a `BoardMeter.svelte`, whose text turns light where the bar lies under it.
   - The lap under way is timed as in the chronograph (`RunningLaps`), but written only ten times a second.
-- `boards-footer` (`BoardsFooter.svelte`): the track power, the fastest lap, the newest race event, what runs with its state, and the race clock, under a line of the run's progress (snapshot, log, `t`). Upright the news stand below the rest.
+- `boards-footer` (`BoardsFooter.svelte`): the track power, the fastest lap, the newest race event, what runs with its state, and the race clock, under a line of the run's progress (snapshot, how a replay plays, log, `t`). Upright the news stand below the rest.
 
 They have a palette of their own (`--boards-*`, internal design values) and read no leader colour; a theme gives them its fonts and its logo.
 

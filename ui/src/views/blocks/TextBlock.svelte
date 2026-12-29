@@ -4,7 +4,8 @@
   // has a height of its own in a row of `fit_rows`, standing in the middle
   // of its field, on the page or in a box in the surface colour as the TV's
   // foot is. Placeholders in braces are filled in live from the race
-  // (lib/blocks/textPlaceholders.ts): anew with each snapshot, with the
+  // (lib/blocks/textPlaceholders.ts): anew with each snapshot, with
+  // the race clock as it runs on between them (`runningClock`), with the
   // display's clock when the time or date shown changes (`nextChange`, as
   // the block `time-of-day`), and with the name of the run, read from the
   // service whenever the state of the race changes, where the text names
@@ -12,15 +13,22 @@
   import type { FormValues } from '../../lib/form/described';
   import type { Language, Translate } from '../../lib/i18n';
   import type { Snapshot } from '../../lib/protocol';
-  import type { ViewSource } from '../../lib/views/viewApi';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
+  import type { ViewReplay, ViewSource } from '../../lib/views/viewApi';
   import { TEXT_PIXELS, textShown } from '../../lib/blocks/text';
-  import { filledViewText, runNameWanted, textTicks } from '../../lib/blocks/textPlaceholders';
+  import {
+    filledViewText,
+    runNameWanted,
+    showsRaceClock,
+    textTicks,
+  } from '../../lib/blocks/textPlaceholders';
   import { nextChange } from '../../lib/blocks/timeOfDay';
 
   let {
     options,
     language,
     snapshot,
+    replay = null,
     t,
     source = 'live',
     preview = false,
@@ -30,6 +38,8 @@
     /** The display's language. */
     language: Language;
     snapshot: Snapshot;
+    /** How the replay shown plays, for the race clock. */
+    replay?: ViewReplay | null;
     t: Translate;
     source?: ViewSource;
     preview?: boolean;
@@ -51,6 +61,13 @@
     return () => clearTimeout(timer);
   });
 
+  // The race clock between the snapshots, where the text shows it.
+  const withClock = $derived(showsRaceClock(shown.text));
+  const running = runningClock(
+    () => (withClock ? snapshot : null),
+    () => replay,
+  );
+
   // The name of the run, read anew when the state of the race changes.
   const wanted = $derived(runNameWanted(shown.text, source, preview));
   const raceState = $derived(snapshot.state);
@@ -71,6 +88,7 @@
     shown.text.includes('{') || shown.text.includes('}')
       ? filledViewText(shown.text, {
           snapshot,
+          elapsedMs: withClock ? running.elapsedMs : undefined,
           t,
           language,
           now,

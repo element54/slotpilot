@@ -11,14 +11,19 @@
   import { laneLabel } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
   import { raceClock } from '../../lib/views/clock';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
   import { arcPath, dialPoint, ticksPath } from '../../lib/views/dial';
   import { fastestLap } from '../../lib/views/standings';
   import { clockFace } from '../../lib/views/vintage';
 
-  let { snapshot, t }: Pick<ViewProps, 'snapshot' | 't'> = $props();
+  let { snapshot, replay = null, t }: Pick<ViewProps, 'snapshot' | 'replay' | 't'> = $props();
 
-  const clock = $derived(raceClock(snapshot));
-  const dial = $derived(clockFace(snapshot));
+  const running = runningClock(
+    () => snapshot,
+    () => replay,
+  );
+  const clock = $derived(raceClock(snapshot, running.elapsedMs));
+  const dial = $derived(clockFace(snapshot, running.elapsedMs));
   const fastest = $derived(fastestLap(snapshot.standings));
 
   // The race clock: 280 × 280.

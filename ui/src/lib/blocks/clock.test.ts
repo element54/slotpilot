@@ -16,6 +16,12 @@ describe('the block clock', () => {
     });
   });
 
+  it('shows the race clock that ran on since the snapshot', () => {
+    const timed = snapshot({ mode: { kind: 'time', duration_ms: 120_000 }, elapsed_ms: 29_980 });
+    expect(clockFace(timed, {}, 30_000)).toMatchObject({ text: '01:30', progress: 0.25 });
+    expect(clockFace(snapshot({ elapsed_ms: 65_390 }), {}, 65_400).text).toBe('01:05.4');
+  });
+
   it('counts the time so far in a race over laps, the bar by the leader', () => {
     const face = clockFace(
       snapshot({ elapsed_ms: 65_400, standings: [standing(0, 10), standing(1, 9)] }),

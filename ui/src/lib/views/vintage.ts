@@ -70,19 +70,20 @@ function face(total: number, progress: number): ClockFace {
 }
 
 /** The race clock: minutes of a session with a time limit, the leader's
- * laps of a lap race, else a second hand. */
-export function clockFace(snapshot: Snapshot): ClockFace {
-  const clock = raceClock(snapshot);
+ * laps of a lap race, else a second hand. `elapsed` is the race clock
+ * (`raceClock`). */
+export function clockFace(snapshot: Snapshot, elapsed = snapshot.elapsed_ms): ClockFace {
+  const clock = raceClock(snapshot, elapsed);
   if (clock.laps !== null && clock.progress !== null) {
     return face(clock.laps.total, clock.progress);
   }
   if (clock.counts === 'remaining' && clock.progress !== null) {
-    const total = snapshot.elapsed_ms + clock.ms;
+    const total = elapsed + clock.ms;
     return face(total / 60_000, clock.progress);
   }
   return {
     labels: Array.from({ length: STEPS }, (_, index) => String((index * 60) / STEPS)),
-    angle: ((snapshot.elapsed_ms % 60_000) / 60_000) * 360,
+    angle: ((elapsed % 60_000) / 60_000) * 360,
     done: false,
   };
 }

@@ -19,6 +19,7 @@
   import type { ViewProps } from '../lib/views/props';
   import { gapLabel, sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
+  import { runningClock } from '../lib/views/runningClock.svelte';
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
   import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
@@ -32,6 +33,7 @@
 
   let {
     snapshot,
+    replay = null,
     lanes,
     speed,
     ghost = null,
@@ -60,7 +62,11 @@
   } = $props();
 
   const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
-  const clock = $derived(raceClock(snapshot));
+  const running = runningClock(
+    () => snapshot,
+    () => replay,
+  );
+  const clock = $derived(raceClock(snapshot, running.elapsedMs));
   const ranked = $derived(snapshot.state !== 'setup');
   const warnings = $derived(fuelWarnings(rows));
 </script>

@@ -154,6 +154,11 @@ impl Practice {
         self.race.elapsed(now)
     }
 
+    /// Whether the practice clock runs now, see [`Race::clock_runs`].
+    pub fn clock_runs(&self) -> bool {
+        self.race.clock_runs()
+    }
+
     /// Practice time left at `now`, or `None` if the practice is open-ended.
     pub fn remaining(&self, now: Timestamp) -> Option<Duration> {
         let limit = self.limit?;

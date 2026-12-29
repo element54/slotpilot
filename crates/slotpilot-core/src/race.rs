@@ -1164,6 +1164,15 @@ impl Race {
         }
     }
 
+    /// Whether the race clock runs now: not once the race is over or its
+    /// time ran out for the metre lap, and in a pause only if the race
+    /// profile lets it go on.
+    pub fn clock_runs(&self) -> bool {
+        self.ended_at.is_none()
+            && (self.paused_since.is_none()
+                || self.rules.pause.race_clock == RaceClockOnPause::Runs)
+    }
+
     /// The race clock at `at`, also for a moment past: pauses before it are
     /// left out if the race clock stops during them.
     fn clock_of(&self, at: Timestamp) -> Duration {
@@ -2465,6 +2474,31 @@ mod tests {
         // Its laps added by hand have no time: it comes after lane 0,
         // which drove all of its laps, though its last pass came first.
         assert_eq!(order(&race), [0, 1]);
+    }
+
+    #[test]
+    fn the_race_clock_runs_until_the_end_and_in_a_pause_as_the_rules_say() {
+        for (clock, in_pause) in [
+            (RaceClockOnPause::Runs, true),
+            (RaceClockOnPause::Stops, false),
+        ] {
+            let mut race = race(1, RaceMode::Laps(2), FinishRule::EachDriver);
+            race.rules.pause.race_clock = clock;
+            assert!(race.clock_runs());
+            race.pause(t(5_000)).unwrap();
+            assert_eq!(race.clock_runs(), in_pause);
+            race.resume(t(9_000)).unwrap();
+            assert!(race.clock_runs());
+            race.end(t(12_000)).unwrap();
+            assert!(!race.clock_runs());
+
+            // Waiting for the metre laps, it stands at the race's length.
+            let mut metre = metre_race(1, FinishRule::EachDriver, clock);
+            assert!(metre.clock_runs());
+            metre.advance(t(60_010));
+            assert_eq!(metre.state(), RaceState::TimeUp);
+            assert!(!metre.clock_runs());
+        }
     }
 
     #[test]

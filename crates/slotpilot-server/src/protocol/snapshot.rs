@@ -40,6 +40,14 @@ pub struct Snapshot {
     pub knockout: Option<KnockoutDto>,
     /// Race time in milliseconds.
     pub elapsed_ms: u64,
+    /// Whether the race clock (`elapsed_ms`) runs now, so that a program
+    /// may count on between two snapshots: while a run is under way, in a
+    /// pause only if the race profile lets the race clock go on. It stands
+    /// before the start (also while the start lights count down), between
+    /// runs, while the metre laps are awaited and once the run is over. In
+    /// a replay as at that moment of the run, also while the replay itself
+    /// is paused.
+    pub race_clock_running: bool,
     /// The track record: the fastest lap saved on the track profile, in ms,
     /// or a faster one of the run (the heat) shown. Missing without a lap
     /// saved, and in a replay.

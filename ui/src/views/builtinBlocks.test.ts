@@ -5,7 +5,7 @@ import { blockEntries, blockEntry } from '../lib/views/blockEntries';
 import { BlockContext } from '../lib/views/blockContext.svelte';
 import type { LogEntry } from '../lib/views/events';
 import type { GhostSetup } from '../lib/views/ghost';
-import type { ViewAnnouncement } from '../lib/views/viewApi';
+import type { ViewAnnouncement, ViewReplay } from '../lib/views/viewApi';
 import { ViewContext, type ViewSources } from '../lib/views/viewContext.svelte';
 import { builtinBlock, builtinBlocks } from './builtinBlocks';
 import type { SvelteMounting } from './mounting';
@@ -73,6 +73,7 @@ function frame() {
     image: null as string | null,
     status: null as Status | null,
     preview: false,
+    replay: null as ViewReplay | null,
   };
 }
 
@@ -89,6 +90,7 @@ function blockOf(
     snapshot: () => shown.snapshot,
     status: () => shown.status,
     source: () => 'live',
+    replay: () => shown.replay,
     preview: () => shown.preview,
     connected: () => true,
     area: () => ({ width: 1280, height: 720 }),
@@ -161,10 +163,24 @@ describe('the blocks built in', () => {
     for (const type of ['header', 'lane-cards', 'footer']) modules.get(type)!.mount(target, block);
     expect(mounted.map((each) => each.component)).toEqual([TvHeader, LaneCards, TvFooter]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['options', 'showLogo', 'snapshot', 't', 'trackLogo'],
+      ['options', 'replay', 'showLogo', 'snapshot', 't', 'trackLogo'],
       ['lanes', 'parts', 'snapshot', 'speed', 't'],
       ['log', 'options', 'snapshot', 't'],
     ]);
+  });
+
+  it('tells every block with the race clock how the replay plays', () => {
+    const { svelte, mounted } = fakeSvelte();
+    const modules = builtinBlocks(svelte);
+    const shown = frame();
+    const types = ['header', 'tower-side', 'sport-header', 'vintage-clock', 'boards-footer'];
+    for (const type of [...types, 'clock', 'text', 'phone']) {
+      modules.get(type)!.mount(target, blockOf(shown, type));
+    }
+    expect(mounted.map(({ props }) => props.replay)).toEqual(Array(8).fill(null));
+    const replay = { paused: false, speed: 4 };
+    shown.replay = replay;
+    for (const { props } of mounted) expect(props.replay).toBe(replay);
   });
 
   it("hands on what the view's interface reads now, without copies", () => {
@@ -222,7 +238,7 @@ describe('the parts of the timing tower', () => {
     expect(mounted.map((each) => each.component)).toEqual([TowerList, TowerSide]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
       ['area', 'lanes', 'showLogo', 'snapshot', 'speed', 't', 'trackLogo'],
-      ['log', 'snapshot', 't'],
+      ['log', 'replay', 'snapshot', 't'],
     ]);
     const [board, column] = mounted.map((each) => each.props);
     expect(board.snapshot).toBe(shown.snapshot);
@@ -327,7 +343,7 @@ describe('the parts of the sports gauges', () => {
     const [{ component: first, props: head }, { component: second, props: dials }] = mounted;
     expect(first).toBe(SportHeader);
     expect(second).toBe(SportDials);
-    expect(Object.keys(head).sort()).toEqual(['showLogo', 'snapshot', 't', 'trackLogo']);
+    expect(Object.keys(head).sort()).toEqual(['replay', 'showLogo', 'snapshot', 't', 'trackLogo']);
     expect(Object.keys(dials).sort()).toEqual(['lanes', 'snapshot', 'speed', 't']);
     expect(head.snapshot).toBe(shown.snapshot);
     expect(head.trackLogo).toBe('/api/track/logo');
@@ -411,7 +427,7 @@ describe('the parts of the lane boards', () => {
     const [head, boards, foot] = mounted.map(({ props }) => props);
     expect(Object.keys(head).sort()).toEqual(['showLogo', 'snapshot', 't', 'trackLogo']);
     expect(Object.keys(boards).sort()).toEqual(['ghost', 'lanes', 'snapshot', 'speed', 't']);
-    expect(Object.keys(foot).sort()).toEqual(['log', 'snapshot', 't']);
+    expect(Object.keys(foot).sort()).toEqual(['log', 'replay', 'snapshot', 't']);
     expect(head.trackLogo).toBe('/api/track/logo');
     expect(boards.ghost).toBeNull();
 
@@ -452,7 +468,7 @@ describe('the parts of the vintage board', () => {
       't',
       'trackLogo',
     ]);
-    expect(Object.keys(clock).sort()).toEqual(['snapshot', 't']);
+    expect(Object.keys(clock).sort()).toEqual(['replay', 'snapshot', 't']);
     expect(board.snapshot).toBe(shown.snapshot);
     expect(board.lanes).toBe(shown.lanes);
     expect(board.speed).toBe('scale');
@@ -495,7 +511,7 @@ describe('the blocks of the race', () => {
       LogoBlock,
     ]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['options', 'snapshot', 't'],
+      ['options', 'replay', 'snapshot', 't'],
       ['options', 'snapshot', 't'],
       ['area', 'lanes', 'options', 'snapshot', 't', 'unit'],
       ['lanes', 'options', 'snapshot', 't'],
@@ -651,7 +667,7 @@ describe('the blocks of design', () => {
       TickerBlock,
     ]);
     expect(mounted.map((each) => Object.keys(each.props).sort())).toEqual([
-      ['language', 'load', 'options', 'preview', 'snapshot', 'source', 't'],
+      ['language', 'load', 'options', 'preview', 'replay', 'snapshot', 'source', 't'],
       ['image', 'options'],
       ['language', 'options'],
       ['load', 'options', 'preview', 'status', 't'],
@@ -844,6 +860,7 @@ describe('the blocks of commands', () => {
       'onchangelanes',
       'onchaos',
       'ontoggle',
+      'replay',
       'showLogo',
       'snapshot',
       'speed',

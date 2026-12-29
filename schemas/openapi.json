@@ -21817,6 +21817,10 @@
           "qualifying": {
             "$ref": "#/components/schemas/Qualifying"
           },
+          "race_clock_running": {
+            "description": "Whether the race clock (`elapsed_ms`) runs now, so that a program\nmay count on between two snapshots: while a run is under way, in a\npause only if the race profile lets the race clock go on. It stands\nbefore the start (also while the start lights count down), between\nruns, while the metre laps are awaited and once the run is over. In\na replay as at that moment of the run, also while the replay itself\nis paused.",
+            "type": "boolean"
+          },
           "race_profile": {
             "$ref": "#/components/schemas/ProfileRef",
             "description": "The race profile chosen for races. A mini race has none: `mode`,\n`fuel` and the rest then come from the status's `mini`."
@@ -21890,6 +21894,7 @@
           "fuel",
           "fuel_reminders",
           "elapsed_ms",
+          "race_clock_running",
           "standings",
           "practice",
           "qualifying",

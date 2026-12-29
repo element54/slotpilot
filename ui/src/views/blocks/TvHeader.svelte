@@ -9,6 +9,7 @@
   import type { ViewProps } from '../../lib/views/props';
   import { sessionTitle } from '../../lib/session';
   import { clockText, raceClock } from '../../lib/views/clock';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
   import { stateTone } from '../../lib/blocks/status';
   import { headerParts } from '../../lib/blocks/header';
   import type { FormValues } from '../../lib/form/described';
@@ -16,17 +17,22 @@
 
   let {
     snapshot,
+    replay = null,
     trackLogo = null,
     showLogo = true,
     options = {},
     t,
-  }: Pick<ViewProps, 'snapshot' | 'trackLogo' | 'showLogo' | 't'> & {
+  }: Pick<ViewProps, 'snapshot' | 'replay' | 'trackLogo' | 'showLogo' | 't'> & {
     /** The block's own settings: the parts shown. */
     options?: Readonly<FormValues>;
   } = $props();
 
-  const clock = $derived(raceClock(snapshot));
   const parts = $derived(headerParts(options));
+  const running = runningClock(
+    () => (parts.clock ? snapshot : null),
+    () => replay,
+  );
+  const clock = $derived(raceClock(snapshot, running.elapsedMs));
 </script>
 
 <header class="view-head">

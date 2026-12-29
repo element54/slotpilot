@@ -1936,6 +1936,16 @@ export type Snapshot = {
   pursuit_without_qualifying?: boolean;
   qualifying: Qualifying;
   /**
+   * @description Whether the race clock (`elapsed_ms`) runs now, so that a program
+   *     may count on between two snapshots: while a run is under way, in a
+   *     pause only if the race profile lets the race clock go on. It stands
+   *     before the start (also while the start lights count down), between
+   *     runs, while the metre laps are awaited and once the run is over. In
+   *     a replay as at that moment of the run, also while the replay itself
+   *     is paused.
+   */
+  race_clock_running: boolean;
+  /**
    * @description The race profile chosen for races. A mini race has none: `mode`,
    *     `fuel` and the rest then come from the status's `mini`.
    */

@@ -130,3 +130,62 @@ fn snapshot_describes_the_chosen_profiles_and_the_choice() {
     assert_eq!(tracks, ["a", "b"]);
     assert_eq!(profiles.races.len(), 1);
 }
+
+/// Whether the snapshot says that the race clock runs, after checking that
+/// it does: 40 ms later `elapsed_ms` has moved on, or not.
+fn clock_runs(setup: &mut Setup, at: u64) -> bool {
+    setup.at(at);
+    let before = setup.session.snapshot();
+    setup.at(at + 40);
+    let after = setup.session.snapshot();
+    assert_eq!(after.race_clock_running, before.race_clock_running);
+    let ran = after.elapsed_ms - before.elapsed_ms;
+    assert_eq!(ran, if after.race_clock_running { 40 } else { 0 });
+    after.race_clock_running
+}
+
+#[test]
+fn the_snapshot_says_whether_the_race_clock_runs_also_in_a_pause() {
+    for (clock, in_pause) in [
+        (RaceClockOnPause::Runs, true),
+        (RaceClockOnPause::Stops, false),
+    ] {
+        let mut profile = race_profile("r", RaceMode::Laps(10));
+        profile.rules.pause.race_clock = clock;
+        for kind in [
+            SessionKind::Race,
+            SessionKind::Practice,
+            SessionKind::Qualifying,
+        ] {
+            let mut setup = with_profile(profile.clone());
+            setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+            setup.session.select_kind(kind).unwrap();
+            assert!(!clock_runs(&mut setup, 0));
+            setup.command_at(1_000, Command::Start).unwrap();
+            assert!(clock_runs(&mut setup, 2_000));
+            setup.command_at(3_000, Command::Pause).unwrap();
+            assert_eq!(clock_runs(&mut setup, 4_000), in_pause);
+            setup.command_at(6_000, Command::Resume).unwrap();
+            assert!(clock_runs(&mut setup, 7_000));
+            setup.command_at(8_000, Command::End).unwrap();
+            assert!(!clock_runs(&mut setup, 9_000));
+        }
+    }
+}
+
+#[test]
+fn the_race_clock_stands_while_the_start_lights_count_down_and_between_heats() {
+    let mut setup = with_lights(FalseStart::Report);
+    setup.command_at(1_000, Command::Start).unwrap();
+    assert!(setup.session.counting_down());
+    assert!(!clock_runs(&mut setup, 1_500));
+
+    let mut heats = meeting(2, 1, rotation(), &[1, 2]);
+    assert!(!clock_runs(&mut heats, 0));
+    heats.command_at(1_000, Command::Start).unwrap();
+    assert!(clock_runs(&mut heats, 2_000));
+    heats.pass(0, 5_000);
+    heats.pass(1, 6_000);
+    assert_eq!(heats.session.snapshot().state, RaceStatus::BetweenRuns);
+    assert!(!clock_runs(&mut heats, 7_000));
+}

@@ -411,6 +411,14 @@ impl Qualifying {
             .map_or(Duration::ZERO, |run| run.race.elapsed(now))
     }
 
+    /// Whether the clock of the run under way runs now, see
+    /// [`Race::clock_runs`]; not between runs.
+    pub fn clock_runs(&self) -> bool {
+        self.current
+            .as_ref()
+            .is_some_and(|run| run.race.clock_runs())
+    }
+
     /// Like [`Self::run_elapsed`], but once a run has ended the time at
     /// which it did, until the next one starts.
     pub fn last_run_elapsed(&self, now: Timestamp) -> Duration {

@@ -793,7 +793,7 @@ Race control starts, pauses, resumes and ends runs with the same buttons on the 
 
 `ui/src/RaceCommands.svelte` (which commands, what holds them back, the question before ending or discarding: `ui/src/lib/raceControl.ts` on `commands.ts`) stands in three places:
 
-- **Race page:** in a bar with the state badge and the race clock below the header, sticky at the top (other pages keep both in the header).
+- **Race page:** in a bar with the state badge and the race clock below the header, sticky at the top (other pages keep both in the header). The clock runs on between the snapshots as the race views' does ([views.md](views.md#the-race-clock-between-snapshots)).
 - **Race views** (`ui/src/views/ViewCommands.svelte`, when it shows: `ui/src/lib/views/raceCommands.ts`):
   - shown to a login as race control or above while the race does not run (setup, countdown, pause, between runs, over);
   - over the view or, with the winner screen, as its `footer`, so one screen is enough for a race;

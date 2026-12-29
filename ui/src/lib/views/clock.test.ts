@@ -19,6 +19,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     fuel: false,
     fuel_reminders: [],
     elapsed_ms: 0,
+    race_clock_running: true,
     standings: [],
     practice: { ranking: 'best_lap', time_limit_ms: null },
     qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },

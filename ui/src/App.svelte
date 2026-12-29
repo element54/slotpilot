@@ -62,6 +62,7 @@
   import { Connection, serviceUrl } from './lib/connection.svelte';
   import { appearance } from './lib/appearance/state.svelte';
   import { viewPackages } from './lib/views/packages.svelte';
+  import { runningClock } from './lib/views/runningClock.svelte';
   import { menuPresets } from './lib/menuPresets.svelte';
   import { formatRaceClock, formatWhen } from './lib/format';
   import { translate, type Language, type MessageKey, type Params } from './lib/i18n';
@@ -309,6 +310,8 @@
   const t = (key: MessageKey, params?: Params) => translate(language, key, params);
 
   const snapshot = $derived(connection.snapshot);
+  /** The race clock, running on between the snapshots. */
+  const clockNow = runningClock(() => snapshot);
   /** What changes rarely: speech settings, the controller, a run to
    * recover, the mini race, penalty rules and the profile lists. */
   const status = $derived(connection.status);
@@ -573,8 +576,8 @@
   </div>
 {/snippet}
 
-{#snippet clock(current: Snapshot)}
-  <div class="clock">{formatRaceClock(current.elapsed_ms)}</div>
+{#snippet clock()}
+  <div class="clock">{formatRaceClock(clockNow.elapsedMs)}</div>
 {/snippet}
 
 {#snippet shortNotices(place: 'in-bar' | 'floating')}
@@ -649,7 +652,7 @@
             {/each}
           </div>
         {/if}
-        {#if !controls}{@render clock(snapshot)}{/if}
+        {#if !controls}{@render clock()}{/if}
       {/if}
       <HandbookLink {t} place={page} tab={helpTab} />
     </header>
@@ -658,7 +661,7 @@
       <nav class="controls" aria-label={t('role.race_control')} bind:offsetHeight={controlsHeight}>
         <div class="now">
           {@render state(snapshot)}
-          {@render clock(snapshot)}
+          {@render clock()}
           {#if liveName}
             <span class="run-name" title={t('setup.run_name')}>{liveName}</span>
           {/if}

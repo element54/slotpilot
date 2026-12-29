@@ -168,6 +168,13 @@ impl Session {
             tires: self.tire_rules_dto(),
             weather: self.weather_dto(now),
             elapsed_ms,
+            race_clock_running: match &self.heat {
+                None => false,
+                Some(Heat::Practice { practice, .. }) => practice.clock_runs(),
+                Some(Heat::Qualifying { qualifying, .. }) => qualifying.clock_runs(),
+                Some(Heat::Race { race, .. }) => race.clock_runs(),
+                Some(Heat::Meeting { meeting, .. }) => meeting.clock_runs(),
+            },
             // Filled in by the app, which has the saved results.
             track_record_ms: None,
             standings,

@@ -77,6 +77,7 @@ export function builtinModules(svelte?: SvelteMounting): ReadonlyMap<ViewId, Bui
       (view) =>
         getters({
           ...withGhost(view),
+          replay: () => view.replay,
           trackLogo: () => view.look.trackLogo,
           showLogo: () => view.look.shownLogo !== null,
           buttons: () => view.commands.buttons,

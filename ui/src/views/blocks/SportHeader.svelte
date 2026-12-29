@@ -10,15 +10,21 @@
   import type { ViewProps } from '../../lib/views/props';
   import { sessionTitle } from '../../lib/session';
   import { clockText, raceClock } from '../../lib/views/clock';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
 
   let {
     snapshot,
+    replay = null,
     trackLogo = null,
     showLogo = true,
     t,
-  }: Pick<ViewProps, 'snapshot' | 'trackLogo' | 'showLogo' | 't'> = $props();
+  }: Pick<ViewProps, 'snapshot' | 'replay' | 'trackLogo' | 'showLogo' | 't'> = $props();
 
-  const clock = $derived(raceClock(snapshot));
+  const running = runningClock(
+    () => snapshot,
+    () => replay,
+  );
+  const clock = $derived(raceClock(snapshot, running.elapsedMs));
 </script>
 
 <header class="view-head">

@@ -58,6 +58,7 @@ fn the_time_running_out_switches_the_power_off_until_the_metre_laps_are_entered(
     assert_eq!(snapshot.state, RaceStatus::MetreLaps);
     assert!(!snapshot.track_power);
     assert_eq!(snapshot.elapsed_ms, 10_000);
+    assert!(!snapshot.race_clock_running);
     assert!(
         setup
             .session

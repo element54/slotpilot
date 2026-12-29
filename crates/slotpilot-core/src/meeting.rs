@@ -749,6 +749,12 @@ impl Meeting {
             .map_or(Duration::ZERO, |race| race.elapsed(now))
     }
 
+    /// Whether the race clock of the heat under way runs now, see
+    /// [`Race::clock_runs`]; not between heats.
+    pub fn clock_runs(&self) -> bool {
+        self.current.as_ref().is_some_and(Race::clock_runs)
+    }
+
     /// Live standings of the heat under way, leader first; empty between
     /// heats.
     pub fn heat_standings(&self) -> Vec<HeatStanding> {

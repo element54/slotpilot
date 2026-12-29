@@ -141,6 +141,7 @@ const propsOf: Record<BuiltinViewName, string[]> = {
     'ghost',
     'trackLogo',
     'showLogo',
+    'replay',
     'buttons',
     'toggleHeld',
     'error',

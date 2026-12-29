@@ -108,6 +108,9 @@ export const viewVocabulary: Vocabulary = {
 /** What a text of a race view is filled in from. */
 export interface ViewTextData {
   snapshot: Snapshot;
+  /** The race clock as it runs on between snapshots (`runningClock`);
+   * missing: the snapshot's. */
+  elapsedMs?: number;
   t: Translate;
   language: Language;
   /** The display's clock. */
@@ -172,13 +175,13 @@ const VALUES: Record<ViewPlaceholder, (data: ViewTextData, format: string | null
     const { lap, total } = lapsOf(snapshot);
     return total === null ? '' : String(Math.max(0, total - lap));
   },
-  clock: ({ snapshot }) => {
-    const clock = raceClock(snapshot);
+  clock: ({ snapshot, elapsedMs }) => {
+    const clock = raceClock(snapshot, elapsedMs);
     return clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : formatRaceClock(clock.ms);
   },
-  time_driven: ({ snapshot }) => formatRaceClock(snapshot.elapsed_ms),
-  time_left: ({ snapshot }) => {
-    const clock = raceClock(snapshot);
+  time_driven: ({ snapshot, elapsedMs }) => formatRaceClock(elapsedMs ?? snapshot.elapsed_ms),
+  time_left: ({ snapshot, elapsedMs }) => {
+    const clock = raceClock(snapshot, elapsedMs);
     return clock.counts === 'remaining' ? formatClock(clock.ms, 'up') : '';
   },
   time_of_day: ({ now, language }, format) =>
@@ -241,6 +244,14 @@ export function textTicks(text: string): 'second' | 'minute' | null {
   return clock.some((part) => part.name === 'time_of_day' && part.format === 'seconds')
     ? 'second'
     : 'minute';
+}
+
+/** Whether `text` shows the race clock, which then runs on between the
+ * snapshots. */
+export function showsRaceClock(text: string): boolean {
+  return valuesOf(text).some(
+    (part) => part.name === 'clock' || part.name === 'time_driven' || part.name === 'time_left',
+  );
 }
 
 /** Whether a text block showing `text` reads the name of the run from the

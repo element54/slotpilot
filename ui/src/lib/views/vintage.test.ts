@@ -73,6 +73,10 @@ describe('clockFace', () => {
     const face = clockFace(snapshot);
     expect(face.labels).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
     expect(face.angle).toBeCloseTo(136.8);
+    expect(clockFace(snapshot, 229_000)).toEqual({
+      ...face,
+      angle: expect.closeTo(137.4),
+    });
     expect(face.done).toBe(true);
   });
 
@@ -99,5 +103,7 @@ describe('clockFace', () => {
     expect(face.labels[1]).toBe('6');
     expect(face.angle).toBe(90);
     expect(face.done).toBe(false);
+    // Between two snapshots it moves on with the race clock.
+    expect(clockFace(snapshot, 76_000).angle).toBeCloseTo(96);
   });
 });

@@ -31,9 +31,14 @@ export interface ClockFace {
   weather: boolean;
 }
 
-/** The clock of `snapshot` with the settings `options`. */
-export function clockFace(snapshot: Snapshot, options: Readonly<FormValues>): ClockFace {
-  const clock = raceClock(snapshot);
+/** The clock of `snapshot` with the settings `options`, its race clock at
+ * `elapsed` (`raceClock`). */
+export function clockFace(
+  snapshot: Snapshot,
+  options: Readonly<FormValues>,
+  elapsed = snapshot.elapsed_ms,
+): ClockFace {
+  const clock = raceClock(snapshot, elapsed);
   return {
     caption: isOn(options, 'caption')
       ? clock.counts === 'remaining'

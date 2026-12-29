@@ -24,9 +24,9 @@ function countdown(elapsed: number, limit: number): RaceClock {
 }
 
 /** The clock of the session in `snapshot`: time left if it has a time
- * limit, else the time so far. */
-export function raceClock(snapshot: Snapshot): RaceClock {
-  const elapsed = snapshot.elapsed_ms;
+ * limit, else the time so far. `elapsed` is the race clock; a component
+ * gives the one running on between snapshots (`runningClock`). */
+export function raceClock(snapshot: Snapshot, elapsed = snapshot.elapsed_ms): RaceClock {
   const open: RaceClock = { counts: 'elapsed', ms: elapsed, progress: null, laps: null };
   switch (snapshot.kind) {
     case 'race':

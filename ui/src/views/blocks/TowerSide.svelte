@@ -7,11 +7,21 @@
   import { laneLabel, laneName } from '../../lib/lanes';
   import type { LogViewProps } from '../../lib/views/props';
   import { clockText, raceClock } from '../../lib/views/clock';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
   import { fastestLap } from '../../lib/views/standings';
 
-  let { snapshot, log, t }: Pick<LogViewProps, 'snapshot' | 'log' | 't'> = $props();
+  let {
+    snapshot,
+    replay = null,
+    log,
+    t,
+  }: Pick<LogViewProps, 'snapshot' | 'replay' | 'log' | 't'> = $props();
 
-  const clock = $derived(raceClock(snapshot));
+  const running = runningClock(
+    () => snapshot,
+    () => replay,
+  );
+  const clock = $derived(raceClock(snapshot, running.elapsedMs));
   const fastest = $derived(fastestLap(snapshot.standings));
 </script>
 

@@ -10,13 +10,23 @@
   import { laneLabel } from '../../lib/lanes';
   import { sessionTitle } from '../../lib/session';
   import { clockText, raceClock } from '../../lib/views/clock';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
   import { trackState } from '../../lib/views/cockpit';
   import type { LogViewProps } from '../../lib/views/props';
   import { fastestLap } from '../../lib/views/standings';
 
-  let { snapshot, log, t }: Pick<LogViewProps, 'snapshot' | 'log' | 't'> = $props();
+  let {
+    snapshot,
+    replay = null,
+    log,
+    t,
+  }: Pick<LogViewProps, 'snapshot' | 'replay' | 'log' | 't'> = $props();
 
-  const clock = $derived(raceClock(snapshot));
+  const running = runningClock(
+    () => snapshot,
+    () => replay,
+  );
+  const clock = $derived(raceClock(snapshot, running.elapsedMs));
   const power = $derived(trackState(snapshot));
   const fastest = $derived(fastestLap(snapshot.standings));
   const latest = $derived(log[0] ?? null);

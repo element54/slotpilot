@@ -114,6 +114,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           trackLogo: () => block.look.trackLogo,
           showLogo: () => block.look.shownLogo !== null,
           options: () => block.options,
@@ -170,6 +171,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           log: () => block.log as LogEntry[],
           t: () => block.t,
         }),
@@ -220,6 +222,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           trackLogo: () => block.look.trackLogo,
           showLogo: () => block.look.shownLogo !== null,
           t: () => block.t,
@@ -281,6 +284,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           t: () => block.t,
         }),
       svelte,
@@ -315,6 +319,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           log: () => block.log as LogEntry[],
           t: () => block.t,
         }),
@@ -327,6 +332,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           options: () => block.options,
           t: () => block.t,
         }),
@@ -467,6 +473,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           ...plain(block),
+          replay: () => block.replay,
           language: () => block.look.language,
           source: () => block.source,
           preview: () => block.preview,
@@ -537,6 +544,7 @@ export function builtinBlocks(
       (block: BuiltinBlockApi) =>
         getters({
           snapshot: () => block.snapshot,
+          replay: () => block.replay,
           lanes: () => block.lanes.shown as number[],
           speed: () => block.speed,
           t: () => block.t,

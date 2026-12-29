@@ -6,16 +6,22 @@
   import type { FormValues } from '../../lib/form/described';
   import { clockFace } from '../../lib/blocks/clock';
   import type { ViewProps } from '../../lib/views/props';
+  import { runningClock } from '../../lib/views/runningClock.svelte';
   import WeatherBanner from '../../WeatherBanner.svelte';
   import BlockBox from './BlockBox.svelte';
 
   let {
     snapshot,
+    replay = null,
     options,
     t,
-  }: Pick<ViewProps, 'snapshot' | 't'> & { options: Readonly<FormValues> } = $props();
+  }: Pick<ViewProps, 'snapshot' | 'replay' | 't'> & { options: Readonly<FormValues> } = $props();
 
-  const face = $derived(clockFace(snapshot, options));
+  const running = runningClock(
+    () => snapshot,
+    () => replay,
+  );
+  const face = $derived(clockFace(snapshot, options, running.elapsedMs));
 </script>
 
 <BlockBox>

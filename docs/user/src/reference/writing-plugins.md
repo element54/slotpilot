@@ -194,7 +194,7 @@ export function mount(target, view) {
 }
 ```
 
-- **`view.snapshot`** is the race as it stands: its state, the race clock (`elapsed_ms`), the track with its lanes and drivers, and `standings`, one per lane in the order of the race, with laps, last and best lap, gap, fuel and more. The type file lists every field (`Snapshot`, `Standing`).
+- **`view.snapshot`** is the race as it stands: its state, the race clock (`elapsed_ms`, and whether it runs now, `race_clock_running`), the track with its lanes and drivers, and `standings`, one per lane in the order of the race, with laps, last and best lap, gap, fuel and more. The type file lists every field (`Snapshot`, `Standing`).
 - **`view.subscribe(draw)`** calls `draw` after every change: a new lap, a new snapshot of the race, another theme, other lanes chosen. It gives back the function that stops it. Draw everything from `view` again in it; that is quick enough.
 - **`view.lanes.shown`** are the lanes this display shows (counted from 0), as its lane choice says. `view.lanes.canChoose` and `view.lanes.choose()` open that choice, for a view on a driver's phone.
 - **`view.format`** writes as SlotPilot's views write: `lapTime(ms)` (`4.000`, `1:04.321`, `–` for none), `raceClock(ms)` (`02:21.4`) and `laneName(lane)` (the driver, else the lane's name, else `Lane 2`), in the display's language.

@@ -10,6 +10,7 @@ import {
   filledViewText,
   placeholderChoices,
   runNameWanted,
+  showsRaceClock,
   textProblem,
   textTicks,
   viewVocabulary,
@@ -90,6 +91,13 @@ describe('the placeholders of a race view', () => {
     expect(filled('{clock}|{time_driven}|{time_left}', timed)).toBe('08:37|01:23.4|08:37');
   });
 
+  it('writes the race clock that ran on since the snapshot', () => {
+    const later = { elapsedMs: 83_500 };
+    expect(filled('{clock}|{time_driven}|{time_left}', {}, later)).toBe('01:23.5|01:23.5|');
+    const timed = { mode: { kind: 'time', duration_ms: 600_000 } } as Partial<Snapshot>;
+    expect(filled('{clock}|{time_left}', timed, { elapsedMs: 84_000 })).toBe('08:36|08:36');
+  });
+
   it('writes the time of day and the date in the language of the display', () => {
     expect(filled('{time_of_day}')).toBe(timeOfDay(now, 'en', {}).time);
     expect(filled('{time_of_day|seconds}')).toBe(timeOfDay(now, 'en', { seconds: true }).time);
@@ -167,6 +175,15 @@ describe('what a text of a race view needs', () => {
     expect(textTicks('{date}\n{time_of_day|seconds}')).toBe('second');
     expect(textTicks('{{time_of_day}}')).toBeNull();
     expect(textTicks('{nmae} {time_of_day}')).toBeNull();
+  });
+
+  it('follows the race clock only where a text shows it', () => {
+    for (const text of ['{clock}', 'Left: {time_left}', '{lap}\n{time_driven}']) {
+      expect(showsRaceClock(text), text).toBe(true);
+    }
+    for (const text of ['Club Night Cup', '{time_of_day|seconds}', '{{clock}}', '{clock} {nmae}']) {
+      expect(showsRaceClock(text), text).toBe(false);
+    }
   });
 
   it('reads the name of the run only for the race, where a text names the event', () => {

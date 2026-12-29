@@ -80,6 +80,7 @@ fn writes_snapshots() {
         fuel: true,
         fuel_reminders: vec![20, 10],
         elapsed_ms: 8_100,
+        race_clock_running: true,
         track_record_ms: Some(3_950),
         standings: vec![
             StandingDto {
@@ -273,6 +274,8 @@ fn writes_snapshots() {
     // Apart: `json!` takes no more fields at once.
     let record = value.as_object_mut().unwrap().remove("track_record_ms");
     assert_eq!(record, Some(json!(3950)));
+    let running = value.as_object_mut().unwrap().remove("race_clock_running");
+    assert_eq!(running, Some(json!(true)));
     assert_eq!(
         value,
         json!({

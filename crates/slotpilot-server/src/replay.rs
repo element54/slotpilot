@@ -600,6 +600,12 @@ impl Segment {
         }
         (clock + wall).min(self.clock_end)
     }
+
+    /// Whether the race clock runs at `time` of the part: not before the
+    /// run, while it stood still in a pause, nor after the end.
+    fn clock_runs_at(&self, time: u64) -> bool {
+        self.start <= time && self.clock_at(time) < self.clock_at(time + 1)
+    }
 }
 
 /// An entry of a run and what it did when.
@@ -1601,6 +1607,7 @@ impl Part {
             }),
             knockout: None,
             elapsed_ms,
+            race_clock_running: !over && segment.clock_runs_at(time),
             track_record_ms: None,
             standings,
             practice: PracticeDto {
@@ -2355,6 +2362,7 @@ mod tests {
         assert_eq!(start.track.lanes[0].driver.as_ref().map(|d| d.id), Some(7));
         let mid = replay.snapshot(8_600);
         assert_eq!(mid.elapsed_ms, 8_600);
+        assert!(start.race_clock_running && mid.race_clock_running);
         assert_eq!(laps(&mid), [(0, 2), (1, 1)]);
         assert_eq!(mid.standings[0].last_lap_ms, Some(4_000));
         assert_eq!(mid.standings[1].gap, Some(GapDto::Laps { laps: 1 }));
@@ -2368,6 +2376,7 @@ mod tests {
         let over = replay.snapshot(14_000);
         assert_eq!(over.state, RaceStatus::Over);
         assert_eq!(over.elapsed_ms, 13_500);
+        assert!(!over.race_clock_running);
         let podium = over.podium.expect("the winner screen");
         assert_eq!(podium.ranking, PodiumRanking::Race);
         assert_eq!(podium.entries[0].driver.as_ref().map(|d| d.id), Some(7));
@@ -2392,6 +2401,10 @@ mod tests {
         let before = replay.snapshot(500);
         assert_eq!(before.state, RaceStatus::Setup);
         assert_eq!((before.start_lights.clone(), before.elapsed_ms), (None, 0));
+        // The countdown is no race time.
+        assert!(!before.race_clock_running);
+        assert!(!replay.snapshot(6_900).race_clock_running);
+        assert!(replay.snapshot(lead).race_clock_running);
         assert_eq!(laps(&before), [(0, 0), (1, 0)]);
         let red = |at: u64| replay.snapshot(at).start_lights.map(|lights| lights.red);
         assert_eq!(red(1_000), Some(1));
@@ -2772,6 +2785,7 @@ mod tests {
         let paused = replay.snapshot(10_000);
         assert_eq!(paused.state, RaceStatus::Paused);
         assert_eq!(paused.elapsed_ms, 5_000);
+        assert!(!paused.race_clock_running);
         assert_eq!(laps(&paused), [(0, 1), (1, 1)]);
         // The lap at 8 s of race time comes 10 s later.
         assert_eq!(laps(&replay.snapshot(17_900))[0], (0, 1));
@@ -2779,7 +2793,24 @@ mod tests {
         let resumed = replay.snapshot(15_500);
         assert_eq!(resumed.state, RaceStatus::Running);
         assert_eq!(resumed.elapsed_ms, 5_500);
+        assert!(resumed.race_clock_running);
         assert_eq!(replay.length_ms(), 23_500 + END_SCREEN_MS);
+    }
+
+    #[test]
+    fn the_race_clock_runs_on_in_a_pause_that_did_not_stop_it() {
+        let mut race = race();
+        // Paused for 3 s at 5 s of race time, the race clock running on.
+        race.events.push(ResultEvent {
+            duration_s: Some(3.0),
+            ..event(ResultEventKind::Pause, 5.0, None)
+        });
+        race.events.push(event(ResultEventKind::Resume, 8.0, None));
+        race.events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
+        let paused = replay_of(race).snapshot(6_000);
+        assert_eq!(paused.state, RaceStatus::Paused);
+        assert_eq!(paused.elapsed_ms, 6_000);
+        assert!(paused.race_clock_running);
     }
 
     #[test]
