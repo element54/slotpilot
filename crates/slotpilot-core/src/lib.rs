@@ -53,7 +53,7 @@ pub use lap::{FirstPass, LaneTimer, PassOutcome, Rejection};
 pub use meeting::{
     BracketView, DuelEntrant, DuelSide, DuelView, Heat, HeatResult, HeatStanding, Meeting,
     MeetingControlError, MeetingFormat, MeetingPass, MeetingRejection, MeetingRules,
-    MeetingSetupError, MeetingStanding, MeetingState, Round,
+    MeetingSetupError, MeetingStanding, MeetingState, OpenMetreLap, Round,
 };
 pub use penalty::{
     MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS, Penalty, PenaltyBook, PenaltyError, PenaltyId,

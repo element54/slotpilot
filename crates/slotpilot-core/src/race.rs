@@ -409,6 +409,11 @@ struct Lane {
     /// Whether the timer runs from the lane's green: from the start for
     /// a lane without a gap, else once its green has come.
     green_seen: bool,
+    /// The car started within a lap begun in the heat before.
+    starts_within_lap: bool,
+    /// In a race ending with the metre lap, this driver owes none (see
+    /// [`Race::owe_metre_laps`]).
+    owes_none: bool,
 }
 
 impl Lane {
@@ -449,11 +454,12 @@ pub struct Race {
     /// In a race that ends with the metre lap: whether its time ran out,
     /// which ended it at its last moment.
     time_up: bool,
-    /// The metre laps race control entered, in lane order; `None` until
-    /// then, and if race control ended the race without them.
-    metre_laps: Option<Vec<u32>>,
-    /// Race control ended the race while it waited for the metre laps.
-    metre_laps_skipped: bool,
+    /// The metre lap of each lane, in lane order; `None` until race control
+    /// entered it, and if it never did.
+    metre_laps: Vec<Option<u32>>,
+    /// The race waits for its metre laps no more: they were entered, race
+    /// control ended the race without them, or nobody owes one.
+    metre_laps_settled: bool,
     /// While the race waits for the metre laps, how it stood before its
     /// time ran out, for what is reported late ([`Race::at_its_time`]).
     before_end: Option<Box<BeforeEnd>>,
@@ -562,6 +568,8 @@ impl Race {
                     min_lap: lane.min_lap,
                     green: Duration::ZERO,
                     green_seen: true,
+                    starts_within_lap: false,
+                    owes_none: false,
                 }
             })
             .collect();
@@ -582,8 +590,8 @@ impl Race {
             added_laps_at_last_pass: false,
             left_out_lead: false,
             time_up: false,
-            metre_laps: None,
-            metre_laps_skipped: false,
+            metre_laps: Vec::new(),
+            metre_laps_settled: false,
             before_end: None,
             rolled_out: Vec::new(),
             stops_dead: false,
@@ -650,6 +658,58 @@ impl Race {
             state.green = gap;
             state.green_seen = gap.is_zero();
         }
+    }
+
+    /// The cars of the lanes marked in `within` (in lane order; lanes left
+    /// out are not) start where they stopped in the heat before, within a
+    /// lap. Their first pass completes that lap whatever the grid, however
+    /// soon it comes, as a lap off pace ([`TimedLap::off_pace`]); it uses
+    /// fuel and tires as any lap, as nothing was used for it before. Call
+    /// it before the first pass, and not in a staggered start.
+    pub fn start_within_lap(&mut self, within: &[bool]) {
+        for (state, &within) in self.lanes.iter_mut().zip(within) {
+            if within {
+                state.timer = LaneTimer::started_within_lap(state.min_lap, self.start);
+                state.starts_within_lap = true;
+            }
+        }
+    }
+
+    /// Whether the car on `lane` started within a lap begun in the heat
+    /// before ([`Race::start_within_lap`]).
+    pub fn starts_within_lap(&self, lane: usize) -> bool {
+        self.lanes
+            .get(lane)
+            .is_some_and(|state| state.starts_within_lap)
+    }
+
+    /// Whether the car on `lane` stands within a lap now, so that from
+    /// there its next pass at start/finish completes one: it started past
+    /// the line or has passed it, also if its passes were only added by
+    /// hand.
+    pub fn within_lap(&self, lane: usize) -> bool {
+        self.lanes
+            .get(lane)
+            .is_some_and(|state| state.timer.within_lap())
+            || self.counted_laps(lane) > 0
+    }
+
+    /// Which lanes owe a metre lap in a race ending with it, in lane order
+    /// (lanes left out do); all of them unless told otherwise. With none
+    /// owed the race waits for nothing: it is over once the cars have
+    /// rolled out, [`ROLL_OUT`] after its time.
+    pub fn owe_metre_laps(&mut self, owe: &[bool]) {
+        for (state, &owes) in self.lanes.iter_mut().zip(owe) {
+            state.owes_none = !owes;
+        }
+    }
+
+    /// Whether `lane` owes a metre lap: in a race ending with it, unless
+    /// told otherwise ([`Race::owe_metre_laps`]) or left out.
+    pub fn owes_metre_lap(&self, lane: usize) -> bool {
+        self.rules.ends_with_metre_lap()
+            && self.lanes.get(lane).is_some_and(|state| !state.owes_none)
+            && !self.left_out(lane)
     }
 
     /// How long after the start signal, in running time, `lane` gets its
@@ -846,8 +906,7 @@ impl Race {
         match self.state() {
             RaceState::Over => Err(ControlError::Over),
             RaceState::TimeUp => {
-                self.metre_laps_skipped = true;
-                self.before_end = None;
+                self.settle_metre_laps();
                 Ok(())
             }
             RaceState::Running | RaceState::Paused => {
@@ -859,17 +918,20 @@ impl Race {
 
     /// Race control enters the metre laps of a race whose time ran out
     /// ([`RaceState::TimeUp`]): how far each car got on its last lap, in
-    /// marks, in lane order (a lane missing has 0). The race is then over,
-    /// where its time ran out. `at` is when they were entered.
+    /// marks, in lane order (a lane missing has 0; those of a lane that
+    /// owes none do not count). The race is then over, where its time ran
+    /// out. `at` is when they were entered.
     pub fn enter_metre_laps(&mut self, marks: &[u32], at: Timestamp) -> Result<(), ControlError> {
         self.advance(at);
         match self.state() {
             RaceState::TimeUp => {
-                let marks = (0..self.lanes.len())
-                    .map(|lane| marks.get(lane).copied().unwrap_or(0))
+                self.metre_laps = (0..self.lanes.len())
+                    .map(|lane| {
+                        self.owes_metre_lap(lane)
+                            .then(|| marks.get(lane).copied().unwrap_or(0))
+                    })
                     .collect();
-                self.metre_laps = Some(marks);
-                self.before_end = None;
+                self.settle_metre_laps();
                 Ok(())
             }
             RaceState::Over => Err(ControlError::Over),
@@ -880,16 +942,54 @@ impl Race {
     /// Whether the time ran out and race control has not entered the
     /// metre laps nor ended the race yet.
     fn awaits_metre_laps(&self) -> bool {
-        self.time_up && self.metre_laps.is_none() && !self.metre_laps_skipped
+        self.time_up && !self.metre_laps_settled
+    }
+
+    /// The race waits for its metre laps no more.
+    fn settle_metre_laps(&mut self) {
+        self.metre_laps_settled = true;
+        self.before_end = None;
+    }
+
+    /// The race is over by `now` if it waits for its metre laps, nobody
+    /// owes one, and the cars have rolled out.
+    fn end_rolled_out(&mut self, now: Timestamp) {
+        if self.rolled_out_by(now) {
+            self.settle_metre_laps();
+        }
+    }
+
+    /// Whether the race is over by `now` without anyone ending it, once
+    /// worked out: its time ran out, nobody owes a metre lap, and the cars
+    /// have rolled out. `false` once it is over.
+    pub fn rolled_out_by(&self, now: Timestamp) -> bool {
+        let up = if self.awaits_metre_laps() {
+            self.ended_at
+        } else {
+            self.time_up_by(now)
+        };
+        !self.lanes.is_empty()
+            && self.lanes.iter().all(|state| state.owes_none)
+            && up.is_some_and(|up| now > up + ROLL_OUT)
+    }
+
+    /// Gives `lane` of a race that is over its metre lap in marks after
+    /// all: the race in heats ended before the driver's last heat, so this
+    /// was it.
+    pub(crate) fn give_metre_lap(&mut self, lane: usize, marks: u32) {
+        self.metre_laps.resize(self.lanes.len(), None);
+        if let Some(own) = self.metre_laps.get_mut(lane) {
+            *own = Some(marks);
+        }
     }
 
     /// The metre lap of `lane` once race control entered it; `None` before,
-    /// in any other race and for a lane left out.
+    /// in any other race, for a lane left out and one that owes none.
     pub fn metre_lap(&self, lane: usize) -> Option<u32> {
         if self.left_out(lane) {
             return None;
         }
-        self.metre_laps.as_ref()?.get(lane).copied()
+        self.metre_laps.get(lane).copied().flatten()
     }
 
     /// The metre lap of `lane` as it places drivers: 0 until entered.
@@ -903,7 +1003,7 @@ impl Race {
     /// command is judged by the race as it stood before `at`: one that
     /// comes just after the last knock-out fell due is still taken.
     fn advance_if_time_up(&mut self, at: Timestamp) {
-        if self.time_up_by(at).is_some() {
+        if self.time_up_by(at).is_some() || self.awaits_metre_laps() {
             self.advance(at);
         }
     }
@@ -1112,10 +1212,14 @@ impl Race {
     /// call it besides regularly while the race is live.
     pub fn advance(&mut self, now: Timestamp) {
         if self.ended_at.is_some() {
+            self.end_rolled_out(now);
             return;
         }
         match self.time_up_by(now) {
-            Some(up) => self.run_out(up),
+            Some(up) => {
+                self.run_out(up);
+                self.end_rolled_out(now);
+            }
             None => self.work_out(now),
         }
     }
@@ -1461,6 +1565,9 @@ impl Race {
         if !self.finishes(lane, at) {
             self.begin_stop(lane, at);
             self.knock_out(at);
+            if self.lanes[lane].timer.last_lap_off_pace() {
+                return RacePass::LapOffPace(lap);
+            }
             return RacePass::Lap(lap);
         }
         self.finish(lane, at, at);
@@ -1469,8 +1576,9 @@ impl Race {
 
     /// How the lap of `lap` that `lane` completed at `at` is driven by
     /// driving style; `None` without. A lap that will not count, one with
-    /// a pit stop or a pause, and a lap without a reference use the normal
-    /// amount; only the last is judged, setting the reference.
+    /// a pit stop or a pause, one begun in the heat before, and a lap
+    /// without a reference use the normal amount; only the last is judged,
+    /// setting the reference.
     fn pace(&self, lane: usize, lap: Duration, at: Timestamp) -> Option<Pace> {
         let style = self.rules.driving_style.as_ref()?;
         let state = &self.lanes[lane];
@@ -1495,7 +1603,8 @@ impl Race {
             .stand_since
             .and_then(|since| at.since(since))
             .is_some_and(|stood| stood >= style.pit_stand);
-        if !fuel_counts || !tires_count || state.lap_disturbed || standing {
+        let off_pace = state.timer.last_lap_off_pace();
+        if !fuel_counts || !tires_count || state.lap_disturbed || standing || off_pace {
             return Some(Pace::NORMAL);
         }
         let reference = match style.reference {
@@ -3701,6 +3810,37 @@ mod tests {
         assert_eq!(race.standings()[1].gap, Some(Gap::Time(ms(300))));
         marks.enter_metre_laps(&[5, 4, 4], t(70_000)).unwrap();
         assert_eq!(order(&marks), [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_race_whose_lanes_owe_no_metre_lap_is_over_once_the_cars_rolled_out() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(30_000));
+        race.owe_metre_laps(&[false, false]);
+        assert!(!race.owes_metre_lap(0));
+        race.advance(t(63_000));
+        assert_eq!(race.state(), RaceState::TimeUp);
+        // Late reports and cars rolling out count until then.
+        assert_eq!(race.record(1, t(59_000)), RacePass::Lap(ms(59_000)));
+        assert_eq!(race.record(0, t(63_000)), RacePass::LapOffPace(ms(33_000)));
+        race.advance(t(63_001));
+        assert!(race.is_over());
+        assert_eq!(race.elapsed(t(70_000)), ms(60_000));
+        assert_eq!(
+            race.record(1, t(59_900)),
+            RacePass::Rejected(RaceRejection::Over)
+        );
+        // With one owed it waits, and only that one counts.
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.owe_metre_laps(&[false, true]);
+        race.advance(t(90_000));
+        assert_eq!(race.state(), RaceState::TimeUp);
+        race.enter_metre_laps(&[9, 4], t(90_000)).unwrap();
+        assert_eq!((race.metre_lap(0), race.metre_lap(1)), (None, Some(4)));
+        // Every lane owes one unless told otherwise, but only in a race
+        // ending with them.
+        let race = metre_race(1, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        assert!(race.owes_metre_lap(0) && !race.owes_metre_lap(1));
     }
 
     #[test]

@@ -28,7 +28,7 @@ The race profile's **Heats** tab sets the format under **More drivers than lanes
 | **Fewer finalists than lanes** | Limits the **Finalists**; without it, there is one finalist per lane. |
 | **Final** | **one heat**, or changes lanes as the heats do. |
 
-Each heat is a lap race or a time race as the race profile's **Race** tab says; race control may change its laps or duration in setup, for every heat alike (see [Changing the length](practice-qualifying-race.md#changing-the-length)). Once the first heat has started, the length stays until the race is over. A time race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) waits after each heat for its metre laps.
+Each heat is a lap race or a time race as the race profile's **Race** tab says; race control may change its laps or duration in setup, for every heat alike (see [Changing the length](practice-qualifying-race.md#changing-the-length)). Once the first heat has started, the length stays until the race is over. For a time race ending with the metre lap, see [The metre lap in heats](#the-metre-lap-in-heats).
 
 With **Heats and final**, the final can also be a knock-out race: switch on **Final as a knock-out race**. Then:
 
@@ -90,6 +90,25 @@ The end of each heat is announced as "Heat … over", the end of the whole race 
 Penalties and lap corrections go to the heat on show (see [Penalties in races in heats](penalties-and-corrections.md#penalties-in-races-in-heats)).
 
 Between heats, race views keep the heat just driven until the start lights count down to the next one.
+
+## The metre lap in heats
+
+In a time race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap), every driver drives one long distance over all their heats. When the time of a heat is up, the cars stay where they stopped:
+
+1. Leave each car at its mark, or put it at the same mark on the lane of its driver's next heat. A driver who sits out a heat goes on from there later.
+2. In the next heat it starts from that mark. The first time it crosses the line, it completes the lap begun in the heat before. That lap counts, but it is never a best lap, and the driver gets no reaction time in this heat.
+3. After a driver's last heat, enter the metre lap in the **Metre lap** box. Only this one counts: the result is all laps plus that metre lap.
+
+- A heat after which every driver has another one to come is over by itself 3 seconds after its time, once the cars have rolled out. A lap that a device reports later than that is lost.
+- The **Metre lap** box has a field for every lane, also for drivers with more heats to come. What you enter for them does not count.
+- The power comes back on between the heats: hands off the controllers until the cars stand where they start.
+- A car that did not cross the line in its first heat, because it stood before the line at the start, starts from there again.
+- **Discard heat**: put the cars back where they stood before it.
+- **Heats and final**: the heats are one distance, and the final is a new one. Everyone starts it at the line, and its own metre lap counts.
+- **Tournament bracket**: each duel is one distance over its two runs, so the metre lap after the second run counts. The next round starts at the line.
+- **End with result** ends the race without metre laps for those who have none yet.
+
+> **Note:** Race profiles made before follow this rule too: earlier versions asked for the metre lap after every heat, added all of them up, and started every heat at the line. Saved results stay as they are.
 
 ## The finish screen of a heat
 

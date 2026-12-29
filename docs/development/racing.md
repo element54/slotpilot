@@ -1241,22 +1241,53 @@ The race profile's `time_end` (`TimeEnd` in core: `FinishLap`, the default and w
 
 ### Laps off pace
 
-A lap off pace counts as any other but is no measure of the driver. Corrections keep the mark: both halves of a split lap have it, and a lap that takes in a removed one has it if either had.
+A lap off pace counts as any other but is no measure of the driver: one completed rolling out, or one begun in the heat before ([Over the heats](#over-the-heats)). Corrections keep the mark: both halves of a split lap have it, and a lap that takes in a removed one has it if either had.
 
 - `Standing::best_lap` and `last_lap` leave it out, and so do driving style's reference, the spread of a consistency race (`Race::laps_at_pace`) and `HeatResult`.
 - `Race::laps_off_pace` and `HeatResult::laps_off_pace` name such laps by their number; `Race::laps` and `raw_laps` have them with their times.
 - `Announcer` does not announce it with its time, and never as a best lap. It may take the lead.
+- A lap begun in the heat before uses fuel and tires as any lap, by their normal amount whatever the driving style: nothing was used for it before.
 - In the session it is a `PassStatus::Lap` in the event log, but it gives no sector time, no lap timed whole, no reaction time and no usual lap of the lane, and a car that stands on the line then makes no pit stop. `with_laps` leaves it out of the best lap's number and the best lap before the last; `recent_laps_ms` and `timed_laps` have it.
-- Its time on the race clock is past the length (`Race::lap_clocks`, `total_time`), as the last laps of a race finishing the lap are; the race clock itself stands at the length, also in the event log.
+- That of a lap completed rolling out is past the length on the race clock (`Race::lap_clocks`, `total_time`), as the last laps of a race finishing the lap are; the race clock itself stands at the length, also in the event log.
 - Saved results have it in `lap_times_s` and `timed_laps` without a mark, so what the store works out from these takes it for a lap as any other.
 
 ### Ranking
 
 On the same laps the longer metre lap comes first (`Standing::metre_lap`, `None` until entered and on a lane left out), then who completed their last lap first (a lap completed rolling out at the time it was), in a race by distance and a consistency race alike.
 
-Saved results keep it per entry (`ResultEntry::metre_lap`, in the overall result of a race in heats the sum; optional, so results saved before read without it), and placing them again after a penalty or correction (`RaceResult::classify`) puts the longer metre lap first on the same laps, before the laps added by hand and `time_s`.
+Saved results keep it per entry (`ResultEntry::metre_lap`, in the overall result of a race in heats that of the driver's last heat; optional, so results saved before read without it), and placing them again after a penalty or correction (`RaceResult::classify`) puts the longer metre lap first on the same laps, before the laps added by hand and `time_s`.
 
-In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre laps (`Meeting::enter_metre_laps`, by track lane); `HeatResult::metre_lap` keeps them. The overall standings add up laps, then the metre laps (`MeetingStanding::metre_laps`, `None` while none was entered), then the existing tie-breaks; a duel of a tournament bracket alike (`DuelEntrant::metre_laps`).
+### Over the heats
+
+In a race in heats each driver drives one distance over their heats. A car stays where it stopped, or is put at the same mark on its next lane, and starts there in its driver's next heat; only after a driver's last heat does race control enter their metre lap. All laps and that metre lap are the distance.
+
+**Which heats are one distance** (`Meeting::same_distance`):
+
+- the heats, by the plan;
+- the final, which begins anew at the line, over all its heats if it changes lanes;
+- in a tournament bracket each duel, over its two runs: their laps together decide it, so the metre lap after the second run does on the same laps. The next round begins at the line.
+
+A team is one entrant like a driver. A final as a knock-out race finishes the lap: it has no metre lap, though its heats do.
+
+**The start of a heat.** `Meeting::start_heat` has a car start within a lap (`Race::start_within_lap`) if it stood within one at the end of its driver's last heat of the distance (`Race::within_lap`: it started past the line or crossed it). This is worked out from the heats driven, so a driver sitting out keeps their place and a discarded heat leaves no trace.
+
+- The first pass then completes the lap begun before, whatever the grid (`first_pass`), however soon it comes (the minimum lap time holds from the second pass on), and as a lap [off pace](#laps-off-pace). A pause that drops the running lap keeps it to be completed.
+- A car that never crossed the line starts from the grid again.
+- The driver has no reaction time in that heat (`begin_reactions`): how far it is to the line says nothing about them. With nobody else there is no best start.
+
+**Who owes a metre lap** (`Meeting::owes_metre_lap`): whoever drives their last heat of the distance, by the plan as it is now. So a heat planned later turns the metre lap entered before it into a mere position, and it counts no more.
+
+- `MeetingState::TimeUp` waits for those. A heat in which nobody owes one is over by itself once the cars have rolled out, `ROLL_OUT` after its time (`Race::owe_metre_laps`, `Race::rolled_out_by`), at the first tick, pass or command after that. What a second device reports later still is lost for it.
+- `Meeting::enter_metre_laps` takes marks by track lane, each optional. Those owed count, missing ones 0 (`HeatResult::metre_lap`); the others are positions.
+
+**Positions** say where a car stopped, in marks, and never count.
+
+- They are optional and come with the metre laps or later, until the race is over (`Meeting::note_positions`); a metre lap is one too.
+- `Meeting::position` is that noted for a heat, `Meeting::start_position` where a car starts a heat: only if it was noted for its driver's last heat of the distance, else it stands elsewhere by now.
+
+**An early end.** `Meeting::end` gives nobody a metre lap. `Meeting::open_metre_laps` names who has none for the distance they drove, with the last position noted (`outdated` if they have driven since), and `Meeting::end_with_metre_laps` ends the race with theirs, a missing one 0. In a bracket these are only the drivers of duels in their second run, as no other duel can be decided.
+
+The overall standings place by laps, then that metre lap (`MeetingStanding::metre_laps`, `None` until entered, or if disqualified in that heat), then the existing tie-breaks; a duel by the metre lap after its second run (`DuelEntrant::metre_laps`).
 
 ### Announcements
 
@@ -1264,16 +1295,17 @@ In a race in heats each heat waits in `MeetingState::TimeUp` for its own metre l
 
 ### In the session
 
-- The snapshot's state is `RaceStatus::MetreLaps` meanwhile. The track power is off in it (`snapshot_of` gives it only in setup, between runs and running), so `check_power` logs `power_off` when the tick notices the time up, and between heats the power comes back with the next state.
-- Race control enters them with the command `enter_metre_laps` (`Session::enter_metre_laps`, by track lane, more than the track's lanes refused as `invalid`; logged in the log of commands as `enter_metre_laps`). It is journaled as `JournalEntry::MetreLaps` and replayed as entered, so a crash after it gives the same result; a heat ended this way is announced as any other (`announce_end_of`).
+- The snapshot's state is `RaceStatus::MetreLaps` meanwhile. The track power is off in it (`snapshot_of` gives it only in setup, between runs and running), so `check_power` logs `power_off` when the tick notices the time up, and between heats the power comes back with the next state. In a heat in which nobody owes a metre lap it lasts for the roll-out only.
+- Race control enters them with the command `enter_metre_laps` (`Session::enter_metre_laps`, by track lane, more than the track's lanes refused as `invalid`; logged in the log of commands as `enter_metre_laps`). It is journaled as `JournalEntry::MetreLaps` and replayed as entered, so a crash after it gives the same result; a heat ended this way is announced as any other (`announce_end_of`). In a heat, a 0 for a lane that owes none notes no position, as the command cannot tell it from a field left empty.
+- A heat that ends by itself does so in `observe_run` (`command_at` looks first, so a start after it is that of the next heat). It is journaled as `JournalEntry::HeatRolledOut`: a replay without it would count what was reported too late.
 - Pause, resume, chaos and a start button do nothing then, a driver change is refused, and sector and speed trap passes are ignored like passes between heats. Those from before the end that are reported late count (`Heat::counts_at`, `Heat::time_ran_out`), also as the begin of a pit stop; a stop-and-go logged as replaced at the end is logged as served instead (`RunLog::drop_replaced`).
-- The tick that ends the time is not journaled, so a replay may take a late pass while the race still runs; as both ways come out the same, `RULES_VERSION` stayed. With the laps completed rolling out it became 9: a race or heat of an older journal stops dead at its time (`Race::stop_dead_at_its_time`, `Meeting::stop_dead_at_its_time`). `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
-- The standings carry `metre_lap` per lane once entered (`StandingDto`), the overall standings of a race in heats `metre_laps`, the podium `metre_lap` per entry, and results build `ResultEntry::metre_lap` from them (the sum in the overall result); a heat's standings and result place on the same laps by them.
+- The tick that ends the time is not journaled, so a replay may take a late pass while the race still runs; as both ways come out the same, `RULES_VERSION` stayed. With the laps completed rolling out it became 9: a race or heat of an older journal stops dead at its time (`Race::stop_dead_at_its_time`, `Meeting::stop_dead_at_its_time`). With one distance over the heats it became 10: a race in heats of an older journal begins every heat at the line, asks for metre laps after each and adds them up (`Meeting::add_up_metre_laps`). `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
+- The standings carry `metre_lap` per lane once entered (`StandingDto`), the overall standings of a race in heats `metre_laps`, the podium `metre_lap` per entry, and results build `ResultEntry::metre_lap` from them; a heat's standings and result place on the same laps by them.
 
 ### In the UI
 
 - The race profile editor offers **At time end** for a time race that knocks nobody out (`timeEnd`, `endsWithMetreLap` in `ui/src/lib/profiles/race.ts`) and hides the finish with the metre lap.
-- In `metre_laps`, the race page shows `MetreLapPanel.svelte` to race control: a field per lane with a driver (`metreLapLanes`), whole numbers from 0 without a bound, empty 0 (`metreLapMarks`, `ui/src/lib/metreLaps.ts`); race control's buttons offer only ending without them (which asks first and names what is lost, `commandQuestion`), discarding (the heat) and restarting (`commandsFor`).
+- In `metre_laps`, the race page shows `MetreLapPanel.svelte` to race control: a field per lane with a driver, also in a heat after which some owe none (`metreLapLanes`), whole numbers from 0 without a bound, empty 0 (`metreLapMarks`, `ui/src/lib/metreLaps.ts`); race control's buttons offer only ending without them (which asks first and names what is lost, `commandQuestion`), discarding (the heat) and restarting (`commandsFor`).
 - Wherever laps are shown as a number (the race views' standings and lane cards, the finish and heat screens, race control's tables, results and their printout, certificates), the metre lap follows them once entered, as `lapsWithMetreLap` writes it: "123 + 47". The podium writes the winner's laps with the metre lap and the others' gap followed by theirs (`entryResult`, `winner.gap_metre_lap`: "+2 laps · metre lap 12"); its gap on the same laps counts the marks (`gap.marks`) before the time. Dials and digit boards (Sport, Chrono, Vintage) show the laps alone.
 
 ## Penalties

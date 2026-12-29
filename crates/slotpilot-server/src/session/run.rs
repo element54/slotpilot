@@ -137,7 +137,19 @@ impl Session {
             Some(Heat::Meeting { meeting, .. }) => meeting.advance(now),
             _ => {}
         }
-        // The last knock-out of a knock-out final ends its heat.
+        // The last knock-out of a knock-out final ends its heat, and so do
+        // the cars rolled out after the time, if nobody owes a metre lap.
+        if let Some(Heat::Meeting { meeting, .. }) = &self.heat
+            && let Some((heat, _)) = &driving
+            && meeting.heat_race().is_none()
+            && meeting
+                .heat_race_of(*heat)
+                .is_some_and(|race| race.rules().ends_with_metre_lap())
+        {
+            self.journal(JournalEntry::HeatRolledOut {
+                at_ms: now.as_millis(),
+            });
+        }
         self.announce_end_of(driving, now);
         let (events, seats) = match &mut self.heat {
             Some(Heat::Race { race, announcer }) => (announcer.observe(race, now), Vec::new()),

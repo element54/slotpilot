@@ -128,7 +128,7 @@ On the same laps, more marks win; on the same marks too, whoever completed the l
 - Without power the cars still roll a little. A car that crosses the line within 3 seconds after the end gets that lap too, and its metre lap then begins at the line. The lap counts for the distance only: its time is never a best lap, and it uses no fuel and no tires. Confirm the metre laps once every car stands still.
 - A car that crossed the line just before the end still gets its lap when the device reports the pass a moment later, for example after a short break of its connection, as long as you have not confirmed the metre laps or ended the race.
 - **End with result** meanwhile ends the race without metre laps. It asks first and says what is lost: the metre laps do not count and cannot be added afterwards; in a race in heats, those of this heat, and the heats not driven yet are left out. Confirm with **End without metre laps**. **Discard** and **Restart** work as ever.
-- In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.
+- In a [race in heats](heats.md) the metre lap counts only after a driver's last heat, see [The metre lap in heats](heats.md#the-metre-lap-in-heats).
 - If the service stops while the metre laps are entered, continuing the race after the restart brings you back to the entry. Metre laps confirmed before are kept.
 
 The metre lap is off in a new race profile, which finishes the lap under way; race profiles you already have stay as they are. A knock-out race always finishes the lap, and practice, qualifying and mini races have no metre lap.

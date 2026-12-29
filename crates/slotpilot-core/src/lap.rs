@@ -48,6 +48,11 @@ pub struct LaneTimer {
     /// Before timing has started, passes earlier than this are rejected.
     not_before: Option<Timestamp>,
     laps: Vec<TimedLap>,
+    /// The car started within a lap begun in the heat before, which its
+    /// first pass completes, still to come.
+    carried: bool,
+    /// The car is past the line: it started so, or passed it since.
+    past_line: bool,
 }
 
 impl LaneTimer {
@@ -59,6 +64,8 @@ impl LaneTimer {
             last_pass: None,
             not_before: None,
             laps: Vec::new(),
+            carried: false,
+            past_line: false,
         }
     }
 
@@ -68,14 +75,40 @@ impl LaneTimer {
         let mut timer = Self::new(min_lap);
         match first_pass {
             FirstPass::StartsTiming => timer.not_before = Some(start),
-            FirstPass::CompletesLap => timer.last_pass = Some(start),
+            FirstPass::CompletesLap => {
+                timer.last_pass = Some(start);
+                timer.past_line = true;
+            }
         }
         timer
     }
 
+    /// A timer for a race started at `start` with the car where it stopped
+    /// within a lap in the heat before. The first pass completes that lap,
+    /// however soon it comes; its time is only that from the start, so it
+    /// is off pace ([`TimedLap::off_pace`]).
+    pub fn started_within_lap(min_lap: Duration, start: Timestamp) -> Self {
+        Self {
+            carried: true,
+            ..Self::started_at(min_lap, start, FirstPass::CompletesLap)
+        }
+    }
+
+    /// Whether the car is within a lap, which its next pass completes: it
+    /// started past the line or has passed it. Also after a pause that
+    /// dropped the running lap: the car is where it is.
+    pub fn within_lap(&self) -> bool {
+        self.past_line
+    }
+
     /// Drops the running lap: the next pass at or after `at` only starts
-    /// timing again. Completed laps are kept.
+    /// timing again. Completed laps are kept, and a lap begun in the heat
+    /// before stays to be completed: it has no time to lose.
     pub fn restart_timing(&mut self, at: Timestamp) {
+        if self.carried {
+            self.last_pass = Some(at);
+            return;
+        }
         self.last_pass = None;
         self.not_before = Some(at);
     }
@@ -93,16 +126,20 @@ impl LaneTimer {
                 return PassOutcome::Rejected(Rejection::OutOfOrder);
             }
             self.last_pass = Some(at);
+            self.past_line = true;
             return PassOutcome::Started;
         };
         let Some(lap) = at.since(last_pass) else {
             return PassOutcome::Rejected(Rejection::OutOfOrder);
         };
-        if lap < self.min_lap {
+        if lap < self.min_lap && !self.carried {
             return PassOutcome::Rejected(Rejection::TooSoon);
         }
         self.last_pass = Some(at);
-        self.laps.push(TimedLap::new(lap, at));
+        self.laps.push(TimedLap {
+            off_pace: std::mem::take(&mut self.carried),
+            ..TimedLap::new(lap, at)
+        });
         PassOutcome::Lap(lap)
     }
 
@@ -146,6 +183,11 @@ impl LaneTimer {
     pub fn best_lap(&self) -> Option<Duration> {
         let at_pace = self.laps.iter().filter(|lap| !lap.off_pace);
         at_pace.map(|lap| lap.time).min()
+    }
+
+    /// Whether the lap completed last is off pace.
+    pub fn last_lap_off_pace(&self) -> bool {
+        self.laps.last().is_some_and(|lap| lap.off_pace)
     }
 
     /// All completed laps with when each was completed, in order.
@@ -243,6 +285,52 @@ mod tests {
         assert_eq!(timer.lap_completed_at(2), None);
         assert_eq!(timer.record(at(11_000)), PassOutcome::Lap(ms(3_000)));
         assert_eq!(timer.lap_completed_at(2), Some(at(11_000)));
+    }
+
+    #[test]
+    fn a_car_started_within_a_lap_completes_it_with_its_first_pass() {
+        let mut timer = LaneTimer::started_within_lap(MIN_LAP, at(10_000));
+        assert!(timer.within_lap());
+        assert_eq!(
+            timer.record(at(9_990)),
+            PassOutcome::Rejected(Rejection::OutOfOrder)
+        );
+        // Sooner than the minimum lap time, which holds again from then on.
+        assert_eq!(timer.record(at(10_300)), PassOutcome::Lap(ms(300)));
+        assert_eq!(
+            timer.record(at(10_304)),
+            PassOutcome::Rejected(Rejection::TooSoon)
+        );
+        assert_eq!(timer.record(at(15_300)), PassOutcome::Lap(ms(5_000)));
+        assert_eq!(timer.best_lap(), Some(ms(5_000)));
+        let off_pace: Vec<bool> = timer.timed_laps().iter().map(|l| l.off_pace).collect();
+        assert_eq!(off_pace, [true, false]);
+    }
+
+    #[test]
+    fn a_lap_begun_in_the_heat_before_survives_a_pause_that_drops_the_running_lap() {
+        let mut timer = LaneTimer::started_within_lap(MIN_LAP, at(10_000));
+        timer.restart_timing(at(20_000));
+        assert_eq!(
+            timer.record(at(19_000)),
+            PassOutcome::Rejected(Rejection::OutOfOrder)
+        );
+        assert_eq!(timer.record(at(21_000)), PassOutcome::Lap(ms(1_000)));
+        timer.restart_timing(at(30_000));
+        assert_eq!(timer.record(at(31_000)), PassOutcome::Started);
+        assert_eq!(timer.lap_count(), 1);
+    }
+
+    #[test]
+    fn a_car_is_within_a_lap_once_it_is_past_the_line() {
+        let past = LaneTimer::started_at(MIN_LAP, at(0), FirstPass::CompletesLap);
+        assert!(past.within_lap());
+        let mut before = LaneTimer::started_at(MIN_LAP, at(0), FirstPass::StartsTiming);
+        assert!(!before.within_lap());
+        before.record(at(500));
+        assert!(before.within_lap());
+        before.restart_timing(at(2_000));
+        assert!(before.within_lap(), "the car is where it is");
     }
 
     #[test]

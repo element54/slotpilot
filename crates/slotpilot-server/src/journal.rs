@@ -41,7 +41,12 @@ use crate::session::Command;
 /// - 9: in a race ending with the metre lap, a car rolling over
 ///   start/finish up to 3 s after the time ran out completes a lap;
 ///   before, no pass after it counted.
-pub const RULES_VERSION: u32 = 9;
+/// - 10: in a race in heats ending with the metre lap, a car goes on where
+///   it stopped in its driver's last heat, only the metre lap after a
+///   driver's last heat counts, and a heat in which nobody owes one ends
+///   by itself; before, every heat began at the line and waited for its
+///   metre laps, which were added up.
+pub const RULES_VERSION: u32 = 10;
 
 /// The oldest `RULES_VERSION` whose runs are continued, that of 0.1.0: the
 /// journal of an older version is cleared instead.
@@ -249,6 +254,11 @@ pub enum JournalEntry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CommandGiver>,
     },
+    /// The heat under way, whose time ran out for the metre lap, ended by
+    /// itself as the clock went on, as none of its drivers owes one. From
+    /// then on nothing reported late counts for it, so a replay must end it
+    /// at the same point.
+    HeatRolledOut { at_ms: u64 },
     /// Race control handed the team car of `lane` to `driver`.
     DriverChange {
         lane: usize,

@@ -398,7 +398,7 @@ const de = {
   'metre_lap.title': 'Meterrunde',
   'metre_lap.field': 'Meterrunde (Teilstriche)',
   'metre_lap.enter':
-    'Die Zeit ist um, der Strom ist aus. Erfasse je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0.',
+    'Die Zeit ist um, der Strom ist aus. Erfasse je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0. Bei einem Rennen in Läufen zählt sie nur nach dem letzten Lauf eines Fahrers.',
   'metre_lap.hint':
     'Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. Erst mit dem Bestätigen ist das Rennen (oder der Lauf) zu Ende, danach lassen sich die Werte nicht mehr ändern. Beenden lässt sie jetzt weg.',
   'metre_lap.confirm': 'Bestätigen',
@@ -1385,7 +1385,7 @@ const de = {
   'profiles.time_end.finish_lap': 'Laufende Runde zu Ende fahren',
   'profiles.time_end.metre_lap': 'Strom aus, Meterrunde erfassen',
   'profiles.time_end.hint':
-    'Runde zu Ende fahren: Jeder beendet die laufende Runde, wie es der Zieleinlauf sagt. Meterrunde: Bei Zeitende geht der Fahrstrom sofort aus, Durchfahrten zählen nicht mehr; die Rennleitung erfasst dann je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn, und erst dann ist das Rennen (oder der Lauf) zu Ende. Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat; Läufe zählen erst die Runden zusammen, dann die Teilstriche.',
+    'Runde zu Ende fahren: Jeder beendet die laufende Runde, wie es der Zieleinlauf sagt. Meterrunde: Bei Zeitende geht der Fahrstrom sofort aus, Durchfahrten zählen nicht mehr; die Rennleitung erfasst dann je Spur, wie weit das Auto in der letzten Runde kam, in Teilstrichen entlang der Bahn, und erst dann ist das Rennen (oder der Lauf) zu Ende. Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. In Läufen fahren die Autos dort weiter, wo sie stehen geblieben sind, und nur die Meterrunde nach dem letzten Lauf eines Fahrers zählt.',
   'profiles.time_end.no_finish':
     'Das Rennen endet sofort bei Zeitende, der Zieleinlauf gilt daher nicht.',
   'profiles.lane_off': 'Spur abschalten, wenn der Fahrer im Ziel ist',

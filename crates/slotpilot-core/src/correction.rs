@@ -39,9 +39,10 @@ pub struct TimedLap {
     pub time: Duration,
     pub end: Timestamp,
     /// The lap counts as any other, but its time says nothing about the
-    /// driving: it was completed rolling out after the time of a race
-    /// ending with the metre lap. It is never a best lap nor a reference,
-    /// and no statistics of lap times take it in.
+    /// driving: in a race ending with the metre lap, it was completed
+    /// rolling out after the time, or begun in the heat before and only
+    /// completed in this one. It is never a best lap nor a reference, and
+    /// no statistics of lap times take it in.
     pub off_pace: bool,
 }
 

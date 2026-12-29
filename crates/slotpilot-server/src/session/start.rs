@@ -34,17 +34,30 @@ impl Session {
     /// A start through a start mode went green at `go`: every driver of
     /// the run under way starts timing their reaction from it; in a
     /// pursuit race a lane with a start gap from its own green
-    /// (`give_lane_greens`).
+    /// (`give_lane_greens`). A car that starts within a lap, where it
+    /// stopped in the heat before, is not timed: how far it is from there
+    /// to the line or a timing point says nothing about its driver.
     pub(super) fn begin_reactions(&mut self, go: Timestamp) {
         let lanes = self.track.lanes.len();
         let greens: Vec<_> = (0..lanes)
-            .filter(|&lane| self.takes_part(lane))
+            .filter(|&lane| self.takes_part(lane) && !self.starts_within_lap(lane))
             .filter_map(|lane| {
                 let green = self.start_gap(lane).is_zero().then_some(go);
                 Some((lane, self.driving(lane)?.0, green))
             })
             .collect();
         self.reactions.start(lanes, greens);
+    }
+
+    /// Whether the car on track lane `lane` started the heat under way
+    /// within a lap.
+    fn starts_within_lap(&self, lane: usize) -> bool {
+        match &self.heat {
+            Some(Heat::Meeting { meeting, .. }) => meeting
+                .current_heat()
+                .is_some_and(|heat| meeting.starts_within_lap(heat, lane)),
+            _ => false,
+        }
     }
 
     /// Whether the next start begins a pursuit race: a race (not a mini

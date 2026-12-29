@@ -6,8 +6,9 @@ use super::*;
 impl Session {
     /// Enters the metre laps of the race or heat whose time ran out, in
     /// marks by track lane (a lane missing counts 0), now: it is over
-    /// then. For race control. More marks than the track has lanes are
-    /// refused as invalid.
+    /// then. In a race in heats only those of drivers with no more heat to
+    /// come count; the others are where their cars go on from. For race
+    /// control. More marks than the track has lanes are refused as invalid.
     pub fn enter_metre_laps(&mut self, marks: &[u32]) -> Result<(), SessionError> {
         if marks.len() > self.track.lanes.len() {
             return Err(SessionError::Invalid);
@@ -30,7 +31,12 @@ impl Session {
         match &mut self.heat {
             Some(Heat::Race { race, .. }) => race.enter_metre_laps(marks, at).map_err(refused)?,
             Some(Heat::Meeting { meeting, .. }) => {
-                meeting.enter_metre_laps(marks, at).map_err(refused)?;
+                // The command cannot tell a car at the line from a lane left
+                // empty, so 0 notes no position; a metre lap owed is 0
+                // either way.
+                let given = |marks: &u32| (*marks > 0).then_some(*marks);
+                let marks: Vec<_> = marks.iter().map(given).collect();
+                meeting.enter_metre_laps(&marks, at).map_err(refused)?;
             }
             _ => return Err(SessionError::NotAllowed),
         }

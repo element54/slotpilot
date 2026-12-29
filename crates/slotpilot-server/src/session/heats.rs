@@ -288,6 +288,10 @@ impl Session {
             // Begun when no car rolling out completed a lap.
             meeting.stop_dead_at_its_time();
         }
+        if self.rules_version < 10 {
+            // Begun when every heat had metre laps of its own.
+            meeting.add_up_metre_laps();
+        }
         Ok(meeting)
     }
 }

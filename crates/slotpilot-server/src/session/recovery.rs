@@ -325,6 +325,11 @@ impl Session {
                     last = last.max(at);
                     let _ = self.acting_as(by.clone(), |s| s.enter_metre_laps_at(marks, at));
                 }
+                JournalEntry::HeatRolledOut { at_ms } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.observe(at);
+                }
                 JournalEntry::DriverChange {
                     lane,
                     driver,

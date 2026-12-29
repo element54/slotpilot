@@ -423,6 +423,14 @@ impl Session {
     ) -> Result<(), SessionError> {
         // A pursuit lane green by now is so before the command, e.g. a pause.
         self.give_lane_greens(now);
+        // So is the end of a heat that waited for nobody's metre lap.
+        if let Some(Heat::Meeting { meeting, .. }) = &self.heat
+            && meeting
+                .heat_race()
+                .is_some_and(|race| race.rolled_out_by(now))
+        {
+            self.observe(now);
+        }
         let before = self.snapshot_at(now).state;
         // An end is logged where the run stood, before it ends.
         let ending = (self.run.is_some() && matches!(command, Command::End | Command::EndRun))
