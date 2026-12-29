@@ -309,7 +309,7 @@ Your race profiles are converted, and it rains about as often and as long as bef
 
 ### One list of drivers
 
-SlotPilot now keeps one list of drivers for every kind of run. Before, a race in heats had its own drivers beside those on the lanes. The update takes over the list that belongs to what you had chosen last: with a race in heats its drivers, otherwise the drivers on the lanes. The other list is dropped.
+SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the drivers](../race-control/practice-qualifying-race.md#choosing-the-drivers)). Before, a race in heats had its own drivers beside those on the lanes. The update takes over the list that belongs to what you had chosen last: with a race in heats its drivers, otherwise the drivers on the lanes. The other list is dropped.
 
 - **A driver is on one lane only.** If a driver was on two, they keep the first.
 - **More drivers than lanes**: a race without heats, a mini race and a qualifying then do not start, so that nobody is left out by mistake.

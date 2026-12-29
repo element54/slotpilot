@@ -4,6 +4,7 @@
 import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
 import { confirmDialog } from './confirm';
 import { missingDevicesNotices, updatingNotice } from './deviceStatus';
+import { leftOutNotice } from './field';
 import type { MessageKey, Translate } from './i18n';
 import { laneLabel, laneName } from './lanes';
 import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './protocol';
@@ -42,10 +43,11 @@ export function weatherCall(
 }
 
 /** Why `command` is held back now (a firmware update, devices not
- * connected, chaos switches on), as race control's notices say; `null` when it is not. */
+ * connected, chaos switches on, drivers without a lane), as race control's
+ * notices say; `null` when it is not. */
 export function blockedBy(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'track' | 'chaos_switches' | 'drivers_without_lane'>,
   devices: readonly DeviceStatus[],
   t: Translate,
 ): string | null {
@@ -54,13 +56,14 @@ export function blockedBy(
     updatingNotice(devices, t),
     missingDevicesNotices(devices, t, snapshot.state === 'running').blocking,
     chaosSwitchNotice(snapshot.chaos_switches ?? [], lane, t),
+    leftOutNotice(snapshot, t),
   ]);
 }
 
 /** Whether `command` is held back now (`blockedBy`). */
 export function isHeldBack(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'track' | 'chaos_switches' | 'drivers_without_lane'>,
   devices: readonly DeviceStatus[],
 ): boolean {
   return blockedBy(command, snapshot, devices, (key) => key) !== null;

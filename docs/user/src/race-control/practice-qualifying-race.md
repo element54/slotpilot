@@ -34,7 +34,7 @@ The header also shows **Track power on** or **Track power off** when the track h
 4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)). Below it, change how long the run lasts if you like (see [Changing the length](#changing-the-length)).
 5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
 6. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
-7. Under **Drivers and cars**, choose a driver and a car for each lane, or [type the name](drivers-cars-teams.md#typing-a-name) of a guest (see [Drivers, cars and teams](drivers-cars-teams.md)). A race in heats has a list of **Drivers in the race** instead (see [Races in heats](heats.md)).
+7. Under **Drivers and cars**, choose a driver and a car for each lane, or [type the name](drivers-cars-teams.md#typing-a-name) of a guest (see [Drivers, cars and teams](drivers-cars-teams.md)). More drivers than lanes: see [Choosing the drivers](#choosing-the-drivers).
 8. Click **Start**.
 
 If you changed a profile file by hand, click **Reload profiles**, the button beside the race profile, to read the profiles again.
@@ -42,6 +42,23 @@ If you changed a profile file by hand, click **Reload profiles**, the button bes
 SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, the length set there, what runs, the drivers and cars, the start order, the series and the name of the race.
 
 > **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. It comes after the lanes with a driver, whatever its laps, so it never leads, wins or, with **After the leader: finish at the next pass**, ends the race of the others. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
+
+### Choosing the drivers
+
+**Drivers and cars** is one list for every kind of run. It stays when you choose another kind, race profile or track, so you choose your drivers once for the practice, the qualifying and the race. The number beside the heading says how many they are.
+
+- **On a lane**: choose a driver or a team in the lane's **Driver** box. Anyone new comes in for the driver there. Somebody who is in the list already changes places with them, and both keep their cars.
+- **Below the list**: choose a driver or a team under **Add a driver or team …**; they get the first free lane. You can go on typing the next name at once. **Whole club** adds every driver who is still missing, without guests, and the bin takes everyone off the list.
+
+With more drivers than lanes, those left over stand under **Without a lane** and wait. To let one of them drive, choose them on a lane, where they come first in the list. If a lane is free, the arrow at their row puts them on it. **Remove** takes somebody off the list. When a driver with a lane leaves the list, the first who waits moves up.
+
+What starts with drivers without a lane:
+
+| Kind | What happens |
+|---|---|
+| Race in heats | Everyone in the list drives, see [Races in heats](heats.md). |
+| Race without heats, mini race, qualifying | Nothing starts, so that nobody is left out by mistake. A notice names who has no lane. For a race, choose a race profile with heats, or take drivers off the list. |
+| Practice | Those on the lanes drive, the others wait. |
 
 ### Changing the length
 

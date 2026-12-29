@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addEntrant,
   availableDrivers,
   availableTeams,
   entrantInputs,
@@ -10,9 +9,7 @@ import {
   heatLabel,
   heatTitle,
   heatPlanPlace,
-  moveEntrant,
   nextHeat,
-  removeEntrant,
   setCar,
   shownHeat,
   teamEntrant,
@@ -53,23 +50,6 @@ describe('entrant lists', () => {
 
   it('turns entrants into ids', () => {
     expect(entrantInputs([entrant(1), entrant(2, 7)])).toEqual(list.slice(0, 2));
-  });
-
-  it('adds a driver once, at the end', () => {
-    expect(addEntrant(list, { driver: 4, car: 9 })).toEqual([...list, { driver: 4, car: 9 }]);
-    expect(addEntrant(list, { driver: 2, car: 9 })).toEqual(list);
-  });
-
-  it('removes a driver', () => {
-    expect(removeEntrant(list, 2)).toEqual([list[0], list[2]]);
-    expect(removeEntrant(list, 9)).toEqual(list);
-  });
-
-  it('moves a driver up or down, within the list', () => {
-    expect(moveEntrant(list, 1, -1).map((e) => e.driver)).toEqual([2, 1, 3]);
-    expect(moveEntrant(list, 1, 1).map((e) => e.driver)).toEqual([1, 3, 2]);
-    expect(moveEntrant(list, 0, -1)).toEqual(list);
-    expect(moveEntrant(list, 2, 1)).toEqual(list);
   });
 
   it('changes the car of a driver', () => {
@@ -173,9 +153,6 @@ describe('teams in a race in heats', () => {
 
   it('keep every driver on one entrant only', () => {
     const list = [{ driver: 2, car: null, team: 4, co_drivers: [1] }];
-    expect(addEntrant(list, { driver: 1, car: null })).toBe(list);
-    expect(addEntrant(list, { driver: 5, car: null, co_drivers: [2] })).toBe(list);
-    expect(addEntrant(list, { driver: 3, car: null })).toHaveLength(2);
     const drivers = [1, 2, 3].map((id) => ({ id }));
     expect(availableDrivers(drivers, list).map((d) => d.id)).toEqual([3]);
     const teams = [

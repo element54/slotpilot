@@ -1310,7 +1310,7 @@ async function heatsAndBracket(
   await camera.shot(
     page,
     'race-control/heats-setup.png',
-    'Race page in setup of a race in heats, with Drivers in the race, start order and heat plan',
+    'Race page in setup of a race in heats, with the drivers, start order and heat plan',
     { width: raceWidth, height: 1000 },
   );
   await command(api, { type: 'start' });

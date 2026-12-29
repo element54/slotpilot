@@ -32,9 +32,9 @@ A name on one line is split by one rule, `DriverName::split` (the last of severa
 `drivers.guest` marks a driver entered by name in setup or made of a sign-up (`Decision::Accept`; merging leaves the mark). Existing drivers became regular with the migration (`GUESTS`, schema version 14). A guest is a driver in every other respect.
 
 - **Writing:** `DriverInput.guest` is optional. Missing, a new driver is regular and a changed one stays what they are, so a program that knows nothing of guests cannot unmark one. The drivers file (version 4) works the same way.
-- **Reading:** only race control: `Driver.guest` of `GET /api/drivers`, the drivers file and its CSV. `DriverRef`, so the snapshot, views and results, does not have it; `MeetingSetup.svelte` looks it up in the drivers loaded.
+- **Reading:** only race control: `Driver.guest` of `GET /api/drivers`, the drivers file and its CSV. `DriverRef`, so the snapshot, views and results, does not have it; `EntrantRow.svelte` looks it up in the drivers loaded.
 - **`GET /api/drivers/last-driven`** answers the start of the last saved run of each driver, alone or in a team (`last_driven` in the store's `statistics.rs`), from the run facts the statistics keep. It is apart from the list so that the lists to pick from stay cheap; the drivers page reads it only for the guests.
-- **Typing a name** (`ui/src/lib/guests.ts`): the pick box ends its list with an entry that makes a guest (see [Pick box](controllers.md#pick-box)). `RaceSetup.svelte` does it for lanes, teams on a lane and races in heats (`enter`): it reads the drivers anew, asks with `NamesakeDialog.svelte` if one has the name, else creates the driver, puts them into the lists and answers the id, which is then assigned like any other. If creating fails, nothing is assigned. Names are entered one after the other, so one typed twice is found the second time.
+- **Typing a name** (`ui/src/lib/guests.ts`): the pick box ends its list with an entry that makes a guest (see [Pick box](controllers.md#pick-box)). `RaceSetup.svelte` does it for lanes, teams on a lane and the line that adds to the field (`enter`): it reads the drivers anew, asks with `NamesakeDialog.svelte` if one has the name, else creates the driver, puts them into the lists and answers the id, which is then assigned like any other. If creating fails, nothing is assigned. Names are entered one after the other, so one typed twice is found the second time.
 - **Other browsers** hear of new drivers by `roster_revision` in the status (`App::roster_changed`); setup loads the drivers, teams and cars again when it changes.
 
 ### Birth dates and drivers of the same name
@@ -280,7 +280,7 @@ Heat results carry, shown on the results page:
 - each team's changes and lap drivers;
 - `standings_after`: the standings of the heat's round right after it (`Meeting::standings_after` in core, rows built like the overall result by `standing_rows`).
 
-`MeetingSetup.svelte` offers saved teams beside drivers (`teamEntrant`, `availableTeams`, `entrantName` in `ui/src/lib/meeting.ts`).
+`FieldAdd.svelte` offers saved teams beside drivers (`teamEntrant`, `availableTeams`, `entrantName` in `ui/src/lib/meeting.ts`).
 
 ## Guest sign-up by QR code
 

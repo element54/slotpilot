@@ -5,7 +5,7 @@ import LaneSetup from './LaneSetup.svelte';
 import MeetingSetup from './MeetingSetup.svelte';
 import type { Car, Driver } from './lib/api';
 import { translate, type MessageKey, type Params } from './lib/i18n';
-import type { Meeting, Snapshot } from './lib/protocol';
+import type { FieldEntry, Meeting, Snapshot } from './lib/protocol';
 import { driverRef } from './lib/testDrivers';
 
 const t = (key: MessageKey, params?: Params) => translate('en', key, params);
@@ -49,13 +49,22 @@ const snapshot = (more: object = {}) =>
     ...more,
   }) as unknown as Snapshot;
 
+const entry = (driver: typeof anna, lane: number | null, more: object = {}) =>
+  ({ driver, lane, car: null, team: null, drivers: [], ...more }) as unknown as FieldEntry;
+/** The list of `snapshot`: nobody waits. */
+const onLanes = [
+  entry(anna, 0, { car }),
+  entry(bert, 1, { team: { id: 4, name: 'Night Owls' }, drivers: [bert, cleo] }),
+];
+
 const ready = { lanes: [0, 1], ready: [0], required: false };
 
 describe('the lanes in setup', () => {
-  const html = (shown: Snapshot, canMark = true, choose = true) =>
+  const html = (shown: Snapshot, canMark = true, choose = true, field = onLanes) =>
     render(LaneSetup, {
       props: {
         snapshot: shown,
+        field,
         roster: choose ? roster : null,
         canMark,
         enter,
@@ -105,6 +114,28 @@ describe('the lanes in setup', () => {
     expect(body).toContain('+1.420');
     expect(body).toContain(t('pursuit.no_time'));
     expect(html(snapshot())).not.toContain(t('results.start_gap'));
+  });
+
+  it('are followed by those who wait for one, to put on a free lane', () => {
+    const dora = driverRef(4, 'Dora');
+    const body = html(snapshot(), true, true, [...onLanes, entry(dora, null)]);
+    expect(body).toMatch(new RegExp(`${t('field.waiting')}[^]*Dora`));
+    expect(body).toContain(t('field.to_lane', { name: 'Dora', lane: 'Lane 3' }));
+    expect(body).toContain(t('meeting.remove'));
+    const full = [...onLanes, entry(driverRef(5, 'Emil'), 2), entry(dora, null)];
+    expect(html(snapshot(), true, true, full)).not.toContain('put on Lane');
+    expect(html(snapshot())).not.toContain(t('field.waiting'));
+    const read = html(snapshot(), false, false, full);
+    expect(read).toContain('Dora');
+    expect(read).not.toMatch(/<input|<button/);
+  });
+
+  it('have the line that adds to the list', () => {
+    const body = html(snapshot());
+    expect(body).toContain(`placeholder="${t('field.add')}"`);
+    expect(body).toContain(t('field.add_club'));
+    expect(body).toContain(`aria-label="${t('field.clear')}"`);
+    expect(html(snapshot(), true, true, [])).not.toContain(t('field.clear'));
   });
 
   it('tell who may not choose who drives which car and who is ready', () => {
@@ -170,13 +201,22 @@ describe('a race in heats in setup', () => {
     expect(plan(meeting(), true)).not.toContain('<details');
   });
 
+  const listed = [entry(anna, 0), entry(bert, 1)];
+
   it('lists its drivers, to change only for who may', () => {
     const list = (choose: boolean) =>
       render(MeetingSetup, {
-        props: { meeting: meeting(), roster: choose ? roster : null, enter, send, t },
+        props: {
+          meeting: meeting(),
+          field: listed,
+          roster: choose ? roster : null,
+          enter,
+          send,
+          t,
+        },
       }).body;
     expect(list(true)).toContain(t('meeting.move_down'));
-    expect(list(true)).toContain(t('meeting.add'));
+    expect(list(true)).toContain(t('field.add'));
     const read = list(false);
     expect(read).toMatch(/Anna[^]*Bert/);
     expect(read).not.toMatch(/<input|<button|<select/);
@@ -187,6 +227,7 @@ describe('a race in heats in setup', () => {
       render(MeetingSetup, {
         props: {
           meeting: meeting(),
+          field: listed,
           roster: drivers && { ...roster, drivers },
           enter,
           send,
@@ -196,6 +237,6 @@ describe('a race in heats in setup', () => {
     const guest = roster.drivers.map((driver) => ({ ...driver, guest: driver.id === 1 }));
     expect(list(guest).split(`class="tag"`)).toHaveLength(2);
     expect(list(null)).not.toContain(`class="tag"`);
-    expect(list([])).toContain(t('meeting.add'));
+    expect(list([])).toContain(t('field.add'));
   });
 });

@@ -1507,8 +1507,8 @@ ul.warning {
     background: var(--row-hover);
   }
 
-  /* A driver of a race in heats: the place, the name and the buttons on one
-     line; the row that adds one has fields for both. */
+  /* A driver without a row of their lane: the place, the name and the
+     buttons on one line. */
   .setup-table.entrants tbody tr {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: 'lead who act' 'car car car';
@@ -1516,17 +1516,9 @@ ul.warning {
 
   /* Narrower still, a long name takes a line of its own. */
   @container setup-table (width < 420px) {
-    .setup-table.entrants tbody tr:not(.new) {
+    .setup-table.entrants tbody tr {
       grid-template-areas: 'lead . act' 'who who who' 'car car car';
     }
-  }
-
-  .setup-table.entrants tbody tr.new {
-    grid-template-areas: 'who who who' 'car car car' 'act act act';
-  }
-
-  .setup-table.entrants tr.new > .lead {
-    display: none;
   }
 
   .setup-table .lane-name {

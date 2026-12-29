@@ -51,7 +51,7 @@ Two drivers may have the same name (upper and lower case and extra spaces do not
 A guest is a driver you entered in setup by typing the name (see [Typing a name](#typing-a-name)), or who signed up by QR code. Guests count everywhere like any other driver: in results, records, statistics and series. Only race control sees who is a guest:
 
 - the lists you pick a driver from show **Guests** in a group of their own, below the drivers;
-- on the **Drivers** page and in **Drivers in the race** they are marked **Guest**.
+- on the **Drivers** page and in the list of a race in heats they are marked **Guest**.
 
 The list beside the search on the **Drivers** page shows **All drivers**, **Regular drivers** or only the **Guests**. In a guest's row, **Make a regular driver** takes the mark off, e.g. once they join the club.
 
@@ -140,7 +140,7 @@ The button **Team** at the end of a lane with a driver adds another driver (see 
 
 A lane may stay empty; how runs treat it is in [Setting up a run](practice-qualifying-race.md#setting-up-a-run).
 
-For a race with more drivers than lanes you choose the drivers and their start order instead: see [Races in heats](heats.md).
+A driver is on one lane only: chosen for another lane, they change places with the driver there. More drivers than lanes wait below them, and a race in heats lets them all drive (see [Choosing the drivers](practice-qualifying-race.md#choosing-the-drivers) and [Races in heats](heats.md)).
 
 > **Note:** A driver who chose a car when signing up by QR code brings it along: choosing them for a lane that has no car yet puts their car on it.
 
@@ -148,7 +148,7 @@ For a race with more drivers than lanes you choose the drivers and their start o
 
 ### Typing a name
 
-Nobody has to be on the **Drivers** page before they drive. In the **Driver** box of a lane, under **Drivers in the race** of a race in heats and where you add a driver to a team on a lane:
+Nobody has to be on the **Drivers** page before they drive. In the **Driver** box of a lane, under **Add a driver or team …** below the lanes and where you add a driver to a team on a lane:
 
 1. Type the name, first name first. The list narrows to the drivers that match; its last entry is **Enter "…" as a guest**.
 2. Choose that entry with the mouse, or with the arrow keys and **Enter**.

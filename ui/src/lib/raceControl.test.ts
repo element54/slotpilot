@@ -13,6 +13,7 @@ import {
   weatherCall,
 } from './raceControl';
 import type { ClientMessage } from './protocol';
+import { driverRef } from './testDrivers';
 
 vi.mock('./confirm', () => ({ confirmDialog: vi.fn() }));
 
@@ -102,6 +103,13 @@ describe('blockedBy', () => {
   it('names the chaos switches that are on', () => {
     const on = snapshot({ state: 'paused', chaos_switches: [0] });
     expect(blockedBy('resume', on, [device('connected')], t)).toContain('Inside');
+  });
+
+  it('names the drivers a start would leave out', () => {
+    const left = snapshot({
+      drivers_without_lane: [{ driver: driverRef(1, 'Anna'), car: null, team: null, drivers: [] }],
+    });
+    expect(blockedBy('start', left, [device('connected')], t)).toContain('Anna');
   });
 
   it('never holds back pausing or ending', () => {

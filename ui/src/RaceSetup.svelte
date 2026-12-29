@@ -1,7 +1,7 @@
 <script lang="ts">
   // The race page before the start: on the left what is driven (kind,
   // profiles, length, series, name) and the race evening, on the right who
-  // drives (the lanes, or the drivers of a race in heats), below both the
+  // drives (the list of drivers, on the lanes or in a race in heats), below both the
   // heats over the whole width. Where there is less room, one below the
   // other, the race evening last. Who may not choose sees the rest as text.
 
@@ -15,10 +15,11 @@
   import MiniSetup from './MiniSetup.svelte';
   import SeriesSetup from './SeriesSetup.svelte';
   import SetupLength from './SetupLength.svelte';
-  import { failureText, type Api, type Car, type Driver, type Role, type Team } from './lib/api';
+  import { failureText, type Api, type Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
   import { askNamesake } from './lib/confirm';
   import { onControlUnit } from './lib/controller';
+  import type { Roster } from './lib/field';
   import { enterGuest, namesakesOf } from './lib/guests';
   import type { MessageKey, Params } from './lib/i18n';
   import { Latest } from './lib/latest';
@@ -62,7 +63,7 @@
 
   /** Drivers and cars to choose from; `null` until they are loaded, and
    * for who may not choose. */
-  let roster = $state<{ drivers: Driver[]; teams: Team[]; cars: Car[] } | null>(null);
+  let roster = $state<Roster | null>(null);
   /** Why the drivers, teams and cars could not be loaded. */
   let rosterError = $state<string | null>(null);
   /** An answer to an earlier request may be out of date. */
@@ -129,6 +130,8 @@
   const mini = $derived(snapshot.kind === 'mini');
   /** The race in heats about to start. */
   const meeting = $derived(inHeats(snapshot) ? snapshot.meeting : null);
+  /** The list of drivers, the same for every kind of run. */
+  const field = $derived(status?.field ?? []);
   const canMark = $derived(can(role, 'control_race'));
   const mayChoose = $derived(can(role, 'choose_profiles'));
   /** Whether anything stands left of the drivers. */
@@ -230,9 +233,9 @@
         <p class="error" role="alert">{guestError}</p>
       {/if}
       {#if meeting}
-        <MeetingSetup {meeting} {roster} {enter} {send} {t} />
+        <MeetingSetup {meeting} {field} {roster} {enter} {send} {t} />
       {:else}
-        <LaneSetup {snapshot} {roster} {canMark} {enter} {resync} {send} {t} />
+        <LaneSetup {snapshot} {field} {roster} {canMark} {enter} {resync} {send} {t} />
       {/if}
     </div>
 

@@ -40,15 +40,15 @@ With **Heats and final**, the final can also be a knock-out race: switch on **Fi
 
 ## Choosing the drivers and the start order
 
-When the race profile has heats, the **Race** page shows **Drivers in the race** in place of **Drivers and cars**.
+With a race profile with heats, everyone in the list **Drivers and cars** on the **Race** page takes part, however many lanes there are. It is the same list as for every other run (see [Choosing the drivers](practice-qualifying-race.md#choosing-the-drivers)), so drivers you put on the lanes for practice are in it already.
 
-1. In the empty row at the end of the list, choose a driver or a saved team, and a car. Somebody who is not in the list you enter by [typing the name](drivers-cars-teams.md#typing-a-name).
-2. Click **Add**. Repeat for every driver.
+1. Below the list, choose a driver or a saved team under **Add a driver or team …**. Repeat for every driver, or click **Whole club** for all of them. Somebody SlotPilot does not know you enter by [typing the name](drivers-cars-teams.md#typing-a-name).
+2. Choose the **Car** at each driver's row.
 3. Under **Start order**, at the top of the list, choose how the order is decided:
    - **drawn**: at random. Click **Draw again** for a new draw.
    - **by hand**: move drivers with **Move up** and **Move down**.
    - **by qualifying**: by the last qualifying. Drivers not in it start last. Without a qualifying yet, the order of the list applies.
-4. **Remove** takes a driver out of the race.
+4. **Remove** takes a driver off the list, the bin below it everyone.
 
 A saved team enters a race in heats like a driver: choose it from the teams in the list. See [Drivers, cars and teams](drivers-cars-teams.md).
 

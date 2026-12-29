@@ -111,6 +111,8 @@ export type Seeding = Schemas['Seeding'];
 export type MeetingFormat = Schemas['MeetingFormat'];
 export type StartOrder = Schemas['StartOrder'];
 export type Entrant = Schemas['Entrant'];
+/** One of the field, with the lane they have. */
+export type FieldEntry = Schemas['FieldEntry'];
 export type Round = Schemas['Round'];
 export type Heat = Schemas['Heat'];
 export type MeetingStanding = Schemas['MeetingStanding'];

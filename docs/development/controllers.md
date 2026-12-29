@@ -616,7 +616,7 @@ The combo box's known-values mode (`pick`, `chosen`, `onsettle`) is wrapped by `
 It is used for:
 
 - the driver or team and car of a lane (`LaneAssign.svelte`);
-- the entrants and cars of a race in heats (`MeetingSetup.svelte`);
+- the drivers or teams added to the field (`FieldAdd.svelte`) and the cars of those without a row of their lane (`EntrantRow.svelte`);
 - a team's new member (`TeamsPage.svelte`);
 - and the driver at the controller in race control (`RaceStandings.svelte`).
 

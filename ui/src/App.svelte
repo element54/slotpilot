@@ -53,6 +53,7 @@
   import { Latest } from './lib/latest';
   import { announcementText } from './lib/announcements';
   import { chaosSwitchNotice, stateBadge } from './lib/commands';
+  import { leftOutNotice } from './lib/field';
   import Menu from '@lucide/svelte/icons/menu';
   import Play from '@lucide/svelte/icons/play';
   import Trash from '@lucide/svelte/icons/trash';
@@ -383,6 +384,7 @@
   /** Why the series could not be chosen in setup, until chosen again. */
   let seriesNotice = $state<string | null>(null);
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
+  const withoutLaneNotice = $derived(snapshot && leftOutNotice(snapshot, t));
   /** The next start race control is told of before it: a race or heat, a
    * qualifying run or a mini race. */
   const nextOccasion = $derived(
@@ -711,6 +713,9 @@
     {#if snapshot && can(role, 'control_race')}
       {#if switchNotice}
         <p class="notice failed" role="alert">{switchNotice}</p>
+      {/if}
+      {#if withoutLaneNotice}
+        <p class="notice failed" role="status">{withoutLaneNotice}</p>
       {/if}
       {#if seriesNotice}
         <p class="notice failed" role="alert">{seriesNotice}</p>

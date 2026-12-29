@@ -43,6 +43,8 @@ All three race profiles use fuel (2.5 % of the tank per lap) and the five-light 
 3. Under **Drivers and cars**, type a name into the **Driver** box of lane 1 and choose **Enter "…" as a guest** in the list.
 4. Do the same for lane 2.
 
+The drivers stay for every run you set up from now on, until you take them off (see [Choosing the drivers](../race-control/practice-qualifying-race.md#choosing-the-drivers)).
+
 This is the quickest way: SlotPilot makes a driver of each name, marked as a guest. For the people who race with you regularly, open **Race control** → **Drivers**, where **New driver** also takes a photo and more, and **Make a regular driver** takes the mark off a guest. Then you only choose them in the box.
 
 Cars are optional. To add one, open **Race control** → **Cars**, click **New car**, enter a **Name** and click **Save**; then choose it under **Car** for the lane.

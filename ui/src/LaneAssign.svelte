@@ -10,24 +10,23 @@
   import IconButton from './IconButton.svelte';
   import PickBox from './PickBox.svelte';
   import ReadyToggle from './ReadyToggle.svelte';
-  import type { Car, Driver, Team } from './lib/api';
+  import { pickOnLane, WAITING, waitingOf, type Roster } from './lib/field';
   import type { MessageKey, Params } from './lib/i18n';
   import { driverEntries, typedGuest } from './lib/guests';
   import { crewNames, type LaneRow } from './lib/laneRows';
   import { idEntries } from './lib/pick';
-  import type { ClientMessage } from './lib/protocol';
+  import { availableDrivers, entrantInputs, entrantName } from './lib/meeting';
+  import type { ClientMessage, FieldEntry } from './lib/protocol';
   import { qualifyingBestText, startGapText } from './lib/pursuit';
   import {
     addDriver,
     assignmentOf,
     choiceOf,
-    choose,
     crewOf,
     driverName,
     isTeam,
     removeDriver,
     startWith,
-    withPreferredCar,
     type Assignment,
   } from './lib/teams';
   import Play from '@lucide/svelte/icons/play';
@@ -36,8 +35,10 @@
 
   interface Props {
     row: LaneRow;
+    /** The list of drivers, with and without a lane. */
+    field: FieldEntry[];
     /** What to choose from; `null` only shows who drives. */
-    roster: { drivers: Driver[]; teams: Team[]; cars: Car[] } | null;
+    roster: Roster | null;
     /** The columns the table has. */
     withGaps: boolean;
     withReady: boolean;
@@ -53,7 +54,8 @@
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { row, roster, withGaps, withReady, canMark, enter, resync, send, t }: Props = $props();
+  let { row, field, roster, withGaps, withReady, canMark, enter, resync, send, t }: Props =
+    $props();
 
   const id = $props.id();
   const drivers = $derived(withPickNames(roster?.drivers ?? []));
@@ -65,10 +67,20 @@
   const crew = $derived(crewOf(assignment));
   const idOf = (value: string) => (value === '' ? null : Number(value));
 
+  /** Those who wait for a lane are offered first, and only once. */
+  const waiting = $derived(waitingOf(field));
   const whoEntries = $derived([
     { value: '', text: t('setup.no_driver') },
-    ...idEntries(teams, { prefix: 'team:', group: t('teams.title') }),
-    ...driverEntries(drivers, t, 'driver:'),
+    ...waiting.map((entrant) => ({
+      value: `${WAITING}${entrant.driver.id}`,
+      text: entrantName(entrant),
+      group: t('field.waiting'),
+    })),
+    ...idEntries(
+      teams.filter((team) => !waiting.some((entrant) => entrant.team?.id === team.id)),
+      { prefix: 'team:', group: t('teams.title') },
+    ),
+    ...driverEntries(availableDrivers(drivers, entrantInputs(waiting)), t, 'driver:'),
   ]);
   const carEntries = $derived([{ value: '', text: t('setup.no_car') }, ...idEntries(cars)]);
   const addEntries = $derived(
@@ -92,6 +104,10 @@
 
   function assign(next: Assignment) {
     send({ type: 'assign_lane', lane: row.lane, ...next });
+  }
+
+  function pick(value: string) {
+    if (roster) send(pickOnLane(row.lane, assignment, value, field, roster));
   }
 
   /** Whether the field that adds a driver shows. */
@@ -122,8 +138,7 @@
         bind:value={() => choiceOf(assignment), () => {}}
         entries={whoEntries}
         label={`${name}: ${t('setup.driver')}`}
-        onchange={(value) =>
-          assign(withPreferredCar(choose(assignment, value, teams), drivers, cars))}
+        onchange={pick}
         create={guest('driver:', () => [])}
         {resync}
         {t}

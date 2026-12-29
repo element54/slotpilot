@@ -1,18 +1,25 @@
 <script lang="ts">
   // Race control's setup of a run without heats: a row per lane with its
   // driver or team, car, start gap (pursuit race), whether it is ready and
-  // the button that adds drivers. Without the drivers and cars to choose
+  // the button that adds drivers; below them those of the list who have no
+  // lane, and the line that adds to the list. Without the drivers and cars to choose
   // from (nobody logged in, or not loaded) the rows only tell who drives.
+  import ArrowUpToLine from '@lucide/svelte/icons/arrow-up-to-line';
+  import EntrantRow from './EntrantRow.svelte';
+  import FieldAdd from './FieldAdd.svelte';
   import HelpTip from './HelpTip.svelte';
+  import IconButton from './IconButton.svelte';
   import LaneAssign from './LaneAssign.svelte';
   import ReadyCount from './ReadyCount.svelte';
-  import type { Car, Driver, Team } from './lib/api';
+  import { freeLane, waitingOf, type Roster } from './lib/field';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneRows } from './lib/laneRows';
-  import type { ClientMessage, Snapshot } from './lib/protocol';
+  import { entrantName } from './lib/meeting';
+  import type { ClientMessage, FieldEntry, Snapshot } from './lib/protocol';
 
   let {
     snapshot,
+    field,
     roster,
     enter,
     resync,
@@ -21,8 +28,10 @@
     t,
   }: {
     snapshot: Snapshot;
+    /** The list of drivers, with and without a lane. */
+    field: FieldEntry[];
     /** What to choose from; `null` for who may not, or until it is loaded. */
-    roster: { drivers: Driver[]; teams: Team[]; cars: Car[] } | null;
+    roster: Roster | null;
     /** Makes a guest of a name typed and answers the driver's id
      * (RaceSetup.svelte). */
     enter: (name: string, taken: readonly number[]) => Promise<number | null>;
@@ -38,11 +47,16 @@
   /** The columns shown only when some lane has something in them. */
   const withGaps = $derived(rows.some((row) => row.gap !== null));
   const withReady = $derived(rows.some((row) => row.ready !== null));
+  const waiting = $derived(waitingOf(field));
+  const free = $derived(freeLane(field, rows.length));
 </script>
 
 <section class="panel wide">
   <div class="panel-head">
-    <h2>{t('setup.lanes')}</h2>
+    <h2>
+      {t('setup.lanes')}
+      {#if field.length > 0}<span class="muted">{field.length}</span>{/if}
+    </h2>
     {#if withGaps}
       <span class="with-help muted">
         {t('pursuit.preview')}
@@ -65,12 +79,65 @@
       </thead>
       <tbody>
         {#each rows as row (row.lane)}
-          <LaneAssign {row} {roster} {withGaps} {withReady} {canMark} {enter} {resync} {send} {t} />
+          <LaneAssign
+            {row}
+            {field}
+            {roster}
+            {withGaps}
+            {withReady}
+            {canMark}
+            {enter}
+            {resync}
+            {send}
+            {t}
+          />
         {/each}
       </tbody>
     </table>
   </div>
-  {#if roster?.drivers.length === 0}
-    <p class="muted">{t('setup.no_drivers_yet')}</p>
+  {#if waiting.length > 0}
+    <div class="with-help">
+      <h3 class="subhead">{t('field.waiting')} <span class="muted">{waiting.length}</span></h3>
+      {#if roster}
+        <HelpTip {t} topic={t('field.waiting')} text={t('field.waiting_hint')} />
+      {/if}
+    </div>
+    <div class="table-frame setup-table entrants">
+      <table>
+        <thead class="visually-hidden">
+          <tr>
+            <th>{t('column.position')}</th>
+            <th>{t('setup.driver')}</th>
+            <th>{t('setup.car')}</th>
+            {#if roster}<th></th>{/if}
+          </tr>
+        </thead>
+        <tbody>
+          {#each waiting as entrant, index (entrant.driver.id)}
+            <EntrantRow {entrant} place={index + 1} {field} {roster} {send} {t}>
+              {#snippet actions()}
+                {#if free !== null}
+                  <IconButton
+                    icon={ArrowUpToLine}
+                    label={t('field.to_lane', {
+                      name: entrantName(entrant),
+                      lane: rows[free].name,
+                    })}
+                    onclick={() =>
+                      send({ type: 'place_entrant', driver: entrant.driver.id, lane: free })}
+                  />
+                {/if}
+              {/snippet}
+            </EntrantRow>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+  {#if roster}
+    <FieldAdd {field} {roster} {enter} {send} {t} />
+    {#if roster.drivers.length === 0}
+      <p class="muted">{t('setup.no_drivers_yet')}</p>
+    {/if}
   {/if}
 </section>

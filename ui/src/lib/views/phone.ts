@@ -99,7 +99,7 @@ export function phoneButtons(
  * switch is on); `null` when it is not, or there is no such button. */
 export function toggleHeldBy(
   toggle: 'pause' | 'resume' | null,
-  snapshot: Pick<Snapshot, 'state' | 'track' | 'chaos_switches'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'track' | 'chaos_switches' | 'drivers_without_lane'>,
   devices: readonly DeviceStatus[],
   t: Translate,
 ): string | null {

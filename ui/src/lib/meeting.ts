@@ -23,13 +23,6 @@ function crewOf(entrant: EntrantInput): number[] {
   return [entrant.driver, ...(entrant.co_drivers ?? [])];
 }
 
-/** The list with `entrant` at the end; unchanged if any of its drivers is
- * in it. */
-export function addEntrant(list: EntrantInput[], entrant: EntrantInput): EntrantInput[] {
-  const taken = list.flatMap(crewOf);
-  return crewOf(entrant).some((id) => taken.includes(id)) ? list : [...list, entrant];
-}
-
 /** A saved team as an entrant: its first member starts. */
 export function teamEntrant(
   team: { id: number; members: number[] },
@@ -57,21 +50,7 @@ export function availableTeams<T extends { members: number[] }>(
   );
 }
 
-export function removeEntrant(list: EntrantInput[], driver: number): EntrantInput[] {
-  return list.filter((entrant) => entrant.driver !== driver);
-}
-
-/** The list with the entrant at `index` moved `by` places (negative: up);
- * unchanged if that leaves the list. */
-export function moveEntrant(list: EntrantInput[], index: number, by: number): EntrantInput[] {
-  const target = index + by;
-  if (index < 0 || index >= list.length || target < 0 || target >= list.length) return list;
-  const moved = [...list];
-  const [entrant] = moved.splice(index, 1);
-  moved.splice(target, 0, entrant);
-  return moved;
-}
-
+/** The list with another car for the entrant `driver` starts for. */
 export function setCar(list: EntrantInput[], driver: number, car: number | null): EntrantInput[] {
   return list.map((entrant) => (entrant.driver === driver ? { ...entrant, car } : entrant));
 }
