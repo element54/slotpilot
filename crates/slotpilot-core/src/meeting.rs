@@ -699,6 +699,15 @@ impl Meeting {
             && (self.adds_up_metre_laps || self.last_of_distance(heat, seat.participant))
     }
 
+    /// Whether race control may note where the car on track lane `lane` of
+    /// heat `heat` stopped ([`Meeting::note_positions`]): its driver drives
+    /// on from there in a later heat, so they owe no metre lap for this one.
+    pub fn takes_position(&self, heat: usize, lane: usize) -> bool {
+        self.heats.get(heat).is_some_and(|planned| {
+            self.goes_on_in(planned.round) && planned.seats.iter().any(|seat| seat.lane == lane)
+        }) && !self.owes_metre_lap(heat, lane)
+    }
+
     /// Tells the race of the heat under way which of its drivers owe a
     /// metre lap, by the plan as it is now.
     fn owe_metre_laps(&mut self) {

@@ -7025,6 +7025,18 @@ export interface components {
           type: 'chaos';
         }
       | {
+          /**
+           * @description In a race in heats ending with the metre lap: the metre laps of
+           *     the drivers who have none yet (the meeting's `open_metre_laps`),
+           *     how far each got on the last lap they drove, in marks along the
+           *     track. Whoever of them is missing gets 0; those of other
+           *     drivers do not count. A mark that is not below the track's
+           *     `marks_per_lap`, where it has them, is refused
+           *     (`mark_too_large`), a driver not in the race as `invalid`, and
+           *     the race goes on. Left out, nobody gets a metre lap by the end;
+           *     in any other run it must be left out (`not_allowed`).
+           */
+          metre_laps?: components['schemas']['DriverMetreLap'][];
           /** @enum {string} */
           type: 'end';
         }
@@ -7224,9 +7236,15 @@ export interface components {
           type: 'revoke_correction';
         }
       | {
-          marks: number[];
+          marks: (number | null)[];
           /** @enum {string} */
           type: 'enter_metre_laps';
+        }
+      | {
+          heat: number;
+          marks: (number | null)[];
+          /** @enum {string} */
+          type: 'note_positions';
         }
       | {
           /** Format: int64 */
@@ -7270,6 +7288,7 @@ export interface components {
       | 'correct'
       | 'revoke_correction'
       | 'enter_metre_laps'
+      | 'note_positions'
       | 'delete_result'
       | 'mark_ready'
       | 'mark_waiting';
@@ -8089,6 +8108,20 @@ export interface components {
       short_name: string;
       /** @description What announcements call the driver, if not by the first name. */
       spoken_name?: string | null;
+    };
+    /** @description How far a driver got on the last lap they drove. */
+    DriverMetreLap: {
+      /**
+       * Format: int64
+       * @description The driver's id, as in the meeting's `entrants` (of a team, the one
+       *     it goes by there).
+       */
+      driver: number;
+      /**
+       * Format: int32
+       * @description In marks along the track.
+       */
+      marks: number;
     };
     /** @description A driver as race views show them. */
     DriverRef: {
@@ -11099,6 +11132,14 @@ export interface components {
        *     over.
        */
       heats: components['schemas']['Heat'][];
+      /**
+       * @description In a race ending with the metre lap, while it is under way: who
+       *     would have no metre lap should it end now, in start order, for
+       *     `end` with their `metre_laps`. In a tournament bracket only the
+       *     drivers of a duel in its second run, as no other can be decided.
+       *     Missing if there is nobody.
+       */
+      open_metre_laps?: components['schemas']['OpenMetreLap'][];
       order: components['schemas']['StartOrder'];
       /** @description Whether a qualifying result exists to take the start order from. */
       qualifying_result: boolean;
@@ -11163,9 +11204,10 @@ export interface components {
       laps: number;
       /**
        * Format: int64
-       * @description In a race ending with the metre lap, the metre laps of the heats
-       *     counted added up, in marks: on the same laps more come first.
-       *     Missing while none was entered, and in any other race.
+       * @description In a race ending with the metre lap, the metre lap after the
+       *     driver's last heat, in marks: on the same laps more come first.
+       *     Missing until it is entered, and in any other race. A race begun
+       *     with 0.3.0 or older adds those of all its heats up.
        */
       metre_laps?: number;
       /**
@@ -11387,6 +11429,25 @@ export interface components {
      * @enum {string}
      */
     OnFailure: 'pause' | 'warn';
+    /** @description A driver without a metre lap for the distance they drove so far. */
+    OpenMetreLap: {
+      /**
+       * Format: int64
+       * @description The driver's id, as in `entrants`.
+       */
+      driver: number;
+      /**
+       * @description They have driven since `position` was noted, so the car stands
+       *     elsewhere now.
+       */
+      outdated: boolean;
+      /**
+       * Format: int32
+       * @description Where race control last noted their car, in marks along the track;
+       *     missing if it never did.
+       */
+      position?: number;
+    };
     /** @description An OSRP device found on the network. */
     OsrpDevice: {
       addresses: string[];
@@ -13677,11 +13738,40 @@ export interface components {
       fuel: components['schemas']['Fuel'] | null;
       lane: number;
       /**
+       * @description In a race under way that ends with the metre lap, what race control
+       *     enters for this driver once the time of the heat is up; missing in
+       *     any other.
+       */
+      metre_lap?: components['schemas']['SeatMetreLap'];
+      /**
+       * Format: int32
+       * @description Where the car stood after this heat, in marks along the track, as
+       *     race control entered it; missing if it did not.
+       */
+      position?: number;
+      /**
+       * Format: int32
+       * @description The mark along the track it then starts from, if race control noted
+       *     it after that heat; missing otherwise.
+       */
+      start_position?: number;
+      /**
+       * @description The car starts this heat within a lap, where it stopped in its
+       *     driver's last heat, as far as the heats before are driven; missing
+       *     where it starts from the grid.
+       */
+      starts_within_lap?: boolean;
+      /**
        * @description The same for the tires, if the race profile has drivers take them
        *     from heat to heat; missing otherwise.
        */
       tires?: components['schemas']['Tires'];
     };
+    /**
+     * @description What is entered for a driver after a heat ending with the metre lap.
+     * @enum {string}
+     */
+    SeatMetreLap: 'owed' | 'position';
     /**
      * @description What a section of an evening drives.
      * @enum {string}

@@ -1298,6 +1298,14 @@ export type Meeting = {
    *     over.
    */
   heats: Heat[];
+  /**
+   * @description In a race ending with the metre lap, while it is under way: who
+   *     would have no metre lap should it end now, in start order, for
+   *     `end` with their `metre_laps`. In a tournament bracket only the
+   *     drivers of a duel in its second run, as no other can be decided.
+   *     Missing if there is nobody.
+   */
+  open_metre_laps?: OpenMetreLap[];
   order: StartOrder;
   /** @description Whether a qualifying result exists to take the start order from. */
   qualifying_result: boolean;
@@ -1364,9 +1372,10 @@ export type MeetingStanding = {
   laps: number;
   /**
    * Format: int64
-   * @description In a race ending with the metre lap, the metre laps of the heats
-   *     counted added up, in marks: on the same laps more come first.
-   *     Missing while none was entered, and in any other race.
+   * @description In a race ending with the metre lap, the metre lap after the
+   *     driver's last heat, in marks: on the same laps more come first.
+   *     Missing until it is entered, and in any other race. A race begun
+   *     with 0.3.0 or older adds those of all its heats up.
    */
   metre_laps?: number;
   /**
@@ -1445,6 +1454,26 @@ export type NextChange = {
  * @enum {string}
  */
 export type OnFailure = 'pause' | 'warn';
+
+/** @description A driver without a metre lap for the distance they drove so far. */
+export type OpenMetreLap = {
+  /**
+   * Format: int64
+   * @description The driver's id, as in `entrants`.
+   */
+  driver: number;
+  /**
+   * @description They have driven since `position` was noted, so the car stands
+   *     elsewhere now.
+   */
+  outdated: boolean;
+  /**
+   * Format: int32
+   * @description Where race control last noted their car, in marks along the track;
+   *     missing if it never did.
+   */
+  position?: number;
+};
 
 /** @description A penalty; times in milliseconds. */
 export type Penalty =
@@ -1788,11 +1817,41 @@ export type Seat = {
   fuel: Fuel | null;
   lane: number;
   /**
+   * @description In a race under way that ends with the metre lap, what race control
+   *     enters for this driver once the time of the heat is up; missing in
+   *     any other.
+   */
+  metre_lap?: SeatMetreLap;
+  /**
+   * Format: int32
+   * @description Where the car stood after this heat, in marks along the track, as
+   *     race control entered it; missing if it did not.
+   */
+  position?: number;
+  /**
+   * Format: int32
+   * @description The mark along the track it then starts from, if race control noted
+   *     it after that heat; missing otherwise.
+   */
+  start_position?: number;
+  /**
+   * @description The car starts this heat within a lap, where it stopped in its
+   *     driver's last heat, as far as the heats before are driven; missing
+   *     where it starts from the grid.
+   */
+  starts_within_lap?: boolean;
+  /**
    * @description The same for the tires, if the race profile has drivers take them
    *     from heat to heat; missing otherwise.
    */
   tires?: Tires;
 };
+
+/**
+ * @description What is entered for a driver after a heat ending with the metre lap.
+ * @enum {string}
+ */
+export type SeatMetreLap = 'owed' | 'position';
 
 /**
  * @description What a section of an evening drives.

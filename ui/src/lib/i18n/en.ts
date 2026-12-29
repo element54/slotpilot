@@ -2776,6 +2776,7 @@ const en: Record<keyof typeof de, Message> = {
   'command_log.action.correct': 'Corrected laps',
   'command_log.action.revoke_correction': 'Took back a correction',
   'command_log.action.enter_metre_laps': 'Entered the metre laps',
+  'command_log.action.note_positions': 'Noted where the cars stand',
   'command_log.action.delete_result': 'Deleted the result',
   'command_log.action.mark_ready': 'Marked ready',
   'command_log.action.mark_waiting': 'Marked not ready',

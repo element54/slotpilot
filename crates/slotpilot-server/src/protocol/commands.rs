@@ -70,7 +70,20 @@ pub enum ClientMessage {
     /// End the race, practice or qualifying with a result.
     ///
     /// Role: race control.
-    End,
+    End {
+        /// In a race in heats ending with the metre lap: the metre laps of
+        /// the drivers who have none yet (the meeting's `open_metre_laps`),
+        /// how far each got on the last lap they drove, in marks along the
+        /// track. Whoever of them is missing gets 0; those of other
+        /// drivers do not count. A mark that is not below the track's
+        /// `marks_per_lap`, where it has them, is refused
+        /// (`mark_too_large`), a driver not in the race as `invalid`, and
+        /// the race goes on. Left out, nobody gets a metre lap by the end;
+        /// in any other run it must be left out (`not_allowed`).
+        #[serde(default)]
+        #[schema(nullable = false)]
+        metre_laps: Option<Vec<DriverMetreLapDto>>,
+    },
     /// End the current qualifying run or heat early; its laps count.
     ///
     /// Role: race control.
@@ -317,14 +330,35 @@ pub enum ClientMessage {
     /// Enter the metre laps once the time of a race (or heat) ending with
     /// the metre lap ran out (`state` `metre_laps`): for each track lane
     /// from 0, how far its car got on its last lap, in marks along the
-    /// track; a lane left out counts 0, more lanes than the track has are
-    /// refused, and so is a mark that is not below the track's
-    /// `marks_per_lap`, where it has them (`mark_too_large`). The race or
-    /// heat is over then and its result stands; they
-    /// cannot be changed afterwards.
+    /// track, or `null` where nothing is given, as for a lane left out.
+    /// More lanes than the track has are refused, and so is a mark that is
+    /// not below the track's `marks_per_lap`, where it has them
+    /// (`mark_too_large`). The race or heat is over then and its result
+    /// stands; the metre laps cannot be changed afterwards.
+    ///
+    /// In a race in heats only a driver's last heat of the distance has a
+    /// metre lap (the seat's `metre_lap` is `owed`), 0 if nothing is given.
+    /// For the others (`position`) it notes where the car goes on from in
+    /// its driver's next heat, which counts for nothing; `note_positions`
+    /// notes or corrects that later.
     ///
     /// Role: race control.
-    EnterMetreLaps { marks: Vec<u32> },
+    EnterMetreLaps { marks: Vec<Option<u32>> },
+    /// Note or correct where the cars stood after heat `heat` (an index
+    /// into the meeting's `heats`), which is driven, in a race in heats
+    /// ending with the metre lap: for each track lane from 0 the mark
+    /// along the track, `null` to take a note back; lanes left out keep
+    /// theirs. Only for drivers with another heat of the distance to come
+    /// (the seat's `metre_lap` is `position`): the metre lap of the others
+    /// stands as entered. It is where the car starts its driver's next
+    /// heat and never counts. Possible until the race is over; refused as
+    /// `enter_metre_laps` refuses its marks.
+    ///
+    /// Role: race control.
+    NotePositions {
+        heat: usize,
+        marks: Vec<Option<u32>>,
+    },
     /// Play saved result `result` on every race view from its beginning at
     /// 1×, while no run is under way (setup, or a run over; no start lights
     /// counting down). Starting a run or the start lights end it at once.
@@ -377,4 +411,15 @@ pub enum StartOrder {
     /// The result of the last qualifying; drivers not in it go last, in
     /// the order race control chose.
     Qualifying,
+}
+
+/// How far a driver got on the last lap they drove.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[schema(as = DriverMetreLap)]
+pub struct DriverMetreLapDto {
+    /// The driver's id, as in the meeting's `entrants` (of a team, the one
+    /// it goes by there).
+    pub driver: i64,
+    /// In marks along the track.
+    pub marks: u32,
 }

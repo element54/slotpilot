@@ -30,8 +30,8 @@ describe('the metre lap entry', () => {
   });
 
   it('takes whole numbers from 0, an empty field as 0', () => {
-    expect(metreLapMarks(['12', '', ' 7 '], 3)).toEqual([12, 0, 7]);
-    expect(metreLapMarks(['12'], 3)).toEqual([12, 0, 0]);
+    expect(metreLapMarks(['12', '', ' 7 '], 3)).toEqual([12, null, 7]);
+    expect(metreLapMarks(['12'], 3)).toEqual([12, null, null]);
     expect(metreLapMarks(['100000'], 1)).toEqual([100000]);
   });
 
@@ -48,7 +48,7 @@ describe('the metre lap entry', () => {
     expect(metreLapProblem('4700')).toBeNull();
     expect(metreLapProblem('', 1)).toBeNull();
     expect(metreLapProblem('-1', 120)).toBe('invalid');
-    expect(metreLapMarks(['119', ''], 2, 120)).toEqual([119, 0]);
+    expect(metreLapMarks(['119', ''], 2, 120)).toEqual([119, null]);
     expect(metreLapMarks(['0', '120'], 2, 120)).toBeNull();
   });
 });

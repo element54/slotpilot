@@ -2817,6 +2817,7 @@ const de = {
   'command_log.action.correct': 'Runden korrigiert',
   'command_log.action.revoke_correction': 'Korrektur zurückgenommen',
   'command_log.action.enter_metre_laps': 'Meterrunde erfasst',
+  'command_log.action.note_positions': 'Position der Autos erfasst',
   'command_log.action.delete_result': 'Ergebnis gelöscht',
   'command_log.action.mark_ready': 'Als bereit markiert',
   'command_log.action.mark_waiting': 'Als nicht bereit markiert',

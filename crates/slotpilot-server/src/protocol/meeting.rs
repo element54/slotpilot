@@ -41,6 +41,30 @@ pub struct MeetingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub bracket: Option<BracketDto>,
+    /// In a race ending with the metre lap, while it is under way: who
+    /// would have no metre lap should it end now, in start order, for
+    /// `end` with their `metre_laps`. In a tournament bracket only the
+    /// drivers of a duel in its second run, as no other can be decided.
+    /// Missing if there is nobody.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub open_metre_laps: Vec<OpenMetreLapDto>,
+}
+
+/// A driver without a metre lap for the distance they drove so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = OpenMetreLap)]
+pub struct OpenMetreLapDto {
+    /// The driver's id, as in `entrants`.
+    pub driver: i64,
+    /// Where race control last noted their car, in marks along the track;
+    /// missing if it never did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub position: Option<u32>,
+    /// They have driven since `position` was noted, so the car stands
+    /// elsewhere now.
+    pub outdated: bool,
 }
 
 /// A tournament bracket as it stands.
@@ -182,6 +206,40 @@ pub struct SeatDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub tires: Option<TiresDto>,
+    /// In a race under way that ends with the metre lap, what race control
+    /// enters for this driver once the time of the heat is up; missing in
+    /// any other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub metre_lap: Option<SeatMetreLap>,
+    /// Where the car stood after this heat, in marks along the track, as
+    /// race control entered it; missing if it did not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub position: Option<u32>,
+    /// The car starts this heat within a lap, where it stopped in its
+    /// driver's last heat, as far as the heats before are driven; missing
+    /// where it starts from the grid.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub starts_within_lap: bool,
+    /// The mark along the track it then starts from, if race control noted
+    /// it after that heat; missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub start_position: Option<u32>,
+}
+
+/// What is entered for a driver after a heat ending with the metre lap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SeatMetreLap {
+    /// Their metre lap, which counts: it is their last heat of the
+    /// distance, by the plan as it is now.
+    Owed,
+    /// At most where their car stands, to start their next heat from
+    /// there; it counts for nothing.
+    Position,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -208,9 +266,10 @@ pub struct MeetingStandingDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub place: Option<PlaceDto>,
-    /// In a race ending with the metre lap, the metre laps of the heats
-    /// counted added up, in marks: on the same laps more come first.
-    /// Missing while none was entered, and in any other race.
+    /// In a race ending with the metre lap, the metre lap after the
+    /// driver's last heat, in marks: on the same laps more come first.
+    /// Missing until it is entered, and in any other race. A race begun
+    /// with 0.3.0 or older adds those of all its heats up.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub metre_laps: Option<u64>,

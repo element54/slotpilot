@@ -4130,6 +4130,13 @@
           {
             "description": "End the race, practice or qualifying with a result.\n\nRole: race control.",
             "properties": {
+              "metre_laps": {
+                "description": "In a race in heats ending with the metre lap: the metre laps of\nthe drivers who have none yet (the meeting's `open_metre_laps`),\nhow far each got on the last lap they drove, in marks along the\ntrack. Whoever of them is missing gets 0; those of other\ndrivers do not count. A mark that is not below the track's\n`marks_per_lap`, where it has them, is refused\n(`mark_too_large`), a driver not in the race as `invalid`, and\nthe race goes on. Left out, nobody gets a metre lap by the end;\nin any other run it must be left out (`not_allowed`).",
+                "items": {
+                  "$ref": "#/components/schemas/DriverMetreLap"
+                },
+                "type": "array"
+              },
               "type": {
                 "enum": [
                   "end"
@@ -4920,13 +4927,16 @@
             "type": "object"
           },
           {
-            "description": "Enter the metre laps once the time of a race (or heat) ending with\nthe metre lap ran out (`state` `metre_laps`): for each track lane\nfrom 0, how far its car got on its last lap, in marks along the\ntrack; a lane left out counts 0, more lanes than the track has are\nrefused, and so is a mark that is not below the track's\n`marks_per_lap`, where it has them (`mark_too_large`). The race or\nheat is over then and its result stands; they\ncannot be changed afterwards.\n\nRole: race control.",
+            "description": "Enter the metre laps once the time of a race (or heat) ending with\nthe metre lap ran out (`state` `metre_laps`): for each track lane\nfrom 0, how far its car got on its last lap, in marks along the\ntrack, or `null` where nothing is given, as for a lane left out.\nMore lanes than the track has are refused, and so is a mark that is\nnot below the track's `marks_per_lap`, where it has them\n(`mark_too_large`). The race or heat is over then and its result\nstands; the metre laps cannot be changed afterwards.\n\nIn a race in heats only a driver's last heat of the distance has a\nmetre lap (the seat's `metre_lap` is `owed`), 0 if nothing is given.\nFor the others (`position`) it notes where the car goes on from in\nits driver's next heat, which counts for nothing; `note_positions`\nnotes or corrects that later.\n\nRole: race control.",
             "properties": {
               "marks": {
                 "items": {
                   "format": "int32",
                   "minimum": 0,
-                  "type": "integer"
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
                 },
                 "type": "array"
               },
@@ -4938,6 +4948,38 @@
               }
             },
             "required": [
+              "marks",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Note or correct where the cars stood after heat `heat` (an index\ninto the meeting's `heats`), which is driven, in a race in heats\nending with the metre lap: for each track lane from 0 the mark\nalong the track, `null` to take a note back; lanes left out keep\ntheirs. Only for drivers with another heat of the distance to come\n(the seat's `metre_lap` is `position`): the metre lap of the others\nstands as entered. It is where the car starts its driver's next\nheat and never counts. Possible until the race is over; refused as\n`enter_metre_laps` refuses its marks.\n\nRole: race control.",
+            "properties": {
+              "heat": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "marks": {
+                "items": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "note_positions"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "heat",
               "marks",
               "type"
             ],
@@ -5038,6 +5080,7 @@
           "correct",
           "revoke_correction",
           "enter_metre_laps",
+          "note_positions",
           "delete_result",
           "mark_ready",
           "mark_waiting"
@@ -6841,6 +6884,27 @@
         "required": [
           "first_name",
           "short_name"
+        ],
+        "type": "object"
+      },
+      "DriverMetreLap": {
+        "description": "How far a driver got on the last lap they drove.",
+        "properties": {
+          "driver": {
+            "description": "The driver's id, as in the meeting's `entrants` (of a team, the one\nit goes by there).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "marks": {
+            "description": "In marks along the track.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "driver",
+          "marks"
         ],
         "type": "object"
       },
@@ -13727,6 +13791,13 @@
             },
             "type": "array"
           },
+          "open_metre_laps": {
+            "description": "In a race ending with the metre lap, while it is under way: who\nwould have no metre lap should it end now, in start order, for\n`end` with their `metre_laps`. In a tournament bracket only the\ndrivers of a duel in its second run, as no other can be decided.\nMissing if there is nobody.",
+            "items": {
+              "$ref": "#/components/schemas/OpenMetreLap"
+            },
+            "type": "array"
+          },
           "order": {
             "$ref": "#/components/schemas/StartOrder"
           },
@@ -13874,7 +13945,7 @@
             "type": "integer"
           },
           "metre_laps": {
-            "description": "In a race ending with the metre lap, the metre laps of the heats\ncounted added up, in marks: on the same laps more come first.\nMissing while none was entered, and in any other race.",
+            "description": "In a race ending with the metre lap, the metre lap after the\ndriver's last heat, in marks: on the same laps more come first.\nMissing until it is entered, and in any other race. A race begun\nwith 0.3.0 or older adds those of all its heats up.",
             "format": "int64",
             "minimum": 0,
             "type": "integer"
@@ -14329,6 +14400,31 @@
           "warn"
         ],
         "type": "string"
+      },
+      "OpenMetreLap": {
+        "description": "A driver without a metre lap for the distance they drove so far.",
+        "properties": {
+          "driver": {
+            "description": "The driver's id, as in `entrants`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "outdated": {
+            "description": "They have driven since `position` was noted, so the car stands\nelsewhere now.",
+            "type": "boolean"
+          },
+          "position": {
+            "description": "Where race control last noted their car, in marks along the track;\nmissing if it never did.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "driver",
+          "outdated"
+        ],
+        "type": "object"
       },
       "OsrpDevice": {
         "description": "An OSRP device found on the network.",
@@ -20185,6 +20281,26 @@
             "minimum": 0,
             "type": "integer"
           },
+          "metre_lap": {
+            "$ref": "#/components/schemas/SeatMetreLap",
+            "description": "In a race under way that ends with the metre lap, what race control\nenters for this driver once the time of the heat is up; missing in\nany other."
+          },
+          "position": {
+            "description": "Where the car stood after this heat, in marks along the track, as\nrace control entered it; missing if it did not.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "start_position": {
+            "description": "The mark along the track it then starts from, if race control noted\nit after that heat; missing otherwise.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "starts_within_lap": {
+            "description": "The car starts this heat within a lap, where it stopped in its\ndriver's last heat, as far as the heats before are driven; missing\nwhere it starts from the grid.",
+            "type": "boolean"
+          },
           "tires": {
             "$ref": "#/components/schemas/Tires",
             "description": "The same for the tires, if the race profile has drivers take them\nfrom heat to heat; missing otherwise."
@@ -20196,6 +20312,14 @@
           "fuel"
         ],
         "type": "object"
+      },
+      "SeatMetreLap": {
+        "description": "What is entered for a driver after a heat ending with the metre lap.",
+        "enum": [
+          "owed",
+          "position"
+        ],
+        "type": "string"
       },
       "SectionKind": {
         "description": "What a section of an evening drives.",

@@ -383,6 +383,7 @@ fn writes_snapshots() {
 #[test]
 fn writes_meetings() {
     let meeting = MeetingDto {
+        open_metre_laps: Vec::new(),
         format: MeetingFormatFile::HeatsAndFinal {
             seeding: GroupSeedingFile::Spread,
             heat_rotation: None,
@@ -400,6 +401,10 @@ fn writes_meetings() {
         heats: vec![HeatDto {
             round: RoundDto::Heats,
             seats: vec![SeatDto {
+                metre_lap: None,
+                position: None,
+                starts_within_lap: false,
+                start_position: None,
                 tires: None,
                 lane: 1,
                 driver: 7,

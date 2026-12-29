@@ -41,15 +41,16 @@ use slotpilot_store::{
 
 use crate::protocol::{
     AnnouncementDto, BracketDto, CarRef, ChangeRuleDto, ConsistencyDto, ConsumptionDto,
-    ControlUnitRunDto, CorrectionDto, CorrectionEntryDto, DriverRef, DuelDto, DuelSideDto,
-    EntrantDto, EntrantInput, FieldEntryDto, FuelDto, FuelSourceDto, GapDto, HeatDto,
+    ControlUnitRunDto, CorrectionDto, CorrectionEntryDto, DriverMetreLapDto, DriverRef, DuelDto,
+    DuelSideDto, EntrantDto, EntrantInput, FieldEntryDto, FuelDto, FuelSourceDto, GapDto, HeatDto,
     KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, LapClockDto, MeetingDto, MeetingStandingDto,
-    Mode, NamedPenaltyDto, NextChangeDto, PenaltyDto, PenaltyEntryDto, PenaltyRulesDto, PlaceDto,
-    PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef, PursuitGapDto, QualifyingDto,
-    RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto, RefuelDto, RoundDto,
-    RoundStandingsDto, SeatDto, SeriesChoice, SessionKind, SetupLengthDto, Snapshot, SpeechDto,
-    StandingDto, StartLightsDto, StartOrder, Status, StopAndGoDto, StopAndGoRulesDto, TeamRef,
-    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto,
+    Mode, NamedPenaltyDto, NextChangeDto, OpenMetreLapDto, PenaltyDto, PenaltyEntryDto,
+    PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
+    PursuitGapDto, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
+    RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeatMetreLap, SeriesChoice,
+    SessionKind, SetupLengthDto, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder,
+    Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
 
@@ -427,6 +428,9 @@ pub struct Session {
     /// When the command being applied was given: what it begins and its
     /// journal entry share that time, as a replay of the journal has it.
     command_utc: Option<String>,
+    /// While a race in heats is ended with them: the metre laps of the
+    /// drivers who have none yet.
+    end_metre_laps: Option<Vec<DriverMetreLapDto>>,
     /// After a recovery: how the controller clock maps to the race clock.
     clock: Option<ClockShift>,
     /// A run interrupted by a crash, until race control decides.
@@ -825,6 +829,7 @@ impl Session {
             replay: None,
             wall_clock: results::now_utc,
             command_utc: None,
+            end_metre_laps: None,
             clock: None,
             recovery: None,
             restart_next: false,

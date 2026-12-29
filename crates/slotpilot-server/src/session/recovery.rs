@@ -351,6 +351,31 @@ impl Session {
                     last = last.max(at);
                     let _ = self.acting_as(by.clone(), |s| s.enter_metre_laps_at(marks, at));
                 }
+                JournalEntry::Positions {
+                    heat,
+                    marks,
+                    at_ms,
+                    by,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.acting_as(by.clone(), |s| s.note_positions_at(*heat, marks, at));
+                }
+                JournalEntry::EndWithMetreLaps {
+                    metre_laps,
+                    at_ms,
+                    utc,
+                    by,
+                } => {
+                    if let Some(replay) = &mut self.replay {
+                        replay.utc = utc.clone();
+                    }
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    let _ = self.acting_as(by.clone(), |s| {
+                        s.ending_with(metre_laps, |s| s.command_at(Command::End, at))
+                    });
+                }
                 JournalEntry::HeatRolledOut { at_ms } => {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);

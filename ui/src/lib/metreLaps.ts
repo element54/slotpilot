@@ -30,17 +30,17 @@ export function metreLapProblem(
   return marksPerLap != null && Number(text) >= marksPerLap ? 'too_large' : null;
 }
 
-/** The marks of the fields by lane, for `laneCount` lanes, an empty or
- * missing field 0; `null` while a field has a problem
- * (`metreLapProblem`). */
+/** The marks of the fields by lane, for `laneCount` lanes, `null` for an
+ * empty or missing field (nothing given: a metre lap owed then counts 0);
+ * `null` for all while a field has a problem (`metreLapProblem`). */
 export function metreLapMarks(
   fields: readonly string[],
   laneCount: number,
   marksPerLap?: number | null,
-): number[] | null {
+): (number | null)[] | null {
   const lanes = Array.from({ length: laneCount }, (_, lane) => fields[lane] ?? '');
   if (lanes.some((field) => metreLapProblem(field, marksPerLap) !== null)) return null;
-  return lanes.map((field) => Number(field.trim()));
+  return lanes.map((field) => (field.trim() === '' ? null : Number(field.trim())));
 }
 
 const digitsOf = (mark: number) => String(mark).length;

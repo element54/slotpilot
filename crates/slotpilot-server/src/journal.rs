@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use slotpilot_store::{CommandGiver, JournalWrite, PenaltySource, ResultEventKind};
 
 use crate::devices::DeviceId;
-use crate::protocol::{CorrectionDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder};
+use crate::protocol::{
+    CorrectionDto, DriverMetreLapDto, EntrantDto, LaneEntry, PenaltyDto, SessionKind, StartOrder,
+};
 use crate::session::Command;
 
 /// How this version reads the rules of a journaled run. Raise it whenever
@@ -254,10 +256,32 @@ pub enum JournalEntry {
         by: Option<CommandGiver>,
     },
     /// Race control entered the metre laps of the race or heat whose time
-    /// ran out, in marks by track lane.
+    /// ran out, in marks by track lane, `None` where nothing was given.
+    /// Journals of 0.3.0 and older have a number for every lane.
     MetreLaps {
-        marks: Vec<u32>,
+        marks: Vec<Option<u32>>,
         at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
+    },
+    /// Race control noted where the cars stood after heat `heat`, in marks
+    /// by track lane; `None` took a note back.
+    Positions {
+        heat: usize,
+        marks: Vec<Option<u32>>,
+        at_ms: u64,
+        /// Who gave it; `None` without a login.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
+    },
+    /// Race control ended a race in heats with the metre laps of the
+    /// drivers who had none yet; whoever of them is missing got 0.
+    EndWithMetreLaps {
+        metre_laps: Vec<DriverMetreLapDto>,
+        at_ms: u64,
+        /// When, in UTC (RFC 3339).
+        utc: String,
         /// Who gave it, for the event log; `None` without a login.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CommandGiver>,

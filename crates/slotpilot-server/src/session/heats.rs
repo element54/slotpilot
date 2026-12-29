@@ -215,7 +215,13 @@ impl Session {
             Command::End => {
                 let last = meeting.heat_race().cloned();
                 let heat = meeting.current_heat();
-                meeting.end(now).map_err(refused)?;
+                match &self.end_metre_laps {
+                    Some(given) => {
+                        let marks = metre_laps_of(entrants, given);
+                        meeting.end_with_metre_laps(&marks, now).map_err(refused)?;
+                    }
+                    None => meeting.end(now).map_err(refused)?,
+                }
                 let events = heat_ended(last, announcer.take(), now);
                 end = Some(end_of_heat(meeting, entrants, heat));
                 events
@@ -294,6 +300,21 @@ impl Session {
         }
         Ok(meeting)
     }
+}
+
+/// `given` by participant; `entrants` are in their order.
+fn metre_laps_of(
+    entrants: &[EntrantDto],
+    given: &[DriverMetreLapDto],
+) -> Vec<(ParticipantId, u32)> {
+    let participant = |driver| {
+        let at = entrants.iter().position(|e| e.driver.id == driver)?;
+        Some(ParticipantId(at as u32))
+    };
+    given
+        .iter()
+        .filter_map(|lap| Some((participant(lap.driver)?, lap.marks)))
+        .collect()
 }
 
 /// The seats of the heat under way or next to start; empty once the race

@@ -66,6 +66,8 @@ pub enum CommandAction {
     /// Race control entered the metre laps of a race or heat whose time
     /// ran out.
     EnterMetreLaps,
+    /// Race control noted or corrected where the cars stood after a heat.
+    NotePositions,
     /// A saved result was deleted.
     DeleteResult,
     /// Race control marked a lane ready to start, as its ready button

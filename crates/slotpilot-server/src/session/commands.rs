@@ -406,11 +406,20 @@ impl Session {
             // A run continued from its journal had the lanes as that has.
             self.show_field();
         } else {
-            self.journal(JournalEntry::Command {
-                command,
-                at_ms: now.as_millis(),
-                utc,
-                by: self.giver(),
+            let (at_ms, by) = (now.as_millis(), self.giver());
+            self.journal(match self.end_metre_laps.clone() {
+                Some(metre_laps) => JournalEntry::EndWithMetreLaps {
+                    metre_laps,
+                    at_ms,
+                    utc,
+                    by,
+                },
+                None => JournalEntry::Command {
+                    command,
+                    at_ms,
+                    utc,
+                    by,
+                },
             });
         }
         Ok(())

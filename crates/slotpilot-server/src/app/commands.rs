@@ -192,6 +192,18 @@ impl App {
                     session.enter_metre_laps(&marks)
                 });
             }
+            ClientMessage::NotePositions { heat, marks } => {
+                return change_run(CommandAction::NotePositions, &|session| {
+                    session.note_positions(heat, &marks)
+                });
+            }
+            ClientMessage::End {
+                metre_laps: Some(marks),
+            } => {
+                return change_run(CommandAction::End, &|session| {
+                    session.end_with_metre_laps(&marks)
+                });
+            }
             ClientMessage::SelectTrack { id } => {
                 return self.change(|session| session.select_track(&id));
             }
@@ -302,7 +314,7 @@ impl App {
             ClientMessage::Pause => (CommandAction::Pause, Command::Pause),
             ClientMessage::Chaos => (CommandAction::Chaos, Command::Pause),
             ClientMessage::Resume => (CommandAction::Resume, Command::Resume),
-            ClientMessage::End => (CommandAction::End, Command::End),
+            ClientMessage::End { metre_laps: None } => (CommandAction::End, Command::End),
             ClientMessage::Discard => (CommandAction::Discard, Command::Discard),
             ClientMessage::Restart => (CommandAction::Restart, Command::Restart),
             ClientMessage::Weather { rain } => (CommandAction::Weather, Command::Weather { rain }),
@@ -347,7 +359,7 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::NameNextRun { .. }
         | ClientMessage::Pause
         | ClientMessage::Resume
-        | ClientMessage::End
+        | ClientMessage::End { .. }
         | ClientMessage::Discard
         | ClientMessage::Restart
         | ClientMessage::SimPass { .. }
@@ -385,6 +397,7 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::Correct { .. }
         | ClientMessage::RevokeCorrection { .. }
         | ClientMessage::EnterMetreLaps { .. }
+        | ClientMessage::NotePositions { .. }
         | ClientMessage::ReplayStart { .. }
         | ClientMessage::ReplayControl { .. }
         | ClientMessage::ReplayStop => race_control,

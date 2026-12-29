@@ -576,6 +576,12 @@ impl Session {
                                 .filter(|next| *next == index)
                                 .and_then(|next| meeting.tires_at_start(next, seat.lane))
                                 .map(tires_dto),
+                            metre_lap: running
+                                .then(|| seat_metre_lap(meeting, index, seat.lane))
+                                .flatten(),
+                            position: meeting.position(index, seat.lane),
+                            starts_within_lap: meeting.starts_within_lap(index, seat.lane),
+                            start_position: meeting.start_position(index, seat.lane),
                         })
                         .collect(),
                     driven: meeting.heat_driven(index),
@@ -648,8 +654,19 @@ impl Session {
                     self.has_lane_relay(lane) && !self.track.shares_relay(lane)
                 }),
             });
+        let open_metre_laps = meeting
+            .map(Meeting::open_metre_laps)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|open| OpenMetreLapDto {
+                driver: driver(open.participant),
+                position: open.position,
+                outdated: open.outdated,
+            })
+            .collect();
         Some(MeetingDto {
             bracket,
+            open_metre_laps,
             format: format.into(),
             order: self.order,
             qualifying_result: self.qualifying_result.is_some(),
@@ -660,5 +677,17 @@ impl Session {
             standings,
             rounds,
         })
+    }
+}
+
+/// What race control enters after heat `heat` for the driver on track lane
+/// `lane`; `None` if the heat does not end with the metre lap.
+fn seat_metre_lap(meeting: &Meeting, heat: usize, lane: usize) -> Option<SeatMetreLap> {
+    if meeting.owes_metre_lap(heat, lane) {
+        Some(SeatMetreLap::Owed)
+    } else {
+        meeting
+            .takes_position(heat, lane)
+            .then_some(SeatMetreLap::Position)
     }
 }

@@ -426,6 +426,10 @@ impl MeetingContext {
                             driver: entry.driver.as_ref()?.id,
                             fuel: None,
                             tires: None,
+                            metre_lap: None,
+                            position: None,
+                            starts_within_lap: false,
+                            start_position: None,
                         })
                     })
                     .collect();
@@ -472,6 +476,7 @@ impl MeetingContext {
             .unwrap_or_default();
         let next = shown + 1;
         MeetingDto {
+            open_metre_laps: Vec::new(),
             format: self.format,
             order: StartOrder::Manual,
             qualifying_result: false,
