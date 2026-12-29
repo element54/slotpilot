@@ -21,6 +21,7 @@ use crate::crews::{Crews, DriverChange};
 use crate::lap_timing::{Driver, LapTiming};
 use crate::pit_stops::PitStops;
 use crate::protocol::{EntrantDto, LaneEntry};
+use crate::qualifiers::Qualifiers;
 use crate::reaction_times::ReactionTimes;
 
 /// What every result of a run shares.
@@ -439,22 +440,22 @@ pub fn practice_result(
     with_rain(result, Some(practice.race()))
 }
 
-/// Participants of a qualifying are named by the lane whose driver they
-/// are; `lanes` are the drivers when it began.
+/// The result of a qualifying of `qualifiers`.
 pub fn qualifying_result(
     info: &RunInfo,
     qualifying: &Qualifying,
-    lanes: &[LaneEntry],
+    qualifiers: &Qualifiers,
     length: ResultLength,
     measured: Measurements,
 ) -> RaceResult {
     let rows = qualifying
         .standings()
         .into_iter()
-        .map(|s| Row {
+        .map(|s| (qualifiers.row(s.participant), s))
+        .map(|(row, s)| Row {
             knocked_out: None,
             lane: Some(s.lane),
-            entry: lane_entry(lanes, s.participant.0 as usize),
+            entry: qualifiers.entry(s.participant).cloned(),
             laps: s.laps,
             time: None,
             best_lap: s.best_lap,
@@ -465,13 +466,13 @@ pub fn qualifying_result(
             timed: qualifying.raw_laps(s.participant),
             laps_deducted: s.struck_laps,
             disqualified: s.disqualified,
-            timing: lap_timing(measured.timing, (None, s.participant.0 as usize)),
-            pit_stops: pit_stops(measured, (None, s.participant.0 as usize)),
+            timing: lap_timing(measured.timing, (None, row)),
+            pit_stops: pit_stops(measured, (None, row)),
             driver_changes: Vec::new(),
             lap_drivers: Vec::new(),
             tires: None,
             levels: None,
-            reaction: reaction_of(measured, (None, s.participant.0 as usize)),
+            reaction: reaction_of(measured, (None, row)),
             start_gap: None,
             metre_lap: None,
         })

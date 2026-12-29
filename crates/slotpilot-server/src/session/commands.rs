@@ -196,6 +196,9 @@ impl Session {
                 .and_then(|heat| heat.seats.iter().find(|seat| seat.lane == lane))
                 .and_then(|seat| entrants.get(seat.participant.0 as usize))
                 .map(|entrant| (Some(&entrant.driver), entrant.team.as_ref())),
+            Some(Heat::Qualifying { qualifiers, .. }) => qualifiers
+                .entry_of_row(row)
+                .map(|entry| (entry.driver.as_ref(), entry.team.as_ref())),
             _ => self
                 .run
                 .as_ref()
@@ -569,9 +572,13 @@ impl Session {
                     Some(Heat::Practice { announcer, .. }) => {
                         self.announce(announcer.discard(), &[], now);
                     }
-                    Some(Heat::Qualifying { announcer, .. }) => {
+                    Some(Heat::Qualifying {
+                        announcer,
+                        qualifiers,
+                        ..
+                    }) => {
                         for event in announcer.discard() {
-                            self.say(qualifying_announcement_dto(event), now);
+                            self.say(qualifying_announcement_dto(event, &qualifiers), now);
                         }
                     }
                     Some(Heat::Meeting { .. }) | None => {}

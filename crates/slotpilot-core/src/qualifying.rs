@@ -281,17 +281,19 @@ impl Qualifying {
     /// Who drives in the run under way, or in the next run between runs.
     /// Empty once the qualifying is over.
     pub fn run_participants(&self) -> Vec<ParticipantId> {
-        if self.is_over() {
-            return Vec::new();
-        }
-        self.runs[self.next_run]
-            .iter()
-            .map(|&i| self.entries[i].participant)
-            .collect()
+        self.current_run().map_or_else(Vec::new, |run| {
+            let seats = self.seats(run);
+            seats.iter().map(|seat| seat.participant).collect()
+        })
+    }
+
+    /// The run under way, else the next to start; `None` once the qualifying
+    /// is over. Runs count from 0 in driving order.
+    pub fn current_run(&self) -> Option<usize> {
+        (!self.is_over()).then_some(self.next_run)
     }
 
     /// The run under way, else the one driven last; `None` before the first.
-    /// Runs count from 0 in driving order.
     pub fn latest_run(&self) -> Option<usize> {
         self.latest_run
     }
@@ -308,6 +310,14 @@ impl Qualifying {
                 })
                 .collect()
         })
+    }
+
+    /// The track lane `participant` drives on.
+    pub fn lane_of(&self, participant: ParticipantId) -> Option<usize> {
+        self.entries
+            .iter()
+            .find(|entry| entry.participant == participant)
+            .map(|entry| entry.lane)
     }
 
     /// Who drives on `lane` (counting from 0) in the run under way; `None`
@@ -857,14 +867,17 @@ mod tests {
             (q.seats(0), q.seats(1)),
             (vec![seat(1, A)], vec![seat(1, B)])
         );
-        assert_eq!(q.latest_run(), None);
+        assert_eq!((q.lane_of(C), q.lane_of(ParticipantId(9))), (Some(1), None));
+        assert_eq!((q.latest_run(), q.current_run()), (None, Some(0)));
         q.start_run(START).unwrap();
         assert_eq!(q.latest_run(), Some(0));
         q.record(1, t(4_000));
         assert_eq!(q.latest_run(), Some(0), "between the runs the one driven");
+        assert_eq!(q.current_run(), Some(1), "and the next one");
         q.start_run(t(10_000)).unwrap();
         q.end(t(12_000)).unwrap();
         assert_eq!(q.latest_run(), Some(1), "over before the last run");
+        assert_eq!(q.current_run(), None);
     }
 
     /// Who has finished, in the given order of the participants.

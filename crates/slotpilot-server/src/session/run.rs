@@ -168,12 +168,12 @@ impl Session {
             }) => (announcer.observe(practice, now), Vec::new()),
             Some(Heat::Qualifying {
                 qualifying,
+                qualifiers,
                 announcer,
             }) => {
                 let events = announcer.observe(qualifying);
                 if qualifying.is_over() {
-                    let drivers = &self.qualifying_drivers;
-                    let driver = |p: ParticipantId| drivers.get(p.0 as usize).copied().flatten();
+                    let driver = |participant| qualifiers.driver(participant);
                     self.qualifying_result =
                         Some(qualifying.grid().into_iter().filter_map(driver).collect());
                     self.qualifying_best = qualifying
@@ -184,8 +184,12 @@ impl Session {
                         .map(|(id, best)| (id, saturating_millis(best)))
                         .collect();
                 }
+                let events: Vec<_> = events
+                    .into_iter()
+                    .map(|event| qualifying_announcement_dto(event, qualifiers))
+                    .collect();
                 for event in events {
-                    self.say(qualifying_announcement_dto(event), now);
+                    self.say(event, now);
                 }
                 (Vec::new(), Vec::new())
             }
@@ -248,34 +252,7 @@ impl Session {
                     announcer,
                 }
             }
-            SessionKind::Qualifying => {
-                let mut qualifying = Qualifying::new(
-                    track,
-                    self.profile().qualifying_rules(),
-                    self.qualifying_format()?,
-                )
-                .map_err(|_| SessionError::UnknownLane)?;
-                qualifying
-                    .start_run(now)
-                    .map_err(|_| SessionError::NotAllowed)?;
-                self.qualifying_drivers = self
-                    .lane_entries
-                    .iter()
-                    .map(|entry| entry.driver.as_ref().map(|driver| driver.id))
-                    .collect();
-                let (announcer, events) = if restart {
-                    QualifyingAnnouncer::restart(&qualifying)
-                } else {
-                    QualifyingAnnouncer::start(&qualifying)
-                };
-                for event in events {
-                    self.say(qualifying_announcement_dto(event), now);
-                }
-                Heat::Qualifying {
-                    qualifying,
-                    announcer,
-                }
-            }
+            SessionKind::Qualifying => self.begin_qualifying(now, restart)?,
             SessionKind::Race if self.profile().meeting.is_some() => {
                 self.begin_meeting(self.start_order(), now, restart)?
             }
@@ -311,39 +288,6 @@ impl Session {
                 };
                 self.announce(events, &[], now);
                 Heat::Race { race, announcer }
-            }
-        })
-    }
-
-    /// Who drives in qualifying. Participants are named by the lane whose
-    /// driver they are, the lanes that have a driver (every lane if none
-    /// has): everyone at once on their own lane, or one after another.
-    pub(super) fn qualifying_format(&self) -> Result<QualifyingFormat, SessionError> {
-        let lanes = self.track.lanes.len();
-        let participant = |lane: usize| ParticipantId(lane as u32);
-        let with_driver: Vec<usize> = (0..lanes)
-            .filter(|&lane| {
-                self.lane_entries
-                    .get(lane)
-                    .is_some_and(|entry| entry.driver.is_some())
-            })
-            .collect();
-        let driven = |lane: usize| with_driver.is_empty() || with_driver.contains(&lane);
-        Ok(match self.profile().qualifying.style {
-            QualifyingStyle::Simultaneous => QualifyingFormat::Simultaneous {
-                lanes: (0..lanes)
-                    .map(|lane| driven(lane).then(|| participant(lane)))
-                    .collect(),
-            },
-            QualifyingStyle::OneAtATime { lane } => {
-                if lane >= lanes {
-                    return Err(SessionError::UnknownLane);
-                }
-                let order = (0..lanes).filter(|&lane| driven(lane));
-                QualifyingFormat::OneAtATime {
-                    lane,
-                    order: order.map(participant).collect(),
-                }
             }
         })
     }

@@ -185,6 +185,7 @@ impl Session {
         let ((_, row), laps) = self.driving(lane)?;
         let on = match &self.heat {
             Some(Heat::Meeting { .. }) => self.team_entry(lane),
+            Some(Heat::Qualifying { qualifiers, .. }) => qualifiers.entry_of_row(row).cloned(),
             _ => run.lanes.get(row).cloned(),
         };
         Some(OnLane {
@@ -230,10 +231,14 @@ impl Session {
             Heat::Practice { practice, .. } => {
                 practice.standings().iter().position(|s| s.lane == lane)
             }
-            Heat::Qualifying { qualifying, .. } => qualifying
+            Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            } => qualifying
                 .standings()
                 .iter()
-                .position(|s| s.participant.0 as usize + 1 == entry),
+                .position(|s| qualifiers.row(s.participant) + 1 == entry),
             Heat::Race { race, .. } => race.standings().iter().position(|s| s.lane == lane),
             Heat::Meeting { meeting, .. } => {
                 let heat = heat?;

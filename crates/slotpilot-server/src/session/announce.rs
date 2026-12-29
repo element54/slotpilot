@@ -125,15 +125,17 @@ impl Session {
     pub(super) fn moment(&self, at: Timestamp) -> Moment {
         let snapshot = self.snapshot_at(at);
         let lanes = snapshot.track.lanes.len();
-        let mut row_laps = vec![0; lanes];
-        let mut fuel = vec![None; lanes];
-        let mut penalties = vec![0; lanes];
+        // A qualifying, whose rows may be more than the lanes, has neither
+        // fuel nor time penalties.
+        let rows = snapshot.standings.iter().map(|standing| standing.lane + 1);
+        let rows = rows.max().unwrap_or(0).max(lanes);
+        let mut row_laps = vec![0; rows];
+        let mut fuel = vec![None; rows];
+        let mut penalties = vec![0; rows];
         for standing in &snapshot.standings {
-            if standing.lane < lanes {
-                row_laps[standing.lane] = standing.laps;
-                fuel[standing.lane] = standing.fuel.map(|f| f.percent);
-                penalties[standing.lane] = standing.penalty_ms;
-            }
+            row_laps[standing.lane] = standing.laps;
+            fuel[standing.lane] = standing.fuel.map(|f| f.percent);
+            penalties[standing.lane] = standing.penalty_ms;
         }
         let laps = (0..lanes)
             .map(|lane| {
@@ -153,20 +155,6 @@ impl Session {
             pending: false,
             by: self.giver(),
         }
-    }
-
-    /// The standings row of whoever drives on track lane `lane`, or drove
-    /// there last while nobody does: the lane, in qualifying the
-    /// participant.
-    fn row_logged(&self, lane: usize) -> Option<usize> {
-        let Some(Heat::Qualifying { qualifying, .. }) = &self.heat else {
-            return Some(lane);
-        };
-        qualifying
-            .seats(qualifying.latest_run()?)
-            .iter()
-            .find(|seat| seat.lane == lane)
-            .map(|seat| seat.participant.0 as usize)
     }
 
     /// [`Self::moment`], on the race clock of heat `heat` if given, which

@@ -177,10 +177,14 @@ impl Session {
         match self.heat.as_ref()? {
             Heat::Practice { practice, .. } => Some(((None, lane), practice.laps(lane).len())),
             Heat::Race { race, .. } => Some(((None, lane), race.raw_laps(lane).len())),
-            Heat::Qualifying { qualifying, .. } => {
+            Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            } => {
                 let participant = qualifying.participant_on(lane)?;
                 Some((
-                    (None, participant.0 as usize),
+                    (None, qualifiers.row(participant)),
                     qualifying.raw_laps(participant).len(),
                 ))
             }
@@ -269,12 +273,8 @@ impl Session {
                     // Named as other race events: in qualifying by the
                     // lane whose driver it is.
                     if self.timing.beats_best_speed(driver.0, mm_per_s) {
-                        let scale = self
-                            .snapshot_at(moment.at)
-                            .track
-                            .lanes
-                            .get(driver.1)
-                            .and_then(|lane| lane.scale);
+                        let car = self.entry_of_row(driver.1).and_then(|entry| entry.car);
+                        let scale = self.profile().scale.or(car.and_then(|car| car.scale));
                         self.say(
                             AnnouncementDto::TopSpeed {
                                 lane: driver.1,

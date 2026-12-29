@@ -78,7 +78,17 @@ A race or mini race ends once every lane with a driver has finished or is disqua
   - `Race::let_lanes_left_out_lead` keeps the earlier rule, placed by its laps, for a run begun before rules version 6.
 - With no driver on any lane every lane counts (`Race::left_out`).
 
-Qualifying likewise: only the lanes with a driver qualify, at once or one after another (`Session::qualifying_format`), every lane if none has a driver.
+Qualifying likewise: only the lanes with a driver qualify, at once or one after another, every lane if none has a driver.
+
+### Who qualifies
+
+A qualifying has three numbers that must not be taken for each other:
+
+- the **participant** (`ParticipantId`), as the core's `Qualifying` numbers them. `Qualifying::seats` says who drives on which track lane in a run, `latest_run` and `current_run` which run that is;
+- their **standings row**, the `lane` of the standings, penalties, corrections and race events in the protocol and of the journal, and the key of measured times, pit stops and reactions. It is the lane whose driver they are;
+- the **track lane** they drive on in a run.
+
+`Heat::Qualifying` keeps a `Qualifiers` (`qualifiers.rs`) beside the core's `Qualifying`: who each participant is (the lane's entry when the qualifying began) and their row. `Session::plan_qualifying` makes both. Only what asks the core sees participants; everything else in the session takes rows, and gets the row of a track lane from `row_of_lane` (who drives there now or next), `row_logged` (who drove there last) or `row_named` (for race events, in setup too), all in `session/qualifying.rs`.
 
 ### Race events
 

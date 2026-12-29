@@ -23,10 +23,10 @@ use slotpilot_core::{
     MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS, Meeting, MeetingFormat, MeetingPass,
     MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId,
     PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking,
-    Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingFormat, QualifyingLength,
-    QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection,
-    RaceRules, RaceState, RainRules, Ranking, Rejection, Round, Seat, Standing, StartMode,
-    StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
+    Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingLength, QualifyingPass,
+    QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceRules,
+    RaceState, RainRules, Ranking, Rejection, Round, Seat, Standing, StartMode, StopAndGoDue,
+    Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::lap_log::{DriveState, LapNotes};
 use slotpilot_store::{
@@ -62,6 +62,7 @@ use crate::journal::{
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
+use crate::qualifiers::Qualifiers;
 use crate::reaction_times::{Reaction, ReactionTimes};
 use crate::results::{self, RunInfo};
 use crate::run_log::{Moment, RunLog};
@@ -81,6 +82,7 @@ mod metre_laps;
 mod penalties;
 mod pits;
 mod power;
+mod qualifying;
 mod ready;
 mod recovery;
 mod result;
@@ -228,8 +230,10 @@ enum Heat {
         practice: Practice,
         announcer: PracticeAnnouncer,
     },
+    /// A qualifying, with who its participants are.
     Qualifying {
-        qualifying: Qualifying,
+        qualifying: Box<Qualifying>,
+        qualifiers: Qualifiers,
         announcer: QualifyingAnnouncer,
     },
     Race {
@@ -282,6 +286,15 @@ impl Heat {
             Heat::Race { race, .. } => Some(race),
             Heat::Meeting { meeting, .. } => meeting.heat_race(),
             Heat::Practice { .. } | Heat::Qualifying { .. } => None,
+        }
+    }
+
+    /// Who the participants of a qualifying are; `None` in any other run,
+    /// whose standings rows are the track lanes.
+    fn qualifiers(&self) -> Option<&Qualifiers> {
+        match self {
+            Heat::Qualifying { qualifiers, .. } => Some(qualifiers),
+            _ => None,
         }
     }
 
@@ -350,8 +363,6 @@ pub struct Session {
     early_lanes: Vec<usize>,
     /// The series and round the results saved go to.
     series_choice: Option<SeriesChoice>,
-    /// Who drove on each lane when the qualifying under way began.
-    qualifying_drivers: Vec<Option<i64>>,
     /// Race events not yet sent to the browsers.
     announcements: Vec<AnnouncementDto>,
     /// The race events of the run under way, for the analysis.
@@ -522,7 +533,8 @@ struct PenaltyMeta {
 /// A penalty of the run, as the session finds it.
 struct PenaltyView {
     heat: Option<usize>,
-    /// The standings row: the lane, in qualifying the participant.
+    /// The standings row: the lane, in qualifying the participant's
+    /// ([`Qualifiers::row`]).
     row: usize,
     /// The track lane of the driver.
     lane: usize,
@@ -532,7 +544,8 @@ struct PenaltyView {
 /// A correction of the run, as the session finds it.
 struct CorrectionView {
     heat: Option<usize>,
-    /// The standings row: the lane, in qualifying the participant.
+    /// The standings row: the lane, in qualifying the participant's
+    /// ([`Qualifiers::row`]).
     row: usize,
     /// The track lane of the driver.
     lane: usize,
@@ -761,7 +774,6 @@ impl Session {
             greens_given: Vec::new(),
             early_lanes: Vec::new(),
             series_choice: None,
-            qualifying_drivers: Vec::new(),
             announcements: Vec::new(),
             log: RunLog::default(),
             timing: LapTiming::default(),

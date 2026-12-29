@@ -52,23 +52,20 @@ impl Session {
                     record: *record,
                 })
                 .collect(),
-            Some(Heat::Qualifying { qualifying, .. }) => {
-                let lanes: HashMap<ParticipantId, usize> = qualifying
-                    .standings()
-                    .iter()
-                    .map(|s| (s.participant, s.lane))
-                    .collect();
-                qualifying
-                    .penalties()
-                    .into_iter()
-                    .map(|(participant, record)| PenaltyView {
-                        heat: None,
-                        row: participant.0 as usize,
-                        lane: lanes.get(&participant).copied().unwrap_or_default(),
-                        record,
-                    })
-                    .collect()
-            }
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => qualifying
+                .penalties()
+                .into_iter()
+                .map(|(participant, record)| PenaltyView {
+                    heat: None,
+                    row: qualifiers.row(participant),
+                    lane: qualifying.lane_of(participant).unwrap_or_default(),
+                    record,
+                })
+                .collect(),
             Some(Heat::Meeting { meeting, .. }) => (0..meeting.heats().len())
                 .flat_map(|heat| {
                     meeting
@@ -140,10 +137,16 @@ impl Session {
         let driving = self.heat_under_way();
         let (heat, id) = match &mut self.heat {
             Some(Heat::Race { race, .. }) => (None, race.penalize(row, penalty, at)),
-            Some(Heat::Qualifying { qualifying, .. }) => (
-                None,
-                qualifying.penalize(ParticipantId(row as u32), penalty, at),
-            ),
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => {
+                let participant = qualifiers
+                    .participant(row)
+                    .ok_or(SessionError::NotAllowed)?;
+                (None, qualifying.penalize(participant, penalty, at))
+            }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat
                     .or_else(|| latest_heat(meeting))
@@ -256,23 +259,20 @@ impl Session {
                     record: *record,
                 })
                 .collect(),
-            Some(Heat::Qualifying { qualifying, .. }) => {
-                let lanes: HashMap<ParticipantId, usize> = qualifying
-                    .standings()
-                    .iter()
-                    .map(|s| (s.participant, s.lane))
-                    .collect();
-                qualifying
-                    .corrections()
-                    .into_iter()
-                    .map(|(participant, record)| CorrectionView {
-                        heat: None,
-                        row: participant.0 as usize,
-                        lane: lanes.get(&participant).copied().unwrap_or_default(),
-                        record,
-                    })
-                    .collect()
-            }
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => qualifying
+                .corrections()
+                .into_iter()
+                .map(|(participant, record)| CorrectionView {
+                    heat: None,
+                    row: qualifiers.row(participant),
+                    lane: qualifying.lane_of(participant).unwrap_or_default(),
+                    record,
+                })
+                .collect(),
             Some(Heat::Meeting { meeting, .. }) => (0..meeting.heats().len())
                 .flat_map(|heat| {
                     meeting
@@ -323,10 +323,16 @@ impl Session {
         let driving = self.heat_under_way();
         let (heat, id) = match &mut self.heat {
             Some(Heat::Race { race, .. }) => (None, race.correct(row, correction, at)),
-            Some(Heat::Qualifying { qualifying, .. }) => (
-                None,
-                qualifying.correct(ParticipantId(row as u32), correction, at),
-            ),
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => {
+                let participant = qualifiers
+                    .participant(row)
+                    .ok_or(SessionError::NotAllowed)?;
+                (None, qualifying.correct(participant, correction, at))
+            }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat
                     .or_else(|| latest_heat(meeting))
@@ -477,38 +483,5 @@ impl Session {
     /// though others do on theirs.
     fn is_left_out(&self, lane: usize) -> bool {
         matches!(&self.heat, Some(Heat::Race { race, .. }) if race.left_out(lane))
-    }
-
-    /// The standings row that race events name for whoever drives on track
-    /// lane `lane`, or will at the next start; the lane itself if nobody
-    /// does.
-    pub(super) fn row_named(&self, lane: usize) -> usize {
-        let row = match (&self.heat, self.kind) {
-            (None, SessionKind::Qualifying) => match self.qualifying_format() {
-                Ok(QualifyingFormat::OneAtATime { lane: on, order }) if on == lane => {
-                    order.first().map(|first| first.0 as usize)
-                }
-                _ => None,
-            },
-            _ => self.row_of_lane(lane),
-        };
-        row.unwrap_or(lane)
-    }
-
-    /// The standings row of whoever drives on track lane `lane` now: the
-    /// lane, in qualifying the participant of the run under way.
-    pub(super) fn row_of_lane(&self, lane: usize) -> Option<usize> {
-        match &self.heat {
-            Some(Heat::Race { .. } | Heat::Meeting { .. }) => Some(lane),
-            Some(Heat::Qualifying { qualifying, .. }) => {
-                let run = qualifying.run_participants();
-                qualifying
-                    .standings()
-                    .iter()
-                    .find(|s| s.lane == lane && run.contains(&s.participant))
-                    .map(|s| s.participant.0 as usize)
-            }
-            _ => None,
-        }
     }
 }

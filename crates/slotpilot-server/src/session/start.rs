@@ -312,13 +312,7 @@ impl Session {
         let state = self.snapshot().state;
         match (command, &self.heat) {
             (Command::Start, None) => match self.kind {
-                SessionKind::Qualifying => Qualifying::new(
-                    self.track.settings(),
-                    self.profile().qualifying_rules(),
-                    self.qualifying_format()?,
-                )
-                .map(drop)
-                .map_err(|_| SessionError::UnknownLane),
+                SessionKind::Qualifying => self.plan_qualifying().map(drop),
                 SessionKind::Race if self.profile().meeting.is_some() => {
                     match self.start_order().len() {
                         0 => Err(SessionError::NoEntrants),

@@ -52,13 +52,17 @@ impl Session {
                     })
                     .collect(),
             ),
-            Some(Heat::Qualifying { qualifying, .. }) => (
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => (
                 saturating_millis(qualifying.run_elapsed(now)),
                 qualifying
                     .standings()
                     .iter()
                     .map(|s| {
-                        let lane = s.participant.0 as usize;
+                        let row = qualifiers.row(s.participant);
                         let standing = StandingDto {
                             laps: s.laps,
                             last_lap_ms: s.last_lap.map(saturating_millis),
@@ -66,7 +70,7 @@ impl Session {
                             finished: s.finished,
                             laps_deducted: s.struck_laps,
                             disqualified: s.disqualified,
-                            ..empty_standing(lane)
+                            ..empty_standing(row)
                         };
                         let standing =
                             with_laps(standing, &qualifying.lap_times(s.participant), &[]);
@@ -78,7 +82,7 @@ impl Session {
                         let on = (0..self.track.lanes.len())
                             .find(|&on| qualifying.participant_on(on) == Some(s.participant));
                         let running = (now, state == RaceStatus::Running);
-                        with_ghost(standing, &self.timing, (None, lane), &raw, on, running)
+                        with_ghost(standing, &self.timing, (None, row), &raw, on, running)
                     })
                     .collect(),
             ),
@@ -202,10 +206,14 @@ impl Session {
                     QualifyingStyle::OneAtATime { lane } => Some(lane),
                 },
                 run: match &self.heat {
-                    Some(Heat::Qualifying { qualifying, .. }) => qualifying
+                    Some(Heat::Qualifying {
+                        qualifying,
+                        qualifiers,
+                        ..
+                    }) => qualifying
                         .run_participants()
-                        .iter()
-                        .map(|p| p.0 as usize)
+                        .into_iter()
+                        .map(|participant| qualifiers.row(participant))
                         .collect(),
                     _ => Vec::new(),
                 },
@@ -346,16 +354,24 @@ impl Session {
         let mut record = run.record.clone();
         let (ranking, result) = match heat {
             Heat::Practice { .. } => return None,
-            Heat::Qualifying { qualifying, .. } => (
-                PodiumRanking::Qualifying,
-                results::qualifying_result(
-                    &run.info,
-                    qualifying,
-                    &run.lanes,
-                    run.length?,
-                    self.measurements(),
-                ),
-            ),
+            Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            } => {
+                drivers.extend(qualifiers.entries().filter_map(|e| e.driver.clone()));
+                cars.extend(qualifiers.entries().filter_map(|e| e.car.clone()));
+                (
+                    PodiumRanking::Qualifying,
+                    results::qualifying_result(
+                        &run.info,
+                        qualifying,
+                        qualifiers,
+                        run.length?,
+                        self.measurements(),
+                    ),
+                )
+            }
             Heat::Race { race, .. } => (
                 PodiumRanking::Race,
                 results::race_result(&run.info, race, &run.lanes, self.measurements()),

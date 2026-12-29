@@ -274,3 +274,81 @@ fn the_replay_shows_the_runs_one_after_the_other() {
         "{runs:?}"
     );
 }
+
+/// The journal names the rows: a qualifying continued from it has the same
+/// participants with the same penalties and corrections.
+#[test]
+fn a_recovered_qualifying_has_the_same_participants_again() {
+    let mut before = on_a_lane_of_nobody();
+    let mut journal = Vec::new();
+    before.command_at(0, Command::Start).unwrap();
+    for at in [4_000, 8_000, 12_000] {
+        before.pass(2, at);
+    }
+    before.command_at(20_000, Command::Start).unwrap();
+    before.pass(2, 23_000);
+    give(&mut before, 24_000, 1, PenaltyDto::Laps { laps: 1 });
+    correct(
+        &mut before,
+        25_000,
+        3,
+        CorrectionDto::AdjustLaps { laps: 1 },
+    );
+    journal_of(&mut before, &mut journal);
+    assert_eq!(rows(&before), [(3, 2), (1, 3)]);
+
+    let mut after = on_a_lane_of_nobody();
+    after.session.offer_recovery(journal, Some(25_000));
+    after.session.recover().unwrap();
+    assert_eq!(rows(&after), rows(&before));
+    let (was, is) = (before.session.snapshot(), after.session.snapshot());
+    assert_eq!(is.qualifying.run, [3]);
+    assert_eq!(is.penalties, was.penalties);
+    assert_eq!(is.corrections, was.corrections);
+    let entries = |setup: &mut Setup| {
+        setup.command_at(30_000, Command::End).unwrap();
+        results(setup).0.remove(0).entries
+    };
+    let expected = entries(&mut before);
+    assert_eq!(entries(&mut after), expected);
+}
+
+#[test]
+fn a_top_speed_is_to_the_scale_of_the_car_that_drove_it() {
+    let mut profile = race_profile("r", RaceMode::Laps(10));
+    profile.qualifying = QualifyingSettings {
+        length: QualifyingLength::Laps(1),
+        style: QualifyingStyle::OneAtATime { lane: 0 },
+    };
+    let mut setup = Setup::with(vec![timed_track()], vec![profile]);
+    let with_car = |lane: usize, scale| LaneEntry {
+        car: Some(CarRef {
+            id: lane as i64 + 1,
+            name: format!("Car {lane}"),
+            scale: Some(scale),
+            photo: None,
+        }),
+        ..driver(lane)
+    };
+    setup
+        .session
+        .set_lane_entries(vec![with_car(0, 24), with_car(1, 32)]);
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    setup.command_at(0, Command::Start).unwrap();
+    setup.trap(0, 125, 2_000);
+    setup.pass(0, 4_000);
+    setup.pass(0, 8_000);
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.session.take_announcements();
+    setup.trap(0, 100, 12_000);
+    assert!(
+        setup
+            .session
+            .take_announcements()
+            .contains(&AnnouncementDto::TopSpeed {
+                lane: 1,
+                speed_mm_s: 5_000,
+                scale: Some(32),
+            })
+    );
+}

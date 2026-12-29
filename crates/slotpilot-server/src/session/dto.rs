@@ -375,12 +375,13 @@ pub(super) fn mode(mode: RaceMode) -> Mode {
     }
 }
 
-/// The event for the browsers; `lane` turns the race's lanes into track
-/// lanes.
-/// A qualifying's event for the browsers. Participants are named by the
-/// lane whose driver they are, as in the qualifying standings.
-pub(super) fn qualifying_announcement_dto(event: QualifyingAnnouncement) -> AnnouncementDto {
-    let lane = |participant: ParticipantId| participant.0 as usize;
+/// A qualifying's event for the browsers. Participants are named by their
+/// row of the qualifying standings.
+pub(super) fn qualifying_announcement_dto(
+    event: QualifyingAnnouncement,
+    qualifiers: &Qualifiers,
+) -> AnnouncementDto {
+    let lane = |participant| qualifiers.row(participant);
     match event {
         QualifyingAnnouncement::Started => AnnouncementDto::RaceStarted,
         QualifyingAnnouncement::Restarted => AnnouncementDto::RaceRestarted,
@@ -404,7 +405,8 @@ pub(super) fn qualifying_announcement_dto(event: QualifyingAnnouncement) -> Anno
     }
 }
 
-/// `None` for an event the browsers are not told of.
+/// The event for the browsers; `lane` turns the race's lanes into track
+/// lanes. `None` for an event the browsers are not told of.
 pub(super) fn announcement_dto(
     event: Announcement,
     lane: &dyn Fn(usize) -> usize,
