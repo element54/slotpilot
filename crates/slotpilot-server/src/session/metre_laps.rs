@@ -20,6 +20,21 @@ impl Session {
         self.enter_metre_laps_at(marks, now)
     }
 
+    /// Whether the time of the heat under way ran out and it is over by
+    /// itself once the cars have rolled out: nobody in it owes a metre lap.
+    /// Until then the clock has to go on.
+    pub fn rolling_out(&self) -> bool {
+        let Some(Heat::Meeting { meeting, .. }) = &self.heat else {
+            return false;
+        };
+        let owed = |heat: usize| {
+            let seats = &meeting.heats()[heat].seats;
+            (seats.iter()).any(|seat| meeting.owes_metre_lap(heat, seat.lane))
+        };
+        meeting.state() == MeetingState::TimeUp
+            && meeting.current_heat().is_some_and(|heat| !owed(heat))
+    }
+
     /// Whether the track has `marks`, one per track lane: more than it has
     /// lanes are invalid, and a mark it does not have is refused, as far as
     /// its profile says how many a lap has ([`SessionError::MarkTooLarge`]).

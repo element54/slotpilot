@@ -88,6 +88,36 @@ fn race_control_chooses_the_drivers_of_a_race_in_heats() {
 }
 
 #[test]
+fn a_heat_that_is_nobodys_last_ends_live_once_the_cars_rolled_out() {
+    let (app, _events, folder) = app();
+    choose_heats(&app, &folder);
+    let mut race = app.session().race_profile().clone();
+    race.rules.mode = slotpilot_core::RaceMode::Time(std::time::Duration::from_secs(1));
+    race.rules.time_end = slotpilot_core::TimeEnd::MetreLap;
+    fs::write(folder.path().join("races/heats.json"), race.to_json()).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    // Everyone drives on every lane, so the first heat is nobody's last.
+    let entrants: Vec<_> = ["Anna", "Bert", "Carl"]
+        .map(|name| json!({"driver": add_driver(&app, name)}))
+        .into();
+    let set = json!({"type": "set_entrants", "entrants": entrants});
+    assert_eq!(app.handle(&set.to_string(), STAFF), Ok(()));
+    assert_eq!(app.handle(r#"{"type":"start"}"#, STAFF), Ok(()));
+    // As the service does: a tick now and then for as long as it is live.
+    let mut states = Vec::new();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while app.is_live() && std::time::Instant::now() < end {
+        app.tick();
+        let state = snapshot(&app)["state"].as_str().unwrap().to_owned();
+        if states.last() != Some(&state) {
+            states.push(state);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert_eq!(states, ["running", "metre_laps", "between_runs"]);
+}
+
+#[test]
 fn a_race_in_heats_without_drivers_is_refused() {
     let (app, _events, folder) = app();
     choose_heats(&app, &folder);

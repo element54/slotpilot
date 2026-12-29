@@ -1190,3 +1190,19 @@ fn a_team_goes_on_where_its_car_stopped() {
     setup.session.end_with_metre_laps(&[marks(1, 48)]).unwrap();
     assert_eq!(overall(&setup), [(1, 2, Some(48)), (2, 2, Some(0))]);
 }
+
+#[test]
+fn only_a_heat_that_is_nobodys_last_rolls_out_by_itself() {
+    let mut setup = metre_heats();
+    assert!(!setup.session.rolling_out());
+    to_time_up(&mut setup);
+    assert!(setup.session.rolling_out());
+    tick_at(&mut setup, 13_001);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+    assert!(!setup.session.rolling_out());
+    // The last heat waits for race control.
+    setup.command_at(20_000, Command::Start).unwrap();
+    tick_at(&mut setup, 30_001);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::MetreLaps);
+    assert!(!setup.session.rolling_out());
+}

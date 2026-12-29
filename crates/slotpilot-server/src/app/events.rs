@@ -11,10 +11,12 @@ impl App {
     }
 
     /// Whether a race is running or paused, so its clock should be shown
-    /// live, or the start lights count down.
+    /// live, or the start lights count down, or a heat ends by itself once
+    /// its cars have rolled out.
     pub fn is_live(&self) -> bool {
         let session = self.session();
         session.counting_down()
+            || session.rolling_out()
             || matches!(
                 session.snapshot().state,
                 RaceStatus::Running | RaceStatus::Paused
