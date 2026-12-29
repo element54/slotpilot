@@ -46,7 +46,10 @@ use crate::session::Command;
 ///   driver's last heat counts, and a heat in which nobody owes one ends
 ///   by itself; before, every heat began at the line and waited for its
 ///   metre laps, which were added up.
-pub const RULES_VERSION: u32 = 10;
+/// - 11: rain at random is drawn by average times, a length for each phase;
+///   before, on a grid of the race clock with a chance of rain at each
+///   slot.
+pub const RULES_VERSION: u32 = 11;
 
 /// The oldest `RULES_VERSION` whose runs are continued, that of 0.1.0: the
 /// journal of an older version is cleared instead.

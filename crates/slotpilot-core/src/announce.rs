@@ -1476,6 +1476,7 @@ mod tests {
         });
         rules.rain = Some(crate::weather::RainRules {
             random: None,
+            grid: None,
             warning: ms(10_000),
             seed: 0,
         });
@@ -1529,6 +1530,7 @@ mod tests {
         rules.tires = Some(crate::tires::TireRules::without_wear(ms(5_000), ms(1_000)));
         rules.rain = Some(crate::weather::RainRules {
             random: None,
+            grid: None,
             warning: ms(10_000),
             seed: 0,
         });

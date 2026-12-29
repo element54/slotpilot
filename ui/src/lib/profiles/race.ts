@@ -223,11 +223,12 @@ export interface RaceForm {
   rain: boolean;
   /** Rain at random besides race control's calls. */
   rainRandom: boolean;
-  rainEveryMin: NumberField;
-  /** Percent chance of rain at each draw. */
-  rainChance: NumberField;
+  /** How long it stays dry and how long it rains, on average and at
+   * least. */
+  rainAverageDryMin: NumberField;
+  rainShortestDryMin: NumberField;
+  rainAverageMin: NumberField;
   rainShortestMin: NumberField;
-  rainLongestMin: NumberField;
   rainWarningS: NumberField;
   /** Start lights in use. */
   startLights: boolean;
@@ -497,10 +498,10 @@ export function newRaceForm(): RaceForm {
     styleSlowPercent: STYLE_DEFAULTS.slow_percent,
     rain: false,
     rainRandom: true,
-    rainEveryMin: 5,
-    rainChance: 20,
-    rainShortestMin: 2,
-    rainLongestMin: 5,
+    rainAverageDryMin: 20,
+    rainShortestDryMin: 1,
+    rainAverageMin: 3,
+    rainShortestMin: 1,
     rainWarningS: 30,
     startLights: true,
     lightsRace: 'f1',

@@ -12487,16 +12487,28 @@ export interface components {
       };
       /** @description Optional: rain in races and practice (not qualifying and mini races), for the whole track; every run and every heat starts dry. Race control may call rain or dry weather at any time; random drawn phases come on top. Each change is announced warning_s before. With rain every car has slicks or rain tires, also without tire wear (tires): it starts on slicks and changes them as tires says, to the type for the weather, and laps on the wrong tires for the weather cost a penalty. Missing or null: no rain. */
       rain?: null | {
-        /** @description Rain drawn at random: every every_s on the race clock, while it is dry, rain comes with chance percent, after the warning, for shortest_s to longest_s. null: only when race control calls it. Default: every 300 s, 20 %, 120 to 300 s. */
-        random?: null | {
-          chance?: number;
-          every_s?: number;
-          longest_s?: number;
-          shortest_s?: number;
-        };
+        /** @description Rain drawn at random by average times. How long each phase lasts, dry or wet, is drawn as it begins: its shortest time plus a random rest that makes the average, as if every second had the same small chance to turn the weather. No phase is shorter than warning_s, and at the start of a run shortest_dry_s does not apply. null: only when race control calls it. Default: dry for 1500 s and rain for 210 s on average, rain for at least 120 s, dry for at least 60 s; a missing time gives way to those given. Files up to 0.3.0 have every_s, chance, shortest_s and longest_s instead, which are still read, as the averages that come closest, but no longer written. */
+        random?:
+          | null
+          | {
+              /** @description How long it stays dry on average, from the end of rain or the start of the run until it rains. Not below shortest_dry_s and warning_s. */
+              average_dry_s?: number;
+              /** @description How long it rains on average. Not below shortest_rain_s and warning_s. */
+              average_rain_s?: number;
+              /** @description How long it stays dry at least after rain. */
+              shortest_dry_s?: number;
+              /** @description How long it rains at least. */
+              shortest_rain_s?: number;
+            }
+          | {
+              chance?: number;
+              every_s?: number;
+              longest_s?: number;
+              shortest_s?: number;
+            };
         /** @description How long a car must stand at its refuel point to get new tires, with and without tire wear. Missing: tires.change_s, else 5. */
         tire_change_s?: number;
-        /** @description How long before rain begins or ends it is announced. Default: 30. */
+        /** @description How long before rain begins or ends it is announced; 0: not at all. Default: 30. */
         warning_s?: number;
         /** @description Added to the driver's total time for every lap on the wrong tires for the weather: slicks in the rain, rain tires on a dry track. Missing: tires.wrong_type_penalty_s, else 1. */
         wrong_type_penalty_s?: number;

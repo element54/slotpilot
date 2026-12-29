@@ -3783,6 +3783,7 @@ mod tests {
         });
         rules.race.rain = Some(crate::weather::RainRules {
             random: None,
+            grid: None,
             warning: ms(0),
             seed: 3,
         });

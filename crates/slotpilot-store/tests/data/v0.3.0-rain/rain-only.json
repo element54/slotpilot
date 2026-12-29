@@ -1,0 +1,35 @@
+{
+  "format": "slotpilot.race",
+  "version": 1,
+  "name": "Rain only",
+  "mode": {
+    "kind": "time",
+    "duration_s": 600.0
+  },
+  "finish": "each_driver",
+  "pause": {
+    "running_lap": "continue",
+    "race_clock": "runs"
+  },
+  "practice": {
+    "ranking": "best_lap"
+  },
+  "qualifying": {
+    "length": {
+      "kind": "time",
+      "duration_s": 120.0
+    },
+    "format": "simultaneous"
+  },
+  "rain": {
+    "random": {
+      "every_s": 240.0,
+      "chance": 30.0,
+      "shortest_s": 60.0,
+      "longest_s": 180.0
+    },
+    "warning_s": 20.0,
+    "tire_change_s": 5.0,
+    "wrong_type_penalty_s": 1.0
+  }
+}

@@ -18,6 +18,10 @@
 //! `tests/data/v0.2.0-rain/` holds race profiles with rain as 0.2.0 wrote
 //! them: the change time and the penalty for the wrong tires in the tires
 //! section, and rain without tires, which had no tires then.
+//!
+//! `tests/data/v0.3.0-rain/` holds race profiles with rain as 0.3.0 wrote
+//! them: both in the rain section, and rain at random still on a grid of
+//! the race clock, as in 0.2.0.
 
 use std::fs;
 use std::path::Path;
@@ -40,6 +44,7 @@ const SCHEMA_OF_0_2_0: &str = include_str!("data/v0.2.0/schema.sql");
 const BEFORE_START_MODES: &str =
     concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/before-start-modes");
 const RAIN_OF_0_2_0: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.2.0-rain");
+const RAIN_OF_0_3_0: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/v0.3.0-rain");
 const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.schema.json");
 const TRACK_SCHEMA: &str = include_str!("../../../schemas/slotpilot.track.v2.schema.json");
 const RACE_SCHEMA: &str = include_str!("../../../schemas/slotpilot.race.v1.schema.json");
@@ -244,6 +249,51 @@ fn rain_profiles_of_0_2_0_keep_their_tires() {
     assert!(validator(RACE_SCHEMA).is_valid(&again));
     assert_eq!(again.get("tires"), None);
     assert_eq!(RaceProfile::from_json("rain", &written), Ok(profile));
+}
+
+#[test]
+fn rain_at_random_of_0_2_0_and_0_3_0_is_read_by_average_times() {
+    let before = [1_500.0, 210.0, 120.0, 60.0];
+    for (folder, name, warning_s, averages) in [
+        (RAIN_OF_0_2_0, "rain-and-tires.json", 30.0, before),
+        (RAIN_OF_0_2_0, "rain-only.json", 30.0, before),
+        (RAIN_OF_0_3_0, "rain-and-tires.json", 30.0, before),
+        (
+            RAIN_OF_0_3_0,
+            "rain-only.json",
+            20.0,
+            [800.0, 120.0, 60.0, 60.0],
+        ),
+    ] {
+        let text = fs::read_to_string(Path::new(folder).join(name)).unwrap();
+        let file: Value = serde_json::from_str(&text).unwrap();
+        assert!(validator(RACE_SCHEMA).is_valid(&file), "{folder} {name}");
+        let profile = RaceProfile::from_json("rain", &text).unwrap();
+        // Written again, only the average times are there; the rest of the
+        // rain and the tires stay.
+        let written = profile.to_json();
+        let again: Value = serde_json::from_str(&written).unwrap();
+        assert!(validator(RACE_SCHEMA).is_valid(&again));
+        let [dry, rain, shortest_rain, shortest_dry] = averages;
+        assert_eq!(
+            again["rain"]["random"],
+            json!({
+                "average_dry_s": dry,
+                "average_rain_s": rain,
+                "shortest_rain_s": shortest_rain,
+                "shortest_dry_s": shortest_dry
+            }),
+            "{folder} {name}"
+        );
+        assert_eq!(again["rain"]["warning_s"], warning_s);
+        if folder == RAIN_OF_0_3_0 {
+            assert_eq!(again["tires"], file["tires"]);
+            for kept in ["tire_change_s", "wrong_type_penalty_s"] {
+                assert_eq!(again["rain"][kept], file["rain"][kept]);
+            }
+        }
+        assert_eq!(RaceProfile::from_json("rain", &written), Ok(profile));
+    }
 }
 
 #[test]

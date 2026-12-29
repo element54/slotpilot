@@ -114,15 +114,25 @@ Rain is off unless the race profile switches it on in its **Rain** tab (**Races 
 
 | Setting | What it does | Default |
 |---|---|---|
-| **Warning before rain begins or ends (s)** | How long before a change of weather it is announced. | 30 |
+| **Warning before rain begins or ends (s)** | How long before a change of weather it is announced. With 0 it is not announced: the weather changes at once. | 30 |
 | **Rain also at random** | Rain also comes by itself, not only when race control calls it. | on |
-| **Draw every (min)** | How often SlotPilot draws whether rain comes. | 5 |
-| **Chance of rain (%)** | The chance of rain at each draw. | 20 |
-| **Shortest rain (min)**, **Longest rain (min)** | How long rain lasts. | 2, 5 |
+| **Average dry time (min)** | How long it stays dry on average, from the start or the end of a shower until it rains. | 20 |
+| **Shortest dry time (min)** | How long it stays dry at least after a shower. | 1 |
+| **Average length of a shower (min)** | How long it rains on average. | 3 |
+| **Shortest shower (min)** | How long it rains at least. | 1 |
 | **Change time (s)** | How long a car must stand at its refuel point for a change of tires, with and without tire wear. | 5 |
 | **Penalty per lap on the wrong tires (s)** | Laps on slicks in the rain or rain tires on a dry track, with and without tire wear. | 1 |
 
 The last two are under **Tires in the rain**. How fast rain tires wear on a dry track is set with tire wear, in the **Fuel, tires & pits** tab.
+
+### Rain at random
+
+Nobody can tell when it will rain: SlotPilot draws anew how long each dry time and each shower lasts. Many are shorter than the average, a few much longer, so a race may stay dry or have several showers.
+
+- At the start of a run or heat the shortest dry time does not count: it may rain as soon as the warning time is over.
+- No dry time and no shower is shorter than the warning, so you are always warned in time.
+- The averages must not be below the shortest times and the warning. An average as long as the shortest time makes every dry time or shower the same length.
+- Rain you call yourself lasts until you end it. After that it rains at random again.
 
 ### Tires in the rain
 

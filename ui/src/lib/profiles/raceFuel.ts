@@ -35,6 +35,18 @@ export const STYLE_DEFAULTS = { fast_factor: 1.5, slow_factor: 0.7, slow_percent
 export const MAX_STYLE_FACTOR = limits.style_factor;
 /** Rain for races and practice. */
 type RainFile = NonNullable<RaceFile['rain']>;
+/** What the times of rain at random may be, in seconds, as the race
+ * profile's schema states: the averages from `average`, the shortest times
+ * from 0, all up to `max`. */
+export const RAIN_TIMES = { average: 1, max: 86_400 } as const;
+/** The service's defaults of the times of rain at random, for a file that
+ * leaves them out; a new profile has others. */
+export const RAIN_DEFAULTS = {
+  average_dry_s: 1500,
+  average_rain_s: 210,
+  shortest_rain_s: 120,
+  shortest_dry_s: 60,
+} as const;
 
 /** The levels of a reminder field (fuel or tires): whole percents from 1
  * to 99, each once, separated by commas, semicolons or spaces (`%` signs
@@ -269,15 +281,18 @@ export function drivingStyleProblems(form: RaceForm): Problem[] {
 
 export function rainForm(file: RainFile | null | undefined, form: RaceForm): Partial<RaceForm> {
   if (!file) return { rain: false };
-  // A missing `random` means the defaults, `null` none.
-  const random = file.random === undefined ? {} : file.random;
+  // A missing `random` means the defaults, `null` none. The service gives
+  // average times only, also of a file it read with the fields of before.
+  const random = file.random === null ? null : { ...RAIN_DEFAULTS, ...file.random };
   return {
     rain: true,
     rainRandom: random !== null,
-    rainEveryMin: random?.every_s != null ? minutes(random.every_s) : form.rainEveryMin,
-    rainChance: random?.chance ?? form.rainChance,
-    rainShortestMin: random?.shortest_s != null ? minutes(random.shortest_s) : form.rainShortestMin,
-    rainLongestMin: random?.longest_s != null ? minutes(random.longest_s) : form.rainLongestMin,
+    ...(random && {
+      rainAverageDryMin: minutes(random.average_dry_s),
+      rainAverageMin: minutes(random.average_rain_s),
+      rainShortestMin: minutes(random.shortest_rain_s),
+      rainShortestDryMin: minutes(random.shortest_dry_s),
+    }),
     rainWarningS: file.warning_s ?? form.rainWarningS,
     // Missing in older files, which kept them in the tires section.
     ...(file.tire_change_s != null ? { tireChangeS: file.tire_change_s } : {}),
@@ -290,10 +305,10 @@ export function rainFile(form: RaceForm): RainFile | null {
   return {
     random: form.rainRandom
       ? {
-          every_s: seconds(form.rainEveryMin ?? 0),
-          chance: form.rainChance ?? 0,
-          shortest_s: seconds(form.rainShortestMin ?? 0),
-          longest_s: seconds(form.rainLongestMin ?? 0),
+          average_dry_s: seconds(form.rainAverageDryMin ?? 0),
+          average_rain_s: seconds(form.rainAverageMin ?? 0),
+          shortest_rain_s: seconds(form.rainShortestMin ?? 0),
+          shortest_dry_s: seconds(form.rainShortestDryMin ?? 0),
         }
       : null,
     warning_s: roundSeconds(form.rainWarningS ?? 0),
@@ -354,27 +369,43 @@ export function rainDryFactorShown(form: RaceForm): boolean {
   return form.tires && (form.rain || rainDryFactorProblems(form).length > 0);
 }
 
+/** What is wrong with the times of rain at random, each kind of mistake
+ * once: a time out of range, an average below the shortest time, an average
+ * below the warning, which comes in full before every change. */
+function randomRainProblems(form: RaceForm): Problem[] {
+  const time = (value: NumberField) =>
+    value !== null && Number.isFinite(value) ? seconds(value) : NaN;
+  const phases = [
+    [time(form.rainAverageDryMin), time(form.rainShortestDryMin)],
+    [time(form.rainAverageMin), time(form.rainShortestMin)],
+  ];
+  const within = (value: number, least: number) => value >= least && value <= RAIN_TIMES.max;
+  if (
+    !phases.every(
+      ([average, shortest]) => within(average, RAIN_TIMES.average) && within(shortest, 0),
+    )
+  ) {
+    return [
+      {
+        key: 'profiles.problem.rain_times',
+        params: { min: RAIN_TIMES.average, max: RAIN_TIMES.max / 3600 },
+      },
+    ];
+  }
+  const problems: Problem[] = [];
+  if (phases.some(([average, shortest]) => average < shortest)) {
+    problems.push({ key: 'profiles.problem.rain_below_shortest' });
+  }
+  if (phases.some(([average]) => average < (form.rainWarningS ?? 0))) {
+    problems.push({ key: 'profiles.problem.rain_below_warning' });
+  }
+  return problems;
+}
+
 export function rainProblems(form: RaceForm): Problem[] {
   if (!form.rain) return [];
   const problems: Problem[] = [];
-  if (form.rainRandom) {
-    const every = form.rainEveryMin;
-    if (every === null || !positiveSeconds(every * 60)) {
-      problems.push({ key: 'profiles.problem.rain_every' });
-    }
-    if (!percent(form.rainChance, true)) problems.push({ key: 'profiles.problem.rain_chance' });
-    const shortest = form.rainShortestMin;
-    const longest = form.rainLongestMin;
-    if (
-      shortest === null ||
-      longest === null ||
-      !positiveSeconds(shortest * 60) ||
-      !positiveSeconds(longest * 60) ||
-      longest < shortest
-    ) {
-      problems.push({ key: 'profiles.problem.rain_length' });
-    }
-  }
+  if (form.rainRandom) problems.push(...randomRainProblems(form));
   if (!zeroOrMoreSeconds(form.rainWarningS))
     problems.push({ key: 'profiles.problem.rain_warning' });
   // The tires in the rain, with and without tire wear.

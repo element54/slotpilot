@@ -180,7 +180,6 @@ describe('no text', () => {
     'profiles.problem.fuel_consumption': [100],
     'profiles.problem.fuel_low': [100],
     'profiles.problem.fuel_refuel': [100],
-    'profiles.problem.rain_chance': [100],
     'profiles.problem.style_slow_percent': [100],
     'profiles.problem.tire_wear': [100],
     'profiles.problem.tire_worn_level': [100],

@@ -7,10 +7,13 @@ import {
   raceFormFrom,
   raceProblems,
   type RaceFile,
+  type RaceForm,
 } from './race';
 import {
   fuelTireRows,
+  RAIN_DEFAULTS,
   RAIN_DRY_FACTOR,
+  RAIN_TIMES,
   rainDryFactorShown,
   remindersFromText,
   remindersText,
@@ -46,7 +49,12 @@ describe('tires and rain', () => {
           carry_between_heats: true,
         },
         rain: {
-          random: { every_s: 300, chance: 20, shortest_s: 120, longest_s: 300 },
+          random: {
+            average_dry_s: 1500,
+            average_rain_s: 210,
+            shortest_rain_s: 90.5,
+            shortest_dry_s: 0,
+          },
           warning_s: 30,
           tire_change_s: 5,
           wrong_type_penalty_s: 1,
@@ -91,26 +99,63 @@ describe('tires and rain', () => {
     const file = raceFileFrom(raceFormFrom({ ...raceFile, tires: {}, rain: {} }));
     expect(file.tires?.wear_per_lap).toBe(2);
     expect(file.tires?.worn).toEqual({ mode: 'rising_penalty', at_level_s: 0.2, at_zero_s: 1 });
-    expect(file.rain?.random).toEqual({
-      every_s: 300,
-      chance: 20,
-      shortest_s: 120,
-      longest_s: 300,
+    expect(file.rain?.random).toEqual(RAIN_DEFAULTS);
+  });
+
+  it('begin with rain at random every 20 minutes in a new profile', () => {
+    const form = newRaceForm();
+    form.rain = true;
+    expect(raceProblems({ ...form, name: 'Rain' })).toEqual([]);
+    expect(raceFileFrom(form).rain?.random).toEqual({
+      average_dry_s: 1200,
+      average_rain_s: 180,
+      shortest_rain_s: 60,
+      shortest_dry_s: 60,
     });
+    // Also when rain at random is switched on in a profile without.
+    const manual = raceFormFrom({ ...raceFile, rain: { random: null } });
+    expect(manual.rainRandom).toBe(false);
+    expect(manual.rainAverageDryMin).toBe(20);
+  });
+
+  it('take the times of rain the race schema states', () => {
+    const times = raceSchema.properties.rain.oneOf[1].properties!.random.oneOf[1].properties!;
+    expect(times.average_dry_s).toMatchObject({ minimum: RAIN_TIMES.average });
+    expect(times.average_rain_s).toMatchObject({ minimum: RAIN_TIMES.average });
+    for (const time of Object.values(times))
+      expect(time).toMatchObject({ maximum: RAIN_TIMES.max });
+  });
+
+  it('report times of rain that cannot be', () => {
+    const problems = (change: Partial<RaceForm>) =>
+      raceProblems({ ...raceFormFrom({ ...raceFile, rain: {} }), ...change }).map(({ key }) => key);
+    expect(problems({})).toEqual([]);
+    for (const change of [
+      { rainAverageDryMin: 0 },
+      { rainAverageMin: null },
+      { rainAverageDryMin: 1441 },
+      { rainShortestMin: -1 },
+      { rainShortestDryMin: null },
+    ]) {
+      expect(problems(change)).toEqual(['profiles.problem.rain_times']);
+    }
+    expect(problems({ rainShortestMin: 4 })).toEqual(['profiles.problem.rain_below_shortest']);
+    expect(problems({ rainShortestDryMin: 26 })).toEqual(['profiles.problem.rain_below_shortest']);
+    expect(problems({ rainWarningS: 211 })).toEqual(['profiles.problem.rain_below_warning']);
+    // As long as both is fine, and no shortest time at all.
+    expect(problems({ rainAverageMin: 2, rainWarningS: 120 })).toEqual([]);
+    expect(problems({ rainShortestMin: 0, rainShortestDryMin: 0 })).toEqual([]);
+    // They do not matter while it only rains when race control calls it.
+    expect(problems({ rainRandom: false, rainAverageMin: 0 })).toEqual([]);
   });
 
   it('report values out of range', () => {
     const form = raceFormFrom({ ...raceFile, tires: {}, rain: {} });
     form.tireWear = 0;
     form.tireRainDryFactor = 0.5;
-    form.rainShortestMin = 6;
     const keys = raceProblems(form).map((problem) => problem.key);
     expect(keys).toEqual(
-      expect.arrayContaining([
-        'profiles.problem.tire_wear',
-        'profiles.problem.tire_factor',
-        'profiles.problem.rain_length',
-      ]),
+      expect.arrayContaining(['profiles.problem.tire_wear', 'profiles.problem.tire_factor']),
     );
   });
 });

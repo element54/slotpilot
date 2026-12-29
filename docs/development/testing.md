@@ -130,7 +130,7 @@ The server's tests carry a small UI and a fake handbook of their own (`crates/sl
 `slotpilot-store` has integration tests in `crates/slotpilot-store/tests/`:
 
 - `schema.rs` keeps the JSON Schemas in `schemas/` and the profile and extension-manifest parsers in step: every sample is accepted by both or refused by both.
-- `installed.rs` reads profiles, an exported result and a database as SlotPilot 0.1.0, the oldest version that is updated, wrote them (`tests/data/v0.1.0/`), and older or newer files where a format changed (`tests/data/before-start-modes/`, `tests/data/v0.2.0-rain/`).
+- `installed.rs` reads profiles, an exported result and a database as SlotPilot 0.1.0, the oldest version that is updated, wrote them (`tests/data/v0.1.0/`), and older or newer files where a format changed (`tests/data/before-start-modes/`, `tests/data/v0.2.0-rain/`, `tests/data/v0.3.0-rain/`).
   - SlotPilot is already installed and gets updated, so a change to the database or a file format must migrate what is there; these tests prove it.
   - It also holds a new database to the schema of 0.1.0's database brought up to date and to that of a database of 0.2.0 brought up to date (`tests/data/v0.2.0/schema.sql`), compared entry by entry in `sqlite_master` with the SQL's white space left out.
 

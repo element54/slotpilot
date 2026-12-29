@@ -231,10 +231,19 @@ export const oldKindTracks = [
   })),
 }));
 
-/** The rain of a race profile without tire wear. */
+/** The rain of a race profile without tire wear, at random on a grid as
+ * versions up to 0.3.0 had it. */
 export const rainOnly = {
   warning_s: 20,
   random: { every_s: 240, chance: 30, shortest_s: 60, longest_s: 180 },
+};
+
+/** The average times this version reads `rainOnly` as. */
+export const rainOnlyAverages = {
+  average_dry_s: 800,
+  average_rain_s: 120,
+  shortest_rain_s: 60,
+  shortest_dry_s: 60,
 };
 
 /** The value at `path` of `item`; undefined where it leads nowhere. */
@@ -262,12 +271,13 @@ export function oldKindProblem(made: (typeof oldKindTracks)[number], after: unkn
 }
 
 /** What is wrong with the race profile `after` made with `rainOnly`: it
- * must have that rain and still no tire wear; null if nothing. */
+ * must have that rain, now by average times, and still no tire wear; null
+ * if nothing. */
 export function rainOnlyProblem(after: unknown): string | null {
   const rain = at(after, 'profile', 'rain');
   const lost = [
     ...(at(rain, 'warning_s') === rainOnly.warning_s ? [] : ['warning_s']),
-    ...Object.entries(rainOnly.random)
+    ...Object.entries(rainOnlyAverages)
       .filter(([key, value]) => at(rain, 'random', key) !== value)
       .map(([key]) => `random.${key}`),
   ];

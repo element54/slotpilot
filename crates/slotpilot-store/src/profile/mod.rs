@@ -59,6 +59,7 @@ pub use start_light::{
     Corner, LED_BRIGHTNESS, LampOutput, LedLight, LedShape, MAX_AMBERS, MAX_LEDS, MAX_RED_LIGHTS,
     MAX_START_LIGHTS, StartLight,
 };
+pub use tires::{MAX_RAIN_TIME_S, MIN_RAIN_AVERAGE_S, rain_grid_of};
 pub use track::{
     DEFAULT_START_BUTTON_HOLD, Grid, MAX_MARKS_PER_LAP, MAX_SENSOR_BOUNCE, MAX_START_BUTTON_HOLD,
     MIN_START_BUTTON_HOLD, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile,

@@ -116,6 +116,12 @@ impl Session {
                 // Raced without tires: rain alone was only weather.
                 profile.rules.tires = None;
             }
+            if *rules_version < 11
+                && let Some(rain) = &mut profile.rules.rain
+            {
+                // Its rain was drawn on the grid the file gives.
+                rain.grid = rain_grid_of(race);
+            }
             if profile.id != self.race_profile.id {
                 // Lengths set in setup for another profile, e.g. while the
                 // run was offered, are not this profile's: back in setup it

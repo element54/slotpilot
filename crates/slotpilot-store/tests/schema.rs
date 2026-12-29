@@ -1133,7 +1133,17 @@ fn schema_and_parser_agree_on_tires_and_rain() {
         rain(Value::Null),
         rain(json!({})),
         rain(json!({"random": null, "warning_s": 0})),
+        rain(json!({"random": {}})),
+        rain(json!({"random": {
+            "average_dry_s": 86_400,
+            "average_rain_s": 30,
+            "shortest_rain_s": 0,
+            "shortest_dry_s": 86_400
+        }})),
+        rain(json!({"random": {"average_dry_s": 600}, "warning_s": 0})),
+        // As written up to 0.3.0.
         rain(json!({"random": {"every_s": 60, "chance": 100, "shortest_s": 10, "longest_s": 20}})),
+        rain(json!({"random": {"chance": 0}})),
         rain(json!({"tire_change_s": 3, "wrong_type_penalty_s": 0})),
     ] {
         kind.agree(&valid, true);
@@ -1155,6 +1165,12 @@ fn schema_and_parser_agree_on_tires_and_rain() {
         rain(json!({"random": {"every_s": 0}})),
         rain(json!({"random": {"chance": 101}})),
         rain(json!({"random": {"shortest_s": 0}})),
+        rain(json!({"random": {"average_dry_s": 0}})),
+        rain(json!({"random": {"average_rain_s": 86_401}})),
+        rain(json!({"random": {"shortest_rain_s": -1}})),
+        rain(json!({"random": {"shortest_dry_s": 86_401}})),
+        rain(json!({"random": {"average_dry_s": 600, "every_s": 60}})),
+        rain(json!({"random": {"storm": 1}})),
         rain(json!({"warning_s": -1})),
         rain(json!({"tire_change_s": 0})),
         rain(json!({"wrong_type_penalty_s": -1})),

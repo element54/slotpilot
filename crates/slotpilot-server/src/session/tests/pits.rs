@@ -574,6 +574,7 @@ fn tire_profile(rain: Option<slotpilot_core::RandomRain>) -> RaceProfile {
     });
     profile.rules.rain = Some(slotpilot_core::RainRules {
         random: rain,
+        grid: None,
         warning: Duration::from_secs(2),
         seed: 0,
     });
@@ -974,10 +975,10 @@ fn a_track_without_a_refuel_point_has_neither_tires_nor_rain() {
 #[test]
 fn a_recovered_run_has_the_same_rain_and_tires_again() {
     let random = slotpilot_core::RandomRain {
-        every: Duration::from_secs(5),
-        chance: 50.0,
-        shortest: Duration::from_secs(3),
-        longest: Duration::from_secs(9),
+        average_dry: Duration::from_secs(8),
+        average_rain: Duration::from_secs(6),
+        shortest_rain: Duration::from_secs(3),
+        shortest_dry: Duration::from_secs(3),
     };
     let setup = || {
         Setup::with(
@@ -1018,6 +1019,143 @@ fn a_recovered_run_has_the_same_rain_and_tires_again() {
     assert!(first.entries[0].levels.is_some());
     assert_eq!(again.entries[0].levels, first.entries[0].levels);
     assert_eq!(again.gauges, first.gauges);
+}
+
+/// `journal` as 0.3.0 wrote it, with the rain of `every_s` and the run's id
+/// `run`: the profile gives its rain at random on a grid.
+fn with_rain_on_a_grid(journal: &[JournalEntry], every_s: u64, run: &str) -> Vec<JournalEntry> {
+    raced_by(journal, 7)
+        .into_iter()
+        .map(|entry| match entry {
+            JournalEntry::Begin { .. } => {
+                let mut json = serde_json::to_value(entry).unwrap();
+                let mut race: serde_json::Value =
+                    serde_json::from_str(json["race"].as_str().unwrap()).unwrap();
+                race["rain"]["random"] = serde_json::json!({
+                    "every_s": every_s, "chance": 50.0, "shortest_s": 3.0, "longest_s": 9.0
+                });
+                json["race"] = race.to_string().into();
+                serde_json::from_value(json).unwrap()
+            }
+            JournalEntry::Run { utc, .. } => JournalEntry::Run {
+                id: run.to_owned(),
+                utc,
+            },
+            other => other,
+        })
+        .collect()
+}
+
+/// When rain began and ended in the event log, in ms.
+fn rain_logged(setup: &Setup) -> Vec<u64> {
+    use ResultEventKind as K;
+    log_of(setup)
+        .into_iter()
+        .filter(|(kind, ..)| matches!(kind, K::RainStart | K::RainEnd))
+        .map(|(_, at, ..)| (at * 1_000.0_f64).round() as u64)
+        .collect()
+}
+
+/// When rain on the grid of [`with_rain_on_a_grid`] begins and ends up to
+/// `until_ms`, in ms, drawn from the id `run`; `heat` for a race in heats.
+fn rain_on_the_grid(every_s: u64, run: &str, heat: Option<u64>, until_ms: u64) -> Vec<u64> {
+    let rules = slotpilot_core::RainRules {
+        random: None,
+        grid: Some(slotpilot_core::RainGrid {
+            every: Duration::from_secs(every_s),
+            chance: 50.0,
+            shortest: Duration::from_secs(3),
+            longest: Duration::from_secs(9),
+        }),
+        warning: Duration::from_secs(2),
+        seed: rain_seed(run),
+    };
+    let rules = heat.map_or(rules.clone(), |heat| rules.for_part(heat));
+    slotpilot_core::Weather::new(rules)
+        .advance(Duration::from_millis(until_ms))
+        .iter()
+        .filter(|event| matches!(event.kind, slotpilot_core::WeatherChange::Changed { .. }))
+        .map(|event| event.clock.as_millis() as u64)
+        .collect()
+}
+
+#[test]
+fn a_run_begun_with_rain_on_a_grid_goes_on_on_it() {
+    let random = slotpilot_core::RandomRain {
+        average_dry: Duration::from_secs(8),
+        average_rain: Duration::from_secs(6),
+        shortest_rain: Duration::from_secs(3),
+        shortest_dry: Duration::from_secs(3),
+    };
+    let mut heats = tire_profile(Some(random));
+    heats.meeting = Some(rotation());
+    for (kind, profile) in [
+        (SessionKind::Race, tire_profile(Some(random))),
+        (SessionKind::Practice, tire_profile(Some(random))),
+        (SessionKind::Race, heats),
+    ] {
+        let heat = profile.meeting.is_some().then_some(0);
+        let session = || {
+            let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile.clone()]);
+            setup.session.select_kind(kind).unwrap();
+            setup
+                .session
+                .set_entrants(vec![entrant(1), entrant(2)])
+                .unwrap();
+            setup
+        };
+        let mut before = session();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        before.leave(0, 4_010);
+        journal_of(&mut before, &mut journal);
+
+        let run = "0123456789abcdef";
+        let mut after = session();
+        after
+            .session
+            .offer_recovery(with_rain_on_a_grid(&journal, 5, run), Some(40_000));
+        after.session.recover().unwrap();
+        after.command_at(1_000, Command::Resume).unwrap();
+        tick_at(&mut after, 61_000);
+        let expected = rain_on_the_grid(5, run, heat, 100_000);
+        assert!(expected.len() > 4, "{expected:?}");
+        assert_eq!(rain_logged(&after), expected, "{kind:?} {heat:?}");
+
+        // The next run draws its rain by this version's rules, by the
+        // stored profile.
+        after.command_at(62_000, Command::Discard).unwrap();
+        after.command_at(63_000, Command::Start).unwrap();
+        tick_at(&mut after, 163_000);
+        let rules = after.session.simulation(None, profile.rules.rain.clone());
+        assert_eq!(rules.1.unwrap().grid, None);
+        let next = rain_logged(&after);
+        assert!(next.iter().any(|at| at % 5_000 != 2_000), "{next:?}");
+    }
+}
+
+#[test]
+fn a_run_begun_by_this_version_has_no_grid_even_from_an_older_file() {
+    // A file of before, read by this version, begins a run by averages, and
+    // the journal says so.
+    let mut value: serde_json::Value = serde_json::from_str(&tire_profile(None).to_json()).unwrap();
+    value["rain"]["random"] = serde_json::json!({"every_s": 5, "chance": 50});
+    let profile = RaceProfile::from_json("tires", &value.to_string()).unwrap();
+    let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile]);
+    let mut journal = Vec::new();
+    setup.command_at(0, Command::Start).unwrap();
+    journal_of(&mut setup, &mut journal);
+    let JournalEntry::Begin {
+        race,
+        rules_version,
+        ..
+    } = &journal[0]
+    else {
+        panic!("{journal:?}");
+    };
+    assert_eq!(*rules_version, 11);
+    assert!(race.contains("average_dry_s") && !race.contains("every_s"));
 }
 
 #[test]

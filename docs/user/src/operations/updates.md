@@ -299,9 +299,19 @@ A track profile can now say how many [marks per lap](../race-control/track-profi
 
 > **Warning:** Once you fill it in, 0.3.0 can no longer read that track profile, nor results with metre laps driven on it, nor continue a race begun with it. If you may go back to 0.3.0, leave the field empty; going back later, empty it first.
 
+### Rain at random
+
+Rain at random now goes by average times and comes at any moment (see [Rain at random](../race-control/fuel-and-pit-stops.md#rain-at-random)). Before, SlotPilot drew every few minutes whether it rains, so rain began at fixed times and, with the default settings, never in a race of 5 minutes.
+
+Your race profiles are converted, and it rains about as often and as long as before: a draw every 5 minutes with a chance of 20 % and rain for 2 to 5 minutes becomes 25 minutes of dry time and showers of 3.5 minutes on average, at least 2 minutes. A chance of 0 % becomes rain only when race control calls it. A run begun before the update goes on with its rain as it began, and saved results stay as they are.
+
+> **Note:** SlotPilot 0.3.0 and older cannot read a race profile with rain at random once you have saved it in 0.4.0. Going back to 0.3.0, that profile is missing from the list, and its file stays where it is. Profiles you have not saved since the update still work there.
+
 ### Programs that use the API
 
 [Metre laps](../reference/api.md): track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
+
+Programs that read or write race profiles (`/api/races`) find `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s` in `rain.random`, in place of `every_s`, `chance`, `shortest_s` and `longest_s`. A profile sent with the old fields is still taken and converted; one with both is refused with `invalid_profile`.
 
 Programs that read chaos events find all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
 

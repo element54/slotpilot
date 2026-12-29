@@ -4993,10 +4993,10 @@ const en: Record<keyof typeof de, Message> = {
     'With and without tire wear: a car standing at its refuel point for the change time gets the tires for the weather, rain tires while it rains, slicks while it is dry. Tire wear itself is in the tab “Fuel, tires & pits”.',
   'profiles.rain_warning': 'Warning before rain begins or ends (s)',
   'profiles.rain_random': 'Rain also at random',
-  'profiles.rain_every': 'Draw every (min)',
-  'profiles.rain_chance': 'Chance of rain (%)',
-  'profiles.rain_shortest': 'Shortest rain (min)',
-  'profiles.rain_longest': 'Longest rain (min)',
+  'profiles.rain_average_dry': 'Average dry time (min)',
+  'profiles.rain_shortest_dry': 'Shortest dry time (min)',
+  'profiles.rain_average': 'Average length of a shower (min)',
+  'profiles.rain_shortest': 'Shortest shower (min)',
   'profiles.problem.tire_wear': 'The wear per lap must be above 0 and at most 100 %.',
   'profiles.problem.tire_worn_level': 'The worn level must be from 0 to 100 %.',
   'profiles.problem.tire_reminders':
@@ -5006,10 +5006,12 @@ const en: Record<keyof typeof de, Message> = {
     'The penalties for worn tires must not be negative, a fixed one above 0.',
   'profiles.problem.tire_wrong_type': 'The penalty for the wrong tires must not be negative.',
   'profiles.problem.tire_factor': 'Rain tires on a dry track wear {min} to {max} times faster.',
-  'profiles.problem.rain_every': 'The time between draws must be above 0.',
-  'profiles.problem.rain_chance': 'The chance of rain must be from 0 to 100 %.',
-  'profiles.problem.rain_length':
-    'Rain lasts above 0, the longest at least as long as the shortest.',
+  'profiles.problem.rain_times':
+    'The dry times and the showers last {min} s to {max} h on average; their shortest times may also be 0.',
+  'profiles.problem.rain_below_shortest':
+    'The average dry time and length of a shower must not be below their shortest time.',
+  'profiles.problem.rain_below_warning':
+    'The average dry time and length of a shower must be at least as long as the warning.',
   'profiles.problem.rain_warning': 'The warning must not be negative.',
   'profiles.problem.knockout_laps': 'A section of a knock-out race needs at least one lap.',
   'profiles.problem.knockout_time': 'A section of a knock-out race must last longer than 0.',

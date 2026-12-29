@@ -631,28 +631,26 @@
             {#if race.rainRandom}
               <div class="pair">
                 {@render simField(
-                  t('profiles.rain_every'),
-                  race.rainEveryMin,
-                  (v) => (race.rainEveryMin = v),
+                  t('profiles.rain_average_dry'),
+                  race.rainAverageDryMin,
+                  (v) => (race.rainAverageDryMin = v),
                 )}
                 {@render simField(
-                  t('profiles.rain_chance'),
-                  race.rainChance,
-                  (v) => (race.rainChance = v),
-                  0,
-                  100,
+                  t('profiles.rain_shortest_dry'),
+                  race.rainShortestDryMin,
+                  (v) => (race.rainShortestDryMin = v),
                 )}
               </div>
               <div class="pair">
                 {@render simField(
+                  t('profiles.rain_average'),
+                  race.rainAverageMin,
+                  (v) => (race.rainAverageMin = v),
+                )}
+                {@render simField(
                   t('profiles.rain_shortest'),
                   race.rainShortestMin,
                   (v) => (race.rainShortestMin = v),
-                )}
-                {@render simField(
-                  t('profiles.rain_longest'),
-                  race.rainLongestMin,
-                  (v) => (race.rainLongestMin = v),
                 )}
               </div>
             {/if}

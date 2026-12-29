@@ -19,6 +19,7 @@ import {
   parseArgs,
   passed,
   rainOnly,
+  rainOnlyAverages,
   rainOnlyProblem,
   reportMarkdown,
   sameInventory,
@@ -282,11 +283,14 @@ describe('the profiles in an older format', () => {
 
   it('arrive with rain and still no tire wear', () => {
     const race = (rain: unknown, tires?: unknown) => ({ profile: { rain, tires } });
-    // The change of tires has moved to the rain since.
-    expect(rainOnlyProblem(race({ ...rainOnly, change_s: 5 }))).toBeNull();
-    expect(rainOnlyProblem(race(rainOnly, null))).toBeNull();
-    expect(rainOnlyProblem(race(rainOnly, { wear_per_lap: 2 }))).toMatch(/tires/);
-    expect(rainOnlyProblem(race({ ...rainOnly, random: null }))).toMatch(/random.every_s/);
+    // The change of tires has moved to the rain since, and rain at random
+    // comes by average times.
+    const updated = { ...rainOnly, random: rainOnlyAverages };
+    expect(rainOnlyProblem(race({ ...updated, change_s: 5 }))).toBeNull();
+    expect(rainOnlyProblem(race(updated, null))).toBeNull();
+    expect(rainOnlyProblem(race(updated, { wear_per_lap: 2 }))).toMatch(/tires/);
+    expect(rainOnlyProblem(race({ ...updated, random: null }))).toMatch(/random.average_dry_s/);
+    expect(rainOnlyProblem(race(rainOnly))).toMatch(/random.average_rain_s/);
     expect(rainOnlyProblem(undefined)).toMatch(/none/);
   });
 });

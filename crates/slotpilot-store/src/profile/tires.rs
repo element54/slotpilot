@@ -7,11 +7,19 @@
 //! stay in the tires section (`change_s`, `wrong_type_penalty_s`), where
 //! older files kept them also with rain: such a file is read from there
 //! and written back in the rain section.
+//!
+//! Rain at random is given by average times. Files up to 0.3.0 give a grid
+//! of the race clock with a chance of rain instead (`every_s`, `chance`,
+//! `shortest_s`, `longest_s`): they are read as the averages that come
+//! closest and written back so; a run begun by such a file goes on on its
+//! grid ([`rain_grid_of`]).
+
+use std::time::Duration;
 
 use super::fuel::{percent, valid_reminders};
 use super::{ProfileError, invalid, positive_seconds, seconds_or_zero};
 use serde::{Deserialize, Serialize};
-use slotpilot_core::{NEW_TIRES, RainRules, RandomRain, TireRules, WornTires};
+use slotpilot_core::{NEW_TIRES, RainGrid, RainRules, RandomRain, TireRules, WornTires};
 
 /// Tire wear for races and practice; levels in percent of new tires.
 #[derive(Serialize, Deserialize)]
@@ -237,83 +245,223 @@ pub(super) struct RainFile {
     wrong_type_penalty_s: Option<f64>,
 }
 
-#[derive(Serialize, Deserialize)]
+/// The least an average of rain at random may be, and the most any of its
+/// times, in seconds.
+pub const MIN_RAIN_AVERAGE_S: f64 = 1.0;
+pub const MAX_RAIN_TIME_S: f64 = 86_400.0;
+
+/// Rain at random, by average times or, in files up to 0.3.0, by a grid;
+/// never both. Written by average times only.
+#[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RandomRainFile {
-    #[serde(default = "default_rain_every_s")]
-    every_s: f64,
-    #[serde(default = "default_rain_chance")]
-    chance: f64,
-    #[serde(default = "default_rain_shortest_s")]
-    shortest_s: f64,
-    #[serde(default = "default_rain_longest_s")]
-    longest_s: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    average_dry_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    average_rain_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shortest_rain_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shortest_dry_s: Option<f64>,
+    // The grid of files up to 0.3.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    every_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    chance: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shortest_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    longest_s: Option<f64>,
+}
+
+impl RandomRainFile {
+    fn has_averages(&self) -> bool {
+        [
+            self.average_dry_s,
+            self.average_rain_s,
+            self.shortest_rain_s,
+            self.shortest_dry_s,
+        ]
+        .iter()
+        .any(Option::is_some)
+    }
+
+    fn has_grid(&self) -> bool {
+        [self.every_s, self.chance, self.shortest_s, self.longest_s]
+            .iter()
+            .any(Option::is_some)
+    }
+
+    /// The grid, a missing field as the versions that wrote it took it.
+    fn grid(&self) -> Result<RainGrid, ProfileError> {
+        let every = positive_seconds(self.every_s.unwrap_or(300.0))
+            .ok_or_else(|| invalid("rain: every_s must be above 0"))?;
+        let chance = self.chance.unwrap_or(20.0);
+        if !(chance.is_finite() && (0.0..=100.0).contains(&chance)) {
+            return Err(invalid("rain: chance must be from 0 to 100"));
+        }
+        let shortest = positive_seconds(self.shortest_s.unwrap_or(120.0))
+            .ok_or_else(|| invalid("rain: shortest_s must be above 0"))?;
+        let longest = positive_seconds(self.longest_s.unwrap_or(300.0))
+            .ok_or_else(|| invalid("rain: longest_s must be above 0"))?;
+        if longest < shortest {
+            return Err(invalid("rain: longest_s must not be below shortest_s"));
+        }
+        Ok(RainGrid {
+            every,
+            chance,
+            shortest,
+            longest,
+        })
+    }
 }
 
 fn default_random_rain() -> Option<RandomRainFile> {
-    Some(random_rain_file(RandomRain::default()))
+    Some(RandomRainFile::default())
 }
 
 fn default_rain_warning_s() -> f64 {
     RainRules::default().warning.as_secs_f64()
 }
 
-fn default_rain_every_s() -> f64 {
-    RandomRain::default().every.as_secs_f64()
-}
-
-fn default_rain_chance() -> f64 {
-    RandomRain::default().chance
-}
-
-fn default_rain_shortest_s() -> f64 {
-    RandomRain::default().shortest.as_secs_f64()
-}
-
-fn default_rain_longest_s() -> f64 {
-    RandomRain::default().longest.as_secs_f64()
-}
-
 fn random_rain_file(random: RandomRain) -> RandomRainFile {
     RandomRainFile {
-        every_s: random.every.as_secs_f64(),
-        chance: random.chance,
-        shortest_s: random.shortest.as_secs_f64(),
-        longest_s: random.longest.as_secs_f64(),
+        average_dry_s: Some(random.average_dry.as_secs_f64()),
+        average_rain_s: Some(random.average_rain.as_secs_f64()),
+        shortest_rain_s: Some(random.shortest_rain.as_secs_f64()),
+        shortest_dry_s: Some(random.shortest_dry.as_secs_f64()),
+        ..RandomRainFile::default()
     }
 }
 
+/// The rain of a grid by average times: dry for the time between slots
+/// over their chance, rain for the middle of its shortest and longest time.
+/// Times out of range take the nearest in it, and an average is never
+/// below `warning`. `None` for a grid without a chance of rain.
+fn averages_of(grid: RainGrid, warning: Duration) -> Option<RandomRain> {
+    if grid.chance <= 0.0 {
+        return None;
+    }
+    let most = Duration::from_secs_f64(MAX_RAIN_TIME_S);
+    let average = |seconds: f64| {
+        positive_seconds(seconds.clamp(MIN_RAIN_AVERAGE_S, MAX_RAIN_TIME_S))
+            .unwrap_or(most)
+            .max(warning)
+    };
+    let average_dry = average(grid.every.as_secs_f64() * 100.0 / grid.chance);
+    let middle = (grid.shortest.as_secs_f64() + grid.longest.as_secs_f64()) / 2.0;
+    let average_rain = average(middle);
+    Some(RandomRain {
+        average_dry,
+        average_rain,
+        shortest_rain: grid.shortest.min(average_rain),
+        shortest_dry: RandomRain::default().shortest_dry.min(average_dry),
+    })
+}
+
+/// The rain of average times `file`, announced `warning` before. A missing
+/// time is the default, or the nearest that fits the others.
+fn random_rain(file: &RandomRainFile, warning: Duration) -> Result<RandomRain, ProfileError> {
+    let time = |name: &str, seconds: Option<f64>, least: f64| {
+        seconds
+            .map(|seconds| {
+                seconds_or_zero(seconds)
+                    .filter(|_| (least..=MAX_RAIN_TIME_S).contains(&seconds))
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "rain: {name} must be from {least} to {MAX_RAIN_TIME_S}"
+                        ))
+                    })
+            })
+            .transpose()
+    };
+    let phase = |weather: &str,
+                 (average_s, shortest_s): (Option<f64>, Option<f64>),
+                 (average, shortest): (Duration, Duration)| {
+        let given = time(
+            &format!("average_{weather}_s"),
+            average_s,
+            MIN_RAIN_AVERAGE_S,
+        )?;
+        let least = time(&format!("shortest_{weather}_s"), shortest_s, 0.0)?;
+        let average = given.unwrap_or(average.max(least.unwrap_or_default()).max(warning));
+        let shortest = least.unwrap_or(shortest.min(average));
+        if average < shortest {
+            return Err(invalid(format!(
+                "rain: average_{weather}_s must not be below shortest_{weather}_s"
+            )));
+        }
+        if average < warning {
+            return Err(invalid(format!(
+                "rain: average_{weather}_s must not be below warning_s, \
+                 as every change is announced that long before"
+            )));
+        }
+        Ok((average, shortest))
+    };
+    let defaults = RandomRain::default();
+    let (average_dry, shortest_dry) = phase(
+        "dry",
+        (file.average_dry_s, file.shortest_dry_s),
+        (defaults.average_dry, defaults.shortest_dry),
+    )?;
+    let (average_rain, shortest_rain) = phase(
+        "rain",
+        (file.average_rain_s, file.shortest_rain_s),
+        (defaults.average_rain, defaults.shortest_rain),
+    )?;
+    Ok(RandomRain {
+        average_dry,
+        average_rain,
+        shortest_rain,
+        shortest_dry,
+    })
+}
+
 fn rain_rules(file: RainFile) -> Result<RainRules, ProfileError> {
+    let mut warning = seconds_or_zero(file.warning_s)
+        .ok_or_else(|| invalid("rain: warning_s must be 0 or more"))?;
+    if file
+        .random
+        .as_ref()
+        .is_some_and(|file| !file.has_averages())
+    {
+        // Such files could have any warning.
+        warning = warning.min(Duration::from_secs_f64(MAX_RAIN_TIME_S));
+    }
     let random = match file.random {
         None => None,
-        Some(random) => {
-            let every = positive_seconds(random.every_s)
-                .ok_or_else(|| invalid("rain: every_s must be above 0"))?;
-            if !(random.chance.is_finite() && (0.0..=100.0).contains(&random.chance)) {
-                return Err(invalid("rain: chance must be from 0 to 100"));
+        Some(random) if random.has_grid() => {
+            if random.has_averages() {
+                return Err(invalid(
+                    "rain: random has either average times or every_s, chance, \
+                     shortest_s and longest_s, not both",
+                ));
             }
-            let shortest = positive_seconds(random.shortest_s)
-                .ok_or_else(|| invalid("rain: shortest_s must be above 0"))?;
-            let longest = positive_seconds(random.longest_s)
-                .ok_or_else(|| invalid("rain: longest_s must be above 0"))?;
-            if longest < shortest {
-                return Err(invalid("rain: longest_s must not be below shortest_s"));
-            }
-            Some(RandomRain {
-                every,
-                chance: random.chance,
-                shortest,
-                longest,
-            })
+            averages_of(random.grid()?, warning)
         }
+        Some(random) => Some(random_rain(&random, warning)?),
     };
-    let warning = seconds_or_zero(file.warning_s)
-        .ok_or_else(|| invalid("rain: warning_s must be 0 or more"))?;
     Ok(RainRules {
         random,
+        grid: None,
         warning,
         seed: 0,
     })
+}
+
+/// The grid on which rain comes at random by the race profile file `json`,
+/// for a run begun when it was drawn so; `None` if the file has no rain at
+/// random or gives it by average times.
+pub fn rain_grid_of(json: &str) -> Option<RainGrid> {
+    #[derive(Deserialize)]
+    struct File {
+        rain: Option<RainFile>,
+    }
+    let random = serde_json::from_str::<File>(json).ok()?.rain?.random?;
+    (!random.has_averages())
+        .then(|| random.grid().ok())
+        .flatten()
 }
 
 fn rain_file(rules: RainRules) -> RainFile {
@@ -372,7 +520,12 @@ mod tests {
             ),
             (
                 json!({"worn": {"mode": "laps_do_not_count"}}),
-                json!({"random": {"every_s": 60, "chance": 50, "shortest_s": 30, "longest_s": 30}}),
+                json!({"random": {
+                    "average_dry_s": 600,
+                    "average_rain_s": 90.5,
+                    "shortest_rain_s": 45,
+                    "shortest_dry_s": 0
+                }}),
             ),
         ] {
             let mut value = race_json();
@@ -473,6 +626,157 @@ mod tests {
         assert_eq!(tires.wrong_type_penalty, Duration::ZERO);
     }
 
+    /// The rain of a profile with the rain section `rain`, which is written
+    /// back by average times and reads the same then.
+    fn rain_of(rain: serde_json::Value) -> RainRules {
+        let mut value = race_json();
+        value["rain"] = rain.clone();
+        let profile = race(value).unwrap_or_else(|error| panic!("{rain}: {error}"));
+        let (again, file) = reread(&profile);
+        assert_eq!(again.rules, profile.rules, "{rain}");
+        for old in ["every_s", "chance", "shortest_s", "longest_s"] {
+            assert_eq!(file["rain"]["random"].get(old), None, "{rain}");
+        }
+        profile.rules.rain.unwrap()
+    }
+
+    /// Average times in seconds.
+    fn averages(dry: f64, rain: f64, shortest_rain: f64, shortest_dry: f64) -> RandomRain {
+        RandomRain {
+            average_dry: Duration::from_secs_f64(dry),
+            average_rain: Duration::from_secs_f64(rain),
+            shortest_rain: Duration::from_secs_f64(shortest_rain),
+            shortest_dry: Duration::from_secs_f64(shortest_dry),
+        }
+    }
+
+    #[test]
+    fn rain_on_a_grid_is_read_as_the_averages_that_come_closest() {
+        let grid = |every: f64, chance: f64, shortest: f64, longest: f64| {
+            let random = json!({
+                "every_s": every, "chance": chance, "shortest_s": shortest, "longest_s": longest
+            });
+            rain_of(json!({"random": random, "warning_s": 30})).random
+        };
+        for (old, new) in [
+            // The defaults of before.
+            (
+                grid(300.0, 20.0, 120.0, 300.0),
+                averages(1_500.0, 210.0, 120.0, 60.0),
+            ),
+            (
+                grid(240.0, 30.0, 60.0, 180.0),
+                averages(800.0, 120.0, 60.0, 60.0),
+            ),
+            // At every slot, always as long.
+            (
+                grid(300.0, 100.0, 120.0, 120.0),
+                averages(300.0, 120.0, 120.0, 60.0),
+            ),
+            // Shorter than the warning.
+            (grid(5.0, 100.0, 2.0, 4.0), averages(30.0, 30.0, 2.0, 30.0)),
+            // Longer than a race profile takes now.
+            (
+                grid(300.0, 1e-300, 90_000.0, 1e9),
+                averages(86_400.0, 86_400.0, 86_400.0, 60.0),
+            ),
+        ] {
+            assert_eq!(old, Some(new));
+        }
+        // Without a chance it never rained at random.
+        assert_eq!(grid(300.0, 0.0, 120.0, 300.0), None);
+        // Missing fields are those of before.
+        let rain = rain_of(json!({"random": {"every_s": 60}}));
+        assert_eq!(rain.random, Some(averages(300.0, 210.0, 120.0, 60.0)));
+        let unwarned = json!({
+            "random": {"every_s": 0.01, "chance": 100, "shortest_s": 0.01, "longest_s": 0.01},
+            "warning_s": 0
+        });
+        let rain = rain_of(unwarned);
+        assert_eq!(rain.random, Some(averages(1.0, 1.0, 0.01, 1.0)));
+        // Any warning, also one longer than the times may be.
+        for random in [json!({"every_s": 300}), json!({})] {
+            let rain = rain_of(json!({"random": random, "warning_s": 200_000}));
+            assert_eq!(rain.warning, Duration::from_secs(86_400));
+            assert_eq!(rain.random, Some(averages(86_400.0, 86_400.0, 120.0, 60.0)));
+        }
+    }
+
+    #[test]
+    fn averages_that_say_nothing_else_are_the_rain_of_before() {
+        let before = averages(1_500.0, 210.0, 120.0, 60.0);
+        assert_eq!(rain_of(json!({})).random, Some(before));
+        assert_eq!(rain_of(json!({"random": {}})).random, Some(before));
+        // A missing time gives way to those given.
+        let rain = rain_of(json!({"random": {"average_rain_s": 40, "shortest_dry_s": 3_000}}));
+        assert_eq!(rain.random, Some(averages(3_000.0, 40.0, 40.0, 3_000.0)));
+    }
+
+    #[test]
+    fn an_average_that_cannot_be_reached_is_refused_with_the_reason() {
+        for (random, reason) in [
+            (
+                json!({"average_dry_s": 60, "shortest_dry_s": 61}),
+                "average_dry_s must not be below shortest_dry_s",
+            ),
+            (
+                json!({"average_rain_s": 60, "shortest_rain_s": 90}),
+                "average_rain_s must not be below shortest_rain_s",
+            ),
+            (
+                json!({"average_rain_s": 20, "shortest_rain_s": 10}),
+                "average_rain_s must not be below warning_s",
+            ),
+            (
+                json!({"average_dry_s": 20}),
+                "average_dry_s must not be below warning_s",
+            ),
+            (
+                json!({"average_dry_s": 0}),
+                "average_dry_s must be from 1 to 86400",
+            ),
+        ] {
+            let mut value = race_json();
+            value["rain"] = json!({"random": random, "warning_s": 30});
+            let error = race(value).unwrap_err().to_string();
+            assert!(error.contains(reason), "{error}");
+        }
+        // An average as long as the shortest time and the warning is taken.
+        let rain = json!({
+            "random": {"average_dry_s": 30, "average_rain_s": 30, "shortest_rain_s": 30},
+            "warning_s": 30
+        });
+        assert_eq!(rain_of(rain).random, Some(averages(30.0, 30.0, 30.0, 30.0)));
+    }
+
+    #[test]
+    fn the_grid_of_a_file_is_there_for_the_run_it_began() {
+        let grid = |rain: serde_json::Value| rain_grid_of(&json!({ "rain": rain }).to_string());
+        assert_eq!(
+            grid(json!({
+                "random": {"every_s": 60, "chance": 50, "shortest_s": 30, "longest_s": 40.5},
+                "warning_s": 2
+            })),
+            Some(RainGrid {
+                every: Duration::from_secs(60),
+                chance: 50.0,
+                shortest: Duration::from_secs(30),
+                longest: Duration::from_millis(40_500),
+            })
+        );
+        let before = RainGrid {
+            every: Duration::from_secs(300),
+            chance: 20.0,
+            shortest: Duration::from_secs(120),
+            longest: Duration::from_secs(300),
+        };
+        assert_eq!(grid(json!({})), Some(before));
+        assert_eq!(grid(json!({"random": null})), None);
+        assert_eq!(grid(json!({"random": {"average_dry_s": 600}})), None);
+        assert_eq!(rain_grid_of("{}"), None);
+        assert_eq!(rain_grid_of(r#"{"rain": null}"#), None);
+    }
+
     #[test]
     fn tires_and_rain_out_of_range_are_refused() {
         for (key, section) in [
@@ -492,6 +796,14 @@ mod tests {
             (
                 "rain",
                 json!({"random": {"shortest_s": 60, "longest_s": 30}}),
+            ),
+            ("rain", json!({"random": {"average_dry_s": 0.5}})),
+            ("rain", json!({"random": {"average_rain_s": 90_000}})),
+            ("rain", json!({"random": {"shortest_dry_s": -1}})),
+            ("rain", json!({"random": {"every": 60}})),
+            (
+                "rain",
+                json!({"random": {"average_dry_s": 600, "chance": 20}}),
             ),
             ("rain", json!({"warning_s": -5})),
             ("rain", json!({"tire_change_s": 0})),

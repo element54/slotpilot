@@ -339,12 +339,45 @@
           "additionalProperties": false,
           "properties": {
             "random": {
-              "description": "Rain drawn at random: every every_s on the race clock, while it is dry, rain comes with chance percent, after the warning, for shortest_s to longest_s. null: only when race control calls it. Default: every 300 s, 20 %, 120 to 300 s.",
+              "description": "Rain drawn at random by average times. How long each phase lasts, dry or wet, is drawn as it begins: its shortest time plus a random rest that makes the average, as if every second had the same small chance to turn the weather. No phase is shorter than warning_s, and at the start of a run shortest_dry_s does not apply. null: only when race control calls it. Default: dry for 1500 s and rain for 210 s on average, rain for at least 120 s, dry for at least 60 s; a missing time gives way to those given. Files up to 0.3.0 have every_s, chance, shortest_s and longest_s instead, which are still read, as the averages that come closest, but no longer written.",
               "oneOf": [
                 { "type": "null" },
                 {
                   "type": "object",
                   "additionalProperties": false,
+                  "properties": {
+                    "average_dry_s": {
+                      "description": "How long it stays dry on average, from the end of rain or the start of the run until it rains. Not below shortest_dry_s and warning_s.",
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 86400
+                    },
+                    "average_rain_s": {
+                      "description": "How long it rains on average. Not below shortest_rain_s and warning_s.",
+                      "type": "number",
+                      "minimum": 1,
+                      "maximum": 86400
+                    },
+                    "shortest_rain_s": {
+                      "description": "How long it rains at least.",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 86400
+                    },
+                    "shortest_dry_s": {
+                      "description": "How long it stays dry at least after rain.",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 86400
+                    }
+                  }
+                },
+                {
+                  "description": "Up to 0.3.0: every every_s on the race clock, while it is dry, rain comes with chance percent, for shortest_s to longest_s. Read as dry for every_s / (chance / 100) on average, and rain for the middle of shortest_s and longest_s on average and at least shortest_s; chance 0 as null.",
+                  "type": "object",
+                  "deprecated": true,
+                  "additionalProperties": false,
+                  "minProperties": 1,
                   "properties": {
                     "every_s": { "type": "number", "exclusiveMinimum": 0 },
                     "chance": { "type": "number", "minimum": 0, "maximum": 100 },
@@ -355,7 +388,7 @@
               ]
             },
             "warning_s": {
-              "description": "How long before rain begins or ends it is announced. Default: 30.",
+              "description": "How long before rain begins or ends it is announced; 0: not at all. Default: 30.",
               "type": "number",
               "minimum": 0
             },

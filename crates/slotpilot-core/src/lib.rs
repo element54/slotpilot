@@ -79,4 +79,4 @@ pub use start_lights::{LightType, Lights, StartLights, StartMode};
 pub use sync::{CondvarExt, LockExt, RwLockExt};
 pub use time::Timestamp;
 pub use tires::{NEW_TIRES, TireChange, TireGauge, TireLap, TireRules, TireType, Tires, WornTires};
-pub use weather::{RainRules, RandomRain, Weather, WeatherChange, WeatherEvent};
+pub use weather::{RainGrid, RainRules, RandomRain, Weather, WeatherChange, WeatherEvent};

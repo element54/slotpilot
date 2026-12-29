@@ -500,7 +500,8 @@ So far:
 - a race, mini race or race in heats begun before version 5 counts laps added by hand to a lane that completed laps of its own as completed at its last pass, so they win a tie against a later last pass;
 - a race or mini race begun before version 6 places a car on a lane without a driver by its laps, so it may lead and, with the finish after the leader, finish the others;
 - a race, race in heats or practice begun before version 7 with rain and without tire wear has no tires ([Seed and replay](racing.md#seed-and-replay));
-- one begun with version 7 changes tires without wear at every long enough stand, also when they suit the weather.
+- one begun with version 7 changes tires without wear at every long enough stand, also when they suit the weather;
+- one begun before version 11 draws its rain at random on the grid of its race profile file.
 
 ### Determinism
 

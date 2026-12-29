@@ -36,7 +36,7 @@ use slotpilot_store::{
     RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice,
     ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
     ResultPenaltyStatus, ResultProfile, RuleBreach, RunLength, StartRefusal, TrackProfile,
-    checked_run_name,
+    checked_run_name, rain_grid_of,
 };
 
 use crate::protocol::{
@@ -843,7 +843,6 @@ fn run_id() -> String {
     hex(&random_bytes::<8>())
 }
 
-/// A random number from 0 to 1.
 /// The seed of a run's rain, from its id (FNV-1a), so that a replay of
 /// the journal, which keeps the id, draws the same weather.
 fn rain_seed(run_id: &str) -> u64 {
@@ -852,6 +851,7 @@ fn rain_seed(run_id: &str) -> u64 {
     })
 }
 
+/// A random number from 0 to 1.
 fn random_fraction() -> f64 {
     f64::from(u32::from_le_bytes(random_bytes())) / f64::from(u32::MAX)
 }

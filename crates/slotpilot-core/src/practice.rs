@@ -346,6 +346,7 @@ mod tests {
             tires: Some(TireRules::without_wear(ms(5_000), ms(1_000))),
             rain: Some(RainRules {
                 random: None,
+                grid: None,
                 warning: ms(10_000),
                 seed: 0,
             }),

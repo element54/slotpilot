@@ -4850,6 +4850,7 @@ mod tests {
     fn manual_rain() -> RainRules {
         RainRules {
             random: None,
+            grid: None,
             warning: ms(10_000),
             seed: 1,
         }

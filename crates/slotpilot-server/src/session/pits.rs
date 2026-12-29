@@ -21,7 +21,13 @@ impl Session {
             tires.change_fitting = self.rules_version < 8;
         }
         let seed = self.run.as_ref().map_or(0, |run| rain_seed(&run.id));
-        (tires, rain.map(|rain| RainRules { seed, ..rain }))
+        let rain = rain.map(|rain| RainRules {
+            seed,
+            // Before, rain at random came on a grid (see `restore`).
+            grid: rain.grid.filter(|_| self.rules_version < 11),
+            ..rain
+        });
+        (tires, rain)
     }
 
     /// Whether any lane of the chosen track has a refuel point.

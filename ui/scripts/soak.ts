@@ -231,7 +231,12 @@ async function main() {
         tires: { wear_per_lap: 1, change_s: 3 },
         rain: {
           warning_s: 10,
-          random: { every_s: 300, chance: 30, shortest_s: 60, longest_s: 180 },
+          random: {
+            average_dry_s: 900,
+            average_rain_s: 120,
+            shortest_rain_s: 60,
+            shortest_dry_s: 60,
+          },
         },
       })
     ).id;

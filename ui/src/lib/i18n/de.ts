@@ -5069,10 +5069,10 @@ const de = {
     'Mit und ohne Reifenverschleiß: Wer die Wechselzeit am Tankpunkt steht, bekommt die Reifen fürs Wetter, Regenreifen bei Regen, Trockenreifen bei trockener Bahn. Der Reifenverschleiß selbst steht im Tab „Tanken, Reifen & Boxen“.',
   'profiles.rain_warning': 'Vorwarnung vor Beginn und Ende (s)',
   'profiles.rain_random': 'Regen auch zufällig',
-  'profiles.rain_every': 'Würfeln alle (min)',
-  'profiles.rain_chance': 'Regenchance (%)',
-  'profiles.rain_shortest': 'Kürzester Regen (min)',
-  'profiles.rain_longest': 'Längster Regen (min)',
+  'profiles.rain_average_dry': 'Trocken im Durchschnitt (min)',
+  'profiles.rain_shortest_dry': 'Trocken mindestens (min)',
+  'profiles.rain_average': 'Schauer im Durchschnitt (min)',
+  'profiles.rain_shortest': 'Schauer mindestens (min)',
   'profiles.problem.tire_wear': 'Der Verschleiß je Runde muss über 0 und höchstens 100 % sein.',
   'profiles.problem.tire_worn_level':
     'Die Schwelle für abgefahrene Reifen muss von 0 bis 100 % sein.',
@@ -5084,10 +5084,12 @@ const de = {
   'profiles.problem.tire_wrong_type': 'Die Strafzeit für falsche Reifen darf nicht negativ sein.',
   'profiles.problem.tire_factor':
     'Regenreifen verschleißen auf trockener Bahn {min}- bis {max}-mal schneller.',
-  'profiles.problem.rain_every': 'Die Zeit zwischen dem Würfeln muss über 0 sein.',
-  'profiles.problem.rain_chance': 'Die Regenchance muss von 0 bis 100 % sein.',
-  'profiles.problem.rain_length':
-    'Regen dauert über 0, der längste mindestens so lang wie der kürzeste.',
+  'profiles.problem.rain_times':
+    'Trockenzeiten und Schauer dauern im Durchschnitt {min} s bis {max} h; ihre Mindestdauer darf auch 0 sein.',
+  'profiles.problem.rain_below_shortest':
+    'Trockenzeiten und Schauer dürfen im Durchschnitt nicht kürzer sein als ihre Mindestdauer.',
+  'profiles.problem.rain_below_warning':
+    'Trockenzeiten und Schauer müssen im Durchschnitt mindestens so lang sein wie die Vorwarnung.',
   'profiles.problem.rain_warning': 'Die Vorwarnung darf nicht negativ sein.',
   'profiles.problem.knockout_laps':
     'Ein Abschnitt des K.-o.-Rennens braucht mindestens eine Runde.',

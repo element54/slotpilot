@@ -295,6 +295,10 @@ The race profile's optional `tires` and `rain` sections give core's `TireRules` 
 - The change time and the penalty for the wrong type are the rain section's `tire_change_s` and `wrong_type_penalty_s` while rain is on, with and without wear; without rain the tires section's `change_s` and `wrong_type_penalty_s`.
   - Profiles of 0.2.0 kept both in the tires section also with rain: missing in the rain section, they are read from there, and written back in the rain section (`tests/installed.rs`, `tests/data/v0.2.0-rain/`).
   - A profile without rain is written as before.
+- Rain at random (`RandomRainFile`) is given by average times: `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s`, from 0 (the averages from 1) to 86400 s.
+  - An average below its shortest time or the warning could not be reached and is refused; a missing time gives way to those given.
+  - Profiles up to 0.3.0 gave a grid of the race clock instead (`every_s`, `chance`, `shortest_s`, `longest_s`). `averages_of` reads it as the averages that come closest: dry for `every_s` ÷ chance, rain for the middle of shortest and longest and at least the shortest, no rain at random with a chance of 0. Times beyond the limits take the nearest within them, so such a file always loads. It is written back by averages, which 0.3.0 refuses.
+  - A file without `random`, or with an empty one, means what the grid's defaults meant (1500, 210, 120 and 60 s). A new profile in the editor starts with 1200, 180, 60 and 60 s.
 - A profile of 0.2.0 with rain and without tires now races with tire types and the penalty for the wrong type; journals of runs begun before keep racing without tires (see [Seed and replay](#seed-and-replay)).
 
 ### Wear
@@ -344,13 +348,17 @@ Both go into `TireTally::penalty`, part of `Race::penalty` (practice ignores it,
 
 Core's `weather.rs` (`Weather`) works the rain out on the race clock, so pauses stop it.
 
-- While dry, every `every` a draw from `RainRules::seed` (SplitMix64 per slot, whole ms) brings rain with `chance` percent for `shortest`–`longest`.
-- Each change is announced `warning` before.
+- With rain at random (`RandomRain`), the length of each phase, dry or wet, is drawn once as it is due: its shortest time plus a rest distributed exponentially that makes the average (`Weather::draw_phase`, whole ms). That is the same as a small chance every second, so the clock tells nobody when the weather turns.
+  - The draws come from `RainRules::seed`, one number per phase (SplitMix64), so the weather does not depend on how often `Weather::advance` is called.
+  - No phase is shorter than `warning`, so the warning always comes in full. At the start of a run only that holds, not the shortest dry time.
+  - It rains in a run of length T with a chance of 1 − exp(−(T − w) ÷ (average dry − w)), w being the warning.
+- Each change is announced `warning` before; with a warning of 0 not at all, and `Weather::pending` never shows one coming.
 - Race control's `weather` command calls rain or dry weather after the warning, lasting until called off.
   - It is `Race::call_weather`, `ClientMessage::Weather` and `CommandAction::Weather`, for race control.
   - It works in running or paused practice, races and heats, not qualifying.
   - It leaves start lights counting down to a resume alone.
-  - Calling the weather as it is calls off a change coming.
+  - Calling the weather as it is calls off a change coming. Dry weather then lasts at least the shortest dry time before it rains at random again.
+  - Rain at random that race control calls again, coming or falling, lasts until race control ends it. After that it rains at random again.
 
 ### Seed and replay
 
@@ -361,6 +369,8 @@ Changing the draw or the wear means raising `RULES_VERSION`.
 Before `RULES_VERSION` 7, rain alone was only weather: `Session::restore` drops the tires without wear from a journal of an older version, so such a run goes on without tires.
 
 Before `RULES_VERSION` 8, every long enough stand changed tires without wear too: `Session::simulation` sets `TireRules::change_fitting` for a run of an older version, in races, heats and practice.
+
+Before `RULES_VERSION` 11, rain at random came on a grid of the race clock: every `every_s` it was drawn whether it rains. `Session::restore` takes the grid from the profile file in an older journal (`rain_grid_of`) into `RainRules::grid`, which goes before the averages, so such a run draws the same rain again and goes on so. `RainGrid` is there for these runs only.
 
 ### Heats and tracks without a refuel point
 
