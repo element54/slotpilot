@@ -42,6 +42,9 @@ const de = {
     other: 'Nicht alle sind bereit ({lanes} warten) – trotzdem starten?',
   },
   'action.start_anyway': 'Trotzdem starten',
+  'after_start.label': 'Nach dem Start zeigen',
+  'after_start.stay': 'Hier bleiben',
+  'after_start.views': 'Rennansichten',
   'confirm.end': '{kind} jetzt beenden und werten?',
   'confirm.end_metre_laps': 'Rennen ohne die Meterrunden beenden?',
   'confirm.end_metre_laps_detail':

@@ -29,6 +29,8 @@ describe('the presets of the menu', () => {
       preset('big', 'Big screen'),
     ]);
     expect(slugs(presets)).toEqual(['big', 'tower', 'tv', 'tv-2']);
+    // Every preset is there too, for the choice after the start.
+    expect(presets.all).toHaveLength(5);
   });
 
   it('load for each new revision of the status, once, also a smaller one', async () => {

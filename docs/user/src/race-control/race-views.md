@@ -220,7 +220,7 @@ A short gap, e.g. the moment a phone takes to reconnect after a login, raises no
 
 ## Running the race from a display
 
-You can set the race up on the **Race** page, switch to the big screen and run it from there.
+You can set the race up on the **Race** page, switch to the big screen and run it from there. The **Race** page can also switch by itself when you start: choose the view or preset under **Show after the start** (see [Show a race view after the start](practice-qualifying-race.md#show-a-race-view-after-the-start)).
 
 - **Buttons**: logged in as race control, every race view shows race control's buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over. They show over the view or at the bottom of the winner screen. The views built in make room for them and draw everything a little smaller; layouts of your own and views of plugins do not, there the buttons lie over the bottom edge.
 - **Keys**: **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)).

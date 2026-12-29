@@ -1,6 +1,7 @@
 <script lang="ts">
   import { confirmDialog, confirmLeaving } from './lib/confirm';
   import { warnBeforeUnload } from './lib/leaveGuard';
+  import AfterStart from './AfterStart.svelte';
   import RaceCommands from './RaceCommands.svelte';
   import RacePage from './RacePage.svelte';
   import StatusDot from './StatusDot.svelte';
@@ -495,11 +496,14 @@
   $effect(() => {
     if (connection.connected && can(role, 'name_runs')) untrack(() => runName.connected());
   });
+  /** What shows after a start, beside the start button. */
+  let afterStart = $state<AfterStart>();
   /** Sends a command, after the name of the next run still being typed, so
    * a start right after typing takes it. */
   const send = (message: ClientMessage) => {
     runName.commit();
     connection.send(message);
+    if (message.type === 'start') afterStart?.startGiven();
   };
   /** The name of the run under way, for race control's bar; read again
    * whenever the state of the run changes or a run was renamed here
@@ -668,6 +672,9 @@
           <WeatherBanner weather={snapshot.weather} {t} />
         </div>
         <RaceCommands {snapshot} {devices} {send} {t}>
+          {#snippet besideFirst()}
+            <AfterStart bind:this={afterStart} {connection} {t} {language} />
+          {/snippet}
           <button
             class="shortcuts-button"
             title={t('shortcuts.title')}

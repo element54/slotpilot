@@ -4,8 +4,9 @@
 // `presets_revision` to `follow`, which loads `GET /api/presets` again when
 // it differs, so the menu shows a preset marked, renamed or deleted in
 // another browser. The view chooser puts in the presets it loaded after
-// each change it made itself (`put`). See docs/development/ui.md, "The
-// side menu".
+// each change it made itself (`put`). The race page offers all of them for
+// what shows after the start (AfterStart.svelte). See
+// docs/development/ui.md, "Presets in the menu".
 
 import { untrack } from 'svelte';
 import { Api, type Preset } from './api';
@@ -26,8 +27,11 @@ export function presetsForMenu(all: readonly Preset[]): Preset[] {
 }
 
 export class MenuPresetsState {
-  /** The presets the menu shows; none until the first load has come. */
-  shown = $state<Preset[]>([]);
+  /** Every preset, as the service lists them; none until the first load
+   * has come. */
+  all = $state.raw<readonly Preset[]>([]);
+  /** Those the menu shows. */
+  shown = $derived(presetsForMenu(this.all));
 
   #load: LoadPresets;
   /** The revision of the status a load was started for. */
@@ -44,7 +48,7 @@ export class MenuPresetsState {
   #apply(order: number, all: readonly Preset[]) {
     if (order <= this.#applied) return;
     this.#applied = order;
-    this.shown = presetsForMenu(all);
+    this.all = all;
   }
 
   /** Every preset, as a page loaded them after changing one: the menu

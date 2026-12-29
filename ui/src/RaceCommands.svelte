@@ -1,12 +1,13 @@
 <script lang="ts">
   // Race control's command buttons: those the state of the run allows, each
   // with its keys. Used on the race page and over the race views, which
-  // place them; what a page adds comes as children after the buttons.
+  // place them; what a page adds comes beside the first of them, which is
+  // the start wherever there is one, or as children after the buttons.
   import type { Snippet } from 'svelte';
   import { commandLabel } from './lib/commands';
   import type { MessageKey, Translate } from './lib/i18n';
   import { commandIcon } from './lib/icons';
-  import type { ClientMessage, DeviceStatus, Snapshot } from './lib/protocol';
+  import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './lib/protocol';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
   import { blockedBy, giveCommand, inHeats, offeredCommands, weatherCall } from './lib/raceControl';
@@ -18,6 +19,7 @@
     devices,
     send,
     locked = false,
+    besideFirst,
     children,
     t,
   }: {
@@ -26,10 +28,13 @@
     send: (message: ClientMessage) => void;
     /** None can be pressed for now. */
     locked?: boolean;
+    /** Stays mounted while the buttons change. */
+    besideFirst?: Snippet;
     children?: Snippet;
     t: Translate;
   } = $props();
 
+  const commands = $derived(offeredCommands(snapshot));
   const heats = $derived(inHeats(snapshot));
   const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
   const weather = $derived(weatherCall(snapshot));
@@ -41,26 +46,30 @@
   };
 </script>
 
-<div class="commands">
-  {#each offeredCommands(snapshot) as command (command)}
-    {@const Icon = commandIcon(command, snapshot.state, countingDown)}
-    {@const reason = blockedBy(command, snapshot, devices, t)}
-    <button
-      class="command command-{command}"
-      disabled={locked || reason !== null}
-      title={reason ?? undefined}
-      onclick={() => void giveCommand(command, snapshot, send, t)}
-    >
-      <span class="command-label">
-        <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}
+{#snippet button(command: RaceCommand)}
+  {@const Icon = commandIcon(command, snapshot.state, countingDown)}
+  {@const reason = blockedBy(command, snapshot, devices, t)}
+  <button
+    class="command command-{command}"
+    disabled={locked || reason !== null}
+    title={reason ?? undefined}
+    onclick={() => void giveCommand(command, snapshot, send, t)}
+  >
+    <span class="command-label">
+      <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}
+    </span>
+    {#if keysOf(command).length > 0}
+      <span class="keys" aria-hidden="true">
+        {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
       </span>
-      {#if keysOf(command).length > 0}
-        <span class="keys" aria-hidden="true">
-          {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
-        </span>
-      {/if}
-    </button>
-  {/each}
+    {/if}
+  </button>
+{/snippet}
+
+<div class="commands">
+  {#each commands.slice(0, 1) as command (command)}{@render button(command)}{/each}
+  {@render besideFirst?.()}
+  {#each commands.slice(1) as command (command)}{@render button(command)}{/each}
   {#if weather}
     {@const rain = weather.rain}
     <button

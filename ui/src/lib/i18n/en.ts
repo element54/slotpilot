@@ -50,6 +50,9 @@ const en: Record<keyof typeof de, Message> = {
     other: 'Not everyone is ready ({lanes} wait) – start anyway?',
   },
   'action.start_anyway': 'Start anyway',
+  'after_start.label': 'Show after the start',
+  'after_start.stay': 'Stay here',
+  'after_start.views': 'Race views',
   'confirm.discard': 'Discard the {kind}? There will be no result.',
   'confirm.restart':
     'Start the {kind} again from scratch? The current standings are lost; it begins when you press Start.',

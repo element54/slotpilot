@@ -10,6 +10,14 @@ import {
 import { translate } from './i18n';
 
 describe('commandsFor', () => {
+  it('has the start first wherever there is one, as what shows after it stands beside it', () => {
+    for (const kind of ['practice', 'qualifying', 'race', 'mini'] as const) {
+      for (const state of ['setup', 'between_runs'] as const) {
+        expect(commandsFor(kind, state, true)[0], `${kind} ${state}`).toBe('start');
+      }
+    }
+  });
+
   it('offers the race commands that fit the state', () => {
     expect(commandsFor('race', 'setup')).toEqual(['start']);
     expect(commandsFor('race', 'running')).toEqual(['pause', 'end', 'restart', 'discard']);

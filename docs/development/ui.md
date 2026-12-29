@@ -556,6 +556,7 @@ The side menu's views section ("Displays") is made of the presets marked for it 
 - `presetsForMenu` keeps those with `in_menu`, by name ignoring case, then by slug, as the service lists them.
 - App.svelte and ViewPage.svelte pass each status's `presets_revision` to `follow`, which loads `GET /api/presets` when it differs from the one asked last (the first status gives the first load); once per revision, again after a load that failed, which leaves the menu as it was.
 - The view chooser puts in the presets it loaded after each of its changes (`put`), so the menu follows at once; a load answered after that is dropped.
+- `all` keeps every preset, also those not in the menu, for the choice of [what shows after the start](#after-the-start).
 - `menuFor` reads `menuPresets.shown` as state, so the menu, drawn from it in the template, is drawn again. A preset entry links to `presetUrl(slug)` (`entryUrl`), as the presets tab's open does, a page of its own; it is current while the address is the preset's (`SideMenu`'s `current` is `{path}` on a race view).
 
 Setting up a view goes in numbered sections:
@@ -812,6 +813,18 @@ Commands that cannot be undone ask first, the same on the race page, over the vi
 Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page shows who is ready in setup at the lanes or at the first heat's seats ([Setup on the race page](#setup-on-the-race-page)), between heats at the next heat's seats in the plan, each with a button to mark the lane ready or not ready (`set_ready`) for race control.
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
+
+### After the start
+
+Beside the start button on the race page, race control chooses what its browser shows after a start (`ui/src/AfterStart.svelte`, logic in `ui/src/lib/afterStart.ts`): stay (default), a race view with its settings at their defaults, or a preset.
+
+- **Kept** in `localStorage` as `after-start`: `stay`, `view:<id>` or `preset:<slug>`. The field shows what the kept choice stands for now (`shownAfterStart`), and a start goes there (`afterStartUrl`): a preset or view that is gone, or not loaded yet, is to stay. A renamed preset keeps its slug and so stays chosen.
+- **What counts as a start** is the command `start`: by button or **Enter**, in setup and between runs and heats. A restart does not count: it only goes back to setup, and the start after it does. Starts by a start button at the track, over the API or from a race view move no browser.
+- **Whether it was accepted:** the service answers a command only when it refuses it. `App.svelte`'s `send` tells the component of each `start` sent, after any question before it was answered, and `StartWatch` follows the connection:
+  - accepted is a start that shows in the snapshot (the lights count down or the run runs) within `ANSWER_LIMIT_MS` and is not refused within `REFUSAL_LIMIT_MS` after that. The second wait is for the case that someone else started a moment before: their start shows first, the refusal of this one comes behind it;
+  - a refusal, a lost connection, a start called off at once, or leaving the race page ends the waiting, so a later start of someone else moves nobody.
+- **Going there** is `location.assign`, in the same tab, so the browser's back button returns to the race page, which waits for nothing then.
+- **Place:** `RaceCommands.svelte` takes it as `besideFirst`, beside the first button, which is the start wherever there is one. It stays mounted while the buttons change, as it waits for the answer when the start button has gone already.
 
 ### Setup on the race page
 

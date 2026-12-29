@@ -183,6 +183,23 @@ The buttons in the command bar change with the state of the run:
 
 While a race or practice with rain runs or is paused, the bar also has a **Rain** or **Dry** button (see [Fuel and pit stops](fuel-and-pit-stops.md)).
 
+### Show a race view after the start
+
+Beside **Start** (between runs and heats beside **Next run** or **Next heat**), **Show after the start** chooses what this browser shows once the start is given:
+
+- **Stay here**: the **Race** page stays (the default).
+- **Race views**: one of the [race views](race-views.md), with its settings at their defaults.
+- **Presets**: one of your [saved presets](race-views.md#presets), with its lanes, look and sound.
+
+The view opens in the same tab, right after the click or **Enter**, so you see the start lights there. The browser's back button brings you back to the **Race** page.
+
+- The choice is kept in this browser. Other browsers have their own, and only the one that gave the start changes its page.
+- If the start is refused, or you answer a question before it with no, the **Race** page stays.
+- A start by a start button at the track or from a race view changes no page. **Restart** goes back to setup and stays there; the **Start** after it counts.
+- If the preset is deleted, the field shows **Stay here** again. A renamed preset stays chosen.
+
+> **Note:** A view with sound asks for a click first, and until then only a pause works as a key (see [Sound on a display](race-views.md#sound-on-a-display)).
+
 ### Keyboard shortcuts
 
 On the **Race** page (in the race views too while you are logged in as race control, except **?**):
