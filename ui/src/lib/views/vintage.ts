@@ -14,9 +14,13 @@ const DELTA_RANGES = [0.25, 0.5, 1, 2, 5];
 const DELTA_SHARE = 0.05;
 
 /** The last lap against the average of the laps before it (of those the
- * snapshot carries), in seconds: below 0 faster. `null` before two laps. */
+ * snapshot carries whose times count), in seconds: below 0 faster. `null`
+ * before two laps. */
 export function deltaToAverage(standing: Standing): number | null {
-  const laps = standing.recent_laps_ms;
+  const first = standing.timed_laps - standing.recent_laps_ms.length;
+  const laps = standing.recent_laps_ms.filter(
+    (_, index) => !standing.laps_off_pace?.includes(first + index + 1),
+  );
   if (laps.length < 2) return null;
   const before = laps.slice(0, -1);
   const average = before.reduce((sum, lap) => sum + lap, 0) / before.length;

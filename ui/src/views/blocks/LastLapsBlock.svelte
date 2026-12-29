@@ -63,6 +63,8 @@
           class:fastest={lap?.mark === 'fastest'}
           class:personal={lap?.mark === 'personal'}
           class:slow={lap?.mark === 'slow'}
+          class:off-pace={lap?.mark === 'off-pace'}
+          title={lap?.mark === 'off-pace' ? t('laps.off_pace') : undefined}
         >
           {lap ? formatLapTime(lap.ms) : ''}
         </span>
@@ -74,5 +76,10 @@
 <style>
   .newest {
     font-weight: 700;
+  }
+
+  .off-pace {
+    font-style: italic;
+    opacity: 0.6;
   }
 </style>

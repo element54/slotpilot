@@ -36,7 +36,8 @@ export function lastLapRows(
     const standing = snapshot.standings.find((each) => each.lane === lane)!;
     const laps = recentLaps(standing, fastest)
       .reverse()
-      .map((lap) => (marks ? lap : { ...lap, mark: null }));
+      // A time that does not count says so in any case.
+      .map((lap) => (marks || lap.mark === 'off-pace' ? lap : { ...lap, mark: null }));
     return { lane, laps };
   });
   return { rows, columns: Math.max(1, ...rows.map((row) => row.laps.length)) };

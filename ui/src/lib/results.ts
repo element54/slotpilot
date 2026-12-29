@@ -2,6 +2,7 @@
 
 import type { EntryConsistency, RaceResult, ResultEntry, ResultLength, ResultSummary } from './api';
 import { formatClock, formatSeconds } from './format';
+import { timesAtPace } from './lapTimeChart';
 import type { Translate } from './i18n';
 
 /** What a result is of, e.g. "Race in heats: heat 3"; with the name race
@@ -53,15 +54,17 @@ export function withName(name: string | null | undefined, title: string, t: Tran
 
 /** Whether `entry` gets the note that the driver did not reach the finish:
  * in a race or a heat with a finish to cross. A knock-out race has none,
- * nor has a race that ended with the metre lap, where the cars stop
- * wherever they are when the time is up. */
+ * nor has a race that ended with the metre lap (`metre_lap_end`; results
+ * saved before have only the metre laps), where the cars stop wherever they
+ * are when the time is up. */
 export function missedFinish(
-  result: Pick<RaceResult, 'kind' | 'ranking'>,
+  result: Pick<RaceResult, 'kind' | 'ranking' | 'metre_lap_end'>,
   entry: Pick<ResultEntry, 'finished' | 'disqualified' | 'metre_lap'>,
 ): boolean {
   return (
     (result.kind === 'race' || result.kind === 'heat') &&
     result.ranking !== 'knockout' &&
+    !result.metre_lap_end &&
     entry.metre_lap == null &&
     !entry.finished &&
     !entry.disqualified
@@ -119,17 +122,21 @@ interface LapTime {
   time: number;
   /** The driver's best lap. */
   best: boolean;
+  /** Its time does not count (`laps_off_pace`). */
+  offPace: boolean;
 }
 
-/** Every lap with the best one marked. */
-export function markedLapTimes(times: number[]): LapTime[] {
-  const best = times.length > 0 ? Math.min(...times) : null;
-  let marked = false;
-  return times.map((time, index) => {
-    const isBest = !marked && time === best;
-    if (isBest) marked = true;
-    return { lap: index + 1, time, best: isBest };
-  });
+/** Every lap with the best one marked, and those `offPace` names. */
+export function markedLapTimes(times: number[], offPace: readonly number[] = []): LapTime[] {
+  const counting = timesAtPace(times, offPace);
+  const best = Math.min(...counting.map((time) => time ?? Infinity));
+  const first = counting.indexOf(best);
+  return times.map((time, index) => ({
+    lap: index + 1,
+    time,
+    best: index === first,
+    offPace: counting[index] === null,
+  }));
 }
 
 /** Whether the result shows the column of reaction times: when an entry

@@ -26,8 +26,9 @@ export interface CockpitLap {
   lap: number;
   ms: number;
   /** `fastest`: the fastest lap of all lanes; `personal`: this driver's
-   * best; `slow`: far slower than the personal best. */
-  mark: 'fastest' | 'personal' | 'slow' | null;
+   * best; `slow`: far slower than the personal best; `off-pace`: it
+   * counts, but its time does not. */
+  mark: 'fastest' | 'personal' | 'slow' | 'off-pace' | null;
 }
 
 /** The recent laps of `standing`, oldest first, numbered by the laps timed
@@ -39,8 +40,9 @@ export function recentLaps(standing: Standing, fastestMs: number | null): Cockpi
   return standing.recent_laps_ms.map((ms, index) => ({
     lap: first + index,
     ms,
-    mark:
-      ms === best
+    mark: standing.laps_off_pace?.includes(first + index)
+      ? 'off-pace'
+      : ms === best
         ? ms === fastestMs
           ? 'fastest'
           : 'personal'

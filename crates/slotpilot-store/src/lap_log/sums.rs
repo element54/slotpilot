@@ -79,7 +79,7 @@ pub(crate) struct DeletedSum {
 const USUAL_FROM: usize = 100;
 
 /// What a lap usually takes on each track, by its id, in milliseconds: the
-/// median of all with a time, from 100 of them on.
+/// median of all with a time but those off pace, from 100 of them on.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UsualLaps(pub(crate) BTreeMap<String, u32>);
 
@@ -115,7 +115,8 @@ struct LapRow {
     length_mm: Option<u32>,
     laps: u64,
     clock_known: bool,
-    /// Without pauses.
+    /// Without pauses; `None` too for a lap off pace, whose time is neither
+    /// a usual nor too short a one.
     time_ms: Option<u32>,
 }
 
@@ -252,7 +253,7 @@ impl Database {
     pub fn lap_rows(&self, after: i64, limit: usize) -> Result<LapRows, DbError> {
         let mut statement = self.conn().prepare_cached(
             "SELECT id, drive, ended_at, lane, length_mm, laps, time_known,
-                 CASE WHEN laps = 1 THEN time_ms - coalesce(paused_ms, 0) END
+                 CASE WHEN laps = 1 AND off_pace = 0 THEN time_ms - coalesce(paused_ms, 0) END
              FROM laps
              WHERE id > ?1 ORDER BY id LIMIT ?2",
         )?;

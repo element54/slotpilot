@@ -64,6 +64,8 @@ struct Row {
     finished: bool,
     heats: Option<usize>,
     lap_times: Vec<Duration>,
+    /// The laps of `lap_times`, counted from 1, whose times say nothing.
+    off_pace: Vec<usize>,
     /// The laps as timed, before corrections; empty where they cannot be
     /// corrected.
     timed: Vec<TimedLap>,
@@ -86,7 +88,7 @@ struct Row {
     /// In a pursuit race, the start gap.
     start_gap: Option<Duration>,
     /// In a race ending with the metre lap, the metre lap entered, in
-    /// marks; the heats added up in the overall result.
+    /// marks; in the overall result that of the driver's last heat.
     metre_lap: Option<u64>,
 }
 
@@ -161,6 +163,7 @@ fn result(
 ) -> RaceResult {
     let metre_laps = rows.iter().any(|row| row.metre_lap.is_some());
     RaceResult {
+        metre_lap_end: false,
         marks_per_lap: info.marks_per_lap.filter(|_| metre_laps),
         bracket: None,
         format: RESULT_FORMAT.to_owned(),
@@ -209,6 +212,7 @@ fn result(
                     penalty_s: seconds(row.penalty),
                     finished: row.finished,
                     heats: row.heats,
+                    laps_off_pace: row.off_pace,
                     lap_times_s: row.lap_times.into_iter().map(seconds).collect(),
                     timed_laps: row
                         .timed
@@ -216,6 +220,7 @@ fn result(
                         .map(|lap| ResultTimedLap {
                             time_s: seconds(lap.time),
                             end_s: seconds(lap.end.since_origin()),
+                            off_pace: lap.off_pace,
                         })
                         .collect(),
                     named_best_lap_s: None,
@@ -308,9 +313,11 @@ fn rain_of(race: &Race) -> Vec<ResultRain> {
     phases
 }
 
-/// `result` with the rain of `race` and what its gauges showed.
-fn with_rain(result: RaceResult, race: Option<&Race>) -> RaceResult {
+/// `result` with what `race` tells beside its laps: how it ended, its rain
+/// and what its gauges showed.
+fn with_race(result: RaceResult, race: Option<&Race>) -> RaceResult {
     RaceResult {
+        metre_lap_end: race.is_some_and(Race::ended_by_metre_lap),
         rain: race.map_or_else(Vec::new, rain_of),
         gauges: race.and_then(gauges_of),
         ..result
@@ -421,6 +428,7 @@ pub fn practice_result(
                 finished: s.finished,
                 heats: None,
                 lap_times: practice.laps(s.lane),
+                off_pace: Vec::new(),
                 timed: Vec::new(),
                 laps_deducted: 0,
                 disqualified: false,
@@ -437,7 +445,7 @@ pub fn practice_result(
         })
         .collect();
     let result = result(info, ResultKind::Practice, None, length, rows);
-    with_rain(result, Some(practice.race()))
+    with_race(result, Some(practice.race()))
 }
 
 /// The result of a qualifying of `qualifiers`.
@@ -463,6 +471,7 @@ pub fn qualifying_result(
             finished: s.finished,
             heats: None,
             lap_times: qualifying.lap_times(s.participant),
+            off_pace: Vec::new(),
             timed: qualifying.raw_laps(s.participant),
             laps_deducted: s.struck_laps,
             disqualified: s.disqualified,
@@ -503,6 +512,7 @@ pub fn race_result(
                 finished: s.finished,
                 heats: None,
                 lap_times: race.laps(s.lane),
+                off_pace: race.laps_off_pace(s.lane),
                 timed: race.raw_laps(s.lane),
                 laps_deducted: s.laps_deducted,
                 disqualified: s.disqualified,
@@ -529,7 +539,7 @@ pub fn race_result(
         race.rules().ranking,
         race.rules().knockout.is_some(),
     );
-    with_rain(result, Some(race))
+    with_race(result, Some(race))
 }
 
 /// `result` with the ranking of the race it is of; `knockout` for a
@@ -608,6 +618,7 @@ pub fn heat_result(
             finished: r.finished,
             heats: None,
             lap_times: r.lap_times.clone(),
+            off_pace: r.laps_off_pace.clone(),
             timed: meeting
                 .heat_race_of(index)
                 .map_or_else(Vec::new, |race| race.raw_laps(seat)),
@@ -629,7 +640,7 @@ pub fn heat_result(
         round: round(heat.round),
     });
     let length = (!knockout).then(|| length_of(meeting.rules().race.mode));
-    let mut heat_result = with_rain(
+    let mut heat_result = with_race(
         ranked(
             result(info, ResultKind::Heat, heat, length, rows),
             ranking,
@@ -674,6 +685,7 @@ pub fn running_heat_result(
                 finished: s.finished,
                 heats: None,
                 lap_times: race.laps(s.lane),
+                off_pace: race.laps_off_pace(s.lane),
                 timed: race.raw_laps(s.lane),
                 laps_deducted: s.laps_deducted,
                 disqualified: s.disqualified,
@@ -700,7 +712,7 @@ pub fn running_heat_result(
         meeting.rules().race.ranking,
         knockout,
     );
-    Some(with_rain(result, Some(race)))
+    Some(with_race(result, Some(race)))
 }
 
 /// The overall result of `meeting`.
@@ -714,6 +726,9 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
         meeting.rules().race.ranking,
         false,
     );
+    result.metre_lap_end = (0..meeting.heats().len())
+        .filter_map(|heat| meeting.heat_race_of(heat))
+        .any(Race::ended_by_metre_lap);
     if let Some(bracket) = meeting.bracket() {
         result.ranking = ResultRanking::Bracket;
         for (entry, standing) in result.entries.iter_mut().zip(&standings) {
@@ -798,6 +813,7 @@ fn standing_rows(
                 finished: s.heats > 0,
                 heats: Some(s.heats),
                 lap_times: Vec::new(),
+                off_pace: Vec::new(),
                 timed: Vec::new(),
                 laps_deducted: 0,
                 disqualified: false,

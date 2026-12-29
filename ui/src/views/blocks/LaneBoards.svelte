@@ -346,7 +346,13 @@
         <div class="field stack">
           {#if lap}
             {@const time = formatLapTime(lap.ms)}
-            <span class="mark-{lap.mark}" style:--share={textShare(time, 6)}>{time}</span>
+            <span
+              class="mark-{lap.mark}"
+              style:--share={textShare(time, 6)}
+              title={lap.mark === 'off-pace' ? t('laps.off_pace') : undefined}
+            >
+              {time}
+            </span>
             <small>{t('cockpit.lap_short', { lap: lap.lap })}</small>
           {/if}
         </div>
@@ -587,6 +593,11 @@
 
   .mark-slow {
     color: var(--boards-slow);
+  }
+
+  .mark-off-pace {
+    font-style: italic;
+    opacity: 0.6;
   }
 
   /* The lane's name between two stripes in its colour, set wide. */

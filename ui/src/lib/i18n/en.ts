@@ -31,6 +31,10 @@ const en: Record<keyof typeof de, Message> = {
   'gap.laps': { one: '+{count} lap', other: '+{count} laps' },
   'gap.marks': { one: '+{count} mark', other: '+{count} marks' },
   'laps.metre_lap_spoken': '{laps} and {marks}',
+  'laps.off_pace':
+    'Counts as a lap, but its time does not: begun in the heat before, or completed rolling out after the time was up',
+  'laps.off_pace_note':
+    '* Counts as a lap, but its time does not (best lap, average, records): the lap was begun in the heat before, or completed rolling out after the time was up.',
   'laps.count': { one: '{count} lap', other: '{count} laps' },
   'marks.count': { one: '{count} mark', other: '{count} marks' },
   'standing.finished': 'Finished',
@@ -2585,6 +2589,8 @@ const en: Record<keyof typeof de, Message> = {
   'analysis.most_consistent': 'Most consistent driver',
   'analysis.events': 'Events',
   'analysis.no_events': 'No events yet',
+  'analysis.off_pace':
+    'A gap in a line, and * in the tables: the lap counts, but its time does not (begun in the heat before, or completed rolling out after the time was up).',
   'analysis.no_laps': 'No lap times yet.',
   'analysis.title': 'Analysis',
   'analysis.event_lap': 'Lap {lap}: {text}',
@@ -4035,6 +4041,7 @@ const en: Record<keyof typeof de, Message> = {
   'lap_log.empty': 'No laps for this choice.',
   'lap_log.no_passes': 'No uncounted passes for this choice.',
   'lap_log.refresh': 'Refresh',
+  'lap_log.off_pace': 'Time does not count',
   'lap_log.time_unknown': 'start of the run, exact time unknown',
   'lap_log.kind.free': 'Free driving',
   'lap_log.state.counted': 'Counted',

@@ -1273,7 +1273,9 @@ A lap off pace counts as any other but is no measure of the driver: one complete
 - A lap begun in the heat before uses fuel and tires as any lap, by their normal amount whatever the driving style: nothing was used for it before.
 - In the session it is a `PassStatus::Lap` in the event log, but it gives no sector time, no lap timed whole, no reaction time and no usual lap of the lane, and a car that stands on the line then makes no pit stop. `with_laps` leaves it out of the best lap's number and the best lap before the last; `recent_laps_ms` and `timed_laps` have it.
 - That of a lap completed rolling out is past the length on the race clock (`Race::lap_clocks`, `total_time`), as the last laps of a race finishing the lap are; the race clock itself stands at the length, also in the event log.
-- Saved results have it in `lap_times_s` and `timed_laps` without a mark, so what the store works out from these takes it for a lap as any other.
+- Snapshots, results and the lap log name it, so that whoever works something out from lap times can leave it out: `StandingDto::laps_off_pace`, `ResultEntry::laps_off_pace` (of `lap_times_s`, worked out anew by a correction) and `ResultTimedLap::off_pace` (as timed), all missing without any and in results saved before, and the column `off_pace` of the lap log (`LAPS_OFF_PACE`).
+- `ResultEntry::laps_at_pace` leaves it out of best laps, records, ghost laps and statistics; `consistency.rs` takes it for a disturbed lap, and the spread of a consistency race treats it as the race does. In the lap log it counts as a lap but not for the usual lap or too short ones. A replay leaves it out as the run did.
+- In the UI the chart of lap times has a gap there (`timesAtPace`, `pathOf` in `lapTimeChart.ts`); the lists of laps show it with `*` (`OffPaceMark.svelte`) and say why, the race views' latest laps dim and in italics (`recentLaps`, the mark `off-pace`).
 
 ### Ranking
 
@@ -1326,6 +1328,8 @@ The overall standings place by laps, then that metre lap (`MeetingStanding::metr
 - The tick that ends the time is not journaled, so a replay may take a late pass while the race still runs; as both ways come out the same, `RULES_VERSION` stayed. With the laps completed rolling out it became 9: a race or heat of an older journal stops dead at its time (`Race::stop_dead_at_its_time`, `Meeting::stop_dead_at_its_time`). With one distance over the heats it became 10: a race in heats of an older journal begins every heat at the line, asks for metre laps after each and adds them up (`Meeting::add_up_metre_laps`). `end` ends the race without metre laps, `discard_heat` drops the heat, `discard` and `restart` as ever.
 - The standings carry `metre_lap` per lane once entered (`StandingDto`), the overall standings of a race in heats `metre_laps`, the podium `metre_lap` per entry, and results build `ResultEntry::metre_lap` from them; a heat's standings and result place on the same laps by them.
 - The snapshot's `track` has the track profile's `marks_per_lap`. A result with metre laps keeps it (`RaceResult::marks_per_lap`), so it looks the same after the track profile changes; a replay shows the result's, not the track profile's.
+
+- Results say that a race or heat ended by its time running out for the metre lap (`RaceResult::metre_lap_end`, `Race::ended_by_metre_lap`), also where nobody owed one or it was ended without them: nobody crossed a finish there. Results saved before only have the metre laps to tell it by (`RaceResult::ended_by_metre_lap`).
 
 ### In the UI
 

@@ -247,6 +247,7 @@ impl RunRecord {
             rain: Vec::new(),
             bracket: None,
             gauges: None,
+            metre_lap_end: false,
             marks_per_lap: None,
         };
         (result, notes)
@@ -316,6 +317,7 @@ impl EntryRecord {
                 .map(|(lap, &end)| ResultTimedLap {
                     time_s: seconds(lap.1),
                     end_s: seconds(end),
+                    off_pace: false,
                 })
                 .collect()
         } else {
@@ -349,6 +351,7 @@ impl EntryRecord {
             },
             lap_times_s,
             timed_laps,
+            laps_off_pace: Vec::new(),
             laps_deducted: 0,
             disqualified: false,
             lap_timing: Vec::new(),

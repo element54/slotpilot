@@ -22,6 +22,11 @@ describe('deltaToAverage', () => {
     expect(deltaToAverage(standing([6_000]))).toBeNull();
     expect(deltaToAverage(standing([]))).toBeNull();
   });
+
+  it('leaves out laps whose times do not count', () => {
+    const laps = { ...standing([1_000, 6_000, 6_200]), timed_laps: 5, laps_off_pace: [3] };
+    expect(deltaToAverage(laps)).toBeCloseTo(0.2);
+  });
 });
 
 describe('deltaRange', () => {

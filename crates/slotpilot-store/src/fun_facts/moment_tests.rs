@@ -56,6 +56,7 @@ fn laps(entry: ResultEntry, first: f64) -> ResultEntry {
     let timed = ends.map(|end_s| ResultTimedLap {
         time_s: if end_s == first { first } else { 6.0 },
         end_s,
+        off_pace: false,
     });
     ResultEntry {
         lane: Some(entry.driver.as_ref().map_or(9, |driver| driver.id as usize)),

@@ -299,6 +299,8 @@ A track profile can now say how many [marks per lap](../race-control/track-profi
 
 > **Warning:** Once you fill it in, 0.3.0 can no longer read that track profile, nor results with metre laps driven on it, nor continue a race begun with it. If you may go back to 0.3.0, leave the field empty; going back later, empty it first.
 
+A lap begun in one heat and completed in the next, or completed rolling out after the time was up, counts as a lap, but its time no longer does: not for best laps, records, averages or the consistency rating. Lists of laps mark it with "*". Results saved before stay as they are.
+
 ### Rain at random
 
 Rain at random now goes by average times and comes at any moment (see [Rain at random](../race-control/fuel-and-pit-stops.md#rain-at-random)). Before, SlotPilot drew every few minutes whether it rains, so rain began at fixed times and, with the default settings, never in a race of 5 minutes.

@@ -173,7 +173,10 @@ impl RaceResult {
             .iter()
             .map(|lap| {
                 let end = Timestamp::from_duration(millis(lap.end_s));
-                TimedLap::new(millis(lap.time_s), end)
+                TimedLap {
+                    off_pace: lap.off_pace,
+                    ..TimedLap::new(millis(lap.time_s), end)
+                }
             })
             .collect()
     }
@@ -196,9 +199,14 @@ impl RaceResult {
         entry.timed_laps = entry
             .lap_times_s
             .iter()
-            .map(|&time_s| {
+            .enumerate()
+            .map(|(index, &time_s)| {
                 end = round_ms(end + time_s);
-                ResultTimedLap { time_s, end_s: end }
+                ResultTimedLap {
+                    time_s,
+                    end_s: end,
+                    off_pace: entry.is_off_pace(index),
+                }
             })
             .collect();
     }
@@ -217,6 +225,9 @@ impl RaceResult {
         let known = untimed.then_some(entry.time_s);
         let named = entry.best_beyond_laps();
         entry.lap_times_s = laps.iter().map(|lap| seconds(lap.time)).collect();
+        entry.laps_off_pace = (1..=laps.len())
+            .filter(|&lap| laps[lap - 1].off_pace)
+            .collect();
         if !entry.lap_drivers.is_empty() {
             entry.lap_drivers = laps
                 .iter()

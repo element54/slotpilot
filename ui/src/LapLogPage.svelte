@@ -379,6 +379,9 @@
               {#if lap.origin !== 'measured'}
                 <div class="muted">{t(`lap_log.origin.${lap.origin}`)}</div>
               {/if}
+              {#if lap.off_pace}
+                <div class="muted" title={t('laps.off_pace')}>{t('lap_log.off_pace')}</div>
+              {/if}
             {/if}
           {/snippet}
         </DataTable>

@@ -160,6 +160,10 @@
         }
       }
     },
+    "metre_lap_end": {
+      "description": "A race or heat whose time ran out for the metre lap: its cars stopped wherever they were, so nobody crossed a finish, also where no metre lap was entered, as in a heat that was nobody's last. Of the overall result of a race in heats: that one of its heats ended so. Missing: false, also in results saved before, whose metre laps tell it.",
+      "type": "boolean"
+    },
     "marks_per_lap": {
       "description": "Of a race with metre laps (see the entries' metre_lap): how many marks a lap had in the track profile when it was driven, so that they are shown with the same number of digits whatever the profile says later. Never computed with: a metre lap is no fraction of a lap. Missing if the profile did not say, in any other run and in results saved before.",
       "type": "integer",
@@ -342,7 +346,7 @@
           "$ref": "#/$defs/seconds"
         },
         "metre_lap": {
-          "description": "In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in the overall result of a race in heats those of its heats added up. On the same laps more marks come first. Missing in any other run, if race control ended the run without entering them, and in results saved before.",
+          "description": "In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in a race in heats after the driver's last heat only, and in its overall result that one (added up over the heats in results of up to 0.3.0). On the same laps more marks come first. Missing in any other run, in the heats before a driver's last, if race control ended the run without entering them, and in results saved before.",
           "type": "integer",
           "minimum": 0
         },
@@ -373,9 +377,18 @@
             "required": ["time_s", "end_s"],
             "properties": {
               "time_s": { "$ref": "#/$defs/seconds" },
-              "end_s": { "type": "number", "minimum": 0 }
+              "end_s": { "type": "number", "minimum": 0 },
+              "off_pace": {
+                "description": "The lap counts, but its time says nothing about the driving: it was begun in the heat before, or completed rolling out after the time of a race ending with the metre lap. Missing: false, also in results saved before.",
+                "type": "boolean"
+              }
             }
           }
+        },
+        "laps_off_pace": {
+          "description": "The laps of lap_times_s, counting from 1, whose times say nothing about the driving (see off_pace of timed_laps), as corrected: they count, but are no best lap and part of no figure worked out from lap times. Missing without any and in results saved before.",
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1 }
         },
         "untimed_laps": {
           "description": "In a result taken over from another race program: how many laps it counts beyond lap_times_s, whose times are not known; negative if it counts fewer than there are times. Missing: none.",

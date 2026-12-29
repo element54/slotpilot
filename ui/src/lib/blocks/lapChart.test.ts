@@ -20,6 +20,16 @@ describe('the laps the block lap-chart has seen', () => {
     expect(followLaps(history, [laps(0, 3, [5_050, 4_900])])[0]).toEqual(history[0]);
   });
 
+  it('leaves a gap for a lap whose time does not count', () => {
+    const history = followLaps({}, [
+      { ...laps(0, 4, [1_000, 5_000, 5_100]), laps_off_pace: [1, 2] },
+    ]);
+    expect(history[0]).toEqual({ first: 2, times: [null, 5_000, 5_100] });
+    const chart = lapChart(history, [0])!;
+    expect(chart.lines[0].seconds).toEqual([null, 5, 5.1]);
+    expect(chart.scale.min).toBeGreaterThan(4);
+  });
+
   it('keeps a lane whose snapshot carries no laps, and forgets one without laps', () => {
     const history = followLaps({}, [laps(0, 2, [5_000, 5_100])]);
     expect(followLaps(history, [laps(0, 2, [])])[0]).toEqual(history[0]);

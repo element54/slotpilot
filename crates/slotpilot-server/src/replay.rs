@@ -627,6 +627,8 @@ struct Row {
 struct RowLap {
     end: u64,
     time_ms: u64,
+    /// Its time says nothing about the driving.
+    off_pace: bool,
 }
 
 fn millis(seconds: f64) -> u64 {
@@ -1289,16 +1291,19 @@ impl Part {
                 for (_, event) in &counted {
                     if counts(event.pass) {
                         let number = laps.len();
-                        let time_ms = if entry.timed_laps.len() == count_laps(&counted) {
-                            millis(entry.timed_laps[number].time_s)
+                        let (time_ms, off_pace) = if entry.timed_laps.len() == count_laps(&counted)
+                        {
+                            let lap = &entry.timed_laps[number];
+                            (millis(lap.time_s), lap.off_pace)
                         } else if entry.lap_times_s.len() == count_laps(&counted) {
-                            millis(entry.lap_times_s[number])
+                            (millis(entry.lap_times_s[number]), entry.is_off_pace(number))
                         } else {
-                            millis(event.at_s - before)
+                            (millis(event.at_s - before), false)
                         };
                         laps.push(RowLap {
                             end: segment.time_of(millis(event.at_s), false),
                             time_ms,
+                            off_pace,
                         });
                     }
                     before = event.at_s;
@@ -1311,6 +1316,7 @@ impl Part {
                     .map(|lap| RowLap {
                         end: segment.time_of(millis(lap.end_s), false),
                         time_ms: millis(lap.time_s),
+                        off_pace: lap.off_pace,
                     })
                     .collect()
             } else {
@@ -1318,11 +1324,13 @@ impl Part {
                 entry
                     .lap_times_s
                     .iter()
-                    .map(|time| {
+                    .enumerate()
+                    .map(|(index, time)| {
                         end += time;
                         RowLap {
                             end: segment.time_of(millis(end), false),
                             time_ms: millis(*time),
+                            off_pace: entry.is_off_pace(index),
                         }
                     })
                     .collect()
@@ -1703,11 +1711,19 @@ impl Part {
                     .copied()
                     .filter(|lap| lap.end <= time)
                     .collect();
-                let times: Vec<u64> = if over {
-                    entry.lap_times_s.iter().map(|time| millis(*time)).collect()
+                // Each lap's time and whether it says nothing.
+                let times: Vec<(u64, bool)> = if over {
+                    let laps = entry.lap_times_s.iter().enumerate();
+                    laps.map(|(index, time)| (millis(*time), entry.is_off_pace(index)))
+                        .collect()
                 } else {
-                    driven.iter().map(|lap| lap.time_ms).collect()
+                    let laps = driven.iter();
+                    laps.map(|lap| (lap.time_ms, lap.off_pace)).collect()
                 };
+                let at_pace: Vec<u64> = (times.iter())
+                    .filter(|(_, off_pace)| !off_pace)
+                    .map(|&(time, _)| time)
+                    .collect();
                 let given: Vec<ResultPenaltyKind> = row
                     .penalties
                     .iter()
@@ -1742,16 +1758,16 @@ impl Part {
                         deducted,
                         penalty_ms,
                         disqualified,
-                        times.iter().min().copied(),
+                        at_pace.iter().min().copied(),
                         row.finish.is_some_and(|at| at <= time),
                     )
                 };
-                let last = times.last().copied();
-                let previous_best = times
+                let last = at_pace.last().copied();
+                let previous_best = at_pace
                     .len()
                     .checked_sub(1)
-                    .and_then(|n| times[..n].iter().min().copied());
-                let recent = times[times.len().saturating_sub(RECENT_LAPS)..].to_vec();
+                    .and_then(|n| at_pace[..n].iter().min().copied());
+                let recent = &times[times.len().saturating_sub(RECENT_LAPS)..];
                 let pit_stops = row.pits.iter().filter(|at| **at <= time).count();
                 let (fuel, tires) = match (&row.gauges, &self.result.gauges) {
                     (Some(levels), Some(gauges)) => {
@@ -1777,8 +1793,9 @@ impl Part {
                         fuel,
                         tires,
                         penalty_ms,
-                        recent_laps_ms: recent,
+                        recent_laps_ms: recent.iter().map(|&(time, _)| time).collect(),
                         timed_laps: times.len(),
+                        laps_off_pace: (1..=times.len()).filter(|&lap| times[lap - 1].1).collect(),
                         best_lap_number: lap_number(&times, best),
                         previous_best_lap_ms: previous_best,
                         laps_deducted: deducted,
@@ -1971,20 +1988,24 @@ fn cue_of(
             lane: lane?,
             rain: event.tires == Some(TireKind::Rain),
         },
-        K::Pass if counts(event.pass) => AnnouncementDto::LapCompleted {
-            lane: lane?,
-            lap: event.lap,
-            time_ms: entry
-                .and_then(|entry| {
-                    let index = event.lap.checked_sub(1)?;
-                    entry
-                        .timed_laps
-                        .get(index)
-                        .map(|lap| lap.time_s)
-                        .or(entry.lap_times_s.get(index).copied())
-                })
-                .map(millis)?,
-        },
+        K::Pass if counts(event.pass) => {
+            let (entry, index) = (entry?, event.lap.checked_sub(1)?);
+            let (time_s, off_pace) = (entry.timed_laps.get(index))
+                .map(|lap| (lap.time_s, lap.off_pace))
+                .or_else(|| {
+                    let time = *entry.lap_times_s.get(index)?;
+                    Some((time, entry.is_off_pace(index)))
+                })?;
+            if off_pace {
+                // Not announced with its time in the run either.
+                return None;
+            }
+            AnnouncementDto::LapCompleted {
+                lane: lane?,
+                lap: event.lap,
+                time_ms: millis(time_s),
+            }
+        }
         // The end of a participant's run in a qualifying one at a time;
         // the end of the whole run is announced by the replay.
         K::End if !last && kind == SessionKind::Qualifying => AnnouncementDto::QualifyingRunOver {
@@ -2121,6 +2142,7 @@ mod tests {
                 let lap = ResultTimedLap {
                     time_s: end - before,
                     end_s: end,
+                    off_pace: false,
                 };
                 before = end;
                 lap
@@ -2151,6 +2173,7 @@ mod tests {
             heats: None,
             lap_times_s: timed.iter().map(|lap| lap.time_s).collect(),
             timed_laps: timed,
+            laps_off_pace: Vec::new(),
             named_best_lap_s: None,
             untimed_laps: 0,
             laps_deducted: 0,
@@ -2223,6 +2246,7 @@ mod tests {
         events.sort_by(|a, b| a.at_s.total_cmp(&b.at_s));
         RaceResult {
             gauges: None,
+            metre_lap_end: false,
             marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
@@ -2387,6 +2411,39 @@ mod tests {
         // Of equal laps the first is the best; before one there is none.
         assert_eq!(over.standings[1].best_lap_number, Some(1));
         assert_eq!(start.standings[1].best_lap_number, None);
+    }
+
+    #[test]
+    fn a_lap_off_pace_counts_but_is_no_best_lap_and_is_not_called_out() {
+        let mut race = race();
+        // The first lap on lane 2, 4.5 s like the others, was begun in the
+        // heat before and took 1 s here.
+        let entry = &mut race.entries[1];
+        entry.timed_laps[0].off_pace = true;
+        entry.timed_laps[0].time_s = 1.0;
+        entry.lap_times_s[0] = 1.0;
+        entry.laps_off_pace = vec![1];
+        let replay = replay_of(race);
+        let first = &replay.snapshot(4_600).standings[1];
+        assert_eq!((first.laps, first.last_lap_ms), (1, None));
+        assert_eq!((first.best_lap_ms, first.best_lap_number), (None, None));
+        assert_eq!(first.laps_off_pace, [1]);
+        let over = &replay.snapshot(14_000).standings[1];
+        assert_eq!(
+            (over.best_lap_ms, over.best_lap_number),
+            (Some(4_500), Some(2))
+        );
+        assert_eq!(over.previous_best_lap_ms, Some(4_500));
+        assert_eq!(over.recent_laps_ms, [1_000, 4_500, 4_500]);
+        let called: Vec<_> = replay
+            .cues
+            .iter()
+            .filter_map(|(_, cue)| match *cue {
+                AnnouncementDto::LapCompleted { lane: 1, lap, .. } => Some(lap),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(called, [2, 3]);
     }
 
     #[test]

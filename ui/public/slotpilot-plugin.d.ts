@@ -2190,6 +2190,13 @@ export type Standing = {
    *     qualifying, the best laps struck.
    */
   laps_deducted: number;
+  /**
+   * @description The laps, counting from 1 as `timed_laps` counts them, whose times
+   *     say nothing about the driving: begun in the heat before, or
+   *     completed rolling out after the time of a race ending with the metre
+   *     lap. They count, but are no best lap; missing without any.
+   */
+  laps_off_pace?: number[];
   /** Format: int64 */
   last_lap_ms: number | null;
   /**

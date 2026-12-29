@@ -15,6 +15,7 @@
   import { penaltyKindsFor } from './lib/penalties';
   import type { ClientMessage, PenaltyRules, Snapshot } from './lib/protocol';
   import type { RaceForm } from './lib/raceForm';
+  import { recentLaps } from './lib/views/cockpit';
 
   let {
     form,
@@ -50,9 +51,15 @@
   });
   /** The driver's last laps, to find the one to correct. */
   const recent = $derived.by(() => {
-    const laps =
-      snapshot.standings.find((standing) => standing.lane === form.lane)?.recent_laps_ms ?? [];
-    return laps.length === 0 ? null : laps.map((ms) => formatLapTime(ms)).join(' · ');
+    const standing = snapshot.standings.find((standing) => standing.lane === form.lane);
+    if (!standing || standing.recent_laps_ms.length === 0) return null;
+    const laps = recentLaps(standing, null);
+    const text = laps
+      .map((lap) => formatLapTime(lap.ms) + (lap.mark === 'off-pace' ? '*' : ''))
+      .join(' · ');
+    return laps.some((lap) => lap.mark === 'off-pace')
+      ? `${text}. ${t('laps.off_pace_note')}`
+      : text;
   });
 
   // The kind, not a button of the catalog: that would give a penalty to

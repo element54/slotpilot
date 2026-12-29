@@ -18,7 +18,7 @@ import { correctionText } from './corrections';
 import { resultPenaltyText } from './penalties';
 import { laneShown } from './lanes';
 import { pageUrl } from './menu';
-import { DISTURBED_FACTOR, median } from './lapTimeChart';
+import { DISTURBED_FACTOR, median, timesAtPace } from './lapTimeChart';
 import type { Snapshot } from './protocol';
 
 export {
@@ -26,6 +26,7 @@ export {
   lapTicks,
   lapX,
   niceScale,
+  timesAtPace,
   timeScale,
   timeTicks,
   timeY,
@@ -60,12 +61,16 @@ interface LapStats {
   laps: number;
 }
 
-export function lapStats(times: number[]): LapStats {
+/** The figures of the laps `lapTimes`; those `offPace` names count as laps
+ * only. */
+export function lapStats(lapTimes: number[], offPace?: readonly number[]): LapStats {
+  const laps = lapTimes.length;
+  const times = timesAtPace(lapTimes, offPace).filter((time) => time !== null);
   const usual = median(times);
-  if (usual === null) return { best: null, average: null, laps: 0 };
+  if (usual === null) return { best: null, average: null, laps };
   const clean = times.filter((time) => time <= usual * DISTURBED_FACTOR);
   const average = clean.reduce((sum, time) => sum + time, 0) / clean.length;
-  return { best: Math.min(...times), average, laps: times.length };
+  return { best: Math.min(...times), average, laps };
 }
 
 const PAUSES: readonly ResultEvent['kind'][] = ['pause', 'chaos', 'connection_lost'];

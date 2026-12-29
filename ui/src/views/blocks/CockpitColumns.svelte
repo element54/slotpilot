@@ -103,7 +103,12 @@
           {#each laps as recent (recent.lap)}
             <div class="recent">
               <span class="number">{t('cockpit.lap_short', { lap: recent.lap })}</span>
-              <span class="time mono mark-{recent.mark}">{formatLapTime(recent.ms)}</span>
+              <span
+                class="time mono mark-{recent.mark}"
+                title={recent.mark === 'off-pace' ? t('laps.off_pace') : undefined}
+              >
+                {formatLapTime(recent.ms)}
+              </span>
             </div>
           {/each}
         </div>
@@ -340,5 +345,10 @@
 
   .mark-slow {
     color: var(--highlight);
+  }
+
+  .mark-off-pace {
+    font-style: italic;
+    opacity: 0.6;
   }
 </style>

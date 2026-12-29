@@ -7277,12 +7277,12 @@
             "type": "integer"
           },
           "left_out": {
-            "description": "The laps left out: the first lap (of each heat), laps with a pit\nstop, a pause or chaos, and laps more than the threshold slower\nthan the median.",
+            "description": "The laps left out: the first lap (of each heat), laps with a pit\nstop, a pause or chaos, laps off pace, and laps more than the\nthreshold slower than the median.",
             "minimum": 0,
             "type": "integer"
           },
           "race_spread_s": {
-            "description": "In a consistency race, what placed the entry: the standard\ndeviation of every lap but the first (of each heat), with time\npenalties added; `null` with fewer than five such laps and in any\nother result.",
+            "description": "In a consistency race, what placed the entry: the standard\ndeviation of every lap but the first (of each heat) and those off\npace, with time penalties added; `null` with fewer than five such laps and in any\nother result.",
             "format": "double",
             "type": [
               "number",
@@ -13326,6 +13326,10 @@
               "null"
             ]
           },
+          "off_pace": {
+            "description": "The lap counts, but its time says nothing about the driving: it was\nbegun in the heat before, or completed rolling out after the time.",
+            "type": "boolean"
+          },
           "origin": {
             "$ref": "#/components/schemas/LapOrigin"
           },
@@ -13511,6 +13515,7 @@
           "rain",
           "pit_stop",
           "penalised",
+          "off_pace",
           "last",
           "disqualified"
         ],
@@ -17789,6 +17794,10 @@
             "minimum": 1,
             "type": "integer"
           },
+          "metre_lap_end": {
+            "description": "A race or heat whose time ran out for the metre lap: its cars stopped wherever they were, so nobody crossed a finish, also where no metre lap was entered, as in a heat that was nobody's last. Of the overall result of a race in heats: that one of its heats ended so. Missing: false, also in results saved before, whose metre laps tell it.",
+            "type": "boolean"
+          },
           "mini": {
             "description": "A mini race: a race set up without a race profile. Left out otherwise.",
             "type": "boolean"
@@ -18234,6 +18243,14 @@
             "minimum": 0,
             "type": "integer"
           },
+          "laps_off_pace": {
+            "description": "The laps of lap_times_s, counting from 1, whose times say nothing about the driving (see off_pace of timed_laps), as corrected: they count, but are no best lap and part of no figure worked out from lap times. Missing without any and in results saved before.",
+            "items": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "levels": {
             "additionalProperties": false,
             "description": "What the fuel and tire gauges showed during the run (see gauges): start, the percent in the tank and of new tires at the start (each missing without); laps, every lap completed, counted or not, with the race clock it ended at in seconds and the levels it left, and by driving style the factor on the normal amount a lap judged by it used (pace; missing: the normal amount); refuels, the fuel taken in at the refuel point, rising evenly from from to to percent between the race clocks from_s and to_s (at once where both are the same). Tire changes are in tires. Missing without fuel and tire wear, in qualifying, in the overall result of a race in heats, and in results saved before levels were kept.",
@@ -18309,7 +18326,7 @@
             "type": "object"
           },
           "metre_lap": {
-            "description": "In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in the overall result of a race in heats those of its heats added up. On the same laps more marks come first. Missing in any other run, if race control ended the run without entering them, and in results saved before.",
+            "description": "In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in a race in heats after the driver's last heat only, and in its overall result that one (added up over the heats in results of up to 0.3.0). On the same laps more marks come first. Missing in any other run, in the heats before a driver's last, if race control ended the run without entering them, and in results saved before.",
             "minimum": 0,
             "type": "integer"
           },
@@ -18421,6 +18438,10 @@
                 "end_s": {
                   "minimum": 0,
                   "type": "number"
+                },
+                "off_pace": {
+                  "description": "The lap counts, but its time says nothing about the driving: it was begun in the heat before, or completed rolling out after the time of a race ending with the metre lap. Missing: false, also in results saved before.",
+                  "type": "boolean"
                 },
                 "time_s": {
                   "$ref": "#/components/schemas/RaceResultSeconds"
@@ -22594,6 +22615,14 @@
             "description": "Laps taken off by penalties; `laps` is without them. In\nqualifying, the best laps struck.",
             "minimum": 0,
             "type": "integer"
+          },
+          "laps_off_pace": {
+            "description": "The laps, counting from 1 as `timed_laps` counts them, whose times\nsay nothing about the driving: begun in the heat before, or\ncompleted rolling out after the time of a race ending with the metre\nlap. They count, but are no best lap; missing without any.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "last_lap_ms": {
             "format": "int64",

@@ -88,6 +88,7 @@ pub(super) fn run(kind: ResultKind, laps: &[Vec<u64>], teams: bool) -> RaceResul
                 timed.push(ResultTimedLap {
                     time_s: seconds(time),
                     end_s: seconds(clock - from),
+                    off_pace: false,
                 });
             }
             let team = teams && times.len() > 1 && kind != ResultKind::Qualifying;

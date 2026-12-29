@@ -376,7 +376,7 @@ Rules for all kinds:
 The last nine come from `RaceMoments` (`race_moments.rs`), what the events and gauges of a race or heat tell, worked out with the `run_facts`:
 
 - Only a result with a `Start` event has them, so none of another race program: that nothing happened in it is not known.
-- `lead` is `None` where the laps as timed do not tell the result: another ranking than by distance, corrections, a disqualification, laps deducted, a gap at the start or a metre lap.
+- `lead` is `None` where the laps as timed do not tell the result: another ranking than by distance, corrections, a disqualification, laps deducted, a gap at the start or the metre lap at the end (over heats, the cars begin anywhere on the track).
 - Chaos called on a race view is logged as a pause, so `chaos_record` counts and words both together.
 
 A 29 February has its anniversary on a 29 February only. The lengths of what a way is compared with are in `ComparisonPlace::LENGTHS`, each with its source. The scale is the one all cars and race profiles have that have one (`one_scale`), else none.

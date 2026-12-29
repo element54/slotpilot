@@ -8,7 +8,17 @@
 // it missed. It counts the timed laps (`Standing.timed_laps`), not the laps
 // after penalties and laps added by hand, so those shift no time.
 
-import { lapTicks, lapX, timeScale, timeTicks, timeY, type TimeScale } from '../lapTimeChart';
+import {
+  lapTicks,
+  lapX,
+  pathOf,
+  timesAtPace,
+  timeScale,
+  timeTicks,
+  timeY,
+  type ChartTime,
+  type TimeScale,
+} from '../lapTimeChart';
 import type { FormDescription } from '../form/described';
 import type { Standing } from '../protocol';
 import { switchSetting } from './settings';
@@ -19,10 +29,11 @@ export const lapChartSettings: FormDescription = [switchSetting('axes', 'blocks.
 /** The most laps the chart shows, the latest. */
 export const CHART_LAPS = 50;
 
-/** The laps of a lane the chart has seen: from lap `first` on, in ms. */
+/** The laps of a lane the chart has seen: from lap `first` on, in ms;
+ * `null` for a lap off pace. */
 export interface SeenLaps {
   first: number;
-  times: number[];
+  times: ChartTime[];
 }
 
 /** The laps seen, by lane. */
@@ -36,8 +47,13 @@ export type LapHistory = Readonly<Record<number, SeenLaps>>;
  * forgotten. */
 export function followLaps(history: LapHistory, standings: readonly Standing[]): LapHistory {
   const next: Record<number, SeenLaps> = {};
-  for (const { lane, timed_laps: laps, recent_laps_ms: recent } of standings) {
+  for (const { lane, timed_laps: laps, recent_laps_ms, laps_off_pace: offPace } of standings) {
     const seen = history[lane];
+    const before = laps - recent_laps_ms.length;
+    const recent = timesAtPace(
+      recent_laps_ms,
+      offPace?.map((lap) => lap - before),
+    );
     if (laps === 0) continue;
     if (recent.length === 0) {
       if (seen) next[lane] = seen;
@@ -55,11 +71,11 @@ export function followLaps(history: LapHistory, standings: readonly Standing[]):
   return next;
 }
 
-/** A lane's line: its laps from `first` on, in seconds. */
+/** A lane's line: its laps from `first` on, in seconds; a gap at `null`. */
 export interface ChartLine {
   lane: number;
   first: number;
-  seconds: number[];
+  seconds: ChartTime[];
 }
 
 /** What the chart draws: the laps from `from` to `to`, the lines of the
@@ -88,7 +104,7 @@ export function lapChart(history: LapHistory, lanes: readonly number[]): LapChar
     const shown = times.slice(skip);
     return shown.length === 0
       ? []
-      : [{ lane, first: first + skip, seconds: shown.map((ms) => ms / 1_000) }];
+      : [{ lane, first: first + skip, seconds: shown.map((ms) => ms && ms / 1_000) }];
   });
   const scale = timeScale(lines.map((line) => line.seconds));
   const count = to - from + 1;
@@ -109,10 +125,9 @@ export function chartX(chart: LapChart, lap: number, width: number): number {
 
 /** An SVG path through `line` on a chart `width` × `height`. */
 export function linePath(chart: LapChart, line: ChartLine, width: number, height: number): string {
-  return line.seconds
-    .map(
-      (time, index) =>
-        `${index === 0 ? 'M' : 'L'}${chartX(chart, line.first + index, width)} ${timeY(time, chart.scale, height)}`,
-    )
-    .join('');
+  return pathOf(
+    line.seconds,
+    (index) => chartX(chart, line.first + index, width),
+    (time) => timeY(time, chart.scale, height),
+  );
 }

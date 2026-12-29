@@ -8,6 +8,7 @@
   // and speed traps measured them (and every lap's sectors to unfold), and
   // the race events with their lap.
   import HelpTip from './HelpTip.svelte';
+  import OffPaceMark from './OffPaceMark.svelte';
   import { entryName, entryOrLane, teamDrivers } from './lib/teams';
   import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
   import { formatLapTime, formatSpread, formatWhen } from './lib/format';
@@ -28,6 +29,7 @@
     lapX,
     pauseLaps,
     shownEvents,
+    timesAtPace,
     timeScale,
     timeTicks,
     timeY,
@@ -105,7 +107,10 @@
   const W = 1100;
   const H = 320;
   const laps = $derived(Math.max(1, ...entries.map((row) => row.entry.lap_times_s.length)));
-  const scale = $derived(timeScale(entries.map((row) => row.entry.lap_times_s)));
+  /** The lap times of `entry` for the chart. */
+  const chartTimes = (entry: SavedResult['result']['entries'][number]) =>
+    timesAtPace(entry.lap_times_s, entry.laps_off_pace);
+  const scale = $derived(timeScale(entries.map((row) => chartTimes(row.entry))));
   const ticks = $derived(timeTicks(scale));
   const events = $derived(shownEvents(result?.events ?? [], null));
   const pauses = $derived(pauseLaps(events));
@@ -196,8 +201,8 @@
                 />
               {/each}
               {#each entries as row, index (row.lane)}
-                {@const times = row.entry.lap_times_s}
-                {@const best = times.indexOf(Math.min(...times))}
+                {@const times = chartTimes(row.entry)}
+                {@const best = times.indexOf(Math.min(...times.map((time) => time ?? Infinity)))}
                 <g style:--lane-color={colorOf(row.lane)}>
                   <path
                     class="line"
@@ -206,7 +211,7 @@
                   />
                   {#if best >= 0}
                     {@const x = lapX(best + 1, laps, W)}
-                    {@const y = timeY(times[best], scale, H)}
+                    {@const y = timeY(times[best] ?? 0, scale, H)}
                     <line class="best" x1={x} y1={y} x2={x} y2={y} />
                   {/if}
                 </g>
@@ -223,6 +228,9 @@
         </div>
       {:else}
         <p class="muted">{t('analysis.no_laps')}</p>
+      {/if}
+      {#if entries.some((row) => (row.entry.laps_off_pace ?? []).length > 0)}
+        <p class="muted">{t('analysis.off_pace')}</p>
       {/if}
     </section>
 
@@ -247,7 +255,7 @@
 
     <div class="cards">
       {#each entries as row (row.lane)}
-        {@const stats = lapStats(row.entry.lap_times_s)}
+        {@const stats = lapStats(row.entry.lap_times_s, row.entry.laps_off_pace)}
         {@const rating = ratingOf(row.entry)}
         {@const timing = timingSummary(row.entry)}
         <section class="card driver" style:--lane-color={colorOf(row.lane)}>
@@ -340,7 +348,11 @@
                   <tbody>
                     {#each row.entry.lap_timing ?? [] as lap (lap.lap)}
                       <tr>
-                        <td>{lap.lap}</td>
+                        <td>
+                          {lap.lap}{#if row.entry.laps_off_pace?.includes(lap.lap)}<OffPaceMark
+                              {t}
+                            />{/if}
+                        </td>
                         {#each timing.bestSectors as best, sector (sector)}
                           {@const time = lap.sectors_s?.[sector] ?? null}
                           <td class:fastest={time !== null && time === best}>{seconds(time)}</td>

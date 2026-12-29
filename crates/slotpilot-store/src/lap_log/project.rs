@@ -40,6 +40,7 @@ pub(super) struct LapRow {
     pub rain: Option<bool>,
     pub pit_stop: Option<bool>,
     pub penalised: Option<bool>,
+    pub off_pace: bool,
     pub last: bool,
     pub disqualified: bool,
 }
@@ -90,6 +91,7 @@ pub(super) fn as_driven(notes: &LapNotes, head: &DriveHead) -> Rows {
             device: lap.device.clone(),
             place: lap.place,
             penalised: Some(lap.penalised),
+            off_pace: lap.off_pace,
             ..LapRow::default()
         })
     });
@@ -348,6 +350,7 @@ impl Entry<'_> {
             device: note.and_then(|note| note.device.clone()),
             place: note.and_then(|note| note.place),
             penalised: note.map(|note| note.penalised),
+            off_pace: entry.is_off_pace(at),
             ..self.blank()
         }
     }

@@ -432,15 +432,14 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> Run
         started_at: result.started_at.clone(),
         track: result.track.clone(),
         race,
-        by_distance: result.ranking == ResultRanking::Distance
-            && result.entries.iter().all(|entry| entry.metre_lap.is_none()),
+        by_distance: result.ranking == ResultRanking::Distance && !result.ended_by_metre_lap(),
         moments: race_moments(saved).map(Box::new),
         entries,
     }
 }
 
 /// Who drove how many of the laps `entry` of `saved` counts, and their best
-/// of those that took `from` seconds or longer.
+/// of those that took `from` seconds or longer, none off pace.
 fn drove(saved: &SavedResult, entry: &ResultEntry, from: f64) -> Vec<Drove> {
     let mut drove: Vec<Drove> = Vec::new();
     let mut last = None;
@@ -452,6 +451,7 @@ fn drove(saved: &SavedResult, entry: &ResultEntry, from: f64) -> Vec<Drove> {
             last = Some(index);
         }
         if !entry.disqualified
+            && !entry.is_off_pace(lap)
             && time.is_finite()
             && time > 0.0
             && time >= from

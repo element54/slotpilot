@@ -618,6 +618,7 @@ pub(crate) mod tests {
             heats: None,
             lap_times_s: laps.to_vec(),
             timed_laps: Vec::new(),
+            laps_off_pace: Vec::new(),
             lap_timing: Vec::new(),
             scale: None,
             pit_stops: Vec::new(),
@@ -636,6 +637,7 @@ pub(crate) mod tests {
     pub(crate) fn race(started_at: &str) -> RaceResult {
         RaceResult {
             gauges: None,
+            metre_lap_end: false,
             marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),

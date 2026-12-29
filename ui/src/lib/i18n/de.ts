@@ -30,6 +30,10 @@ const de = {
   'gap.laps': { one: '+{count} Runde', other: '+{count} Runden' },
   'gap.marks': { one: '+{count} Teilstrich', other: '+{count} Teilstriche' },
   'laps.metre_lap_spoken': '{laps} und {marks}',
+  'laps.off_pace':
+    'Zählt als Runde, ihre Zeit aber nicht: im Durchgang davor begonnen oder nach Ablauf der Zeit ausgerollt',
+  'laps.off_pace_note':
+    '* Zählt als Runde, ihre Zeit aber nicht (beste Runde, Schnitt, Rekorde): Die Runde wurde im Durchgang davor begonnen oder nach Ablauf der Zeit ausgerollt.',
   'laps.count': { one: '{count} Runde', other: '{count} Runden' },
   'marks.count': { one: '{count} Teilstrich', other: '{count} Teilstriche' },
   'standing.finished': 'Im Ziel',
@@ -2625,6 +2629,8 @@ const de = {
   'analysis.most_consistent': 'Gleichmäßigster Fahrer',
   'analysis.events': 'Ereignisse',
   'analysis.no_events': 'Noch keine Ereignisse',
+  'analysis.off_pace':
+    'Eine Lücke in einer Linie und * in den Tabellen: Die Runde zählt, ihre Zeit aber nicht (im Durchgang davor begonnen oder nach Ablauf der Zeit ausgerollt).',
   'analysis.no_laps': 'Noch keine Rundenzeiten.',
   'analysis.title': 'Analyse',
   'analysis.event_lap': 'Runde {lap}: {text}',
@@ -4095,6 +4101,7 @@ const de = {
   'lap_log.empty': 'Keine Runden für diese Auswahl.',
   'lap_log.no_passes': 'Keine nicht gezählten Durchfahrten für diese Auswahl.',
   'lap_log.refresh': 'Aktualisieren',
+  'lap_log.off_pace': 'Zeit zählt nicht',
   'lap_log.time_unknown': 'Beginn des Laufs, genaue Zeit unbekannt',
   'lap_log.kind.free': 'Freies Fahren',
   'lap_log.state.counted': 'Gewertet',

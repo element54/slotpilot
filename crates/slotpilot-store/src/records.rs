@@ -288,14 +288,13 @@ struct Lap<'a> {
 }
 
 /// The laps of `entry` of `saved` that took `from` seconds or longer: its
-/// single laps and a best lap it only names.
+/// single laps but those off pace, and a best lap it only names.
 fn laps_in<'a>(
     saved: &SavedResult,
     entry: &'a ResultEntry,
     from: f64,
 ) -> impl Iterator<Item = Lap<'a>> + use<'a> {
-    let single = entry.lap_times_s.iter().enumerate();
-    let single = single.map(|(index, &time_s)| Lap {
+    let single = entry.laps_at_pace().map(|(index, time_s)| Lap {
         time_s,
         index: Some(index),
         driver: entry.lap_driver(index),
@@ -718,10 +717,12 @@ mod tests {
             ResultTimedLap {
                 time_s: 4.4,
                 end_s: 4.4,
+                off_pace: false,
             },
             ResultTimedLap {
                 time_s: 3.9,
                 end_s: 8.3,
+                off_pace: false,
             },
         ];
         second.entries[1].lap_timing = vec![timed(2, vec![Some(1.8), Some(2.1)])];
@@ -730,6 +731,7 @@ mod tests {
         changed.entries[0].timed_laps = vec![ResultTimedLap {
             time_s: 3.7,
             end_s: 3.7,
+            off_pace: false,
         }];
         changed.entries[0].lap_timing = vec![timed(1, vec![Some(1.7), Some(2.0)])];
         let mut imported = saved(4, run("home", &[1.0], &[]));

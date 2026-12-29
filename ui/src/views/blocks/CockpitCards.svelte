@@ -146,7 +146,12 @@
               {#each laps as recent (recent.lap)}
                 <div class="recent">
                   <div class="number">{t('cockpit.lap_short', { lap: recent.lap })}</div>
-                  <div class="time mono mark-{recent.mark}">{formatLapTime(recent.ms)}</div>
+                  <div
+                    class="time mono mark-{recent.mark}"
+                    title={recent.mark === 'off-pace' ? t('laps.off_pace') : undefined}
+                  >
+                    {formatLapTime(recent.ms)}
+                  </div>
                 </div>
               {/each}
             </div>
@@ -387,6 +392,11 @@
 
   .mark-slow {
     color: var(--highlight);
+  }
+
+  .mark-off-pace {
+    font-style: italic;
+    opacity: 0.6;
   }
 
   /* The cards beside the last lap, drawn smaller as a whole when they do

@@ -67,6 +67,9 @@ describe('lapStats', () => {
 
   it('has nothing without laps', () => {
     expect(lapStats([])).toEqual({ best: null, average: null, laps: 0 });
+    // Laps off pace count as laps only.
+    expect(lapStats([1, 6, 6.2, 2], [1, 4])).toEqual({ best: 6, average: 6.1, laps: 4 });
+    expect(lapStats([1], [1])).toEqual({ best: null, average: null, laps: 1 });
   });
 });
 
@@ -113,6 +116,8 @@ describe('chartPath', () => {
   it('keeps laps beyond the scale at its edge', () => {
     const scale = { min: 5, max: 7, step: 1 };
     expect(chartPath([9, 4], scale, 2, 100, 50)).toBe('M0 0L100 50');
+    // A gap where a lap has no time that counts; one alone is a dot.
+    expect(chartPath([null, 6, 5, null, 7], scale, 5, 100, 50)).toBe('M25 25L50 50M100 0h0');
   });
 });
 

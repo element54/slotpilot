@@ -107,9 +107,9 @@ impl LapNoter {
             lane,
             status,
             time,
+            off_pace,
             device,
             moment,
-            ..
         } = *passed;
         let gap = self
             .last_pass
@@ -128,6 +128,7 @@ impl LapNoter {
                 place,
                 device,
                 penalised: status == PassStatus::Penalty,
+                off_pace,
                 driver: None,
             };
             for notes in [&mut noted.all, &mut noted.fresh] {

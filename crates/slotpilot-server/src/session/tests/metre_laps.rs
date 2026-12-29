@@ -210,6 +210,8 @@ fn only_the_last_heat_waits_for_the_metre_laps_and_they_alone_count() {
     let (saved, _) = results(&mut setup);
     assert_eq!(saved.len(), 1);
     assert_eq!(metre_laps(&saved[0]), [(1, None), (2, None)]);
+    // Nobody finished, and nobody was to.
+    assert!(saved[0].metre_lap_end);
     // Heat 2: driver 2 on lane 0, driver 1 on lane 1, again two laps each.
     to_time_up_from(&mut setup, 20_000);
     tick_at(&mut setup, 60_000);
@@ -220,6 +222,7 @@ fn only_the_last_heat_waits_for_the_metre_laps_and_they_alone_count() {
     let (saved, _) = results(&mut setup);
     let of = |kind| saved.iter().find(|result| result.kind == kind).unwrap();
     for kind in [ResultKind::Heat, ResultKind::Meeting] {
+        assert!(of(kind).metre_lap_end);
         assert_eq!(metre_laps(of(kind)), [(2, Some(25)), (1, Some(4))]);
     }
 }
@@ -293,6 +296,7 @@ fn a_short_lap_carried_into_a_heat_is_nowhere_a_best_lap() {
     assert_eq!((shown.laps, shown.timed_laps), (1, 1));
     assert_eq!((shown.last_lap_ms, shown.best_lap_ms), (None, None));
     assert_eq!(shown.best_lap_number, None);
+    assert_eq!(shown.laps_off_pace, [1]);
     setup.pass(1, 25_200);
     let snapshot = setup.session.snapshot();
     let shown = snapshot.standings.iter().find(|s| s.lane == 1).unwrap();
@@ -316,6 +320,13 @@ fn a_short_lap_carried_into_a_heat_is_nowhere_a_best_lap() {
         assert_eq!(of_driver(1).best_lap_s, Some(best.0));
         assert_eq!(of_driver(2).best_lap_s, best.1);
         assert!(of_driver(1).reaction_s.is_none());
+        if result.kind == ResultKind::Heat {
+            assert_eq!(of_driver(1).laps_off_pace, [1]);
+            let timed: Vec<_> = of_driver(1).timed_laps.iter().map(|l| l.off_pace).collect();
+            assert_eq!(timed, [true, false]);
+            // Driver 2 went on within a lap too.
+            assert_eq!(of_driver(2).laps_off_pace, [1]);
+        }
     }
     assert_eq!(saved.len(), 2);
 }
@@ -665,6 +676,8 @@ fn a_car_rolling_over_the_line_after_the_time_completes_a_lap_that_is_no_best_la
     assert_eq!(entry.best_lap_s, Some(4.0));
     assert_eq!(entry.time_s, Some(10.9));
     assert_eq!(entry.lap_times_s, [4.0, 6.9]);
+    assert_eq!(entry.laps_off_pace, [2]);
+    assert!(entry.timed_laps[1].off_pace);
     assert!(entry.pit_stops.is_empty());
     // Its sectors under power are timed, the one it rolled through is not.
     let timing = entry.lap_timing.iter().find(|lap| lap.lap == 2).unwrap();

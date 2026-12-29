@@ -30,7 +30,8 @@ pub struct RaceMoments {
     pub undisturbed: bool,
     pub rain: bool,
     /// Who led; `None` where the laps as timed do not tell it: another way
-    /// to rank than by distance, staggered starts, somebody disqualified,
+    /// to rank than by distance, one that ends with the metre lap (in heats
+    /// the cars begin anywhere), staggered starts, somebody disqualified,
     /// or laps corrected or taken off.
     pub lead: Option<Lead>,
     /// Of each entry of the result, in the same order.
@@ -175,13 +176,13 @@ fn fuel_left(entry: &ResultEntry) -> Option<f64> {
 fn lead(result: &RaceResult, entries: &mut [EntryMoments]) -> Option<Lead> {
     let rows = &result.entries;
     let told = result.ranking == ResultRanking::Distance
+        && !result.ended_by_metre_lap()
         && result.corrections.is_empty()
         && rows.len() > 1
         && rows.iter().all(|entry| {
             !entry.disqualified
                 && entry.laps_deducted == 0
                 && entry.start_gap_s.is_none()
-                && entry.metre_lap.is_none()
                 // The laps timed are the laps counted.
                 && entry.timed_laps.len() == entry.laps
         });

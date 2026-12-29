@@ -30,10 +30,41 @@ const TIME_STEPS = [0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 30, 60, 120];
 /** The most steps the time axis has. */
 const MAX_TIME_STEPS = 4;
 
+/** A lap time in a chart; `null` for a lap off pace, whose time says
+ * nothing: the line has a gap there. */
+export type ChartTime = number | null;
+
+/** `times` for a chart, without those of the laps `offPace` names,
+ * counting from 1 (`laps_off_pace`). */
+export function timesAtPace(
+  times: readonly number[],
+  offPace: readonly number[] = [],
+): ChartTime[] {
+  return times.map((time, index) => (offPace.includes(index + 1) ? null : time));
+}
+
+/** An SVG path through `times`, each placed by `x` (by its index) and `y`,
+ * with a gap at each `null`; a lap between two gaps is a dot (with round
+ * line ends). */
+export function pathOf(
+  times: readonly ChartTime[],
+  x: (index: number) => number,
+  y: (time: number) => number,
+): string {
+  return times
+    .map((time, index) => {
+      if (time === null) return '';
+      const alone = (times[index - 1] ?? null) === null;
+      const dot = alone && index > 0 && (times[index + 1] ?? null) === null ? 'h0' : '';
+      return `${alone ? 'M' : 'L'}${x(index)} ${y(time)}${dot}`;
+    })
+    .join('');
+}
+
 /** A time axis for the lap times of all lanes: from the fastest lap to the
  * slowest that was not disturbed, in round steps. */
-export function timeScale(lanes: number[][]): TimeScale {
-  const all = lanes.flat();
+export function timeScale(lanes: readonly (readonly ChartTime[])[]): TimeScale {
+  const all = lanes.flat().filter((time) => time !== null);
   const usual = median(all);
   if (usual === null) return { min: 0, max: 10, step: 5 };
   const low = Math.min(...all);
@@ -100,16 +131,15 @@ export function timeY(time: number, scale: TimeScale, height: number): number {
 
 /** An SVG path through the lap times of one lane. */
 export function chartPath(
-  times: number[],
+  times: readonly ChartTime[],
   scale: TimeScale,
   laps: number,
   width: number,
   height: number,
 ): string {
-  return times
-    .map(
-      (time, index) =>
-        `${index === 0 ? 'M' : 'L'}${lapX(index + 1, laps, width)} ${timeY(time, scale, height)}`,
-    )
-    .join('');
+  return pathOf(
+    times,
+    (index) => lapX(index + 1, laps, width),
+    (time) => timeY(time, scale, height),
+  );
 }

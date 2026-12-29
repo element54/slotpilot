@@ -405,6 +405,7 @@ fn a_lap_is_noted_with_all_the_session_knows_at_once() {
     );
     let main = setup.session.track().main_device().id.to_string();
     let lap = slotpilot_store::lap_log::DrivenLap {
+        off_pace: false,
         number: 1,
         time_ms: Some(5_000),
         clock_ms: Some(5_000),

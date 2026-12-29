@@ -69,6 +69,7 @@
   import { correctionText, resultCorrectable, revocableResultCorrections } from './lib/corrections';
   import CertificatesPage from './CertificatesPage.svelte';
   import BracketTree from './BracketTree.svelte';
+  import OffPaceMark from './OffPaceMark.svelte';
   import { bracketColumns, placeText, savedBracket } from './lib/bracket';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Award from '@lucide/svelte/icons/award';
@@ -896,10 +897,12 @@
                     {entry.position}. {captionOf(entry)}
                   </caption>
                   <tbody>
-                    {#each markedLapTimes(entry.lap_times_s) as lap (lap.lap)}
+                    {#each markedLapTimes(entry.lap_times_s, entry.laps_off_pace) as lap (lap.lap)}
                       <tr class:best={lap.best}>
                         <td class="num muted">{lap.lap}</td>
-                        <td class="num">{formatSeconds(lap.time)}</td>
+                        <td class="num">
+                          {formatSeconds(lap.time)}{#if lap.offPace}<OffPaceMark {t} />{/if}
+                        </td>
                       </tr>
                     {/each}
                   </tbody>
@@ -908,6 +911,9 @@
             {/if}
           {/each}
         </div>
+        {#if result.entries.some((entry) => (entry.laps_off_pace ?? []).length > 0)}
+          <p class="muted">{t('laps.off_pace_note')}</p>
+        {/if}
       {/if}
 
       {#if !overall && hasTiming(result.entries)}
@@ -936,7 +942,11 @@
                   <tbody>
                     {#each entry.lap_timing ?? [] as lap (lap.lap)}
                       <tr>
-                        <td class="num muted">{lap.lap}</td>
+                        <td class="num muted">
+                          {lap.lap}{#if entry.laps_off_pace?.includes(lap.lap)}<OffPaceMark
+                              {t}
+                            />{/if}
+                        </td>
                         {#each timing.bestSectors as best, sector (sector)}
                           {@const time = lap.sectors_s?.[sector] ?? null}
                           <td class="num" class:best={time !== null && time === best}>

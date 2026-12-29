@@ -200,6 +200,13 @@ SELECT laps.*,
 FROM laps JOIN lap_drives ON lap_drives.id = laps.drive;
 ";
 
+/// Which laps are off pace: they count, but their times say nothing about
+/// the driving. Of the laps logged before none was known to be one.
+pub(crate) const LAPS_OFF_PACE: &str = "
+ALTER TABLE laps
+    ADD COLUMN off_pace INTEGER NOT NULL DEFAULT 0 CHECK (off_pace IN (0, 1));
+";
+
 /// What became of a drive, and so of its laps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DriveState {
@@ -892,11 +899,11 @@ impl Database {
             "INSERT INTO laps (drive, entry, lane, number, driven, laps, counted, ended_at,
                  time_known, clock_ms, time_ms, paused_ms, sectors_ms, speed_mm_s,
                  driver, team, car, scale, length_mm, device, place, fuel, tires, tire_type,
-                 pace, rain, pit_stop, penalised, last, disqualified)
+                 pace, rain, pit_stop, penalised, last, disqualified, off_pace)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
                  (SELECT id FROM drivers WHERE id = ?15), (SELECT id FROM teams WHERE id = ?16),
                  (SELECT id FROM cars WHERE id = ?17), ?18, ?19, ?20, ?21, ?22, ?23, ?24,
-                 ?25, ?26, ?27, ?28, ?29, ?30)",
+                 ?25, ?26, ?27, ?28, ?29, ?30, ?31)",
         )?;
         for LapRow {
             entry,
@@ -926,6 +933,7 @@ impl Database {
             rain,
             pit_stop,
             penalised,
+            off_pace,
             last,
             disqualified,
         } in &rows.laps
@@ -961,6 +969,7 @@ impl Database {
                 penalised,
                 last,
                 disqualified,
+                off_pace,
             ])?;
         }
         let mut pass = self.conn().prepare_cached(
@@ -1013,7 +1022,8 @@ impl Database {
         };
         let mut laps = self.conn().prepare_cached(
             "SELECT entry, lane, driver, driven, time_ms, clock_ms,
-                 iif(time_known, ended_at, NULL), place, device, penalised
+                 iif(time_known, ended_at, NULL), place, device, penalised,
+                 off_pace
              FROM laps WHERE drive = ?1 AND driven IS NOT NULL ORDER BY id",
         )?;
         let mut rows = laps.query([drive])?;
@@ -1030,6 +1040,7 @@ impl Database {
                     place: row.get(7)?,
                     device: row.get(8)?,
                     penalised: row.get::<_, Option<bool>>(9)?.unwrap_or(false),
+                    off_pace: row.get(10)?,
                     driver,
                 });
         }
@@ -1058,6 +1069,8 @@ impl Database {
                         place: row.get(8)?,
                         device,
                         penalised: false,
+                        // The result says it.
+                        off_pace: false,
                         driver: None,
                     });
                 }

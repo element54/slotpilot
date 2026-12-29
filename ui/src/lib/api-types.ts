@@ -8253,15 +8253,15 @@ export interface components {
       counted: number;
       /**
        * @description The laps left out: the first lap (of each heat), laps with a pit
-       *     stop, a pause or chaos, and laps more than the threshold slower
-       *     than the median.
+       *     stop, a pause or chaos, laps off pace, and laps more than the
+       *     threshold slower than the median.
        */
       left_out: number;
       /**
        * Format: double
        * @description In a consistency race, what placed the entry: the standard
-       *     deviation of every lap but the first (of each heat), with time
-       *     penalties added; `null` with fewer than five such laps and in any
+       *     deviation of every lap but the first (of each heat) and those off
+       *     pace, with time penalties added; `null` with fewer than five such laps and in any
        *     other result.
        */
       race_spread_s: number | null;
@@ -10937,6 +10937,11 @@ export interface components {
        * @description Which lap it is in the result, counting from 1.
        */
       number: number | null;
+      /**
+       * @description The lap counts, but its time says nothing about the driving: it was
+       *     begun in the heat before, or completed rolling out after the time.
+       */
+      off_pace: boolean;
       origin: components['schemas']['LapOrigin'];
       /**
        * Format: double
@@ -12781,6 +12786,8 @@ export interface components {
           };
       /** @description Of a race with metre laps (see the entries' metre_lap): how many marks a lap had in the track profile when it was driven, so that they are shown with the same number of digits whatever the profile says later. Never computed with: a metre lap is no fraction of a lap. Missing if the profile did not say, in any other run and in results saved before. */
       marks_per_lap?: number;
+      /** @description A race or heat whose time ran out for the metre lap: its cars stopped wherever they were, so nobody crossed a finish, also where no metre lap was entered, as in a heat that was nobody's last. Of the overall result of a race in heats: that one of its heats ended so. Missing: false, also in results saved before, whose metre laps tell it. */
+      metre_lap_end?: boolean;
       /** @description A mini race: a race set up without a race profile. Left out otherwise. */
       mini?: boolean;
       /** @description The name race control gave the run (all results of a run share it), as an exported file carries it; left out without one. Importing the file into a race series names the new run with it. */
@@ -12902,6 +12909,8 @@ export interface components {
       laps: number;
       /** @description Laps taken off by penalties; laps is without them. In qualifying, the best laps struck: best_lap_s is the best of the rest. Missing: none. */
       laps_deducted?: number;
+      /** @description The laps of lap_times_s, counting from 1, whose times say nothing about the driving (see off_pace of timed_laps), as corrected: they count, but are no best lap and part of no figure worked out from lap times. Missing without any and in results saved before. */
+      laps_off_pace?: number[];
       /** @description What the fuel and tire gauges showed during the run (see gauges): start, the percent in the tank and of new tires at the start (each missing without); laps, every lap completed, counted or not, with the race clock it ended at in seconds and the levels it left, and by driving style the factor on the normal amount a lap judged by it used (pace; missing: the normal amount); refuels, the fuel taken in at the refuel point, rising evenly from from to to percent between the race clocks from_s and to_s (at once where both are the same). Tire changes are in tires. Missing without fuel and tire wear, in qualifying, in the overall result of a race in heats, and in results saved before levels were kept. */
       levels?: {
         laps?: {
@@ -12921,7 +12930,7 @@ export interface components {
           tires?: components['schemas']['RaceResultPercent'];
         };
       };
-      /** @description In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in the overall result of a race in heats those of its heats added up. On the same laps more marks come first. Missing in any other run, if race control ended the run without entering them, and in results saved before. */
+      /** @description In a race ending with the metre lap, how far the entry got on its last lap, in marks along the track, as race control entered it when the time had run out; in a race in heats after the driver's last heat only, and in its overall result that one (added up over the heats in results of up to 0.3.0). On the same laps more marks come first. Missing in any other run, in the heats before a driver's last, if race control ended the run without entering them, and in results saved before. */
       metre_lap?: number;
       /** @description In a result taken over from another race program: the best lap it named that is none of lap_times_s, while a penalty or a correction made best_lap_s another one. Missing: best_lap_s stands as it is. */
       named_best_lap_s?: number;
@@ -12960,6 +12969,8 @@ export interface components {
       /** @description The laps as timed, before race control corrected them, each with the race clock it was completed at (in qualifying the time since the driver's first pass); to correct them again after the run. Missing in practice and in the overall result of a race in heats. */
       timed_laps?: {
         end_s: number;
+        /** @description The lap counts, but its time says nothing about the driving: it was begun in the heat before, or completed rolling out after the time of a race ending with the metre lap. Missing: false, also in results saved before. */
+        off_pace?: boolean;
         time_s: components['schemas']['RaceResultSeconds'];
       }[];
       /** @description What the tires did, in a run with tire wear: the changes in order (the laps completed, the race clock in seconds, the type put on), the penalty time for laps on worn tires or the wrong type (included in penalty_s), and how many laps were driven on worn tires (counted or not) and on the wrong type for the weather. Missing without tire wear and in the overall result of a race in heats. */
@@ -14773,6 +14784,13 @@ export interface components {
        *     qualifying, the best laps struck.
        */
       laps_deducted: number;
+      /**
+       * @description The laps, counting from 1 as `timed_laps` counts them, whose times
+       *     say nothing about the driving: begun in the heat before, or
+       *     completed rolling out after the time of a race ending with the metre
+       *     lap. They count, but are no best lap; missing without any.
+       */
+      laps_off_pace?: number[];
       /** Format: int64 */
       last_lap_ms: number | null;
       /**

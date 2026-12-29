@@ -1166,6 +1166,13 @@ impl Race {
         }
     }
 
+    /// Whether the race ended, or waits to, because its time ran out for the
+    /// metre lap: its cars stopped wherever they were, and nobody finished
+    /// by a pass.
+    pub fn ended_by_metre_lap(&self) -> bool {
+        self.time_up
+    }
+
     /// Whether what the track reports for `at` counts now: the race runs,
     /// or it waits for its metre laps and ran until its time was up, which
     /// was not before `at`.

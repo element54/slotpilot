@@ -41,6 +41,13 @@ pub struct StandingDto {
     /// with the last of them. Unlike `laps`, penalties take none off and
     /// laps added by hand do not count.
     pub timed_laps: usize,
+    /// The laps, counting from 1 as `timed_laps` counts them, whose times
+    /// say nothing about the driving: begun in the heat before, or
+    /// completed rolling out after the time of a race ending with the metre
+    /// lap. They count, but are no best lap; missing without any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub laps_off_pace: Vec<usize>,
     /// The number of the best lap (`best_lap_ms`) among the timed laps,
     /// counted from 1 as `timed_laps` counts them; of equal times the
     /// first. Missing without a best lap.
@@ -129,11 +136,12 @@ pub struct StandingDto {
     pub reaction_at_ms: Option<u64>,
 }
 
-/// The number, counted from 1, of the first of the lap `times` (in ms, in
-/// order) that is `best`.
-pub fn lap_number(times: &[u64], best: Option<u64>) -> Option<usize> {
-    let best = best?;
-    Some(times.iter().position(|time| *time == best)? + 1)
+/// The number, counted from 1, of the first of `laps` (each its time in ms
+/// and whether that says nothing about the driving, in order) that is
+/// `best`.
+pub fn lap_number(laps: &[(u64, bool)], best: Option<u64>) -> Option<usize> {
+    let best = (best?, false);
+    Some(laps.iter().position(|lap| *lap == best)? + 1)
 }
 
 /// A driver's lap under way, for the race views' ghost, which drives a

@@ -1592,6 +1592,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
     };
     let mut result = RaceResult {
         gauges: None,
+        metre_lap_end: true,
         marks_per_lap: Some(120),
         bracket: None,
         rain: Vec::new(),
@@ -1643,6 +1644,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
                 timed_laps: Vec::new(),
+                laps_off_pace: Vec::new(),
                 lap_timing: Vec::new(),
                 scale: None,
                 pit_stops: Vec::new(),
@@ -1675,6 +1677,7 @@ fn result_sample() -> slotpilot_store::RaceResult {
                 heats: Some(3),
                 lap_times_s: vec![],
                 timed_laps: Vec::new(),
+                laps_off_pace: Vec::new(),
                 lap_timing: Vec::new(),
                 scale: None,
                 pit_stops: Vec::new(),
@@ -2193,7 +2196,9 @@ fn corrected_sample() -> slotpilot_store::RaceResult {
     result.entries[0].timed_laps = vec![slotpilot_store::ResultTimedLap {
         time_s: 4.1,
         end_s: 4.1,
+        off_pace: true,
     }];
+    result.entries[0].laps_off_pace = vec![1];
     let first = result.entries[0].clone();
     for (id, correction) in [
         ResultCorrectionKind::SplitLap { lap: 1 },

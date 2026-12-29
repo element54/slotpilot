@@ -54,6 +54,9 @@ pub struct DrivenLap {
     pub device: Option<String>,
     /// Counted with a penalty.
     pub penalised: bool,
+    /// Its time says nothing about the driving
+    /// ([`ResultTimedLap::off_pace`](crate::ResultTimedLap::off_pace)).
+    pub off_pace: bool,
     /// Who was at the controller.
     pub driver: Option<i64>,
 }
@@ -281,6 +284,7 @@ fn laps_by_events(
             place: None,
             device: device(event),
             penalised: status == PassStatus::Penalty,
+            off_pace: entry.timed_laps.get(index).is_some_and(|lap| lap.off_pace),
             driver: None,
         })
         .collect();
@@ -312,6 +316,7 @@ fn laps_by_clock(
                 time_ms: Some(millis(lap.time_s)),
                 clock_ms: Some(millis(lap.end_s)),
                 ended_ms: wall.at(lap.end_s),
+                off_pace: lap.off_pace,
                 ..DrivenLap::default()
             })
             .collect(),

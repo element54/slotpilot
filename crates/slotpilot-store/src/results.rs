@@ -172,10 +172,12 @@ pub struct ResultEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub start_gap_s: Option<f64>,
     /// In a race ending with the metre lap, how far the entry got on its
-    /// last lap, in marks, as race control entered it; in the overall
-    /// result of a race in heats those of its heats added up. On the same
-    /// laps more come first. Missing in any other run, if race control
-    /// ended the run without them, and in results saved before.
+    /// last lap, in marks, as race control entered it; in a race in heats
+    /// after the driver's last heat only, and in its overall result that
+    /// one (added up over the heats in results of up to 0.3.0). On the same
+    /// laps more come first. Missing in any other run, in the heats before
+    /// a driver's last, if race control ended the run without them, and in
+    /// results saved before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metre_lap: Option<u64>,
     /// Penalty time included in `time_s`.
@@ -195,6 +197,13 @@ pub struct ResultEntry {
     /// Missing in practice and in the overall result of a race in heats.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub timed_laps: Vec<ResultTimedLap>,
+    /// The laps of `lap_times_s`, counting from 1, whose times say nothing
+    /// about the driving, as timed ([`ResultTimedLap::off_pace`]) and
+    /// corrected: they count, but are no best lap and part of no figure
+    /// worked out from lap times. Missing if there are none and in results
+    /// saved before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub laps_off_pace: Vec<usize>,
     /// In a result taken over from another race program: how many laps it
     /// counts beyond `lap_times_s`, whose times are not known; negative if
     /// it counts fewer than there are times.
@@ -402,15 +411,33 @@ impl ResultEntry {
 
     /// Makes the best lap that of the laps with a time and of `named`
     /// ([`Self::best_beyond_laps`]) once the `struck` best of them are
-    /// struck. `named` is kept beside it unless the best lap says it.
+    /// struck. `named` is kept beside it unless the best lap says it. No
+    /// lap off pace is one.
     pub(crate) fn set_best_lap(&mut self, named: Option<f64>, struck: usize) {
-        let mut laps: Vec<f64> = self.lap_times_s.iter().copied().chain(named).collect();
+        let mut laps: Vec<f64> = self
+            .laps_at_pace()
+            .map(|(_, time)| time)
+            .chain(named)
+            .collect();
         laps.sort_by(f64::total_cmp);
         self.best_lap_s = laps.get(struck).copied();
         self.named_best_lap_s = None;
         if self.best_beyond_laps() != named {
             self.named_best_lap_s = named;
         }
+    }
+
+    /// Whether the time of lap `index` (from 0) of `lap_times_s` says
+    /// nothing ([`Self::laps_off_pace`]).
+    pub fn is_off_pace(&self, index: usize) -> bool {
+        self.laps_off_pace.contains(&(index + 1))
+    }
+
+    /// The laps of `lap_times_s` whose times say something, each with its
+    /// index: what best laps, records and averages are of.
+    pub fn laps_at_pace(&self) -> impl Iterator<Item = (usize, f64)> + '_ {
+        (self.lap_times_s.iter().copied().enumerate())
+            .filter(|&(index, _)| !self.is_off_pace(index))
     }
 
     /// The driver who completed lap `index` (from 0) of `lap_times_s`.
@@ -507,6 +534,11 @@ pub struct ResultLapTiming {
 pub struct ResultTimedLap {
     pub time_s: f64,
     pub end_s: f64,
+    /// The lap counts, but its time says nothing about the driving: it was
+    /// begun in the heat before, or completed rolling out after the time.
+    /// Missing: false, as in results saved before.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub off_pace: bool,
 }
 
 fn is_none_untimed(laps: &i64) -> bool {
@@ -887,6 +919,14 @@ pub struct RaceResult {
     /// levels were kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gauges: Option<ResultGauges>,
+    /// A race or heat whose time ran out for the metre lap: the cars
+    /// stopped wherever they were, so nobody crossed a finish, also where
+    /// no metre lap was entered, as in a heat that was nobody's last. Of
+    /// the overall result of a race in heats, that one of its heats ended
+    /// so. Missing otherwise and in results saved before, which tell it by
+    /// their metre laps ([`RaceResult::ended_by_metre_lap`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub metre_lap_end: bool,
     /// Of a race with metre laps ([`ResultEntry::metre_lap`]), how many
     /// marks a lap had in the track profile when it was driven, so that
     /// its metre laps look the same whatever the profile says later;
@@ -1525,6 +1565,11 @@ impl RaceResult {
         if metre_laps {
             header.push("metre_lap".to_owned());
         }
+        // Which of the lap columns are no measure of the driving.
+        let off_pace = (self.entries.iter()).any(|entry| !entry.laps_off_pace.is_empty());
+        if off_pace {
+            header.push("laps_off_pace".to_owned());
+        }
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -1600,6 +1645,10 @@ impl RaceResult {
             if metre_laps {
                 row.push(optional(entry.metre_lap));
             }
+            if off_pace {
+                let laps = entry.laps_off_pace.iter().map(usize::to_string);
+                row.push(laps.collect::<Vec<_>>().join(" "));
+            }
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
             csv.push_str(&csv_row(&row));
@@ -1609,6 +1658,13 @@ impl RaceResult {
 }
 
 impl RaceResult {
+    /// Whether the race or heat ended with the metre lap rather than at a
+    /// finish to cross ([`Self::metre_lap_end`]); results saved before that
+    /// was kept tell it by their metre laps.
+    pub fn ended_by_metre_lap(&self) -> bool {
+        self.metre_lap_end || self.entries.iter().any(|entry| entry.metre_lap.is_some())
+    }
+
     /// The sector times and top speeds as CSV for spreadsheets: a header
     /// row, then one row per lap that measured any, entry by entry, with
     /// a column per sector (as many as the entry with the most). Times in
@@ -1779,6 +1835,7 @@ pub(crate) mod tests {
     pub(crate) fn sample() -> RaceResult {
         RaceResult {
             gauges: None,
+            metre_lap_end: false,
             marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
@@ -1827,6 +1884,7 @@ pub(crate) mod tests {
                     heats: None,
                     lap_times_s: vec![4.1, 4.0],
                     timed_laps: Vec::new(),
+                    laps_off_pace: Vec::new(),
                     lap_timing: Vec::new(),
                     scale: None,
                     pit_stops: Vec::new(),
@@ -1859,6 +1917,7 @@ pub(crate) mod tests {
                     heats: None,
                     lap_times_s: vec![4.5],
                     timed_laps: Vec::new(),
+                    laps_off_pace: Vec::new(),
                     lap_timing: Vec::new(),
                     scale: None,
                     pit_stops: Vec::new(),

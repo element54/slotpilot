@@ -52,6 +52,8 @@ describe('results', () => {
     expect(of({}, { ranking: 'knockout' })).toBe(false);
     expect(of({ metre_lap: 47 })).toBe(false);
     expect(of({ metre_lap: 0 }, { kind: 'heat' })).toBe(false);
+    // Nor in a heat ended so after which nobody owed a metre lap.
+    expect(of({}, { kind: 'heat', metre_lap_end: true })).toBe(false);
   });
 
   it('names a result by its kind and heat', () => {
@@ -153,11 +155,16 @@ describe('results', () => {
 
   it('marks the best lap of each driver', () => {
     expect(markedLapTimes([4.2, 4.0, 4.1])).toEqual([
-      { lap: 1, time: 4.2, best: false },
-      { lap: 2, time: 4.0, best: true },
-      { lap: 3, time: 4.1, best: false },
+      { lap: 1, time: 4.2, best: false, offPace: false },
+      { lap: 2, time: 4.0, best: true, offPace: false },
+      { lap: 3, time: 4.1, best: false, offPace: false },
     ]);
     expect(markedLapTimes([])).toEqual([]);
+    // Laps whose times do not count are none's best.
+    const laps = markedLapTimes([1.2, 4.0, 4.1, 0.9], [1, 4]);
+    expect(laps.map((lap) => lap.best)).toEqual([false, true, false, false]);
+    expect(laps.map((lap) => lap.offPace)).toEqual([true, false, false, true]);
+    expect(markedLapTimes([1.2], [1])[0].best).toBe(false);
   });
 
   it('shows the reaction column only when an entry has a reaction', () => {

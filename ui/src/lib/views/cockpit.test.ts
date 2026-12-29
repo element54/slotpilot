@@ -70,6 +70,11 @@ describe('recentLaps', () => {
   it('is empty before the first lap', () => {
     expect(recentLaps(standing(0, 0), null)).toEqual([]);
   });
+
+  it('marks a lap whose time does not count, by its number', () => {
+    const marks = recentLaps({ ...mine, laps_off_pace: [1, 18] }, 5_961).map((lap) => lap.mark);
+    expect(marks).toEqual([null, 'off-pace', null, 'slow', null, null]);
+  });
 });
 
 describe('lapDelta', () => {

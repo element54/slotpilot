@@ -135,6 +135,7 @@ mod tests {
             heats: None,
             lap_times_s: Vec::new(),
             timed_laps: Vec::new(),
+            laps_off_pace: Vec::new(),
             named_best_lap_s: None,
             untimed_laps: 0,
             laps_deducted: 0,
@@ -152,6 +153,7 @@ mod tests {
     fn result(entries: Vec<ResultEntry>) -> RaceResult {
         RaceResult {
             gauges: None,
+            metre_lap_end: false,
             marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),

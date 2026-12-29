@@ -5,7 +5,7 @@
 //! result, also those saved before. The arithmetic is the race logic's
 //! ([`slotpilot_core::consistency`]); here the laps of a result are told
 //! apart: a lap with a pit stop, or one the run was paused or stopped by
-//! chaos in, is disturbed. The overall result of a race in heats rates the
+//! chaos in, is disturbed, and so is a lap off pace. The overall result of a race in heats rates the
 //! laps of every heat of the entry's driver, which the caller hands in.
 
 use std::time::Duration;
@@ -33,12 +33,12 @@ pub struct EntryConsistency {
     /// The laps the spread is of.
     pub counted: usize,
     /// The laps left out: the first lap (of each heat), laps with a pit
-    /// stop, a pause or chaos, and laps more than the threshold slower
-    /// than the median.
+    /// stop, a pause or chaos, laps off pace, and laps more than the
+    /// threshold slower than the median.
     pub left_out: usize,
     /// In a consistency race, what placed the entry: the standard
-    /// deviation of every lap but the first (of each heat), with time
-    /// penalties added; `null` with fewer than five such laps and in any
+    /// deviation of every lap but the first (of each heat) and those off
+    /// pace, with time penalties added; `null` with fewer than five such laps and in any
     /// other result.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub race_spread_s: Option<f64>,
@@ -75,7 +75,8 @@ impl RaceResult {
     }
 
     /// The laps of entry `index` as the rating looks at them, as
-    /// corrected: those with a pit stop, a pause or chaos disturbed.
+    /// corrected: those with a pit stop, a pause or chaos and those off
+    /// pace disturbed.
     /// Empty for the overall result of a race in heats.
     pub fn rated_laps(&self, index: usize) -> Vec<RatedLap> {
         let Some(entry) = self.entries.get(index) else {
@@ -109,7 +110,7 @@ impl RaceResult {
                 });
                 RatedLap {
                     time: millis(time_s),
-                    disturbed: pit || paused,
+                    disturbed: pit || paused || entry.is_off_pace(lap),
                 }
             })
             .collect()
@@ -167,10 +168,8 @@ impl RaceResult {
             && self.kind != ResultKind::Practice
             && self.kind != ResultKind::Qualifying)
             .then(|| {
-                let laps: Vec<Vec<Duration>> = entries
-                    .iter()
-                    .map(|entry| entry.lap_times_s.iter().map(|&time| millis(time)).collect())
-                    .collect();
+                let laps: Vec<Vec<Duration>> =
+                    entries.iter().map(|entry| spread_laps(entry)).collect();
                 race_spread(laps.iter().map(Vec::as_slice))
             })
     }
@@ -223,9 +222,17 @@ impl RaceResult {
     /// is not rated.
     pub(crate) fn consistency_score(&self, index: usize) -> Option<Duration> {
         let entry = &self.entries[index];
-        let laps: Vec<Duration> = entry.lap_times_s.iter().map(|&time| millis(time)).collect();
-        race_spread([laps.as_slice()]).score(millis(entry.penalty_s))
+        race_spread([spread_laps(entry).as_slice()]).score(millis(entry.penalty_s))
     }
+}
+
+/// The laps of `entry` a consistency race looks at, as the race does: none
+/// off pace but the first, which counts nowhere anyway.
+fn spread_laps(entry: &ResultEntry) -> Vec<Duration> {
+    let laps = entry.lap_times_s.iter().enumerate();
+    laps.filter(|&(index, _)| index == 0 || !entry.is_off_pace(index))
+        .map(|(_, &time)| millis(time))
+        .collect()
 }
 
 fn millis(seconds: f64) -> Duration {
@@ -258,7 +265,11 @@ mod tests {
             .iter()
             .map(|&time_s| {
                 end += time_s;
-                ResultTimedLap { time_s, end_s: end }
+                ResultTimedLap {
+                    time_s,
+                    end_s: end,
+                    off_pace: false,
+                }
             })
             .collect();
         result.events.clear();

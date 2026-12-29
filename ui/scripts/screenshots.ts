@@ -2846,6 +2846,7 @@ async function lapLog(camera: Camera, page: Page) {
     ended_at: new Date(Date.UTC(2026, 11, 18, 20, 30) - secondsAgo * 1000).toISOString(),
     time_known: true,
     clock_behind: false,
+    off_pace: false,
     kind: 'race' as const,
     state: 'counted' as const,
     origin: 'measured' as const,

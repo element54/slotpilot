@@ -321,6 +321,9 @@ pub struct LoggedLap {
     /// Counted with a penalty: with an empty tank, worn or wrong tires.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub penalised: Option<bool>,
+    /// The lap counts, but its time says nothing about the driving: it was
+    /// begun in the heat before, or completed rolling out after the time.
+    pub off_pace: bool,
     /// The last lap of its driver in the run.
     pub last: bool,
     pub disqualified: bool,
@@ -501,7 +504,7 @@ impl Database {
                  lap.driver, drivers.first_name, drivers.last_name, lap.team, teams.name,
                  lap.car, cars.name, lap.scale, lap.length_mm, lap.device, lap.place, lap.fuel,
                  lap.tires, lap.tire_type, lap.pace, lap.rain, lap.pit_stop, lap.penalised,
-                 lap.last, lap.disqualified
+                 lap.last, lap.disqualified, lap.off_pace
              FROM laps AS lap INDEXED BY laps_ended_at
              CROSS JOIN lap_drives AS drive ON drive.id = lap.drive
              LEFT JOIN run_names ON run_names.run = drive.run
@@ -728,11 +731,12 @@ fn lap_from(row: &Row<'_>) -> rusqlite::Result<LoggedLap> {
         penalised: row.get(38)?,
         last: row.get(39)?,
         disqualified: row.get(40)?,
+        off_pace: row.get(41)?,
     })
 }
 
 /// The columns of [`LoggedLap::csv_row`].
-pub const LAPS_CSV_COLUMNS: [&str; 38] = [
+pub const LAPS_CSV_COLUMNS: [&str; 39] = [
     "ended_at",
     "time_known",
     "kind",
@@ -771,6 +775,7 @@ pub const LAPS_CSV_COLUMNS: [&str; 38] = [
     "penalised",
     "disqualified",
     "clock_behind",
+    "off_pace",
 ];
 
 impl LoggedLap {
@@ -837,6 +842,7 @@ impl LoggedLap {
             text(&self.penalised),
             self.disqualified.to_string(),
             self.clock_behind.to_string(),
+            self.off_pace.to_string(),
         ];
         csv_row(&columns)
     }

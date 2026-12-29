@@ -1509,6 +1509,7 @@ mod tests {
     fn sample() -> RaceResult {
         RaceResult {
             gauges: None,
+            metre_lap_end: false,
             marks_per_lap: None,
             bracket: None,
             rain: Vec::new(),
@@ -1556,6 +1557,7 @@ mod tests {
                 heats: None,
                 lap_times_s: vec![4.1, 4.0],
                 timed_laps: Vec::new(),
+                laps_off_pace: Vec::new(),
                 lap_timing: Vec::new(),
                 scale: None,
                 pit_stops: Vec::new(),
