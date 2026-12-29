@@ -35,7 +35,10 @@ use crate::session::Command;
 /// - 7: with rain and without tire wear every lane has a tire type, which
 ///   is changed and costs the penalty for the wrong type; before, rain
 ///   alone was only weather, without tires.
-pub const RULES_VERSION: u32 = 7;
+/// - 8: tires without wear are changed only while they are the wrong type
+///   for the weather, and rain that begins or ends in a stand starts the
+///   change time; before, every long enough stand changed them, once.
+pub const RULES_VERSION: u32 = 8;
 
 /// The oldest `RULES_VERSION` whose runs are continued, that of 0.1.0: the
 /// journal of an older version is cleared instead.

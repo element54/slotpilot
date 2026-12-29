@@ -1017,7 +1017,6 @@ impl Race {
     fn work_out(&mut self, now: Timestamp) {
         self.give_greens(now);
         let clock = self.elapsed(now);
-        let mut wet = self.wet();
         let events = match &mut self.weather {
             Some(weather) => weather.advance(clock),
             None => Vec::new(),
@@ -1025,22 +1024,30 @@ impl Race {
         for event in events {
             let before = clock.saturating_sub(event.clock);
             let at = Timestamp::from_duration(now.since_origin().saturating_sub(before));
-            self.settle_tires(at, wet);
-            if let WeatherChange::Changed { rain } = event.kind {
-                wet = rain;
-            }
-            self.weather_log.push(WeatherRecord { at, event });
+            self.weather_happens(event, at);
         }
-        self.settle_tires(now, wet);
+        self.settle_tires(now);
         self.knock_out(now);
     }
 
-    /// Changes the tires of cars that have stood long enough by `until`,
-    /// with the weather `wet` or not.
-    fn settle_tires(&mut self, until: Timestamp, wet: bool) {
+    /// The weather does `event` at `at`: tires changed by then were changed
+    /// for the weather before.
+    fn weather_happens(&mut self, event: WeatherEvent, at: Timestamp) {
+        if let WeatherChange::Changed { rain } = event.kind {
+            self.settle_tires(at);
+            for tires in self.lanes.iter_mut().filter_map(|lane| lane.tires.as_mut()) {
+                tires.turn_weather(rain, at);
+            }
+        }
+        self.weather_log.push(WeatherRecord { at, event });
+    }
+
+    /// Changes the tires of cars that have stood long enough by `until` and
+    /// need it, in the weather as it was up to then.
+    fn settle_tires(&mut self, until: Timestamp) {
         for lane in 0..self.lanes.len() {
             let state = &mut self.lanes[lane];
-            let Some(change) = state.tires.as_mut().and_then(|t| t.settle(until, wet)) else {
+            let Some(change) = state.tires.as_mut().and_then(|t| t.settle(until)) else {
                 continue;
             };
             let lap = state.timer.lap_count();
@@ -1071,26 +1078,11 @@ impl Race {
             Some(weather) => weather.call(rain, clock),
             None => Vec::new(),
         };
-        let mut wet = self.wet_before(&events);
         for event in events {
-            if let WeatherChange::Changed { rain } = event.kind {
-                self.settle_tires(at, wet);
-                wet = rain;
-            }
-            self.weather_log.push(WeatherRecord { at, event });
+            self.weather_happens(event, at);
         }
-        self.settle_tires(at, wet);
+        self.settle_tires(at);
         Ok(())
-    }
-
-    /// Whether it rained before `events`, which brought the weather to
-    /// what it is now.
-    fn wet_before(&self, events: &[WeatherEvent]) -> bool {
-        let changes = events
-            .iter()
-            .filter(|event| matches!(event.kind, WeatherChange::Changed { .. }))
-            .count();
-        self.wet() ^ (changes % 2 == 1)
     }
 
     /// Whether it rains.
@@ -1290,11 +1282,10 @@ impl Race {
                 tank.complete_paced_lap(fuel_pace)
             }
         });
-        let wet = self.weather.as_ref().is_some_and(Weather::wet);
         let tire_lap = state
             .tires
             .as_mut()
-            .map(|tires| tires.complete_lap(wet, apart, tire_pace));
+            .map(|tires| tires.complete_lap(apart, tire_pace));
         if pace.is_some_and(|pace| pace.judged) {
             state.style_best = Some(state.style_best.map_or(lap, |best| best.min(lap)));
         }
@@ -4279,6 +4270,7 @@ mod tests {
             wrong_type_penalty: ms(1_000),
             rain_tires_dry_factor: 2.0,
             carry_between_heats: true,
+            change_fitting: false,
         }
     }
 
@@ -4475,6 +4467,160 @@ mod tests {
         assert_eq!(race.tire_tally(0).worn_laps, 0);
         // No levels to keep without wear or fuel.
         assert_eq!(race.levels(0), None);
+    }
+
+    /// A race with rain race control calls, 10 s after its warning, and
+    /// tires without wear, changed in 5 s.
+    fn typed_tire_race() -> Race {
+        let mut rules = race(1, RaceMode::Laps(100), FinishRule::EachDriver).rules;
+        rules.tires = Some(TireRules::without_wear(ms(5_000), ms(1_000)));
+        rules.rain = Some(manual_rain());
+        Race::start(track(1), rules, START)
+    }
+
+    /// The tire changes of lane 0: when, and to which type.
+    fn changes(race: &Race) -> Vec<(Timestamp, TireType)> {
+        race.tire_changes(0)
+            .iter()
+            .map(|change| (change.at, change.tire_type))
+            .collect()
+    }
+
+    #[test]
+    fn without_wear_a_stop_on_tires_that_suit_the_weather_changes_none() {
+        let mut race = typed_tire_race();
+        race.record(0, t(4_000));
+        race.advance(t(7_000));
+        assert_eq!(race.tires(0, t(7_000)).unwrap().changing, None);
+        race.leave(0, t(20_000));
+        assert_eq!(changes(&race), []);
+        assert_eq!(race.tires(0, t(20_000)).unwrap().changes, 0);
+    }
+
+    #[test]
+    fn without_wear_rain_beginning_in_a_stand_starts_the_change_time() {
+        // Whether the race is looked at in between or only at the end.
+        for looks in [vec![], vec![t(8_000), t(12_500), t(15_900), t(16_100)]] {
+            let mut race = typed_tire_race();
+            race.call_weather(true, t(1_000)).unwrap(); // rain at 11 s
+            race.record(0, t(4_000));
+            for at in looks {
+                race.advance(at);
+                assert_eq!(
+                    race.tires(0, at).unwrap().changing,
+                    at.since(t(11_000)).filter(|stood| *stood < ms(5_000))
+                );
+            }
+            race.leave(0, t(30_000));
+            assert_eq!(changes(&race), [(t(16_000), TireType::Rain)]);
+            assert_eq!(race.tire_changes(0)[0].clock, ms(16_000));
+        }
+    }
+
+    #[test]
+    fn without_wear_a_stand_ending_before_the_change_time_since_the_rain_changes_none() {
+        let mut race = typed_tire_race();
+        race.call_weather(true, t(1_000)).unwrap(); // rain at 11 s
+        race.record(0, t(4_000));
+        race.leave(0, t(15_990));
+        race.advance(t(30_000));
+        assert_eq!(changes(&race), []);
+    }
+
+    #[test]
+    fn without_wear_rain_ending_in_a_stand_settles_which_tires_are_needed() {
+        let mut race = typed_tire_race();
+        race.call_weather(true, t(1_000)).unwrap(); // rain at 11 s
+        race.advance(t(12_000));
+        race.call_weather(false, t(12_000)).unwrap(); // dry at 22 s
+        // On slicks from 19 s: dry again before the change is done.
+        race.record(0, t(19_000));
+        race.leave(0, t(28_000));
+        assert_eq!(changes(&race), []);
+        // On rain tires as the rain ends: slicks from then on.
+        race.call_weather(true, t(30_000)).unwrap(); // rain at 40 s
+        race.record(0, t(41_000));
+        race.leave(0, t(47_000));
+        race.call_weather(false, t(50_000)).unwrap(); // dry at 60 s
+        race.record(0, t(52_000));
+        race.leave(0, t(70_000));
+        assert_eq!(
+            changes(&race),
+            [(t(46_000), TireType::Rain), (t(65_000), TireType::Slick)]
+        );
+    }
+
+    #[test]
+    fn without_wear_rain_race_control_begins_at_once_starts_the_change_time() {
+        let mut rules = typed_tire_race().rules;
+        rules.rain.as_mut().unwrap().warning = Duration::ZERO;
+        let mut race = Race::start(track(1), rules, START);
+        race.record(0, t(4_000));
+        race.call_weather(true, t(12_000)).unwrap();
+        assert_eq!(changes(&race), []);
+        race.advance(t(30_000));
+        assert_eq!(changes(&race), [(t(17_000), TireType::Rain)]);
+    }
+
+    #[test]
+    fn without_wear_a_pause_in_the_stand_starts_the_change_time_anew() {
+        for clock in [RaceClockOnPause::Stops, RaceClockOnPause::Runs] {
+            let mut rules = typed_tire_race().rules;
+            rules.pause.race_clock = clock;
+            let mut race = Race::start(track(1), rules, START);
+            race.call_weather(true, t(1_000)).unwrap(); // rain at 11 s
+            race.record(0, t(4_000));
+            race.pause(t(9_000)).unwrap();
+            race.advance(t(20_000));
+            race.resume(t(20_000)).unwrap();
+            race.advance(t(40_000));
+            // Rain comes 2 s after the resume, or came during the pause.
+            let due = match clock {
+                RaceClockOnPause::Stops => 27_000,
+                RaceClockOnPause::Runs => 25_000,
+            };
+            assert_eq!(changes(&race), [(t(due), TireType::Rain)]);
+        }
+    }
+
+    #[test]
+    fn without_wear_a_barred_stop_keeps_the_wrong_tires() {
+        let mut race = typed_tire_race();
+        race.call_weather(true, t(1_000)).unwrap(); // rain at 11 s
+        race.bar_refuel(0, t(2_000));
+        race.record(0, t(4_000));
+        race.advance(t(13_000));
+        assert_eq!(race.tires(0, t(13_000)).unwrap().changing, None);
+        race.leave(0, t(30_000));
+        assert_eq!(changes(&race), []);
+        // Barred while it stands.
+        let mut race = typed_tire_race();
+        race.call_weather(true, t(1_000)).unwrap();
+        race.record(0, t(4_000));
+        race.bar_refuel(0, t(13_000));
+        race.advance(t(30_000));
+        assert_eq!(changes(&race), []);
+    }
+
+    #[test]
+    fn with_wear_every_long_enough_stand_changes_the_tires() {
+        let mut race = tire_race(WornTires::LapsDoNotCount, Some(manual_rain()));
+        race.call_weather(true, t(1_000)).unwrap(); // rain at 11 s
+        race.record(0, t(4_000));
+        race.leave(0, t(10_000));
+        // Rain in the stand: changed when the car stood long enough.
+        race.record(0, t(10_000));
+        race.leave(0, t(16_000));
+        race.record(0, t(20_000));
+        race.leave(0, t(26_000));
+        assert_eq!(
+            changes(&race),
+            [
+                (t(9_000), TireType::Slick),
+                (t(15_000), TireType::Rain),
+                (t(25_000), TireType::Rain)
+            ]
+        );
     }
 
     #[test]

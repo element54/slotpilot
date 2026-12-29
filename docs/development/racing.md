@@ -310,12 +310,20 @@ Core's `tires.rs` has `Tires` per lane beside the `Tank`, arriving, leaving, pau
 With rain on and tire wear off, every lane still has a tire type: `TireRules::without_wear` (`wear` false) with the rain section's change time and wrong-type penalty.
 
 - Such tires stay at 100 %: `lap_wear` is 0, they are never worn (`is_worn`), reach no reminder and have no consumption by driving style.
-- They change, are judged for the wrong type and are recorded (`tire_changes`, `TireTally`) as tires that wear; `Tires::wear_level` is `None`, so `Race::levels` keeps no tire levels and is `None` without fuel.
+- They change only while they are the wrong type for the weather (see [Tire changes](#tire-changes)).
+- They are judged for the wrong type and their changes recorded (`tire_changes`, `TireTally`) as for tires that wear; `Tires::wear_level` is `None`, so `Race::levels` keeps no tire levels and is `None` without fuel.
 - `SimWatch` announces their changes, never `tires_low` or `tires_worn`.
 
 ### Tire changes
 
-A stand at the refuel point of `change_time` changes the tires once per stop to the type for the weather (`TireType::for_weather`).
+A stand at the refuel point of `change_time` changes the tires once per stop to the type for the weather (`TireType::for_weather`), if they need it:
+
+- Tires that wear need it at every stand, also when they are new.
+- Tires without wear need it only while they are the wrong type. If rain begins or ends while the car stands, the change time counts from then; if they suit the weather again before it is over, nothing is changed.
+- `Tires::change_since` alone decides about the need and when it began; both the change (`Tires::settle`) and the gauge's `changing` go by it.
+- `Tires` keeps the weather and when it turned. `Race` tells it (`Tires::turn_weather`) at the moment the weather turned on the race clock, after settling the changes due by then, so a change noticed later comes out the same.
+
+Besides:
 
 - A pause restarts the stand; a stop barred by the most pit stops gets no change.
 - The change happens when due on the clock even if noticed later (`Race::advance`, called first by every change of the race and by the session's `observe_run`).
@@ -351,6 +359,8 @@ The session takes the seed from the run's id (`rain_seed`, FNV-1a), which the jo
 Changing the draw or the wear means raising `RULES_VERSION`.
 
 Before `RULES_VERSION` 7, rain alone was only weather: `Session::restore` drops the tires without wear from a journal of an older version, so such a run goes on without tires.
+
+Before `RULES_VERSION` 8, every long enough stand changed tires without wear too: `Session::simulation` sets `TireRules::change_fitting` for a run of an older version, in races, heats and practice.
 
 ### Heats and tracks without a refuel point
 

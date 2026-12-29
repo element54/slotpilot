@@ -192,6 +192,7 @@ fn tire_rules(file: TiresFile) -> Result<TireRules, ProfileError> {
         wrong_type_penalty,
         rain_tires_dry_factor: file.rain_tires_dry_factor,
         carry_between_heats: file.carry_between_heats,
+        change_fitting: false,
     })
 }
 

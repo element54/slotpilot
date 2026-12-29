@@ -1508,6 +1508,11 @@ mod tests {
     fn tires_without_wear_announce_their_changes_only() {
         let mut rules = rules(RaceMode::Laps(100), FinishRule::EachDriver, CONTINUE);
         rules.tires = Some(crate::tires::TireRules::without_wear(ms(5_000), ms(1_000)));
+        rules.rain = Some(crate::weather::RainRules {
+            random: None,
+            warning: ms(10_000),
+            seed: 0,
+        });
         let mut race = Race::start(track(1), rules, START);
         let (mut a, _) = Announcer::start(&race);
         for lap in 1..=60 {
@@ -1522,23 +1527,26 @@ mod tests {
                 "{events:?}"
             );
         }
+        let mut changes = |race: &Race, at: u64| -> Vec<_> {
+            a.observe(race, t(at))
+                .into_iter()
+                .filter(|e| matches!(e, Announcement::TiresChanged { .. }))
+                .collect()
+        };
+        // A stand on slicks while it is dry changes none.
         race.record(0, t(250_000));
         race.advance(t(300_000));
-        let changes: Vec<_> = a
-            .observe(&race, t(300_000))
-            .into_iter()
-            .filter(|e| matches!(e, Announcement::TiresChanged { .. }))
-            .collect();
-        assert!(
-            matches!(
-                changes[..],
-                [Announcement::TiresChanged {
-                    lane: 0,
-                    rain: false,
-                    ..
-                }]
-            ),
-            "{changes:?}"
+        assert_eq!(changes(&race, 300_000), []);
+        // Rain in the same stand does.
+        race.call_weather(true, t(300_000)).unwrap();
+        race.advance(t(320_000));
+        assert_eq!(
+            changes(&race, 320_000),
+            [Announcement::TiresChanged {
+                lane: 0,
+                rain: true,
+                at: t(315_000)
+            }]
         );
     }
 

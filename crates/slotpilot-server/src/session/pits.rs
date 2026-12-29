@@ -6,14 +6,19 @@ impl Session {
     /// The tire and rain rules a run under the chosen profiles goes by:
     /// none on a track without a refuel point, where no car could change
     /// tires; the rain's seed from the run's id, which the journal keeps,
-    /// so a replay gets the same weather.
+    /// so a replay gets the same weather. A run begun by older rules keeps
+    /// to them.
     pub(super) fn simulation(
         &self,
-        tires: Option<TireRules>,
+        mut tires: Option<TireRules>,
         rain: Option<RainRules>,
     ) -> (Option<TireRules>, Option<RainRules>) {
         if !self.has_refuel_point() {
             return (None, None);
+        }
+        if let Some(tires) = &mut tires {
+            // Before, every long enough stand changed tires without wear.
+            tires.change_fitting = self.rules_version < 8;
         }
         let seed = self.run.as_ref().map_or(0, |run| rain_seed(&run.id));
         (tires, rain.map(|rain| RainRules { seed, ..rain }))

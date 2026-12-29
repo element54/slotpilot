@@ -335,6 +335,40 @@ mod tests {
     }
 
     #[test]
+    fn without_wear_practice_changes_only_the_wrong_tires() {
+        let rules = PracticeRules {
+            driving_style: None,
+            tires: Some(TireRules::without_wear(ms(5_000), ms(1_000))),
+            rain: Some(RainRules {
+                random: None,
+                warning: ms(10_000),
+                seed: 0,
+            }),
+            ranking: PracticeRanking::BestLap,
+            end: PracticeEnd::Open,
+            pause: CONTINUE,
+            fuel: None,
+        };
+        let mut practice = Practice::start(track(1, FirstPass::CompletesLap), rules, START);
+        practice.record(0, t(4_000));
+        practice.advance(t(12_000));
+        assert_eq!(practice.tires(0, t(12_000)).unwrap().changing, None);
+        assert!(practice.race().tire_changes(0).is_empty());
+        // Rain at 22 s, while the car still stands.
+        practice.call_weather(true, t(12_000)).unwrap();
+        practice.advance(t(23_000));
+        assert_eq!(
+            practice.tires(0, t(23_000)).unwrap().changing,
+            Some(ms(1_000))
+        );
+        practice.leave(0, t(40_000));
+        let changes = practice.race().tire_changes(0);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].at, t(27_000));
+        assert_eq!(changes[0].tire_type, crate::TireType::Rain);
+    }
+
+    #[test]
     fn keeps_every_lap_time_of_a_lane() {
         let mut practice = open(2);
         practice.record(1, t(4_000));

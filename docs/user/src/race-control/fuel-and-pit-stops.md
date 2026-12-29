@@ -88,7 +88,7 @@ While stops are required, the standings show what is still open, e.g. "1× pit, 
 
 ## Tires
 
-Tires wear lap by lap. A car that stands at its refuel point for the change time gets new tires of the type for the weather.
+Tires wear lap by lap. A car that stands at its refuel point for the change time gets new tires of the type for the weather. Without tire wear, only tires of the wrong type are changed (see [Tires in the rain](#tires-in-the-rain)).
 
 Tire wear is off unless the race profile switches it on: the heading of the **Tires** column in the **Fuel, tires & pits** tab. With [rain](#rain) on, every car has slicks or rain tires also without tire wear.
 
@@ -119,7 +119,7 @@ Rain is off unless the race profile switches it on in its **Rain** tab (**Races 
 | **Draw every (min)** | How often SlotPilot draws whether rain comes. | 5 |
 | **Chance of rain (%)** | The chance of rain at each draw. | 20 |
 | **Shortest rain (min)**, **Longest rain (min)** | How long rain lasts. | 2, 5 |
-| **Change time (s)** | How long a car must stand at its refuel point for new tires, with and without tire wear. | 5 |
+| **Change time (s)** | How long a car must stand at its refuel point for a change of tires, with and without tire wear. | 5 |
 | **Penalty per lap on the wrong tires (s)** | Laps on slicks in the rain or rain tires on a dry track, with and without tire wear. | 1 |
 
 The last two are under **Tires in the rain**. How fast rain tires wear on a dry track is set with tire wear, in the **Fuel, tires & pits** tab.
@@ -129,6 +129,8 @@ The last two are under **Tires in the rain**. How fast rain tires wear on a dry 
 With rain on, every car has a tire type, also without tire wear:
 
 - Every run and every heat starts on slicks. A car that stands at its refuel point for the change time gets the tires for the weather: rain tires while it rains, slicks while it is dry. The change works as with tire wear (see [Tires](#tires)), and the stop counts as a pit stop.
+- Without tire wear, a stop changes the tires only if they are the wrong type for the weather. A stop just for fuel keeps them, and nothing is announced. If rain begins or ends while the car stands, the change time counts from that moment.
+- With tire wear, every stop of at least the change time gives new tires.
 - Every lap on the wrong tires for the weather costs the penalty: slicks in the rain, rain tires on a dry track.
 - Without tire wear the tires never wear: no bar, no reminders, never worn. The **Race** page, the heat plan, the heat's finish screen and the race views show a sun for slicks and a rain cloud for rain tires beside each driver, also while it is dry; the chaos view shows none.
 - Tires on the wrong type for the weather show their symbol in red, blinking as long as they stay wrong (only red where the computer asks for less motion).

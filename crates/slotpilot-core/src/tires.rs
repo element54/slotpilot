@@ -4,7 +4,8 @@
 //! Levels are percent of new tires, the same for every car. A car changes
 //! tires by standing at its refuel point for the change time; refuelling
 //! goes on meanwhile. The new tires suit the weather at that moment: rain
-//! tires while it rains, slicks while it is dry. A lap driven on worn
+//! tires while it rains, slicks while it is dry. Tires that do not wear
+//! are changed only when they are the wrong type. A lap driven on worn
 //! tires (below the race profile's level) or on the wrong type for the
 //! weather has consequences ([`TireLap`]).
 //!
@@ -54,8 +55,8 @@ pub enum WornTires {
 ///
 /// Without wear ([`TireRules::without_wear`], for a race with rain but
 /// without tire wear) tires only have a type: they stay new, are never
-/// worn and remind no one, yet they are changed as with wear and the
-/// wrong type for the weather costs its penalty.
+/// worn and remind no one. They are changed only while they are the wrong
+/// type for the weather, which costs its penalty as with wear.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TireRules {
     /// Whether tires wear; the fields about wear mean nothing without.
@@ -78,6 +79,10 @@ pub struct TireRules {
     /// heat (as slicks, worn as they were); else every heat starts on new
     /// slicks, as the final always does.
     pub carry_between_heats: bool,
+    /// Without wear, whether a long enough stand also changes tires that
+    /// suit the weather. Only for runs begun when it did; never from a
+    /// race profile.
+    pub change_fitting: bool,
 }
 
 impl Default for TireRules {
@@ -95,6 +100,7 @@ impl Default for TireRules {
             wrong_type_penalty: Duration::from_secs(1),
             rain_tires_dry_factor: 3.0,
             carry_between_heats: true,
+            change_fitting: false,
         }
     }
 }
@@ -185,7 +191,7 @@ pub struct TireGauge {
     /// The race profile's worn level, in percent, for gauges that mark it.
     pub worn_level: f64,
     /// How long the car has stood for a change at `now`, while it stands
-    /// at its refuel point and the change is not done yet.
+    /// at its refuel point, needs one and the change is not done yet.
     pub changing: Option<Duration>,
     /// The race profile's change time.
     pub change_time: Duration,
@@ -205,7 +211,8 @@ pub struct TireGauge {
 /// A change of tires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TireChange {
-    /// When the change was done: the change time after the car stopped.
+    /// When the change was done: the change time after the car stopped, or
+    /// after the need for it began while the car stood.
     pub at: Timestamp,
     /// The type put on.
     pub tire_type: TireType,
@@ -280,6 +287,10 @@ pub struct Tires {
     rules: TireRules,
     level: f64,
     tire_type: TireType,
+    /// Whether the track is wet, and since when it is as it is; `None`
+    /// since the start.
+    wet: bool,
+    turned_at: Option<Timestamp>,
     stop: Option<Stop>,
     driven: bool,
     changes: u32,
@@ -310,6 +321,8 @@ impl Tires {
             rules,
             level: level.clamp(0.0, NEW_TIRES),
             tire_type: TireType::Slick,
+            wet: false,
+            turned_at: None,
             stop: None,
             driven: false,
             changes: 0,
@@ -337,19 +350,31 @@ impl Tires {
         self.tire_type
     }
 
-    /// When the change of the stop under way is done, unless the race is
-    /// paused or the tires were changed in it already.
-    fn change_due(&self) -> Option<Timestamp> {
-        let stop = self.stop.filter(|stop| !stop.changed)?;
-        Some(stop.since? + self.rules.change_time)
+    /// Whether the tires are the wrong type for the weather.
+    fn wrong_type(&self) -> bool {
+        self.tire_type != TireType::for_weather(self.wet)
+    }
+
+    /// Since when the car stands for a change of tires; `None` while it
+    /// does not stand or needs none, while the race is paused, and once the
+    /// tires were changed in this stop. The one place that decides about
+    /// the need. Tires that wear are always changed; others only while they
+    /// are the wrong type, which they are at the earliest since the weather
+    /// turned.
+    fn change_since(&self) -> Option<Timestamp> {
+        let stood = self.stop.filter(|stop| !stop.changed)?.since?;
+        if self.rules.wear || self.rules.change_fitting {
+            return Some(stood);
+        }
+        self.wrong_type()
+            .then(|| self.turned_at.map_or(stood, |turned| turned.max(stood)))
     }
 
     pub fn gauge(&self, now: Timestamp) -> TireGauge {
         let changing = self
-            .change_due()
-            .and_then(|due| self.stop?.since.map(|since| (since, due)))
-            .filter(|(_, due)| now < *due)
-            .map(|(since, _)| now.since(since).unwrap_or_default());
+            .change_since()
+            .filter(|since| now < *since + self.rules.change_time)
+            .map(|since| now.since(since).unwrap_or_default());
         TireGauge {
             level: self.level,
             tire_type: self.tire_type,
@@ -376,15 +401,18 @@ impl Tires {
         }
     }
 
-    /// Changes the tires if the car has stood long enough by `until`, to
-    /// the type for the weather (`wet`). Returns the change.
-    pub fn settle(&mut self, until: Timestamp, wet: bool) -> Option<TireChange> {
-        let due = self.change_due().filter(|due| *due <= until)?;
+    /// Changes the tires if the car has stood long enough by `until` and
+    /// needs it, to the type for the weather. Returns the change.
+    pub fn settle(&mut self, until: Timestamp) -> Option<TireChange> {
+        let due = self.change_since()? + self.rules.change_time;
+        if due > until {
+            return None;
+        }
         if let Some(stop) = &mut self.stop {
             stop.changed = true;
         }
         self.level = NEW_TIRES;
-        self.tire_type = TireType::for_weather(wet);
+        self.tire_type = TireType::for_weather(self.wet);
         self.changes += 1;
         Some(TireChange {
             at: due,
@@ -392,15 +420,24 @@ impl Tires {
         })
     }
 
-    /// Wears the tires by a lap completed on a track `wet` or not. A stop
+    /// Rain began (`wet`) or ended at `at`. Settle the tires up to then
+    /// first: a change due by then is for the weather before.
+    pub fn turn_weather(&mut self, wet: bool, at: Timestamp) {
+        if self.wet != wet {
+            self.wet = wet;
+            self.turned_at = Some(at);
+        }
+    }
+
+    /// Wears the tires by a lap completed in the weather as it is. A stop
     /// under way at start/finish ends (`during_stop` false); one apart
     /// from start/finish, e.g. in a refuel zone that spans it, goes on
     /// across one lap. `pace` by driving style, `None` without.
-    pub fn complete_lap(&mut self, wet: bool, during_stop: bool, pace: Option<Pace>) -> TireLap {
+    pub fn complete_lap(&mut self, during_stop: bool, pace: Option<Pace>) -> TireLap {
         let lap = TireLap {
             level: self.level,
             worn: self.rules.is_worn(self.level),
-            wrong_type: self.tire_type != TireType::for_weather(wet),
+            wrong_type: self.wrong_type(),
         };
         self.stop = match self.stop {
             Some(stop) if during_stop && !stop.lapped => Some(Stop {
@@ -411,7 +448,7 @@ impl Tires {
         };
         self.driven = true;
         let factor = pace.map_or(1.0, |pace| pace.factor);
-        let worn = self.rules.lap_wear(self.tire_type, wet, factor);
+        let worn = self.rules.lap_wear(self.tire_type, self.wet, factor);
         self.level = (self.level - worn).max(0.0);
         if let Some(pace) = pace.filter(|_| self.rules.wear) {
             self.log
@@ -479,6 +516,7 @@ mod tests {
             wrong_type_penalty: Duration::from_secs(1),
             rain_tires_dry_factor: 3.0,
             carry_between_heats: true,
+            change_fitting: false,
         }
     }
 
@@ -495,10 +533,10 @@ mod tests {
     #[test]
     fn each_lap_wears_the_tires() {
         let mut tires = Tires::new(rules());
-        let lap = tires.complete_lap(false, false, None);
+        let lap = tires.complete_lap(false, None);
         assert_eq!(lap.level, 100.0);
         assert!(!lap.worn && !lap.wrong_type);
-        tires.complete_lap(false, false, None);
+        tires.complete_lap(false, None);
         assert_eq!(tires.level(), 80.0);
     }
 
@@ -506,13 +544,13 @@ mod tests {
     fn tires_below_the_level_are_worn_the_lap_after() {
         let mut tires = Tires::worn_to(rules(), 20.0);
         // Driven on 20 %: not worn yet.
-        assert!(!tires.complete_lap(false, false, None).worn);
+        assert!(!tires.complete_lap(false, None).worn);
         assert!(tires.gauge(at(0)).worn);
-        let lap = tires.complete_lap(false, false, None);
+        let lap = tires.complete_lap(false, None);
         assert!(lap.worn);
         assert_eq!(lap.level, 10.0);
-        tires.complete_lap(false, false, None);
-        tires.complete_lap(false, false, None);
+        tires.complete_lap(false, None);
+        tires.complete_lap(false, None);
         assert_eq!(tires.level(), 0.0);
     }
 
@@ -523,7 +561,7 @@ mod tests {
             ..rules()
         });
         for _ in 0..40 {
-            tires.complete_lap(false, false, None);
+            tires.complete_lap(false, None);
         }
         assert!(!tires.gauge(at(0)).worn);
     }
@@ -536,29 +574,32 @@ mod tests {
         assert_eq!(rules.lap_wear(TireType::Rain, true, 1.0), 10.0);
         assert_eq!(rules.lap_wear(TireType::Rain, false, 1.0), 30.0);
         let mut tires = Tires::new(rules);
-        assert!(tires.complete_lap(true, false, None).wrong_type);
+        tires.turn_weather(true, at(0));
+        assert!(tires.complete_lap(false, None).wrong_type);
     }
 
     #[test]
     fn standing_the_change_time_changes_the_tires_to_suit_the_weather() {
         let mut tires = Tires::worn_to(rules(), 30.0);
+        tires.turn_weather(true, at(9_000));
         tires.arrive(at(10_000));
-        assert_eq!(tires.settle(at(14_999), true), None);
+        assert_eq!(tires.settle(at(14_999)), None);
         assert_eq!(
             tires.gauge(at(12_000)).changing,
             Some(Duration::from_secs(2))
         );
-        let change = tires.settle(at(20_000), true).unwrap();
+        let change = tires.settle(at(20_000)).unwrap();
         assert_eq!(change.at, at(15_000));
         assert_eq!(change.tire_type, TireType::Rain);
         assert_eq!(tires.level(), 100.0);
         assert_eq!(tires.gauge(at(20_000)).changing, None);
         assert_eq!(tires.gauge(at(20_000)).changes, 1);
         // Once per stop.
-        assert_eq!(tires.settle(at(40_000), false), None);
+        tires.turn_weather(false, at(30_000));
+        assert_eq!(tires.settle(at(40_000)), None);
         tires.leave();
         tires.arrive(at(50_000));
-        let change = tires.settle(at(55_000), false).unwrap();
+        let change = tires.settle(at(55_000)).unwrap();
         assert_eq!(change.tire_type, TireType::Slick);
     }
 
@@ -567,7 +608,7 @@ mod tests {
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
         tires.leave();
-        assert_eq!(tires.settle(at(10_000), false), None);
+        assert_eq!(tires.settle(at(10_000)), None);
         assert_eq!(tires.level(), 30.0);
     }
 
@@ -576,28 +617,28 @@ mod tests {
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
         tires.pause();
-        assert_eq!(tires.settle(at(9_000), false), None);
+        assert_eq!(tires.settle(at(9_000)), None);
         tires.resume(at(10_000));
-        assert_eq!(tires.settle(at(14_000), false), None);
-        assert_eq!(tires.settle(at(15_000), false).unwrap().at, at(15_000));
+        assert_eq!(tires.settle(at(14_000)), None);
+        assert_eq!(tires.settle(at(15_000)).unwrap().at, at(15_000));
     }
 
     #[test]
     fn a_lap_ends_a_stand_at_start_finish_but_not_one_apart() {
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
-        tires.complete_lap(false, false, None);
-        assert_eq!(tires.settle(at(9_000), false), None);
+        tires.complete_lap(false, None);
+        assert_eq!(tires.settle(at(9_000)), None);
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
-        tires.complete_lap(false, true, None);
-        assert!(tires.settle(at(9_000), false).is_some());
+        tires.complete_lap(true, None);
+        assert!(tires.settle(at(9_000)).is_some());
         // A second lap in the same stand: the exit went unnoticed.
         let mut tires = Tires::worn_to(rules(), 30.0);
         tires.arrive(at(0));
-        tires.complete_lap(false, true, None);
-        tires.complete_lap(false, true, None);
-        assert_eq!(tires.settle(at(9_000), false), None);
+        tires.complete_lap(true, None);
+        tires.complete_lap(true, None);
+        assert_eq!(tires.settle(at(9_000)), None);
     }
 
     #[test]
@@ -625,9 +666,10 @@ mod tests {
     #[test]
     fn rain_tires_become_slicks_worn_as_they_were() {
         let mut tires = Tires::worn_to(rules(), 50.0);
+        tires.turn_weather(true, at(0));
         tires.arrive(at(0));
-        tires.settle(at(5_000), true);
-        tires.complete_lap(true, false, None);
+        tires.settle(at(5_000));
+        tires.complete_lap(false, None);
         tires.to_slicks();
         assert_eq!(tires.tire_type(), TireType::Slick);
         assert_eq!(tires.level(), 90.0);
@@ -638,7 +680,7 @@ mod tests {
         let mut tires = Tires::new(rules());
         let mut watch = TireWatch::default();
         let mut lap = |tires: &mut Tires| {
-            tires.complete_lap(false, false, None);
+            tires.complete_lap(false, None);
             watch.see(&tires.gauge(at(0)))
         };
         for _ in 0..6 {
@@ -652,10 +694,10 @@ mod tests {
         ); // 10 %
         assert_eq!(lap(&mut tires), []); // 0 %
         tires.arrive(at(0));
-        tires.settle(at(5_000), false);
+        tires.settle(at(5_000));
         assert_eq!(watch.see(&tires.gauge(at(5_000))), []);
         for _ in 0..7 {
-            tires.complete_lap(false, false, None);
+            tires.complete_lap(false, None);
         }
         assert_eq!(
             watch.see(&tires.gauge(at(5_000))),
@@ -669,7 +711,7 @@ mod tests {
         let mut watch = TireWatch::default();
         assert_eq!(watch.see(&tires.gauge(at(0))), []);
         let mut tires = tires;
-        tires.complete_lap(false, false, None);
+        tires.complete_lap(false, None);
         assert_eq!(
             watch.see(&tires.gauge(at(0))),
             [TireNotice::Reminder(10), TireNotice::Worn]
@@ -691,7 +733,7 @@ mod tests {
             judged: true,
         };
         for _ in 0..60 {
-            let lap = tires.complete_lap(false, false, Some(judged));
+            let lap = tires.complete_lap(false, Some(judged));
             assert!(!lap.worn && !lap.wrong_type);
             assert_eq!(watch.see(&tires.gauge(at(0))), []);
         }
@@ -703,24 +745,150 @@ mod tests {
         assert_eq!(gauge.consumption, None);
     }
 
-    #[test]
-    fn tires_without_wear_change_to_suit_the_weather_and_can_be_the_wrong_type() {
-        let mut tires = Tires::new(TireRules::without_wear(
+    /// Tires without wear, changed in 5 s.
+    fn typed() -> Tires {
+        Tires::new(TireRules::without_wear(
             Duration::from_secs(5),
             Duration::from_secs(1),
-        ));
-        assert!(tires.complete_lap(true, false, None).wrong_type);
+        ))
+    }
+
+    /// The change at `millis` to tires of `tire_type`.
+    fn changed(millis: u64, tire_type: TireType) -> Option<TireChange> {
+        Some(TireChange {
+            at: at(millis),
+            tire_type,
+        })
+    }
+
+    #[test]
+    fn tires_without_wear_change_to_suit_the_weather_and_can_be_the_wrong_type() {
+        let mut tires = typed();
+        tires.turn_weather(true, at(5_000));
+        assert!(tires.complete_lap(false, None).wrong_type);
         tires.arrive(at(10_000));
         assert_eq!(
             tires.gauge(at(12_000)).changing,
             Some(Duration::from_secs(2))
         );
-        let change = tires.settle(at(15_000), true).unwrap();
-        assert_eq!(change.tire_type, TireType::Rain);
+        assert_eq!(tires.settle(at(15_000)), changed(15_000, TireType::Rain));
+        assert_eq!(tires.gauge(at(15_000)).changing, None);
         tires.leave();
-        assert!(!tires.complete_lap(true, false, None).wrong_type);
-        assert!(tires.complete_lap(false, false, None).wrong_type);
+        assert!(!tires.complete_lap(false, None).wrong_type);
+        tires.turn_weather(false, at(20_000));
+        assert!(tires.complete_lap(false, None).wrong_type);
         assert_eq!(tires.level(), 100.0);
+    }
+
+    #[test]
+    fn tires_without_wear_that_suit_the_weather_stay_on() {
+        let mut tires = typed();
+        tires.arrive(at(10_000));
+        assert_eq!(tires.gauge(at(12_000)).changing, None);
+        assert_eq!(tires.settle(at(60_000)), None);
+        assert_eq!(tires.gauge(at(60_000)).changes, 0);
+        tires.leave();
+        // Rain tires in the rain likewise.
+        tires.turn_weather(true, at(61_000));
+        tires.arrive(at(70_000));
+        assert!(tires.settle(at(75_000)).is_some());
+        tires.leave();
+        tires.arrive(at(80_000));
+        assert_eq!(tires.gauge(at(82_000)).changing, None);
+        assert_eq!(tires.settle(at(90_000)), None);
+        assert_eq!(tires.gauge(at(90_000)).changes, 1);
+    }
+
+    #[test]
+    fn without_wear_the_change_time_counts_from_when_the_weather_turned_in_the_stand() {
+        let mut tires = typed();
+        tires.arrive(at(10_000));
+        assert_eq!(tires.settle(at(22_000)), None);
+        tires.turn_weather(true, at(22_000));
+        assert_eq!(
+            tires.gauge(at(23_000)).changing,
+            Some(Duration::from_secs(1))
+        );
+        assert_eq!(tires.settle(at(26_999)), None);
+        assert_eq!(tires.settle(at(40_000)), changed(27_000, TireType::Rain));
+        // Rain tires as the track dries, in a stand of their own.
+        tires.leave();
+        tires.arrive(at(50_000));
+        assert_eq!(tires.settle(at(58_000)), None);
+        tires.turn_weather(false, at(58_000));
+        assert_eq!(tires.settle(at(70_000)), changed(63_000, TireType::Slick));
+    }
+
+    #[test]
+    fn without_wear_rain_that_ends_before_the_change_is_done_needs_none() {
+        let mut tires = typed();
+        tires.turn_weather(true, at(5_000));
+        tires.arrive(at(10_000));
+        assert_eq!(tires.settle(at(13_000)), None);
+        tires.turn_weather(false, at(13_000));
+        assert_eq!(tires.gauge(at(14_000)).changing, None);
+        assert_eq!(tires.settle(at(20_000)), None);
+        // It begins again: the change time counts anew.
+        tires.turn_weather(true, at(20_000));
+        assert_eq!(tires.settle(at(30_000)), changed(25_000, TireType::Rain));
+    }
+
+    #[test]
+    fn a_stand_told_late_needs_its_change_from_the_turn_of_the_weather() {
+        let mut tires = typed();
+        tires.turn_weather(true, at(10_020));
+        // The car arrived before that, but its sensor told of it after.
+        tires.arrive(at(10_000));
+        assert_eq!(tires.settle(at(20_000)), changed(15_020, TireType::Rain));
+    }
+
+    #[test]
+    fn without_wear_a_pause_begins_the_change_anew() {
+        let mut tires = typed();
+        tires.arrive(at(10_000));
+        tires.turn_weather(true, at(12_000));
+        tires.pause();
+        assert_eq!(tires.gauge(at(13_000)).changing, None);
+        assert_eq!(tires.settle(at(30_000)), None);
+        tires.resume(at(30_000));
+        assert_eq!(tires.settle(at(40_000)), changed(35_000, TireType::Rain));
+        // Rain that ends in a pause counts from the resume too.
+        tires.leave();
+        tires.arrive(at(50_000));
+        tires.pause();
+        tires.turn_weather(false, at(55_000));
+        tires.resume(at(60_000));
+        assert_eq!(tires.settle(at(70_000)), changed(65_000, TireType::Slick));
+    }
+
+    #[test]
+    fn with_wear_the_weather_turning_in_the_stand_leaves_its_change_time() {
+        let mut tires = Tires::worn_to(rules(), 30.0);
+        tires.arrive(at(10_000));
+        assert_eq!(tires.settle(at(13_000)), None);
+        tires.turn_weather(true, at(13_000));
+        assert_eq!(
+            tires.gauge(at(14_000)).changing,
+            Some(Duration::from_secs(4))
+        );
+        assert_eq!(tires.settle(at(20_000)), changed(15_000, TireType::Rain));
+    }
+
+    #[test]
+    fn runs_begun_when_every_stand_changed_the_tires_keep_to_that() {
+        let mut tires = Tires::new(TireRules {
+            change_fitting: true,
+            ..typed().rules
+        });
+        tires.arrive(at(10_000));
+        assert_eq!(
+            tires.gauge(at(12_000)).changing,
+            Some(Duration::from_secs(2))
+        );
+        assert_eq!(tires.settle(at(20_000)), changed(15_000, TireType::Slick));
+        // Which was the stop's change, whatever the weather does then.
+        tires.turn_weather(true, at(20_000));
+        assert_eq!(tires.settle(at(40_000)), None);
     }
 
     #[test]
@@ -734,14 +902,14 @@ mod tests {
     fn the_gauge_shows_the_last_lap_and_estimates_the_laps_until_worn() {
         let mut tires = Tires::new(rules());
         assert_eq!(tires.gauge(at(0)).consumption, None);
-        tires.complete_lap(false, false, None);
+        tires.complete_lap(false, None);
         assert_eq!(tires.gauge(at(0)).consumption, None);
         let judged = Pace {
             factor: 2.0,
             judged: true,
         };
-        tires.complete_lap(false, false, Some(judged));
-        tires.complete_lap(false, false, Some(Pace::NORMAL));
+        tires.complete_lap(false, Some(judged));
+        tires.complete_lap(false, Some(Pace::NORMAL));
         let gauge = tires.gauge(at(0));
         assert_eq!(gauge.level, 60.0);
         let consumption = gauge.consumption.unwrap();
@@ -749,7 +917,7 @@ mod tests {
         // 60 % at 20 % a lap: laps on 60, 40 and 20 %, worn below 20 %.
         assert_eq!(consumption.laps_left, 3);
         let mut tires = Tires::worn_to(rules(), 15.0);
-        tires.complete_lap(false, false, Some(judged));
+        tires.complete_lap(false, Some(judged));
         assert_eq!(tires.gauge(at(0)).consumption.unwrap().laps_left, 0);
     }
 }

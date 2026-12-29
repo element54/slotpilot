@@ -287,6 +287,10 @@ What may sound different:
 
 Reload the displays that were open during the update. Until then they go on speaking, but never turn to the next entry.
 
+### Tires without tire wear
+
+In races and practice with rain and without tire wear, a stop now changes the tires only if they are the wrong type for the weather (see [Tires in the rain](../race-control/fuel-and-pit-stops.md#tires-in-the-rain)). Before, every stop of at least the change time changed them, and that was announced also after a stop just for fuel. A run begun before the update goes on as it began.
+
 ### Programs that use the API
 
 Programs that read chaos events find all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.

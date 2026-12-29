@@ -806,6 +806,154 @@ fn a_run_with_rain_begun_before_tires_without_wear_goes_on_without_tires() {
     assert_eq!(tires_of(&now, 0).map(|t| t.rain), Some(true));
 }
 
+/// Drives lane 0 of `setup` with two long stops at the refuel point:
+/// from 4 s to 12 s in the dry, and from 16 s to 40 s, with rain called at
+/// 23 s that begins at 25 s. Gives what the tires showed as changing at
+/// 6 s, 18 s and 27 s.
+fn stop_in_the_dry_and_as_rain_begins(setup: &mut Setup) -> [Option<u64>; 3] {
+    let changing = |setup: &mut Setup, at| {
+        tick_at(setup, at);
+        tires_of(setup, 0).unwrap().changing_ms
+    };
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 4_000);
+    let dry = changing(setup, 6_000);
+    setup.leave(0, 12_000);
+    setup.pass(0, 16_000);
+    let still_dry = changing(setup, 18_000);
+    setup
+        .command_at(23_000, Command::Weather { rain: true })
+        .unwrap();
+    let rain = changing(setup, 27_000);
+    // Noticed only as the car leaves.
+    setup.leave(0, 40_000);
+    [dry, still_dry, rain]
+}
+
+/// The tire changes in the event log: when, in seconds.
+fn changes_logged(setup: &Setup) -> Vec<f64> {
+    log_of(setup)
+        .into_iter()
+        .filter(|(kind, ..)| *kind == ResultEventKind::TireChange)
+        .map(|(_, at, ..)| at)
+        .collect()
+}
+
+/// The tire changes of lane 0 in the result: when, in seconds, and to
+/// which type.
+fn changes_saved(setup: &Setup) -> Vec<(f64, slotpilot_store::TireKind)> {
+    let (_, result) = setup.session.run_result().unwrap();
+    let entry = result.entries.iter().find(|e| e.lane == Some(1)).unwrap();
+    let changes = &entry.tires.as_ref().unwrap().changes;
+    changes.iter().map(|c| (c.at_s, c.tires)).collect()
+}
+
+#[test]
+fn without_tire_wear_only_the_wrong_tires_are_changed_and_announced() {
+    let mut setup = Setup::with(vec![track_profile("a", 2)], vec![rain_profile()]);
+    let changing = stop_in_the_dry_and_as_rain_begins(&mut setup);
+    assert_eq!(changing, [None, None, Some(2_000)]);
+    let tires = tires_of(&setup, 0).unwrap();
+    assert_eq!((tires.rain, tires.changes), (true, 1));
+    let announced: Vec<_> = setup
+        .session
+        .take_announcements()
+        .into_iter()
+        .filter(|event| matches!(event, AnnouncementDto::TiresChanged { .. }))
+        .collect();
+    assert_eq!(
+        announced,
+        [AnnouncementDto::TiresChanged {
+            lane: 0,
+            rain: true
+        }]
+    );
+    assert_eq!(changes_logged(&setup), [30.0]);
+    assert_eq!(
+        changes_saved(&setup),
+        [(30.0, slotpilot_store::TireKind::Rain)]
+    );
+}
+
+#[test]
+fn a_run_begun_when_every_stop_changed_the_tires_goes_on_so() {
+    use slotpilot_store::TireKind;
+    let session = || Setup::with(vec![track_profile("a", 2)], vec![rain_profile()]);
+    let mut before = session();
+    let mut journal = Vec::new();
+    stop_in_the_dry_and_as_rain_begins(&mut before);
+    journal_of(&mut before, &mut journal);
+
+    let mut after = session();
+    after
+        .session
+        .offer_recovery(raced_by(&journal, 7), Some(41_000));
+    after.session.recover().unwrap();
+    // Both stops changed after 5 s, to slicks, so the car stood on slicks
+    // as the rain began.
+    let tires = tires_of(&after, 0).unwrap();
+    assert_eq!((tires.rain, tires.changes), (false, 2));
+    assert_eq!(changes_logged(&after), [9.0, 21.0]);
+    assert_eq!(
+        changes_saved(&after),
+        [(9.0, TireKind::Slick), (21.0, TireKind::Slick)]
+    );
+    // It goes on by that rule, and the next run by this version's.
+    after.command_at(1_000, Command::Resume).unwrap();
+    after.pass(0, 5_000);
+    tick_at(&mut after, 11_000);
+    after.leave(0, 11_500);
+    assert_eq!(tires_of(&after, 0).map(|t| t.changes), Some(3));
+    after.pass(0, 15_000);
+    tick_at(&mut after, 21_000);
+    assert_eq!(tires_of(&after, 0).map(|t| t.changes), Some(4));
+    after.command_at(22_000, Command::Discard).unwrap();
+    after.command_at(23_000, Command::Start).unwrap();
+    after.pass(0, 27_000);
+    tick_at(&mut after, 40_000);
+    assert_eq!(tires_of(&after, 0).map(|t| t.changes), Some(0));
+
+    // Begun by this version, it changes the wrong tires only.
+    let mut now = session();
+    now.session.offer_recovery(journal, Some(41_000));
+    now.session.recover().unwrap();
+    assert_eq!(changes_saved(&now), changes_saved(&before));
+    assert_eq!(changes_saved(&now), [(30.0, TireKind::Rain)]);
+}
+
+#[test]
+fn a_race_in_heats_and_practice_begun_when_every_stop_changed_the_tires_go_on_so() {
+    let mut heats = rain_profile();
+    heats.meeting = Some(rotation());
+    for (kind, profile) in [
+        (SessionKind::Race, heats),
+        (SessionKind::Practice, rain_profile()),
+    ] {
+        let session = || {
+            let mut setup = Setup::with(vec![track_profile("a", 2)], vec![profile.clone()]);
+            setup.session.select_kind(kind).unwrap();
+            setup
+                .session
+                .set_entrants(vec![entrant(1), entrant(2)])
+                .unwrap();
+            setup
+        };
+        let mut before = session();
+        let mut journal = Vec::new();
+        before.command_at(0, Command::Start).unwrap();
+        before.pass(0, 4_000);
+        tick_at(&mut before, 10_000);
+        assert_eq!(tires_of(&before, 0).map(|t| t.changes), Some(0), "{kind:?}");
+        journal_of(&mut before, &mut journal);
+        let mut after = session();
+        after
+            .session
+            .offer_recovery(raced_by(&journal, 7), Some(10_000));
+        after.session.recover().unwrap();
+        assert_eq!(tires_of(&after, 0).map(|t| t.changes), Some(1), "{kind:?}");
+    }
+}
+
 #[test]
 fn a_track_without_a_refuel_point_has_neither_tires_nor_rain() {
     let mut track = track_profile("a", 2);

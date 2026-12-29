@@ -2698,6 +2698,41 @@ mod tests {
     }
 
     #[test]
+    fn without_wear_heats_change_only_the_wrong_tires_and_start_on_slicks() {
+        let mut rules = tire_rules(9, true);
+        rules.race.tires = Some(crate::tires::TireRules::without_wear(ms(5_000), ms(1_000)));
+        let mut meeting = Meeting::new(track(2), rules, vec![0, 1], vec![A, B]).unwrap();
+        meeting.start_heat(t(0)).unwrap();
+        // Both stop: lane 0 leaves before the rain, lane 1 stays for it.
+        meeting.record(0, t(2_000));
+        meeting.record(1, t(2_000));
+        meeting.leave(0, t(9_000));
+        meeting.call_weather(true, t(10_000)).unwrap();
+        meeting.advance(t(12_000));
+        let changing = |lane| meeting.tires(lane, t(12_000)).unwrap().changing;
+        assert_eq!((changing(0), changing(1)), (None, Some(ms(2_000))));
+        meeting.leave(1, t(20_000));
+        let race = meeting.heat_race().unwrap();
+        assert!(race.tire_changes(0).is_empty());
+        assert_eq!(race.tire_changes(1)[0].at, t(15_000));
+        meeting.end_heat(t(30_000)).unwrap();
+        // The next heat starts dry on slicks, so a stop there changes none.
+        let heat = meeting.current_heat().unwrap();
+        for lane in [0, 1] {
+            let gauge = meeting.tires_at_start(heat, lane).unwrap();
+            assert_eq!(
+                (gauge.level, gauge.tire_type, gauge.changing),
+                (100.0, crate::TireType::Slick, None)
+            );
+        }
+        meeting.start_heat(t(60_000)).unwrap();
+        meeting.record(0, t(62_000));
+        meeting.advance(t(80_000));
+        let race = meeting.heat_race().unwrap();
+        assert!(race.tire_changes(0).is_empty());
+    }
+
+    #[test]
     fn drivers_take_their_tires_to_their_next_heat_as_slicks_on_a_dry_track() {
         let mut meeting =
             Meeting::new(track(2), tire_rules(9, true), vec![0, 1], vec![A, B]).unwrap();
