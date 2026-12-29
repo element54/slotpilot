@@ -275,7 +275,7 @@ At the start `ProfileDir::create_defaults` gives `tracks/` and `races/` the defa
 - A missing folder is written under a hidden name and renamed, so a crash never leaves it half made.
 - The hidden `.tracks-*` and `.races-*` folders such a crash leaves are removed at the next start once `STALE_AFTER` old (`ProfileDir::remove_left_behind`).
 - An empty folder, e.g. after such a crash in an older version, gets them file by file.
-- The default race profiles end a time race with the metre lap (`time_end` in each, also the lap races, so it stays when one is made a time race in the editor). Profiles already there are never touched.
+- The default race profiles finish the lap under way at the end of a time race (no `time_end` in them); those 0.3.0 created end with the metre lap and keep it, as profiles already there are never touched.
 
 The loader skips hidden `.json` files and reports files whose name is no `is_safe_id` as problems instead of loading them.
 
@@ -365,7 +365,7 @@ It has nine tabs (`RACE_TABS`); the rules each sets are described in their secti
 | Tab | Label | Holds | Described in |
 |---|---|---|---|
 | `general` | **General** | name, scale, notice of bouncing sensors | [Sensor bounce](racing.md#sensor-bounce) |
-| `race` | **Race** | format by laps, time or knock-out (`raceFormat`, `chooseRaceFormat`), finish, the end of a time race (`timeEnd`, `endsWithMetreLap`: finishing the lap or the metre lap, the latter hiding the finish; a new profile ends with the metre lap, one read without `time_end` finishes the lap), the clock of a time race, what a pause does and the running lap, lane off at the finish, ranking by distance or consistency, pursuit start | [Knock-out races](racing.md#knock-out-races), [Consistency races](racing.md#consistency-races), [Lane off at the finish](racing.md#lane-off-at-the-finish), [Pursuit races](racing.md#pursuit-races), [The metre lap](racing.md#the-metre-lap) |
+| `race` | **Race** | format by laps, time or knock-out (`raceFormat`, `chooseRaceFormat`), finish, the end of a time race (`timeEnd`, `endsWithMetreLap`: finishing the lap or the metre lap, the latter hiding the finish; a new profile finishes the lap, as one read without `time_end` does), the clock of a time race, what a pause does and the running lap, lane off at the finish, ranking by distance or consistency, pursuit start | [Knock-out races](racing.md#knock-out-races), [Consistency races](racing.md#consistency-races), [Lane off at the finish](racing.md#lane-off-at-the-finish), [Pursuit races](racing.md#pursuit-races), [The metre lap](racing.md#the-metre-lap) |
 | `practice` | **Practice & qualifying** | practice limit and ranking, qualifying format, length and lane | [What runs](racing.md#what-runs) |
 | `meeting` | **Heats** | races in heats or a bracket: rotation, seeding, finalists, final | [Races in heats](racing.md#races-in-heats), [Tournament brackets](racing.md#tournament-brackets) |
 | `fuel` | **Fuel, tires & pits** | fuel and tires, pit stop rules, driving style | [Pit stops](racing.md#pit-stops), [Tires and rain](racing.md#tires-and-rain), [Consumption by driving style](racing.md#consumption-by-driving-style) |

@@ -433,8 +433,7 @@ export function newRaceForm(): RaceForm {
     laps: RACE_LAPS,
     durationMin: RACE_MIN,
     finish: 'each_driver',
-    // A race profile made anew ends a time race with the metre lap.
-    timeEnd: 'metre_lap',
+    timeEnd: 'finish_lap',
     ranking: 'distance',
     knockout: false,
     knockoutEvery: 'laps',
@@ -658,7 +657,7 @@ export function raceFormFrom(file: RaceFile): RaceForm {
     laps: file.mode.kind === 'laps' ? file.mode.laps : form.laps,
     durationMin: file.mode.kind === 'time' ? minutes(file.mode.duration_s) : form.durationMin,
     finish: file.finish,
-    // Profiles from before the choice finish the lap.
+    // A file without the choice finishes the lap.
     timeEnd: file.time_end ?? 'finish_lap',
     ranking: file.ranking ?? 'distance',
     laneOffOn: laneOff != null,

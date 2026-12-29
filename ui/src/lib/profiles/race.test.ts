@@ -586,10 +586,10 @@ describe('the end of a time race', () => {
     expect(raceFileFrom(form)).not.toHaveProperty('time_end');
   });
 
-  it('is the metre lap in a new profile', () => {
+  it('finishes the lap in a new profile', () => {
     const form = newRaceForm();
-    expect(form.timeEnd).toBe('metre_lap');
-    expect(raceFileFrom({ ...form, name: 'New' }).time_end).toBe('metre_lap');
+    expect(form.timeEnd).toBe('finish_lap');
+    expect(raceFileFrom({ ...form, name: 'New' })).not.toHaveProperty('time_end');
   });
 
   it('survives the form unchanged', () => {

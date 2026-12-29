@@ -49,7 +49,7 @@ To import:
 
 Click **Save** in the editor to keep your changes; the editor lists what has to be fixed first. Changes apply at once before the start; during a run, once race control is back in setup.
 
-![The race profile editor on the Race tab of the time race 5 minutes, with the race type, the duration, the ranking, At time end set to Power off, enter the metre lap, and what happens on a pause.](../images/race-control/race-profile-race.png)
+![The race profile editor on the Race tab of the time race 5 minutes, with the race type, the duration, the ranking, At time end, and what happens on a pause.](../images/race-control/race-profile-race.png)
 
 ## The tabs of the editor
 
@@ -87,7 +87,7 @@ Click **Save** in the editor to keep your changes; the editor lists what has to 
 
 | Tab | Defaults |
 |---|---|
-| **Race** | A **Lap race** over 10 laps (5 minutes when you switch to a **Time race**). Ranked by distance, **Everyone completes their own distance**; a time race ends with **Power off, enter the metre lap**. No pursuit start. No lane switched off at the finish. On pause the running lap **continues** and the clock in a time race **runs on**. |
+| **Race** | A **Lap race** over 10 laps (5 minutes when you switch to a **Time race**). Ranked by distance, **Everyone completes their own distance**; at the end of a time race, **Finish the lap under way**. No pursuit start. No lane switched off at the finish. On pause the running lap **continues** and the clock in a time race **runs on**. |
 | **Practice & qualifying** | Practice ranked by **Best lap** without a time limit. Qualifying for 2 minutes, **Everyone at once**. |
 | **Heats** | **One driver per lane**. |
 | **Fuel, tires & pits** | Fuel on, 2.5 % per lap, reminders at 20, 10 and 5 %. Tire wear, driving style and pit stop limits off. |

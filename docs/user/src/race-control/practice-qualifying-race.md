@@ -130,7 +130,7 @@ On the same laps, more marks win; on the same marks too, whoever completed the l
 - In a [race in heats](heats.md) each heat waits for its own metre laps; the power comes back on between the heats once you confirm. The overall standings add up the laps, then the marks of all heats.
 - If the service stops while the metre laps are entered, continuing the race after the restart brings you back to the entry. Metre laps confirmed before are kept.
 
-A new race profile ends a time race with the metre lap; race profiles made before this choice existed keep finishing the lap. A knock-out race always finishes the lap, and practice, qualifying and mini races have no metre lap.
+The metre lap is off in a new race profile, which finishes the lap under way; race profiles you already have stay as they are. A knock-out race always finishes the lap, and practice, qualifying and mini races have no metre lap.
 
 A race can also be a [knock-out race](race-formats.md#knock-out-races) or a [consistency race](race-formats.md#consistency-races), and it can run in heats or as a tournament bracket when there are more drivers than lanes (see [Races in heats](heats.md) and [Tournament brackets](brackets.md)).
 

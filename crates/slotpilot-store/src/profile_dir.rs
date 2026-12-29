@@ -511,8 +511,7 @@ fn default_races() -> Vec<RaceProfile> {
             knockout: None,
             mode,
             finish_rule: FinishRule::EachDriver,
-            // A time race made anew ends with the metre lap.
-            time_end: TimeEnd::MetreLap,
+            time_end: TimeEnd::FinishLap,
             pause: PauseRules {
                 running_lap: RunningLapOnPause::Continue,
                 race_clock: RaceClockOnPause::Runs,
@@ -731,15 +730,11 @@ mod tests {
     }
 
     #[test]
-    fn default_time_races_end_with_the_metre_lap() {
-        let races = default_races();
-        let time = races.iter().find(|race| race.id == "time-5min").unwrap();
-        assert!(time.rules.ends_with_metre_lap());
-        assert!(
-            races
-                .iter()
-                .all(|race| race.rules.time_end == TimeEnd::MetreLap)
-        );
+    fn default_races_finish_the_lap_at_the_end_of_the_time() {
+        for race in default_races() {
+            assert_eq!(race.rules.time_end, TimeEnd::FinishLap, "{}", race.id);
+            assert!(!race.to_json().contains("time_end"), "{}", race.id);
+        }
     }
 
     #[test]

@@ -1599,7 +1599,7 @@ async function adminPages(camera: Camera, api: APIRequestContext, page: Page, da
   await camera.shot(
     page,
     'race-control/race-profile-race.png',
-    'race profile editor, Race tab of a time race ending with the metre lap',
+    'race profile editor, Race tab of a time race',
   );
 
   await open(page, `/track-profiles/${await clubTrack(api)}/edit`);
