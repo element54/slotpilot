@@ -807,6 +807,8 @@ In the views it says beside the buttons what the race page says in notices (why 
 
 While a run waits to be recovered, it links to the race page instead of offering a start, which would throw that run away.
 
+Commands that cannot be undone ask first, the same on the race page, over the views and by key: `giveCommand` (`ui/src/lib/raceControl.ts`) asks what `commandQuestion` says (`end`, `discard`, `discard_heat`, `restart`). Ending while the metre laps wait for their entry (state `metre_laps`) has a question of its own: it names what is lost, the metre laps (in heats this heat's, and the heats not driven yet), and its button says "End without metre laps".
+
 Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page shows who is ready in setup at the lanes or at the first heat's seats ([Setup on the race page](#setup-on-the-race-page)), between heats at the next heat's seats in the plan, each with a button to mark the lane ready or not ready (`set_ready`) for race control.
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.

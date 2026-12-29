@@ -39,6 +39,12 @@ const en: Record<keyof typeof de, Message> = {
   'action.discard': 'Discard',
   'action.restart': 'Restart',
   'confirm.end': 'End the {kind} now with a result?',
+  'confirm.end_metre_laps': 'End the race without the metre laps?',
+  'confirm.end_metre_laps_detail':
+    'The metre laps are not counted, not even those typed in, and cannot be added afterwards. On the same laps, whoever completed the last lap first wins.',
+  'confirm.end_metre_laps_heat_detail':
+    'The metre laps of this heat are not counted, not even those typed in, and cannot be added afterwards; those of earlier heats stay. Heats not driven yet are left out.',
+  'action.end_without_metre_laps': 'End without metre laps',
   'confirm.start_not_ready': {
     one: 'Not everyone is ready ({lanes} waits) – start anyway?',
     other: 'Not everyone is ready ({lanes} wait) – start anyway?',

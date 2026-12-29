@@ -43,6 +43,12 @@ const de = {
   },
   'action.start_anyway': 'Trotzdem starten',
   'confirm.end': '{kind} jetzt beenden und werten?',
+  'confirm.end_metre_laps': 'Rennen ohne die Meterrunden beenden?',
+  'confirm.end_metre_laps_detail':
+    'Die Meterrunden zählen dann nicht, auch schon eingetippte nicht, und lassen sich nicht nachtragen. Bei gleicher Rundenzahl gewinnt, wer die letzte Runde früher beendet hat.',
+  'confirm.end_metre_laps_heat_detail':
+    'Die Meterrunden dieses Laufs zählen dann nicht, auch schon eingetippte nicht, und lassen sich nicht nachtragen; die früherer Läufe bleiben. Noch nicht gefahrene Läufe entfallen.',
+  'action.end_without_metre_laps': 'Ohne Meterrunden beenden',
   'confirm.discard': '{kind} verwerfen? Es gibt kein Ergebnis.',
   'confirm.restart':
     '{kind} von vorn beginnen? Der bisherige Stand geht verloren; danach geht es mit „Start“ los.',

@@ -75,6 +75,32 @@ const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
   restart: 'confirm.restart',
 };
 
+/** What is asked before `command`, with what is lost below it (`detail`)
+ * and the text of the button that gives it; `null` where nothing is.
+ * Ending while the metre laps wait for their entry leaves them out, which
+ * the plain question would not tell. */
+export function commandQuestion(
+  command: RaceCommand,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting'>,
+  t: Translate,
+): { text: string; confirm: string; detail?: string } | null {
+  if (command === 'end' && snapshot.state === 'metre_laps') {
+    return {
+      text: t('confirm.end_metre_laps'),
+      detail: t(
+        inHeats(snapshot) ? 'confirm.end_metre_laps_heat_detail' : 'confirm.end_metre_laps_detail',
+      ),
+      confirm: t('action.end_without_metre_laps'),
+    };
+  }
+  const question = confirmations[command];
+  if (question === undefined) return null;
+  return {
+    text: t(question, { kind: t(`kind.noun.${snapshot.kind}`) }),
+    confirm: t(`action.${command}` as MessageKey),
+  };
+}
+
 /** The message of `command`. A start carries no name: the service names
  * the run it begins with the name of the next run, which is part of the
  * shared setup (`name_next_run`), so the race page and the buttons over a
@@ -101,18 +127,12 @@ export function notReadyQuestion(
  * it was given. */
 export async function giveCommand(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'kind' | 'ready' | 'track'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'ready' | 'track'>,
   send: (message: ClientMessage) => void,
   t: Translate,
 ): Promise<boolean> {
-  const question = confirmations[command];
-  if (
-    question &&
-    !(await confirmDialog(t, t(question, { kind: t(`kind.noun.${snapshot.kind}`) }), {
-      confirm: t(`action.${command}` as MessageKey),
-      danger: true,
-    }))
-  )
+  const question = commandQuestion(command, snapshot, t);
+  if (question && !(await confirmDialog(t, question.text, { ...question, danger: true })))
     return false;
   const notReady = command === 'start' ? notReadyQuestion(snapshot, t) : null;
   if (notReady !== null) {

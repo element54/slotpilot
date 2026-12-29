@@ -1,9 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { confirmDialog } from './confirm';
 import type { DeviceStatus, Snapshot, StartLights } from './protocol';
 import { translate } from './i18n';
 import {
   blockedBy,
   commandMessage,
+  commandQuestion,
   giveCommand,
   notReadyQuestion,
   offeredCommands,
@@ -11,6 +13,8 @@ import {
   weatherCall,
 } from './raceControl';
 import type { ClientMessage } from './protocol';
+
+vi.mock('./confirm', () => ({ confirmDialog: vi.fn() }));
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -141,5 +145,59 @@ describe('a start', () => {
       notReadyQuestion({ ...waiting, ready: { ...waiting.ready!, required: false } }, t),
     ).toBeNull();
     expect(notReadyQuestion(snapshot({}), t)).toBeNull();
+  });
+});
+
+describe('the question before a command', () => {
+  beforeEach(() => vi.mocked(confirmDialog).mockReset());
+
+  it('is asked where a command cannot be undone', () => {
+    const running = snapshot({ state: 'running' });
+    expect(commandQuestion('end', running, t)).toEqual({
+      text: 'End the race now with a result?',
+      confirm: 'End with result',
+    });
+    expect(commandQuestion('discard', running, t)?.confirm).toBe('Discard');
+    expect(commandQuestion('restart', running, t)?.confirm).toBe('Restart');
+    expect(commandQuestion('discard_heat', running, t)?.confirm).toBe('Discard heat');
+    expect(commandQuestion('pause', running, t)).toBeNull();
+    expect(commandQuestion('end_run', running, t)).toBeNull();
+  });
+
+  it('names the metre laps lost when the race ends without them', () => {
+    expect(commandQuestion('end', snapshot({ state: 'metre_laps' }), t)).toEqual({
+      text: 'End the race without the metre laps?',
+      detail:
+        'The metre laps are not counted, not even those typed in, and cannot be added afterwards. On the same laps, whoever completed the last lap first wins.',
+      confirm: 'End without metre laps',
+    });
+  });
+
+  it('says in heats that those of this heat and the heats to come are lost', () => {
+    const heats = snapshot({ state: 'metre_laps', meeting: {} as Snapshot['meeting'] });
+    expect(commandQuestion('end', heats, t)?.detail).toBe(
+      'The metre laps of this heat are not counted, not even those typed in, and cannot be added afterwards; those of earlier heats stay. Heats not driven yet are left out.',
+    );
+    // Discarding the heat asks as ever.
+    expect(commandQuestion('discard_heat', heats, t)?.text).toBe(
+      'Discard the heat? It will be driven again.',
+    );
+  });
+
+  it('holds the end back until it is confirmed', async () => {
+    const sent: ClientMessage[] = [];
+    const end = () =>
+      giveCommand('end', snapshot({ state: 'metre_laps' }), (message) => sent.push(message), t);
+    vi.mocked(confirmDialog).mockResolvedValueOnce(false);
+    expect(await end()).toBe(false);
+    expect(sent).toEqual([]);
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true);
+    expect(await end()).toBe(true);
+    expect(sent).toEqual([{ type: 'end' }]);
+    expect(confirmDialog).toHaveBeenLastCalledWith(
+      t,
+      'End the race without the metre laps?',
+      expect.objectContaining({ danger: true, confirm: 'End without metre laps' }),
+    );
   });
 });
