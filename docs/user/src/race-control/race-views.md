@@ -282,7 +282,7 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 
 ![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record.](../images/race-control/race-views-winner.png)
 
-Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen.
+Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen, nor has a race that ended without drivers and laps.
 
 Other screens in the same place:
 

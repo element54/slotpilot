@@ -9,11 +9,12 @@ import { entrantViewName, oneLine, type ViewName } from './names';
 
 /** Which screen covers the race views: the winner screen once a run is
  * over, between heats the finish screen of a heat or, in a tournament
- * bracket, the bracket, in setup during a race evening its plan, or none. */
+ * bracket, the bracket, in setup during a race evening its plan, or none.
+ * A run nobody drove (no drivers, no laps) has no winner: the view stays. */
 export function resultScreen(
   snapshot: Snapshot | null,
 ): 'winner' | 'heat' | 'bracket' | 'evening' | null {
-  if (snapshot?.podium) return 'winner';
+  if (snapshot?.podium) return snapshot.podium.entries.length > 0 ? 'winner' : null;
   if (snapshot?.evening && snapshot.state === 'setup' && !snapshot.start_lights) return 'evening';
   if (snapshot?.meeting?.bracket && snapshot.state === 'between_runs') return 'bracket';
   return snapshot?.heat_podium && snapshot.meeting ? 'heat' : null;

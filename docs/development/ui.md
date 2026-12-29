@@ -458,6 +458,8 @@ The snapshot's `podium` is `PodiumDto` in `protocol/podium.rs`, built by `Sessio
 
 It is set only while a race, mini race, qualifying or race in heats is `over`, never for practice or between heats. Entries carry the drivers as `DriverRef` and the cars as `CarRef` (photos) and `time_ms`/`best_lap_ms`.
 
+A run ended without drivers and without laps has a `podium` without entries: nobody won, so no winner screen covers the view (`resultScreen` in `ui/src/lib/views/heatScreen.ts`), which stays as at the end.
+
 ### Series table
 
 `series` (`PodiumSeriesDto`) is left out unless the run's race result is assigned to a series.

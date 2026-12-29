@@ -65,13 +65,30 @@ const prelims: Meeting['rounds'][number] = {
 
 describe('resultScreen', () => {
   const plan = meeting([heat('heats', [[0, 1]], true)], 1, [prelims]);
+  const won: Podium = {
+    ...empty,
+    entries: [
+      {
+        position: 1,
+        lane: 0,
+        driver: driverRef(1, 'Driver 1'),
+        team: null,
+        melody: null,
+        car: null,
+        laps: 5,
+        time_ms: 21_000,
+        best_lap_ms: 4_000,
+        disqualified: false,
+      },
+    ],
+  };
   const snapshot = (more: Partial<Snapshot>) =>
     ({ podium: null, heat_podium: null, meeting: plan, ...more }) as Snapshot;
 
   it('covers the views after a heat, and with the final result after the race', () => {
     expect(resultScreen(snapshot({ heat_podium: empty }))).toBe('heat');
-    expect(resultScreen(snapshot({ podium: empty }))).toBe('winner');
-    expect(resultScreen(snapshot({ podium: empty, meeting: null }))).toBe('winner');
+    expect(resultScreen(snapshot({ podium: won }))).toBe('winner');
+    expect(resultScreen(snapshot({ podium: won, meeting: null }))).toBe('winner');
   });
 
   it('shows the bracket between the duels of a tournament bracket', () => {
@@ -82,7 +99,7 @@ describe('resultScreen', () => {
     const between = { meeting: bracket, heat_podium: empty, state: 'between_runs' } as const;
     expect(resultScreen(snapshot(between))).toBe('bracket');
     expect(resultScreen(snapshot({ ...between, heat_podium: null, state: 'running' }))).toBeNull();
-    expect(resultScreen(snapshot({ ...between, podium: empty, state: 'over' }))).toBe('winner');
+    expect(resultScreen(snapshot({ ...between, podium: won, state: 'over' }))).toBe('winner');
   });
 
   it('shows the plan of a race evening between its sections', () => {
@@ -102,6 +119,11 @@ describe('resultScreen', () => {
     };
     expect(resultScreen(snapshot({ ...setup, start_lights: lights }))).toBeNull();
     expect(resultScreen(snapshot({ ...setup, state: 'running' }))).toBeNull();
+  });
+
+  it('leaves the view as it is after a run that nobody drove', () => {
+    expect(resultScreen(snapshot({ podium: empty, meeting: null, state: 'over' }))).toBeNull();
+    expect(resultScreen(snapshot({ podium: empty, heat_podium: empty }))).toBeNull();
   });
 
   it('shows nothing while something is driven or counted down to', () => {
