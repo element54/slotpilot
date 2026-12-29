@@ -392,6 +392,7 @@ impl Session {
 
     /// The car on `lane` moved at `at` before the start lights went out.
     fn judge_false_start(&mut self, lane: usize, at: Timestamp) {
+        let named = self.row_named(lane);
         let false_start_penalty = self.profile().penalties.false_start;
         let rule = self
             .profile()
@@ -423,7 +424,7 @@ impl Session {
                 self.log_event(ResultEventKind::FalseStart, Some(lane), at, true);
                 self.say(
                     AnnouncementDto::FalseStart {
-                        lane,
+                        lane: named,
                         aborted: true,
                     },
                     at,
@@ -435,7 +436,7 @@ impl Session {
                 self.log_event(ResultEventKind::FalseStart, Some(lane), at, true);
                 self.say(
                     AnnouncementDto::FalseStart {
-                        lane,
+                        lane: named,
                         aborted: false,
                     },
                     at,

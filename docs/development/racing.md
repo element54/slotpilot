@@ -93,7 +93,7 @@ After each change the server sends the snapshot and then, if any, an `announceme
     - the end of each run when drivers go one at a time as `qualifying_run_over`;
     - the end with pole as `race_over`.
 - The very first lap only sets the mark.
-- Qualifying events name participants by the lane whose driver they are, as the qualifying standings do.
+- Qualifying events name participants by the lane whose driver they are, as the qualifying standings do; so do penalties, pit stops and false starts (`Session::row_named`). Only `chaos_called` says the lane of the button.
 - The session itself announces the best start of each start through a start mode, `best_start` (see [Reaction times](#best-start)), and in a pursuit race each lane's own green, `lane_go` (see [Pursuit races](#the-pursuit-start-in-the-session)).
 
 ### Fuel events

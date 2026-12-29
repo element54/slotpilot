@@ -439,6 +439,91 @@ fn a_later_driver_still_makes_pit_stops_on_the_qualifying_lane() {
     assert_eq!((stops(0), stops(1)), (Some(0), Some(1)));
 }
 
+/// Whatever happens to the driver on the one lane is announced by the lane
+/// whose driver they are, as the standings have them.
+#[test]
+fn events_of_a_qualifying_one_at_a_time_name_who_drives() {
+    let mut profile = race_profile("r", RaceMode::Laps(10));
+    profile.start_lights = Some(lights(FalseStart::Report));
+    profile.qualifying = QualifyingSettings {
+        length: QualifyingLength::Laps(1),
+        style: QualifyingStyle::OneAtATime { lane: 0 },
+    };
+    let mut setup = Setup::with(vec![refuel_track()], vec![profile]);
+    setup.session.hold = || 0.0;
+    // Lane 1 has no driver, so lane 2's is the first.
+    setup
+        .session
+        .set_lane_entries(vec![LaneEntry::default(), driver(1)]);
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    let named = |setup: &mut Setup| -> Vec<_> {
+        let events = setup.session.take_announcements();
+        let lane = |event| match event {
+            AnnouncementDto::FalseStart { lane, .. } => Some(("false start", lane)),
+            AnnouncementDto::PitStop { lane, .. } => Some(("pit stop", lane)),
+            AnnouncementDto::Penalty { lane, .. } => Some(("penalty", lane)),
+            _ => None,
+        };
+        events.into_iter().filter_map(lane).collect()
+    };
+    // Before the first run, and in its countdown to resume.
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 2_000);
+    assert_eq!(named(&mut setup), [("false start", 1)]);
+    tick_at(&mut setup, 4_200);
+    setup.refuel_enter(0, 5_000);
+    setup.refuel_exit(0, 9_000);
+    assert_eq!(named(&mut setup), [("pit stop", 1)]);
+    give(&mut setup, 10_000, 1, PenaltyDto::Laps { laps: 1 });
+    assert_eq!(named(&mut setup), [("penalty", 1)]);
+    // Also of a driver who has driven, between the runs and after them.
+    setup.pass(0, 12_000);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+    give(&mut setup, 13_000, 1, PenaltyDto::Disqualified);
+    assert_eq!(named(&mut setup), [("penalty", 1)]);
+}
+
+/// A false start before a later run is of who drives in it.
+#[test]
+fn a_false_start_before_a_later_qualifying_run_names_the_next_driver() {
+    let mut profile = race_profile("r", RaceMode::Laps(10));
+    profile.start_lights = Some(lights(FalseStart::Abort));
+    profile.qualifying = QualifyingSettings {
+        length: QualifyingLength::Laps(1),
+        style: QualifyingStyle::OneAtATime { lane: 0 },
+    };
+    profile.penalties.false_start = Some(Penalty::Laps(1));
+    let mut setup = with_profile(profile);
+    setup.session.hold = || 0.0;
+    setup.session.set_lane_entries(vec![driver(0), driver(1)]);
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    setup.command_at(0, Command::Start).unwrap();
+    tick_at(&mut setup, 4_200);
+    setup.pass(0, 8_000);
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.session.take_announcements();
+    setup.pass(0, 11_000);
+    assert_eq!(
+        setup.session.take_announcements(),
+        [AnnouncementDto::FalseStart {
+            lane: 1,
+            aborted: true
+        }]
+    );
+    // And so is its penalty, once the run starts.
+    setup.command_at(20_000, Command::Start).unwrap();
+    tick_at(&mut setup, 24_200);
+    let snapshot = setup.session.snapshot();
+    let penalized: Vec<_> = snapshot.penalties.iter().map(|p| p.lane).collect();
+    assert_eq!(penalized, [1]);
+    let announced = setup.session.take_announcements();
+    let penalty = announced.iter().find_map(|event| match event {
+        AnnouncementDto::Penalty { lane, .. } => Some(*lane),
+        _ => None,
+    });
+    assert_eq!(penalty, Some(1));
+}
+
 #[test]
 fn qualifying_one_at_a_time_without_drivers_runs_every_lane() {
     let mut profile = race_profile("r", RaceMode::Laps(10));

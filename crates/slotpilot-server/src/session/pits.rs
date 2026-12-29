@@ -143,8 +143,10 @@ impl Session {
         };
         let moment = self.moment(at);
         self.log.pit_stop(lane, &stop, place, &moment);
+        // Named as other race events: in qualifying by the lane whose
+        // driver it is.
         self.say_now(AnnouncementDto::PitStop {
-            lane,
+            lane: driver.1,
             stood_ms: saturating_millis(stop.stood),
         });
         self.change_at_pit(lane, at);

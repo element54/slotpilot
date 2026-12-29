@@ -178,7 +178,7 @@ impl Session {
                 .penalty(ResultEventKind::Penalty, on, id.0, heat, &moment);
         }
         self.say_now(AnnouncementDto::Penalty {
-            lane: on.1,
+            lane: on.0,
             penalty: penalty_dto(penalty),
         });
         self.save_again(heat);
@@ -477,6 +477,22 @@ impl Session {
     /// though others do on theirs.
     fn is_left_out(&self, lane: usize) -> bool {
         matches!(&self.heat, Some(Heat::Race { race, .. }) if race.left_out(lane))
+    }
+
+    /// The standings row that race events name for whoever drives on track
+    /// lane `lane`, or will at the next start; the lane itself if nobody
+    /// does.
+    pub(super) fn row_named(&self, lane: usize) -> usize {
+        let row = match (&self.heat, self.kind) {
+            (None, SessionKind::Qualifying) => match self.qualifying_format() {
+                Ok(QualifyingFormat::OneAtATime { lane: on, order }) if on == lane => {
+                    order.first().map(|first| first.0 as usize)
+                }
+                _ => None,
+            },
+            _ => self.row_of_lane(lane),
+        };
+        row.unwrap_or(lane)
     }
 
     /// The standings row of whoever drives on track lane `lane` now: the
