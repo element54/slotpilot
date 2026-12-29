@@ -5069,10 +5069,20 @@ const de = {
     'Mit und ohne Reifenverschleiß: Wer die Wechselzeit am Tankpunkt steht, bekommt die Reifen fürs Wetter, Regenreifen bei Regen, Trockenreifen bei trockener Bahn. Der Reifenverschleiß selbst steht im Tab „Tanken, Reifen & Boxen“.',
   'profiles.rain_warning': 'Vorwarnung vor Beginn und Ende (s)',
   'profiles.rain_random': 'Regen auch zufällig',
+  'profiles.rain_random_hint':
+    'Wie lange es trocken bleibt und wie lange ein Schauer dauert, wird jedes Mal neu ausgelost. Niemand weiß also, wann das Wetter umschlägt: oft früher als im Durchschnitt, manchmal viel später. Keine Trockenzeit und kein Schauer ist kürzer als die Mindestdauer oder die Vorwarnung. Am Start zählt nur die Vorwarnung, es kann also bald regnen.',
   'profiles.rain_average_dry': 'Trocken im Durchschnitt (min)',
   'profiles.rain_shortest_dry': 'Trocken mindestens (min)',
   'profiles.rain_average': 'Schauer im Durchschnitt (min)',
   'profiles.rain_shortest': 'Schauer mindestens (min)',
+  'profiles.rain_chance': 'Chance auf Regen',
+  'profiles.rain_chance_hint':
+    'Wie wahrscheinlich es in einem Rennen dieser Länge mindestens einmal zufällig regnet. Bei einem Rennen in Läufen gilt sie je Lauf, denn jeder Lauf beginnt trocken.',
+  'profiles.rain_chance.length': 'Länge des Rennens',
+  'profiles.rain_chance.column': 'Chance',
+  'profiles.rain_chance.minutes': '{minutes} min',
+  'profiles.rain_chance.own': '{minutes} min (dieses Rennprofil)',
+  'profiles.rain_chance.percent': '{percent} %',
   'profiles.problem.tire_wear': 'Der Verschleiß je Runde muss über 0 und höchstens 100 % sein.',
   'profiles.problem.tire_worn_level':
     'Die Schwelle für abgefahrene Reifen muss von 0 bis 100 % sein.',

@@ -9,7 +9,8 @@
   import type { DeviceStatus } from './lib/protocol';
   import { onControlUnit } from './lib/controller';
   import { modeHint } from './lib/startModes';
-  import type { MessageKey, Params } from './lib/i18n';
+  import { formatNumber } from './lib/format';
+  import type { Language, MessageKey, Params } from './lib/i18n';
   import {
     MAX_LANES,
     LANE_OFF_DELAY_MAX_S,
@@ -25,6 +26,7 @@
     raceFormat,
     chooseRaceClock,
     pausesCostLaps,
+    rainChances,
     type RaceTab,
     type StartModeChoice,
     type Problem,
@@ -40,6 +42,7 @@
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     /** The devices of the chosen track profile as the service reports
      * them, for the start lights that show a start mode. */
     devices: DeviceStatus[];
@@ -64,6 +67,7 @@
   let {
     api,
     t,
+    language,
     devices,
     title,
     form,
@@ -624,10 +628,17 @@
                 (v) => (race.rainWarningS = v),
               )}
             </div>
-            <label class="check">
-              <input type="checkbox" bind:checked={race.rainRandom} />
-              <span>{t('profiles.rain_random')}</span>
-            </label>
+            <div class="with-help">
+              <label class="check">
+                <input type="checkbox" bind:checked={race.rainRandom} />
+                <span>{t('profiles.rain_random')}</span>
+              </label>
+              <HelpTip
+                {t}
+                topic={t('profiles.rain_random')}
+                text={t('profiles.rain_random_hint')}
+              />
+            </div>
             {#if race.rainRandom}
               <div class="pair">
                 {@render simField(
@@ -652,6 +663,37 @@
                   race.rainShortestMin,
                   (v) => (race.rainShortestMin = v),
                 )}
+              </div>
+              <div class="table-frame compact fit">
+                <table>
+                  <caption>
+                    {t('profiles.rain_chance')}<HelpTip
+                      {t}
+                      topic={t('profiles.rain_chance')}
+                      text={t('profiles.rain_chance_hint')}
+                    />
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>{t('profiles.rain_chance.length')}</th>
+                      <th class="num">{t('profiles.rain_chance.column')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each rainChances(race) as { minutes, own, percent } (minutes)}
+                      <tr>
+                        <td>
+                          {t(own ? 'profiles.rain_chance.own' : 'profiles.rain_chance.minutes', {
+                            minutes: formatNumber(minutes, language, 2, { upTo: true }),
+                          })}
+                        </td>
+                        <td class="num">
+                          {percent === null ? '–' : t('profiles.rain_chance.percent', { percent })}
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
               </div>
             {/if}
           {/if}

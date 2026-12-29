@@ -351,7 +351,7 @@ Core's `weather.rs` (`Weather`) works the rain out on the race clock, so pauses 
 - With rain at random (`RandomRain`), the length of each phase, dry or wet, is drawn once as it is due: its shortest time plus a rest distributed exponentially that makes the average (`Weather::draw_phase`, whole ms). That is the same as a small chance every second, so the clock tells nobody when the weather turns.
   - The draws come from `RainRules::seed`, one number per phase (SplitMix64), so the weather does not depend on how often `Weather::advance` is called.
   - No phase is shorter than `warning`, so the warning always comes in full. At the start of a run only that holds, not the shortest dry time.
-  - It rains in a run of length T with a chance of 1 − exp(−(T − w) ÷ (average dry − w)), w being the warning.
+  - It rains in a run of length T with a chance of 1 − exp(−(T − w) ÷ (average dry − w)), w being the warning. The editor shows it for a few lengths (`rainChances` in `ui/src/lib/profiles/rainChance.ts`). The store's test `rain_chances.rs` counts it in runs the core draws, into `schemas/examples/rain-chances.json` (`UPDATE_RAIN_CHANCES=1` writes it anew), and the UI's test holds the formula to those counts, so a change of the draw makes both fail.
 - Each change is announced `warning` before; with a warning of 0 not at all, and `Weather::pending` never shows one coming.
 - Race control's `weather` command calls rain or dry weather after the warning, lasting until called off.
   - It is `Race::call_weather`, `ClientMessage::Weather` and `CommandAction::Weather`, for race control.

@@ -357,7 +357,7 @@ The list of profiles shows each profile's main device and how many others (`devi
 
 ### Race profile editor
 
-The race profile editor is `ui/src/RaceProfileEditor.svelte` on the same page (its fuel, penalties and driver changes tabs in `RaceFuelTab.svelte`, `RacePenaltiesTab.svelte` and `RaceChangesTab.svelte`), with the form model `RaceForm` in `ui/src/lib/profiles/race.ts` (its fuel, tires, driving style and rain in `raceFuel.ts`, its penalties, pit stops and driver changes in `racePenalties.ts`): `raceFormFrom(file)` fills the form, `raceProblems(form)` lists what keeps it from being saved, and `raceFileFrom(form)` writes the file that `api.createRace` or `api.updateRace` sends.
+The race profile editor is `ui/src/RaceProfileEditor.svelte` on the same page (its fuel, penalties and driver changes tabs in `RaceFuelTab.svelte`, `RacePenaltiesTab.svelte` and `RaceChangesTab.svelte`), with the form model `RaceForm` in `ui/src/lib/profiles/race.ts` (its fuel, tires, driving style and rain in `raceFuel.ts`, the chance of rain in `rainChance.ts`, its penalties, pit stops and driver changes in `racePenalties.ts`): `raceFormFrom(file)` fills the form, `raceProblems(form)` lists what keeps it from being saved, and `raceFileFrom(form)` writes the file that `api.createRace` or `api.updateRace` sends.
 
 What a choice hides is not checked, yet the file is still parsed whole, so `raceFileFrom` writes what is hidden as the parser takes it: a knock-out race's `mode` (it has no length of its own) as a new race's, 10 laps or 5 minutes, if its field is empty or invalid; the knock-out's warning of the other kind of section (`warn_s` of sections in laps, `warn_laps` of sections in time) as its default if invalid.
 
@@ -370,7 +370,7 @@ It has nine tabs (`RACE_TABS`); the rules each sets are described in their secti
 | `practice` | **Practice & qualifying** | practice limit and ranking, qualifying format, length and lane | [What runs](racing.md#what-runs) |
 | `meeting` | **Heats** | races in heats or a bracket: rotation, seeding, finalists, final | [Races in heats](racing.md#races-in-heats), [Tournament brackets](racing.md#tournament-brackets) |
 | `fuel` | **Fuel, tires & pits** | fuel and tires, pit stop rules, driving style | [Pit stops](racing.md#pit-stops), [Tires and rain](racing.md#tires-and-rain), [Consumption by driving style](racing.md#consumption-by-driving-style) |
-| `rain` | **Rain** | rain phases and their warning, tires in the rain (change time, penalty for the wrong type), with and without tire wear | [Tires and rain](racing.md#tires-and-rain) |
+| `rain` | **Rain** | rain at random with the chance of rain by race length (`rainChances`), the warning, tires in the rain (change time, penalty for the wrong type), with and without tire wear | [Tires and rain](racing.md#tires-and-rain) |
 | `lights` | **Start lights** | start mode per occasion, false starts, track power during the countdown, grace time after a pause | [Start modes in race profiles](#start-modes-in-race-profiles), [Start lights](racing.md#start-lights) |
 | `penalties` | **Penalties** | the penalty catalogue and automatic penalties | [Penalties](racing.md#penalties) |
 | `changes` | **Driver changes** | the change plan, procedure and rules of team lanes | [Change plan](drivers-cars-teams.md#change-plan), [Change rules](drivers-cars-teams.md#change-rules) |

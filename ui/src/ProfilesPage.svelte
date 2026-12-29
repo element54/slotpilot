@@ -608,6 +608,7 @@
   <RaceProfileEditor
     {api}
     {t}
+    {language}
     {devices}
     title={editingRace === null ? t('profiles.new_race') : t('profiles.edit_race')}
     {form}

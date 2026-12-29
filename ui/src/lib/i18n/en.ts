@@ -4993,10 +4993,20 @@ const en: Record<keyof typeof de, Message> = {
     'With and without tire wear: a car standing at its refuel point for the change time gets the tires for the weather, rain tires while it rains, slicks while it is dry. Tire wear itself is in the tab “Fuel, tires & pits”.',
   'profiles.rain_warning': 'Warning before rain begins or ends (s)',
   'profiles.rain_random': 'Rain also at random',
+  'profiles.rain_random_hint':
+    'How long it stays dry and how long a shower lasts is drawn anew each time, so nobody knows when the weather turns: often sooner than the average, sometimes much later. No dry time and no shower is shorter than its shortest time or the warning. At the start only the warning counts, so it may rain soon.',
   'profiles.rain_average_dry': 'Average dry time (min)',
   'profiles.rain_shortest_dry': 'Shortest dry time (min)',
   'profiles.rain_average': 'Average length of a shower (min)',
   'profiles.rain_shortest': 'Shortest shower (min)',
+  'profiles.rain_chance': 'Chance of rain',
+  'profiles.rain_chance_hint':
+    'How likely it rains at random at least once in a race of this length. In a race in heats it is the chance of each heat, as every heat starts dry.',
+  'profiles.rain_chance.length': 'Length of the race',
+  'profiles.rain_chance.column': 'Chance',
+  'profiles.rain_chance.minutes': '{minutes} min',
+  'profiles.rain_chance.own': '{minutes} min (this race profile)',
+  'profiles.rain_chance.percent': '{percent} %',
   'profiles.problem.tire_wear': 'The wear per lap must be above 0 and at most 100 %.',
   'profiles.problem.tire_worn_level': 'The worn level must be from 0 to 100 %.',
   'profiles.problem.tire_reminders':

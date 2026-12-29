@@ -134,6 +134,17 @@ Nobody can tell when it will rain: SlotPilot draws anew how long each dry time a
 - The averages must not be below the shortest times and the warning. An average as long as the shortest time makes every dry time or shower the same length.
 - Rain you call yourself lasts until you end it. After that it rains at random again.
 
+Below the settings, a small table shows the **Chance of rain**: how likely it rains at least once in a race of 5, 10, 15 and 30 minutes and, in a time race, of the race profile's own length. It follows as you type. With the defaults that is:
+
+| Length of the race | Chance of rain |
+|---|---|
+| 5 min | 21 % |
+| 10 min | 39 % |
+| 15 min | 52 % |
+| 30 min | 78 % |
+
+In a race in heats it is the chance of each heat, as every heat starts dry.
+
 ### Tires in the rain
 
 With rain on, every car has a tire type, also without tire wear:

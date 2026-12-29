@@ -134,6 +134,8 @@ The server's tests carry a small UI and a fake handbook of their own (`crates/sl
   - SlotPilot is already installed and gets updated, so a change to the database or a file format must migrate what is there; these tests prove it.
   - It also holds a new database to the schema of 0.1.0's database brought up to date and to that of a database of 0.2.0 brought up to date (`tests/data/v0.2.0/schema.sql`), compared entry by entry in `sqlite_master` with the SQL's white space left out.
 
+- `rain_chances.rs` counts how many runs have rain, for the chance of rain the race profile editor shows ([Weather](racing.md#weather)).
+
 How the data of 0.1.0 was made, once (redo it the same way should it ever need to change):
 
 1. `git worktree add <scratch>/v010 v0.1.0`, and in it, with a target folder of its own (`CARGO_TARGET_DIR=<scratch>/target`), a scratch integration test of `slotpilot-store` that calls `Database::open` on a copy of the database an earlier version had made, with users, drivers, a car, a team, a lane, a preset, two results and the command log. That is the migration 0.1.0's service runs first at its start (to schema version 9); its start would also have dropped the command log older than 30 days, so the service itself was not run on it.
