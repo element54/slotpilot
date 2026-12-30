@@ -7,14 +7,18 @@
 //! profile here has any more (the profile was replaced by a file), to the
 //! one with its track id. A result of another installation belongs to a
 //! track here by the UUID only: its id says nothing here.
+//!
+//! The race profile of a result that came with a package is known by its
+//! UUID too, which stands where one driven here has the id.
 
+use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::profile::TrackProfile;
+use crate::profile::{RaceProfile, TrackProfile};
 use crate::results::{ResultProfile, SavedResult, results_touched};
-use crate::uuids::{self, Uuid};
+use crate::uuids::{self, Uuid, parse_uuid};
 
 /// The longest name of a lane a result keeps, in characters; a longer one
 /// is cut, and a file with one is refused.
@@ -93,21 +97,55 @@ impl From<ResultTrack> for ResultProfile {
 /// statistics, which that of no track profile here can.
 pub const FOREIGN_TRACK: &str = "foreign:";
 
-/// The track profiles here, to find the one a saved result belongs to.
+/// The track profiles here, to find the one a saved result belongs to, and
+/// the race profiles.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct OwnTracks(Vec<(String, Option<Uuid>)>);
+pub struct OwnTracks {
+    tracks: Vec<(String, Option<Uuid>)>,
+    races: Vec<(String, Option<Uuid>)>,
+    /// By the UUID of another installation that of the race profile here.
+    aliases: HashMap<Uuid, Uuid>,
+}
 
 impl OwnTracks {
     pub fn of(tracks: &[TrackProfile]) -> Self {
         let tracks = tracks.iter();
-        Self(tracks.map(|track| (track.id.clone(), track.uuid)).collect())
+        Self {
+            tracks: tracks.map(|track| (track.id.clone(), track.uuid)).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// These with the race profiles `races`, which other installations also
+    /// know by `aliases` ([`Database::profile_aliases`]).
+    ///
+    /// [`Database::profile_aliases`]: crate::Database::profile_aliases
+    pub fn with_races(mut self, races: &[RaceProfile], aliases: HashMap<Uuid, Uuid>) -> Self {
+        let races = races.iter();
+        self.races = races.map(|race| (race.id.clone(), race.uuid)).collect();
+        self.aliases = aliases;
+        self
+    }
+
+    pub fn aliases(&self) -> &HashMap<Uuid, Uuid> {
+        &self.aliases
+    }
+
+    /// The id here of the race profile a result names by `id`, which is its
+    /// UUID if it came with a package; `None` if it is not here.
+    pub fn race_of(&self, id: &str) -> Option<&str> {
+        let uuid = parse_uuid(id)?;
+        let uuid = self.aliases.get(&uuid).copied().unwrap_or(uuid);
+        let mut races = self.races.iter();
+        let known = races.find(|(_, known)| *known == Some(uuid));
+        known.map(|(id, _)| id.as_str())
     }
 
     /// The id of the track profile here that `saved` was driven on, also if
     /// that is deleted since; `None` for a track of another installation.
     pub fn track_of<'a>(&'a self, saved: &'a SavedResult) -> Option<&'a str> {
         let track = &saved.result.track;
-        let known = self.0.iter().find(|(_, uuid)| {
+        let known = self.tracks.iter().find(|(_, uuid)| {
             let wanted = track.uuid;
             wanted.is_some() && *uuid == wanted
         });
@@ -117,15 +155,22 @@ impl OwnTracks {
         }
     }
 
-    /// Gives the track of `saved` the id and the UUID it has here now, if
-    /// it is one of here; that of another installation stays as it is. For
+    /// Gives the track of `saved` the id and the UUID it has here now, and
+    /// the race profile of one brought in its id here, if they are of here;
+    /// those of another installation stay as they are. For
     /// everything that is worked out from saved results or hands them out:
     /// what is stored is never written again for it.
     pub fn place(&self, saved: &mut SavedResult) {
+        let race = &mut saved.result.race_profile.id;
+        if saved.imported
+            && let Some(id) = self.race_of(race)
+        {
+            id.clone_into(race);
+        }
         let Some(id) = self.track_of(saved).map(str::to_owned) else {
             return;
         };
-        let here = self.0.iter().find(|(known, _)| *known == id);
+        let here = self.tracks.iter().find(|(known, _)| *known == id);
         if let Some(uuid) = here.and_then(|(_, uuid)| *uuid) {
             saved.result.track.uuid = Some(uuid);
         }
@@ -290,6 +335,35 @@ mod tests {
         assert_eq!(id(track("club", Some(away))), format!("foreign:{away}"));
         assert_eq!(id(track("club", None)), "foreign:Club");
         assert_eq!(of(track("club", Some(away))).name, "Club");
+    }
+
+    #[test]
+    fn a_race_profile_of_elsewhere_is_the_one_here_with_its_uuid() {
+        let folder = tempfile::tempdir().unwrap();
+        let files = crate::ProfileDir::new(folder.path());
+        files.create_defaults().unwrap();
+        let (known, theirs, gone) = (new_uuid(), new_uuid(), new_uuid());
+        let race = RaceProfile {
+            id: "laps-2".to_owned(),
+            uuid: Some(known),
+            ..files.load().races.remove(0)
+        };
+        let aliases = HashMap::from([(theirs, known), (gone, new_uuid())]);
+        let own = OwnTracks::of(&[]).with_races(&[race], aliases);
+        let of = |id: &str, imported: bool| {
+            let mut saved = saved(track("away", None), imported);
+            saved.result.race_profile.id = id.to_owned();
+            own.place(&mut saved);
+            saved.result.race_profile.id
+        };
+        assert_eq!(of(&known.to_string(), true), "laps-2");
+        // Two of the same content that became one.
+        assert_eq!(of(&theirs.to_string(), true), "laps-2");
+        // Deleted, never taken over, or of another race program.
+        for id in [gone.to_string(), new_uuid().to_string(), "laps".to_owned()] {
+            assert_eq!(of(&id, true), id);
+        }
+        assert_eq!(of(&known.to_string(), false), known.to_string());
     }
 
     #[test]

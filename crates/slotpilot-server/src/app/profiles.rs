@@ -88,9 +88,14 @@ impl App {
         &self.own_tracks
     }
 
-    /// Takes them from `profiles`, whenever the files may have changed.
+    /// Takes them from `profiles`, whenever the files may have changed. By
+    /// what else the race profiles are known is in the database, so that is
+    /// read by [`Self::note_profiles`] after it.
     pub(super) fn read_own_tracks(&self, profiles: &Profiles) {
-        self.own_tracks.set(OwnTracks::of(&profiles.tracks));
+        let aliases = self.own_tracks.now().aliases().clone();
+        let own = OwnTracks::of(&profiles.tracks);
+        self.own_tracks
+            .set(own.with_races(&profiles.races, aliases));
     }
 
     /// Notes the profiles in the database: a track of another installation
@@ -101,6 +106,15 @@ impl App {
         let logos = self.roster.photos().foreign_tracks();
         let profiles = self.profile_dir.load();
         let noted = self.roster.db().note_profiles(&profiles, &logos);
+        let aliases = self.roster.db().profile_aliases();
+        match aliases {
+            Ok(aliases) => {
+                let own = OwnTracks::of(&profiles.tracks);
+                self.own_tracks
+                    .set(own.with_races(&profiles.races, aliases));
+            }
+            Err(error) => tracing::error!("cannot read the race profiles of others: {error}"),
+        }
         if let Err(error) = noted {
             tracing::error!("cannot note the profiles: {error}");
         }

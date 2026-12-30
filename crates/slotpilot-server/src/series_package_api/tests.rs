@@ -99,10 +99,18 @@ fn package_json() -> Value {
 }
 
 fn zip_of(package: &Value) -> Vec<u8> {
+    zip_with(package, &[])
+}
+
+fn zip_with(package: &Value, files: &[(String, String)]) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
     zip.start_file("package.json", options).unwrap();
     zip.write_all(package.to_string().as_bytes()).unwrap();
+    for (name, content) in files {
+        zip.start_file(name.as_str(), options).unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
     zip.finish().unwrap().into_inner()
 }
 
@@ -228,6 +236,35 @@ async fn a_package_is_tried_out_and_imported_after_a_backup() {
     let series = &db.series_list().unwrap()[0];
     assert_eq!(series.entrants[0].driver, second);
     assert_ne!(series.entrants[0].driver, first);
+}
+
+/// Results that name it by the UUID there find it at once.
+#[tokio::test]
+async fn a_race_profile_of_the_same_content_is_found_by_the_uuid_there() {
+    let f = fixture();
+    let here = f.app.profile_dir().load().races.remove(0);
+    let theirs = slotpilot_store::new_uuid();
+    let mut there = here.clone();
+    there.uuid = Some(theirs);
+    let mut package = package_json();
+    package["series"]["content"]["plan"] =
+        json!([{"kind": "race", "race_profile": theirs.to_string()}]);
+    package["race_profiles"] = json!([{"uuid": theirs.to_string(), "name": here.name}]);
+    let file = (format!("race-profiles/{theirs}.json"), there.to_json());
+    let reply = f.upload(zip_with(&package, &[file])).await;
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.json());
+    let path = format!("/{}", reply.json()["id"].as_str().unwrap());
+    let theirs = theirs.to_string();
+    assert_eq!(f.app.own_tracks().now().race_of(&theirs), None);
+
+    let preview = format!("{path}/preview");
+    let (_, shown) = f.call(Method::POST, &preview, Some(json!({}))).await;
+    let order = json!({"state": shown["state"]});
+    let import = format!("{path}/import");
+    let (status, done) = f.call(Method::POST, &import, Some(order)).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    let own = f.app.own_tracks().now();
+    assert_eq!(own.race_of(&theirs), Some(here.id.as_str()));
 }
 
 #[tokio::test]

@@ -847,13 +847,14 @@ async fn give_penalty(
         run: body.run,
     };
     let race_catalog = state.race_catalog.clone();
+    let own = state.tracks.now();
     change_result(&state, &headers, id, move |result| {
+        let race = &result.race_profile.id;
+        let race = own.race_of(race).unwrap_or(race);
         // A longer name from a race profile written before the limit.
         if name.as_deref().is_some_and(|name| {
             name.chars().count() > MAX_PENALTY_NAME_CHARS
-                && !race_catalog(&result.race_profile.id)
-                    .iter()
-                    .any(|named| named == name)
+                && !race_catalog(race).iter().any(|named| named == name)
         }) {
             return Err(ApiError::Code(ErrorCode::BadRequest));
         }
@@ -2541,6 +2542,30 @@ mod tests {
         let penalties = reply.json()["result"]["penalties"].clone();
         assert_eq!(penalties[0]["name"], json!(fits));
         assert_eq!(penalties[1]["name"], json!(old));
+        // Of a result taken over, whose race profile has its UUID as id.
+        let uuid = slotpilot_store::new_uuid();
+        let folder = tempfile::tempdir().unwrap();
+        let files = slotpilot_store::ProfileDir::new(folder.path());
+        files.create_defaults().unwrap();
+        let race = slotpilot_store::RaceProfile {
+            id: "laps-2".to_owned(),
+            uuid: Some(uuid),
+            ..files.load().races.remove(0)
+        };
+        let own = slotpilot_store::OwnTracks::of(&[]);
+        f.tracks.set(own.with_races(&[race], Default::default()));
+        let mut result = sample();
+        result.race_profile.id = uuid.to_string();
+        let id = {
+            let db = f.db.lock().unwrap();
+            db.save_imported_result("theirs", &result).unwrap()
+        };
+        let path = format!("/api/results/{}/penalties", id.0);
+        let reply = f.post(&path, true, give(old)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()["result"]["race_profile"]["id"], "laps-2");
+        let stored = f.db.lock().unwrap().result(id).unwrap().unwrap();
+        assert_eq!(stored.result.race_profile.id, uuid.to_string());
     }
 
     #[tokio::test]

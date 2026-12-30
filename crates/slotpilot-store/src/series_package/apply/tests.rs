@@ -808,6 +808,42 @@ fn a_race_profile_of_another_content_is_a_new_one() {
     assert_eq!(away.files.load().races.len(), 3);
 }
 
+/// What is stored names it by its UUID, and so does a package made of it;
+/// what is shown has the id here.
+#[test]
+fn the_race_profile_of_a_result_taken_over_is_the_one_here() {
+    let season = Season::new();
+    let away = other_club();
+    let package = season.write();
+    let series = away.take(&package);
+    let stored = away.db.run_results("race-run").unwrap().pop().unwrap();
+    let uuid = item_uuid(&package, "Ten laps");
+    assert_eq!(stored.result.race_profile.id, uuid.to_string());
+    let shown = || {
+        let profiles = away.files.load();
+        let own = crate::OwnTracks::of(&profiles.tracks);
+        let own = own.with_races(&profiles.races, away.db.profile_aliases().unwrap());
+        let mut shown = stored.clone();
+        own.place(&mut shown);
+        shown.result.race_profile
+    };
+    // The same content under another UUID.
+    let profiles = away.files.load();
+    let here = |race: &&crate::RaceProfile| race.id == "file-of-race";
+    let own = profiles.races.iter().find(here).unwrap();
+    assert_ne!(own.uuid, Some(uuid));
+    assert_eq!(shown().id, own.id);
+    assert_eq!(shown().name, stored.result.race_profile.name);
+
+    assert_eq!(changed(&away.preview(&package, &none())), []);
+    let again = away.write_at(series, NOW).unwrap();
+    assert_eq!(again.says.results, package.says.results);
+
+    fs::remove_file(away.folder.path().join("races/file-of-race.json")).unwrap();
+    assert_eq!(shown(), stored.result.race_profile);
+    assert_eq!(changed(&away.preview(&package, &none())).len(), 1);
+}
+
 fn item_uuid(package: &Package, race_profile: &str) -> Uuid {
     let mut profiles = package.says.race_profiles.iter();
     let named = profiles.find(|profile| profile.name == race_profile);

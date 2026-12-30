@@ -267,7 +267,7 @@ pub fn finish_pending_files(db: &Database, files: &ProfileDir) -> Result<usize, 
 /// Race profiles known by another UUID.
 impl Database {
     /// By the UUID of another installation that of the race profile here.
-    pub(super) fn profile_aliases(&self) -> Result<HashMap<Uuid, Uuid>, DbError> {
+    pub fn profile_aliases(&self) -> Result<HashMap<Uuid, Uuid>, DbError> {
         let rows = self
             .conn()
             .prepare("SELECT uuid, own FROM profile_aliases")?
