@@ -21,6 +21,7 @@ import type { Language, Translate } from './i18n';
 import { laneNumber } from './lanes';
 import { formatDate, formatNumber, formatSeconds, localDecimal } from './format';
 import { raceProfileName, resultTitle } from './results';
+import { localDay } from './statistics';
 import { entryOrLane } from './teams';
 
 /** A design built into the UI, by its name as the certificate settings
@@ -261,19 +262,33 @@ export function seriesPodiumIndices(detail: Pick<SeriesDetail, 'table'>): Set<nu
   return chosen;
 }
 
+/** The days of a series driven so far, `YYYY-MM-DD`, the last one last:
+ * those with a race that counts, not cancelled. Each by its date planned,
+ * or by the day of its race where none was or it was driven before that. */
+function daysDriven({ series, results }: Pick<SeriesDetail, 'series' | 'results'>): string[] {
+  return series.rounds
+    .filter((round) => round.race !== null && !round.cancelled)
+    .flatMap((round) => {
+      const race = results.find((result) => result.id === round.race);
+      const days = [round.date, race ? localDay(race.started_at) : null];
+      return days
+        .filter((day) => day !== null)
+        .sort()
+        .slice(0, 1);
+    })
+    .sort();
+}
+
 /** The texts filled in for a series' certificates: its name as the event,
- * the day of its last round with a date that was not cancelled, and race
- * control under the signature; the place is left to fill in, since rounds
- * may be on several tracks. */
+ * the last day driven (none before the first), and race control under the
+ * signature; the place is left to fill in, since rounds may be on several
+ * tracks. */
 export function seriesTexts(
-  detail: Pick<SeriesDetail, 'series'>,
+  detail: Pick<SeriesDetail, 'series' | 'results'>,
   language: Language,
   t: Translate,
 ): CertificateTexts {
-  const dates = detail.series.rounds
-    .flatMap((round) => (round.date && !round.cancelled ? [round.date] : []))
-    .sort();
-  const last = dates.at(-1);
+  const last = daysDriven(detail).at(-1);
   return {
     event: detail.series.name,
     location: '',

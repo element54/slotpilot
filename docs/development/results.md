@@ -627,7 +627,7 @@ The import takes a `slotpilot.result` file of another installation, at most 16 M
   - `SeriesView.svelte`: the table, its race days (`DayTable.svelte`) with what counts, drivers, plan, scoring, exports, print, more dates and the import (`SeriesImport.svelte`).
 - The block `series` of a layout shows the table of the series of the race evening (`Snapshot.series_choice`), read from `GET /api/series/{id}` without a login whenever the series, its round or the race's state changes ([views.md](views.md#the-blocks-of-times-and-of-the-kinds-of-race)).
 - Assigning on the results page.
-- Logic in `ui/src/lib/series.ts`; certificates of places 1–3 from `seriesCertificatesOf` in `ui/src/lib/certificates.ts`; `manage_series` in `permissions.ts`.
+- Logic in `ui/src/lib/series.ts`; certificates of places 1–3 from `seriesCertificatesOf` in `ui/src/lib/certificates.ts`, their texts from `seriesTexts`: the date is that of the last round with a race, not cancelled (planned, or the race's day if none was or it was driven earlier), and empty before the first; `manage_series` in `permissions.ts`.
 
 ## Race evenings
 

@@ -310,6 +310,10 @@ SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the
 
 Logged in as race control, you can run a race from every race view: the buttons are there during a run too, under **Controls**, and the metre laps are asked for in a dialog over the view (see [Running the race from a display](../race-control/race-views.md#running-the-race-from-a-display)). The **Race** page can switch to a view by itself when you start. Displays without a login show no buttons, as before.
 
+### Certificates of a series
+
+The date filled in is now that of the last race day driven. Before, it was the last one planned, also if it was still ahead.
+
 ### Discarding a qualifying
 
 **Discard** with the result of a qualifying on screen now also drops its start order and its best laps. Before, the next race still started by them.

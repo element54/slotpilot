@@ -196,7 +196,7 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 ### Certificates of series and race days
 
-- A race series prints certificates of its table, with place, points, wins and race days.
+- A race series prints certificates of its table, with place, points, wins and race days. As the date it fills in the last race day driven, so that certificates printed during the season show no day still ahead. Before the first race day is driven, the field is empty. You can change it.
 - A race day prints certificates with the place, pole and fastest lap.
 - Both show the same logos as the certificates of a result (see [Designs](#designs)), with the chosen track profile.
 

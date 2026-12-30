@@ -507,7 +507,7 @@ describe('certificates of a series', () => {
     ]);
   });
 
-  it('fills in the series, the day of the last round and race control', () => {
+  it('fills in the series, the last day driven and race control', () => {
     expect(seriesTexts(detail, 'en', t)).toEqual({
       event: 'Winter Cup',
       location: '',
@@ -516,10 +516,46 @@ describe('certificates of a series', () => {
     });
   });
 
-  it('take no day that was cancelled', () => {
+  /** The day printed with `days` in place of the series' rounds, whose
+   * races began at `started`, by result. */
+  const printedDay = (days: object[], started: Record<number, string> = {}) => {
     const [first] = detail.series.rounds;
-    const rounds = [...detail.series.rounds, { ...first, date: '2026-03-21', cancelled: true }];
-    const series = { ...detail.series, rounds };
-    expect(seriesTexts({ series }, 'en', t).date).toBe('February 14, 2026');
+    const rounds = days.map((day, index) => ({ ...first, id: index + 1, ...day }));
+    const results = Object.entries(started).map(([id, started_at]) => ({
+      id: Number(id),
+      name: null,
+      kind: 'race' as const,
+      started_at,
+      track: { id: 'home', name: 'Home' },
+      imported: false,
+    }));
+    return seriesTexts({ series: { ...detail.series, rounds }, results }, 'en', t).date;
+  };
+
+  it('take the last day driven, not one ahead, cancelled or without a race', () => {
+    const driven = { date: '2026-02-14', race: 2 };
+    expect(printedDay([driven, { date: '2026-03-21', race: null }])).toBe('February 14, 2026');
+    expect(printedDay([driven, { date: '2026-03-21', race: null, qualifying: 5 }])).toBe(
+      'February 14, 2026',
+    );
+    expect(printedDay([driven, { date: '2026-03-21', race: 3, cancelled: true }])).toBe(
+      'February 14, 2026',
+    );
+    expect(printedDay([{ date: '2026-03-07', race: 3 }, driven])).toBe('March 7, 2026');
+  });
+
+  it('take no day before the first one is driven', () => {
+    expect(printedDay([{ date: '2026-03-21', race: null }])).toBe('');
+    expect(printedDay([])).toBe('');
+  });
+
+  it('take the day of the race where none was planned or it came before that', () => {
+    const planned = { date: '2026-02-14', race: 2 };
+    expect(printedDay([planned, { date: null, race: 3 }], { 3: '2026-03-07T12:00:00Z' })).toBe(
+      'March 7, 2026',
+    );
+    expect(printedDay([planned], { 2: '2026-02-10T12:00:00Z' })).toBe('February 10, 2026');
+    // Driven past midnight, it is still the day planned.
+    expect(printedDay([planned], { 2: '2026-02-15T12:00:00Z' })).toBe('February 14, 2026');
   });
 });
