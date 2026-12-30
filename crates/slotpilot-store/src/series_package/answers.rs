@@ -465,6 +465,11 @@ pub enum PackageField {
     // Of a team.
     Members,
     // Of a result.
+    /// Whom it names, once somebody of the package is said to be another one
+    /// here than before.
+    Drivers,
+    Cars,
+    Teams,
     Certificate,
     Penalties,
     Corrections,

@@ -70,6 +70,10 @@ describe('texts of a series package', () => {
     expect(value(who)).toBe('in addition: Kim, Tom');
     expect(value(who, 'there')).toBe('–');
     expect(value(difference('members', null, null))).toBe('another order');
+    const other = difference('drivers', null, null, { only_here: ['Kim'], only_there: ['Tom'] });
+    expect(value(other)).toBe('Kim');
+    expect(value(other, 'there')).toBe('Tom');
+    expect(changesText(t, 'en', [other])).toBe('Drivers: Kim → Tom');
     const plan = difference('plan', null, null, { only_there: ['race: Sprint'] });
     expect(value(plan, 'there')).toBe('in addition: Race (Sprint)');
   });

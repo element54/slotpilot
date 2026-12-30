@@ -5,15 +5,18 @@
 //! Everything of the package is first said in the UUIDs it has here, then
 //! compared with what is here by its versions.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::io;
 
+use super::answered::{Answered, DrivenHere, Names as _, meant};
 use super::answers::{
     Conflict, Difference, ItemStatus, KeptReason, PackageChoices, PackageItemKind, PackageNote,
     PackageNoteKind, PackagePreview, PackageTally, PreviewItem, Side,
 };
-use super::differences::{Called, ResultState, State};
+use super::differences::{Called, ResultState, State, renamed};
+use super::document::map_ids;
 use super::here::{Here, melody_name, photo_name, sha256};
 use super::matching::{ChoiceError, Matched, Who};
 use super::read::{PackageFiles, ReadPackage, ReadPackageError, ResultHead};
@@ -144,6 +147,8 @@ pub(super) struct Step<T> {
     pub required: bool,
     /// What is written here, named as here; `None`: nothing.
     pub write: Option<T>,
+    /// Of a result: that is what is here, but for whom it names.
+    pub ours: bool,
     /// What is noted of its versions; `None`: nothing.
     pub settle: Option<Taken>,
     /// The hash of what is here.
@@ -165,6 +170,7 @@ impl<T> Step<T> {
             taken: false,
             required: false,
             write: None,
+            ours: false,
             settle: None,
             now: None,
             changed_at: None,
@@ -245,13 +251,21 @@ pub(super) struct Plan {
 }
 
 /// The UUIDs of the package that are others here, and what will not be here.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Names {
     here: HashMap<Uuid, Uuid>,
     gone: HashSet<Uuid>,
 }
 
 impl Names {
+    /// These, but `who` for whatever has one of the UUIDs `there`.
+    fn with(&mut self, there: &[Uuid], who: Uuid) {
+        for uuid in there {
+            self.here.insert(*uuid, who);
+            self.gone.remove(uuid);
+        }
+    }
+
     /// The UUID here of what the package calls `uuid`.
     pub fn here(&self, uuid: Uuid) -> Uuid {
         self.here.get(&uuid).copied().unwrap_or(uuid)
@@ -503,6 +517,11 @@ struct Planner<'a> {
     choices: &'a PackageChoices,
     names: Names,
     called: Called,
+    /// Whoever of the package was somebody else here.
+    answered: Vec<Answered>,
+    /// The results driven here of the runs the package or the series has;
+    /// only read if anybody was.
+    driven_here: Vec<DrivenHere>,
     /// The results deleted here that come back.
     back: HashSet<Uuid>,
 }
@@ -529,6 +548,8 @@ pub(super) fn plan(
         choices,
         names: Names::default(),
         called: Called::default(),
+        answered: Vec::new(),
+        driven_here: Vec::new(),
         back: HashSet::new(),
     };
     planner.plan(who)
@@ -614,6 +635,9 @@ impl Planner<'_> {
             results.push(step);
         }
         self.learn_the_rest()?;
+        if !self.answered.is_empty() {
+            self.driven_here = self.read_driven_here(series.as_ref())?;
+        }
         self.call_everything(series.as_ref())?;
 
         let series_step = self.series(series.as_ref())?;
@@ -750,8 +774,110 @@ impl Planner<'_> {
                     }
                 }
             }
+            self.answer::<I, _>(item, who)?;
         }
         Ok(())
+    }
+
+    /// Notes whom else here the UUIDs of `item`, who is `who`, name or did.
+    fn answer<I: identity::Item, T>(&mut self, item: &Item<T>, who: &Who) -> Result<(), DbError> {
+        let is = self.names.here(item.uuid);
+        let there = std::iter::once(item.uuid).chain(item.further_uuids.iter().copied());
+        let there: Vec<Uuid> = there.collect();
+        let mut before = Vec::new();
+        for uuid in &there {
+            let mut holders: Vec<I> = self.db.dropped_from(*uuid, false)?;
+            holders.extend(self.db.item_of_uuid::<I>(*uuid)?);
+            for holder in holders {
+                let own = self.db.uuid(holder)?;
+                before.extend(own.filter(|own| *own != is && !before.contains(own)));
+            }
+        }
+        if !before.is_empty() {
+            self.answered.push(Answered {
+                there,
+                is,
+                before,
+                now: who.chosen && !self.names.gone.contains(&item.uuid),
+            });
+        }
+        Ok(())
+    }
+
+    fn read_driven_here(&self, series: Option<&Series>) -> Result<Vec<DrivenHere>, DbError> {
+        let mut runs: BTreeSet<String> = BTreeSet::new();
+        if let Some(series) = series {
+            runs.extend(self.db.series_runs(SeriesId(series.id))?);
+        }
+        let results = self.package.results.iter();
+        runs.extend(results.map(|result| result.content.run.clone()));
+        let mut driven = Vec::new();
+        for run in runs {
+            for mut saved in self.db.run_results(&run)? {
+                if saved.imported {
+                    continue;
+                }
+                let mut names = HashSet::new();
+                map_ids(&mut saved.result, &mut |named, id| {
+                    names.extend(self.here.uuid(named, id));
+                    id
+                });
+                driven.push(DrivenHere {
+                    run: run.clone(),
+                    result: self.here.about(saved.id).map(|about| about.uuid),
+                    names,
+                });
+            }
+        }
+        Ok(driven)
+    }
+
+    /// How to name what the package has here, where `now` is here: whoever
+    /// `now` names stays the same one, so that only what else differs is
+    /// compared. And who takes whose place in it after that, as what is not
+    /// about somebody who `stays` follows the answer.
+    fn named<T: super::answered::Names>(
+        &self,
+        now: &T,
+        there: &T,
+        stays: impl Fn(Uuid) -> bool,
+    ) -> (Cow<'_, Names>, HashMap<Uuid, Uuid>) {
+        let mut names = Cow::Borrowed(&self.names);
+        let mut to = HashMap::new();
+        if self.answered.is_empty() {
+            return (names, to);
+        }
+        let is = |uuid| self.names.here(uuid);
+        for meant in meant(&self.answered, &now.named(), &there.named(), is) {
+            names.to_mut().with(&meant.of.there, meant.who);
+            if meant.of.now && !stays(meant.who) {
+                to.insert(meant.who, meant.of.is);
+            }
+        }
+        (names, to)
+    }
+
+    /// `step` of what is `now` here, with others in the place of those `to`
+    /// has, whatever else becomes of it. Nobody has to choose for that.
+    fn follow<T: State + super::answered::Names>(
+        &self,
+        mut step: Step<T>,
+        now: &T,
+        to: &HashMap<Uuid, Uuid>,
+    ) -> Step<T> {
+        if to.is_empty() {
+            return step;
+        }
+        let written = step.write.take().unwrap_or_else(|| now.clone());
+        let written = written.renamed(to);
+        if step.status != ItemStatus::Conflict {
+            step.differences = now.differences(&written, &self.called);
+            step.status = ItemStatus::Updated;
+            step.reason = None;
+            step.taken = true;
+        }
+        step.write = Some(written);
+        step
     }
 
     /// Finds whom the package names without having them.
@@ -954,14 +1080,17 @@ impl Planner<'_> {
 
     fn series(&self, series: Option<&Series>) -> Result<Step<SeriesContent>, TakeOverError> {
         let item = &self.package.series;
-        let there = self.names.series(&item.content);
         let Some(series) = series else {
             let mut step = Step::new(item.uuid, None, ItemStatus::New);
-            step.take(there, Taken::Theirs);
+            step.take(self.names.series(&item.content), Taken::Theirs);
             return Ok(step);
         };
         let now = self.here.series(series);
-        self.compare(item, SeriesId(series.id), &now, there)
+        let drove = |who| self.driven_here.iter().any(|run| run.names.contains(&who));
+        let (names, to) = self.named(&now, &item.content, drove);
+        let there = names.series(&item.content);
+        let step = self.compare(item, SeriesId(series.id), &now, there)?;
+        Ok(self.follow(step, &now, &to))
     }
 
     fn day(
@@ -970,7 +1099,7 @@ impl Planner<'_> {
         id: Option<EveningId>,
         series: Option<&Series>,
     ) -> Result<Step<DayContent>, TakeOverError> {
-        let there = self.names.day(&item.content);
+        let taken = || self.names.day(&item.content);
         let evening = id.map(|id| self.db.evening(id)).transpose()?.flatten();
         let Some(evening) = evening else {
             let mut step = Step::new(item.uuid, None, ItemStatus::New);
@@ -983,7 +1112,7 @@ impl Planner<'_> {
                 _ => !self.leaves_out(item.uuid),
             };
             if chosen {
-                step.take(there, Taken::Theirs);
+                step.take(taken(), Taken::Theirs);
             }
             return Ok(step);
         };
@@ -997,13 +1126,22 @@ impl Planner<'_> {
         });
         let Some(round) = round else {
             // It stayed when its series was deleted.
-            if of.is_none() && series.is_none() && there.driven.is_some() {
-                step.take(there, Taken::Theirs);
+            if of.is_none() && series.is_none() && item.content.driven.is_some() {
+                step.take(taken(), Taken::Theirs);
                 return Ok(step);
             }
             return Ok(step.kept(KeptReason::NotInSeries));
         };
         let now = self.here.day(&evening, round, self.db.planned_date(id)?);
+        let of_day = |run: &DrivenHere| {
+            let counts = [now.race, now.qualifying];
+            runs(&now).any(|of| *of == run.run)
+                || run.result.is_some() && counts.contains(&run.result)
+        };
+        let of_day: Vec<_> = self.driven_here.iter().filter(|run| of_day(run)).collect();
+        let drove = |who| of_day.iter().any(|run| run.names.contains(&who));
+        let (names, to) = self.named(&now, &item.content, drove);
+        let there = names.day(&item.content);
         // The place of a result deleted here is empty; no later state says
         // that it counts again if it comes back.
         let mut whole = now.clone();
@@ -1026,7 +1164,7 @@ impl Planner<'_> {
                 step.taken = true;
                 step.write = Some(whole);
             }
-            return Ok(step);
+            return Ok(self.follow(step, &now, &to));
         }
         step.now = Some(content_hash(&now));
         step.differences = now.differences(&there, &self.called);
@@ -1036,7 +1174,7 @@ impl Planner<'_> {
         } else {
             step.take(there, Taken::Theirs);
         }
-        Ok(step)
+        Ok(self.follow(step, &now, &to))
     }
 
     /// Of each result the race day it is of.
@@ -1127,13 +1265,16 @@ impl Planner<'_> {
             step.take(self.names.result(&item.content), Taken::Theirs);
             return Ok(step);
         };
+        // Nobody loses a race driven here to somebody else.
+        let imported = saved.imported;
         let now = self.here.result(self.profiles, saved);
+        let (names, to) = self.named(&now.content, &item.content, |_| !imported);
         let now = ResultState {
             content: now.content,
             document: now.document,
         };
         let mut there = ResultState {
-            content: self.names.result(&item.content),
+            content: names.result(&item.content),
             document: now.document.clone(),
         };
         if there.content != now.content {
@@ -1142,7 +1283,21 @@ impl Planner<'_> {
             there.content.sha256 = sha256(there.document.to_json().as_bytes());
         }
         let step = self.compare(item, id, &now, there)?;
-        Ok(step.map(|state| state.content))
+        let mut step = step.map(|state| state.content);
+        if to.is_empty() {
+            return Ok(step);
+        }
+        let differences = renamed(&now.content, &to, &self.called);
+        step.differences.splice(0..0, differences);
+        step.ours = step.write.is_none();
+        let written = step.write.take().unwrap_or(now.content);
+        step.write = Some(written.renamed(&to));
+        if step.status != ItemStatus::Conflict {
+            step.status = ItemStatus::Updated;
+            step.reason = None;
+            step.taken = true;
+        }
+        Ok(step)
     }
 
     fn drivers(
@@ -1159,7 +1314,9 @@ impl Planner<'_> {
             let photo = photos.read(id)?.as_ref().map(photo_name);
             let melody = melodies.read(id)?.as_ref().map(melody_name);
             let now = self.here.driver(&driver, photo, melody);
-            Ok(Some((now, self.names.driver(there))))
+            let is = self.here.about(id).map(|about| about.uuid);
+            let (names, to) = self.named(&now, there, |car| self.drove_with(is, car));
+            Ok(Some((now, names.driver(there), to)))
         })
     }
 
@@ -1170,7 +1327,8 @@ impl Planner<'_> {
                 return Ok(None);
             };
             let photo = photos.read(id)?.as_ref().map(photo_name);
-            Ok(Some((self.here.car(&car, photo), there.clone())))
+            let now = self.here.car(&car, photo);
+            Ok(Some((now, there.clone(), HashMap::new())))
         })
     }
 
@@ -1181,21 +1339,30 @@ impl Planner<'_> {
                 return Ok(None);
             };
             let melody = melodies.read(id)?.as_ref().map(melody_name);
-            Ok(Some((
-                self.here.team(&team, melody),
-                self.names.team(there),
-            )))
+            let now = self.here.team(&team, melody);
+            let is = self.here.about(id).map(|about| about.uuid);
+            let (names, to) = self.named(&now, there, |driver| self.drove_with(is, driver));
+            Ok(Some((now, names.team(there), to)))
         })
     }
 
-    /// What becomes of `items`; `both` answers what is here under an id and
-    /// what the package has, in the names of here.
-    fn people<I: identity::Item, T: Named + State>(
+    /// Whether `one` and `other` are named by one result driven here.
+    fn drove_with(&self, one: Option<Uuid>, other: Uuid) -> bool {
+        let mut driven = self.driven_here.iter();
+        one.is_some_and(|one| {
+            driven.any(|run| run.names.contains(&one) && run.names.contains(&other))
+        })
+    }
+
+    /// What becomes of `items`; `both` answers what is here under an id,
+    /// what the package has, in the names of here, and who takes whose place
+    /// in it.
+    fn people<I: identity::Item, T: Named + State + super::answered::Names>(
         &self,
         items: &[Item<T>],
         who: &[Who],
         needed: &Needed,
-        both: impl Fn(I, &T) -> Result<Option<(T, T)>, TakeOverError>,
+        both: impl Fn(I, &T) -> Result<Option<Both<T>>, TakeOverError>,
     ) -> Result<Vec<Step<T>>, TakeOverError> {
         let mut steps = Vec::with_capacity(items.len());
         for (item, who) in items.iter().zip(who) {
@@ -1207,7 +1374,10 @@ impl Planner<'_> {
                     .iter()
                     .any(|uuid| needed.0.contains(uuid));
             let mut step = match (id, states) {
-                (Some(id), Some((now, there))) => self.compare(item, id, &now, there)?,
+                (Some(id), Some((now, there, to))) => {
+                    let step = self.compare(item, id, &now, there)?;
+                    self.follow(step, &now, &to)
+                }
                 _ => {
                     let mut step = Step::new(item.uuid, None, ItemStatus::New);
                     self.deleted(&mut step, I::KIND, item)?;
@@ -1364,6 +1534,9 @@ impl Planner<'_> {
     }
 }
 
+/// What is here, what the package has, and who takes whose place.
+type Both<T> = (T, T, HashMap<Uuid, Uuid>);
+
 /// What something is called and is in the names of here.
 trait Named {
     fn in_names(&self, names: &Names) -> Self;
@@ -1400,6 +1573,7 @@ impl<T> Step<T> {
             taken: self.taken,
             required: self.required,
             write: self.write.map(content),
+            ours: self.ours,
             settle: self.settle,
             now: self.now,
             changed_at: self.changed_at,

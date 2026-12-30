@@ -53,6 +53,9 @@ CREATE TABLE dropped_uuids (
     kind TEXT NOT NULL,
     item INTEGER NOT NULL,
     uuid TEXT NOT NULL,
+    -- Whoever comes with it is asked about. If not, somebody else has it
+    -- since: a choice said who that is.
+    asks INTEGER NOT NULL CHECK (asks IN (0, 1)),
     PRIMARY KEY (kind, item, uuid),
     FOREIGN KEY (kind, item) REFERENCES items (kind, id) ON DELETE CASCADE
 ) STRICT;

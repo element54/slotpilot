@@ -85,6 +85,9 @@ A match stays: the UUIDs there become further ones of the item here. `DELETE /ap
 
 - **The same after all**: the UUIDs are back, and nothing is noted any more.
 - **Somebody else or a new one**: that one gets the UUIDs nobody here has as their own, and is found by them the next time. A new one whose UUID in the package is that of the one here gets the first of the others as its own (`Who::own`). What the package says of them is about that one: a UUID in a package is of one item only.
+- **What came from elsewhere follows** (`answered.rs`): whatever of the package named the one here, though the package means the other, names the other from now on, all of it and also where nothing else changed. That is so in the import whose choice says it; later ones find it done. It is no conflict, whatever else becomes of the item.
+- **What was driven here stays**: a result of here goes on naming whom it named, also when a correction made elsewhere is taken. The entrants of its race day and of the series, the members of a team and the usual car of a driver stay with it, if a result driven here (of the day, of the series, or with both) names the one here. The entrants of a series then do not name the other one, who is in its results all the same.
+- **Compared as if both were one**: where the one here stays, the package is read as if it meant that one, so that hashes and versions agree and the same package again is `unchanged`. For that `dropped_uuids` also keeps the UUIDs a choice took from somebody (`asks` 0): nobody is asked about these.
 - **Two in the package as well**: the one with the UUID here is that one, and nobody has to be asked about the other.
 
 ## What it changes here

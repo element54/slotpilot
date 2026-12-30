@@ -360,7 +360,9 @@ export interface paths {
      * Drop a car's connections to other installations
      * @description For a wrong match when the package of a series was taken over: the UUIDs
      *     by which others know the car are taken away, and the next package with one
-     *     of them asks again who it is. The car and its results stay as they are.
+     *     of them asks again who it is. Nothing else changes until then. If it is
+     *     another one, what came from other installations names that one from then
+     *     on; what was driven here keeps the car.
      *
      *     Role: race control.
      */
@@ -1641,7 +1643,9 @@ export interface paths {
      * Drop a driver's connections to other installations
      * @description For a wrong match when the package of a series was taken over: the UUIDs
      *     by which others know the driver are taken away, and the next package with
-     *     one of them asks again who it is. The driver and its results stay as they are.
+     *     one of them asks again who it is. Nothing else changes until then. If it is
+     *     somebody else, what came from other installations names that one from then
+     *     on; what was driven here keeps the driver.
      *
      *     Role: race control.
      */
@@ -5368,7 +5372,9 @@ export interface paths {
      * Drop a team's connections to other installations
      * @description For a wrong match when the package of a series was taken over: the UUIDs
      *     by which others know the team are taken away, and the next package with one
-     *     of them asks again who it is. The team and its results stay as they are.
+     *     of them asks again who it is. Nothing else changes until then. If it is
+     *     another one, what came from other installations names that one from then
+     *     on; what was driven here keeps the team.
      *
      *     Role: race control.
      */
@@ -14977,6 +14983,9 @@ export interface components {
       | 'scale'
       | 'class'
       | 'members'
+      | 'drivers'
+      | 'cars'
+      | 'teams'
       | 'certificate'
       | 'penalties'
       | 'corrections'

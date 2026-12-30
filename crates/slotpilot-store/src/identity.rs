@@ -436,12 +436,24 @@ impl Database {
     }
 
     /// Takes the further UUID `uuid` from `item`, for somebody else to have
-    /// it; its own one stays. Answers whether it had it.
+    /// it; its own one stays. That it had it is kept, as what was driven
+    /// here is still about it. Answers whether it had it.
     pub fn remove_uuid<I: Item>(&self, item: I, uuid: Uuid) -> Result<bool, DbError> {
-        Ok(self.conn().execute(
-            "DELETE FROM item_uuids WHERE kind = ?1 AND item = ?2 AND uuid = ?3 AND NOT own",
-            params![I::KIND.as_str(), item.number(), uuid.to_string()],
-        )? > 0)
+        self.atomically(|db| {
+            let uuid = uuid.to_string();
+            let which = params![I::KIND.as_str(), item.number(), uuid];
+            db.conn().execute(
+                "INSERT OR IGNORE INTO dropped_uuids (kind, item, uuid, asks)
+                     SELECT kind, item, uuid, 0 FROM item_uuids
+                     WHERE kind = ?1 AND item = ?2 AND uuid = ?3 AND NOT own",
+                which,
+            )?;
+            let removed = db.conn().execute(
+                "DELETE FROM item_uuids WHERE kind = ?1 AND item = ?2 AND uuid = ?3 AND NOT own",
+                which,
+            )?;
+            Ok(removed > 0)
+        })
     }
 
     /// Whether `item` has further UUIDs: another installation knows it by
@@ -464,8 +476,8 @@ impl Database {
     pub fn disconnect<I: Item>(&self, item: I) -> Result<(), DbError> {
         self.atomically(|db| {
             for sql in [
-                "INSERT OR IGNORE INTO dropped_uuids (kind, item, uuid)
-                     SELECT kind, item, uuid FROM item_uuids
+                "INSERT OR REPLACE INTO dropped_uuids (kind, item, uuid, asks)
+                     SELECT kind, item, uuid, 1 FROM item_uuids
                      WHERE kind = ?1 AND item = ?2 AND NOT own",
                 "DELETE FROM item_uuids WHERE kind = ?1 AND item = ?2 AND NOT own",
             ] {
@@ -476,15 +488,16 @@ impl Database {
         })
     }
 
-    /// The items that had `uuid` until they were
-    /// [disconnected](Self::disconnect).
-    pub(crate) fn dropped_from<I: Item>(&self, uuid: Uuid) -> Result<Vec<I>, DbError> {
+    /// The items that had `uuid` once; `asks`: only those
+    /// [disconnected](Self::disconnect) by hand.
+    pub(crate) fn dropped_from<I: Item>(&self, uuid: Uuid, asks: bool) -> Result<Vec<I>, DbError> {
         let items = self
             .conn()
             .prepare_cached(
-                "SELECT item FROM dropped_uuids WHERE kind = ?1 AND uuid = ?2 ORDER BY item",
+                "SELECT item FROM dropped_uuids WHERE kind = ?1 AND uuid = ?2 AND asks >= ?3
+                 ORDER BY item",
             )?
-            .query_map(params![I::KIND.as_str(), uuid.to_string()], |row| {
+            .query_map(params![I::KIND.as_str(), uuid.to_string(), asks], |row| {
                 row.get(0).map(I::from_number)
             })?
             .collect::<Result<_, _>>()?;

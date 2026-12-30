@@ -565,9 +565,15 @@ impl Writer<'_> {
         for (item, step) in package.results.iter().zip(&plan.results) {
             let mut id = step.id.map(ResultId);
             let new = id.is_none();
-            if let Some(content) = &step.write {
-                let document = self.archive.result(item)?;
-                id = Some(self.result(id, content, document, &here, &mut people)?);
+            match (&step.write, id) {
+                (Some(content), Some(id)) if step.ours => {
+                    self.rename(id, content, &here, &mut people)?;
+                }
+                (Some(content), _) => {
+                    let document = self.archive.result(item)?;
+                    id = Some(self.result(id, content, document, &here, &mut people)?);
+                }
+                (None, _) => {}
             }
             if let Some(id) = id {
                 self.name(id, item, new.then_some(item.uuid))?;
@@ -575,6 +581,32 @@ impl Writer<'_> {
             ids.push(id);
         }
         Ok(ids)
+    }
+
+    /// Lets result `id` name whom `content` has, and leaves the rest.
+    fn rename(
+        &self,
+        id: ResultId,
+        content: &ResultContent,
+        here: &Here,
+        people: &mut People,
+    ) -> Result<(), TakeOverError> {
+        let db = self.db;
+        let mut saved = db.result(id)?.ok_or_else(gone)?;
+        let packed = here.result(self.profiles, saved.clone());
+        let mut to = HashMap::new();
+        for (named, ids) in packed.ids {
+            for (id, uuid) in ids.into_iter().zip(content.list(named)) {
+                if let Some(uuid) = uuid {
+                    to.insert((named, id), people.of(db, named, *uuid)?);
+                }
+            }
+        }
+        map_ids(&mut saved.result, &mut |named, id| {
+            to.get(&(named, id)).copied().unwrap_or(id)
+        });
+        db.replace_document(id, &saved.result)?;
+        Ok(())
     }
 
     /// Writes a result, whose `document` names by numbers whom `content`
@@ -788,6 +820,8 @@ impl Writer<'_> {
             let Some(id) = id else { continue };
             let at = match (&step.write, step.settle) {
                 (Some(_), Some(Taken::Theirs)) => &item.changed_at,
+                // Only who is meant changed, which is no news to anybody.
+                (Some(_), Some(Taken::Same)) => &step.changed_at,
                 (Some(_), _) => continue,
                 (None, _) => &step.changed_at,
             };

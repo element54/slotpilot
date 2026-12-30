@@ -21912,6 +21912,9 @@
           "scale",
           "class",
           "members",
+          "drivers",
+          "cars",
+          "teams",
           "certificate",
           "penalties",
           "corrections",
@@ -30490,7 +30493,7 @@
     },
     "/api/cars/{id}/connections": {
       "delete": {
-        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the car are taken away, and the next package with one\nof them asks again who it is. The car and its results stay as they are.\n\nRole: race control.",
+        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the car are taken away, and the next package with one\nof them asks again who it is. Nothing else changes until then. If it is\nanother one, what came from other installations names that one from then\non; what was driven here keeps the car.\n\nRole: race control.",
         "operationId": "disconnectCar",
         "parameters": [
           {
@@ -38461,7 +38464,7 @@
     },
     "/api/drivers/{id}/connections": {
       "delete": {
-        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the driver are taken away, and the next package with\none of them asks again who it is. The driver and its results stay as they are.\n\nRole: race control.",
+        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the driver are taken away, and the next package with\none of them asks again who it is. Nothing else changes until then. If it is\nsomebody else, what came from other installations names that one from then\non; what was driven here keeps the driver.\n\nRole: race control.",
         "operationId": "disconnectDriver",
         "parameters": [
           {
@@ -60620,7 +60623,7 @@
     },
     "/api/teams/{id}/connections": {
       "delete": {
-        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the team are taken away, and the next package with one\nof them asks again who it is. The team and its results stay as they are.\n\nRole: race control.",
+        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the team are taken away, and the next package with one\nof them asks again who it is. Nothing else changes until then. If it is\nanother one, what came from other installations names that one from then\non; what was driven here keeps the team.\n\nRole: race control.",
         "operationId": "disconnectTeam",
         "parameters": [
           {

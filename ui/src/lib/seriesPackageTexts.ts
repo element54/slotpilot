@@ -188,6 +188,9 @@ const fieldKeys: Record<SeriesPackageField, MessageKey> = {
   scale: 'car.scale',
   class: 'car.class',
   members: 'race_day.place.drivers',
+  drivers: 'roster.drivers',
+  cars: 'roster.cars',
+  teams: 'teams.title',
   certificate: 'results.certificates',
   penalties: 'penalties.title',
   corrections: 'corrections.title',
@@ -204,6 +207,8 @@ const lists: readonly SeriesPackageField[] = [
   'penalties',
   'corrections',
 ];
+/** Of a result: somebody in the place of somebody else. */
+const others: readonly SeriesPackageField[] = ['drivers', 'cars', 'teams'];
 const yesOrNo: readonly SeriesPackageField[] = ['linear', 'closed', 'cancelled', 'guest'];
 
 /** A section of a plan as the service writes it (`race: Sprint`). */
@@ -223,6 +228,7 @@ export function valueText(
 ): string {
   const { field, only_here = [], only_there = [] } = difference;
   const value = difference[side];
+  if (others.includes(field)) return (side === 'here' ? only_here : only_there).join(', ');
   if (lists.includes(field)) {
     if (only_here.length + only_there.length === 0) return t('series_package.other_order');
     const own = side === 'here' ? only_here : only_there;
@@ -258,7 +264,8 @@ export const changesText = (
       const { field, here, there } = difference;
       const label = fieldText(t, field);
       const long = lists.includes(field) || field === 'photo' || field === 'melody';
-      if (long || (here === null && there === null)) return label;
+      const unknown = here === null && there === null && !others.includes(field);
+      if (long || unknown) return label;
       const [from, to] = (['here', 'there'] as const).map((side) =>
         valueText(t, language, difference, side),
       );

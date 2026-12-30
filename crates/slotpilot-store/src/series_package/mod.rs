@@ -41,6 +41,7 @@ use crate::result_track::ResultLane;
 use crate::series::{PointsScheme, SeriesKind, TieBreak};
 use crate::uuids::Uuid;
 
+mod answered;
 pub mod answers;
 mod apply;
 mod check;

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use serde::Serialize;
 
 use super::answers::{Difference, PackageField};
+use super::document::Named;
 use super::{
     CarContent, DayContent, DriverContent, PackageEntrant, PlanSection, ResultContent,
     SeriesContent, TeamContent,
@@ -320,6 +321,30 @@ impl State for DayContent {
 }
 
 impl Differences {
+    /// Those of `named` with another one in their place by `to`.
+    fn renamed(
+        &mut self,
+        field: PackageField,
+        named: &[Option<Uuid>],
+        to: &HashMap<Uuid, Uuid>,
+        called: &Called,
+    ) {
+        let changed = named.iter().flatten().filter_map(|uuid| {
+            let to = to.get(uuid)?;
+            Some((called.name(*uuid), called.name(*to)))
+        });
+        let (only_here, only_there): (Vec<_>, Vec<_>) = changed.unzip();
+        if !only_here.is_empty() {
+            self.0.push(Difference {
+                field,
+                here: None,
+                there: None,
+                only_here,
+                only_there,
+            });
+        }
+    }
+
     /// A field that is another one without anything to show for it.
     fn unnamed(&mut self, field: PackageField) {
         self.either(field, None, None);
@@ -427,4 +452,21 @@ impl State for ResultState {
         }
         found.0
     }
+}
+
+/// Whom `result` names here that become others by `to`.
+pub(super) fn renamed(
+    result: &ResultContent,
+    to: &HashMap<Uuid, Uuid>,
+    called: &Called,
+) -> Vec<Difference> {
+    let mut found = Differences::default();
+    for (field, named) in [
+        (PackageField::Drivers, Named::Driver),
+        (PackageField::Cars, Named::Car),
+        (PackageField::Teams, Named::Team),
+    ] {
+        found.renamed(field, result.list(named), to, called);
+    }
+    found.0
 }

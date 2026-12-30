@@ -293,8 +293,11 @@ fn chosen(
             return fail(ChoiceFault::UnknownItem, *uuid);
         }
     }
+    // Whoever is known comes first: what was chosen is at fault.
+    let mut all: Vec<_> = there.iter().zip(&who).collect();
+    all.sort_by_key(|(_, who)| who.chosen);
     let mut taken = HashSet::new();
-    for (item, who) in there.iter().zip(&who) {
+    for (item, who) in all {
         if let Some(id) = who.id
             && !taken.insert(id)
         {
@@ -333,7 +336,7 @@ impl Kind {
         let mut deleted = HashSet::new();
         for item in &there {
             for uuid in item.uuids() {
-                let had = db.dropped_from::<I>(uuid)?;
+                let had = db.dropped_from::<I>(uuid, true)?;
                 if !had.is_empty() {
                     dropped.insert(uuid, had.iter().map(|id| id.number()).collect());
                 }

@@ -9,6 +9,7 @@ use super::*;
 use crate::evening::SectionKind;
 use crate::evening_plan::EveningInput;
 use crate::results::ResultKind;
+use crate::series::SeriesKind;
 use crate::series_package::answers::{
     ItemStatus, KeptReason, PackageField, PackageItemKind, PreviewItem, Side,
 };
@@ -454,26 +455,18 @@ fn a_match_taken_back_is_asked_about_again_whoever_learned_of_it() {
     assert_eq!(second.db.uuid(new).unwrap(), Some(theirs));
     assert!(!second.db.is_connected(anna).unwrap());
     assert_eq!(winner(&second, "later-run"), new.0);
-    assert_eq!(winner(&second, "race-run"), anna.0, "it stays as it was");
+    // So she does where the one of here was taken for her.
+    assert_eq!(winner(&second, "race-run"), new.0);
     assert!(asks_nobody(&second, &package));
 
-    // Back at the first, where both are still one: the one with its own
-    // UUID is the one there, the other is asked about.
+    // Nothing of the series is about the other one any more, so the first
+    // is asked nothing.
     let back = second.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
-    let names: Vec<_> = back.says.drivers.iter().map(|driver| driver.uuid).collect();
-    assert!(names.contains(&own) && names.contains(&theirs));
-    let content = first.db.package_content(&upload(&back).read).unwrap();
-    let [asked] = content.drivers.as_slice() else {
-        panic!("{:?}", content.drivers);
-    };
-    assert_eq!((asked.uuid, asked.open), (own, true));
-    let mut choices = none();
-    choices.drivers.insert(own, None);
-    first.take_with(&back, &choices);
-    let other = first.db.item_of_uuid::<DriverId>(own).unwrap().unwrap();
-    assert_ne!(other, season.anna);
-    assert_eq!(winner(first, "later-run"), season.anna.0);
+    assert!(back.says.drivers.iter().all(|driver| driver.uuid != own));
     assert!(asks_nobody(first, &back));
+    first.take(&back);
+    assert_eq!(first_of(first, "race-run"), [season.anna.0]);
+    assert_eq!(winner(first, "later-run"), season.anna.0);
 }
 
 /// The third club has the one of here as its own, and she won there.
@@ -999,4 +992,267 @@ fn a_package_that_does_not_fit_together_does_no_harm() {
         }
     }
     assert!(taken > 10, "{taken}");
+}
+
+/// Whom the results of `run` name first, each once.
+fn first_of(club: &Club, run: &str) -> Vec<i64> {
+    let results = club.db.run_results(run).unwrap().into_iter();
+    let mut ids: Vec<_> = results
+        .map(|saved| saved.result.entries[0].driver.as_ref().unwrap().id)
+        .collect();
+    ids.dedup();
+    ids
+}
+
+fn entrants_of(club: &Club, day: EveningId) -> Vec<i64> {
+    let evening = club.db.evening(day).unwrap().unwrap();
+    let entrants = evening.day.entrants.iter();
+    entrants.map(|entrant| entrant.driver).collect()
+}
+
+/// Gives the last result of `run` a penalty.
+fn penalize(club: &Club, run: &str) -> ResultId {
+    let saved = club.db.run_results(run).unwrap().pop().unwrap();
+    let mut result = saved.result;
+    let penalty = json!({
+        "id": 1, "lane": null, "driver": result.entries[1].driver,
+        "penalty": {"kind": "time", "time_ms": 5}, "status": "active", "lap": 1, "at_s": 9.0,
+        "name": "Rough driving", "source": "race_control",
+    });
+    result.penalties = vec![serde_json::from_value(penalty).unwrap()];
+    club.db.update_result(saved.id, &result).unwrap();
+    saved.id
+}
+
+fn choose_driver(uuid: Uuid, driver: Option<DriverId>) -> PackageChoices {
+    let mut choices = none();
+    choices.drivers.insert(uuid, driver.map(|driver| driver.0));
+    choices
+}
+
+fn difference(item: &PreviewItem, field: PackageField) -> (Vec<String>, Vec<String>) {
+    let mut found = item.differences.iter().filter(|other| other.field == field);
+    let found = found.next().unwrap_or_else(|| panic!("{item:?}"));
+    (found.only_here.clone(), found.only_there.clone())
+}
+
+/// The day was driven at the first club, and one of its results corrected
+/// there after the match was taken back.
+#[test]
+fn what_was_taken_over_follows_who_somebody_is_said_to_be() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let anna = away.driver("Anna");
+    let series = away.take(&season.write());
+    let theirs = season.uuid(season.anna);
+    let runs = ["practice-run", "race-run", "their-run"];
+    for run in runs {
+        assert_eq!(first_of(&away, run), [anna.0]);
+    }
+    away.db.disconnect(anna).unwrap();
+    penalize(home, "race-run");
+    let package = home
+        .write_at(season.series, at("2026-12-31T10:00:00Z"))
+        .unwrap();
+
+    // The same again: only what was corrected changes.
+    let same = away.preview(&package, &choose_driver(theirs, Some(anna)));
+    let results = same.results.iter();
+    let changed_results = results.filter(|item| item.status != ItemStatus::Unchanged);
+    let changed_results: Vec<_> = changed_results.map(fields).collect();
+    assert_eq!(changed_results, [[PackageField::Penalties]]);
+
+    // Somebody else: every result says who it was and who it is.
+    let carla = away.driver("Carla");
+    let choices = choose_driver(theirs, Some(carla));
+    let preview = away.preview(&package, &choices);
+    let people = |names: &str| vec![names.to_owned()];
+    for item in &preview.results {
+        let head = package.says.results.iter().find(|r| r.uuid == item.uuid);
+        let named = head.unwrap().content.drivers.contains(&Some(theirs));
+        assert_eq!(item.conflict, None);
+        if !named {
+            assert_eq!(item.status, ItemStatus::Unchanged);
+            continue;
+        }
+        assert_eq!((item.status, item.taken), (ItemStatus::Updated, true));
+        let (before, after) = difference(item, PackageField::Drivers);
+        assert_eq!((before, after), (people("Anna"), people("Carla")));
+    }
+    let penalized = preview.results.iter().map(fields);
+    let both = [PackageField::Drivers, PackageField::Penalties];
+    assert_eq!(penalized.filter(|fields| *fields == both).count(), 1);
+    // The entrants of the series too.
+    let (before, after) = difference(&preview.series, PackageField::Entrants);
+    assert_eq!((before, after), (people("Anna"), people("Carla")));
+
+    away.take_with(&package, &choices);
+    for run in runs {
+        assert_eq!(first_of(&away, run), [carla.0]);
+    }
+    let table = away.table(series);
+    assert_eq!(table.len(), home.table(season.series).len());
+    assert!(table.iter().all(|(_, name, _)| !name.starts_with("Anna")));
+    let entrants = away.db.series(series).unwrap().unwrap().entrants;
+    assert_eq!(entrants[0].driver, carla.0);
+    assert_eq!(entrants_of(&away, away.days(series)[0])[0], carla.0);
+
+    // Later ones find it done, here and where it came from. Carla is
+    // called otherwise here.
+    let kept = [("Anna".to_owned(), ItemStatus::Kept)];
+    assert_eq!(changed(&away.preview(&package, &none())), kept);
+    let back = away.write_at(series, at("2027-01-01T10:00:00Z")).unwrap();
+    home.take(&back);
+    assert_eq!(first_of(home, "race-run"), [season.anna.0]);
+    assert_eq!(home.table(season.series).len(), table.len());
+}
+
+/// The day was driven at the second club, which got the correction of the
+/// first after it took the match back.
+#[test]
+fn whoever_drove_here_stays_whoever_the_package_means() {
+    let season = Season::new();
+    let (home, away, third) = (&season.club, other_club(), other_club());
+    let anna = away.driver("Anna");
+    let series = away.take(&season.write());
+    let gustav = away.named("Gustav");
+    let day = away.days(series)[2];
+    away.race(day, "away-run", &[anna, gustav]);
+    let sent = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+    home.take(&sent);
+    let there = third.take(&sent);
+    assert_eq!(first_of(home, "away-run"), [season.anna.0]);
+
+    away.db.disconnect(anna).unwrap();
+    penalize(home, "away-run");
+    let package = home
+        .write_at(season.series, at("2026-12-31T11:00:00Z"))
+        .unwrap();
+    let theirs = season.uuid(season.anna);
+    let asked = asks_about(&away, &package, anna);
+    let choices = choose_driver(asked, None);
+    let preview = away.preview(&package, &choices);
+    let own = away.db.run_results("away-run").unwrap().pop().unwrap();
+    let uuid = away.db.uuid(own.id).unwrap().unwrap();
+    let shown = preview.results.iter().find(|item| item.uuid == uuid);
+    assert_eq!(fields(shown.unwrap()), [PackageField::Penalties]);
+
+    away.take_with(&package, &choices);
+    let new = away.db.item_of_uuid::<DriverId>(theirs).unwrap().unwrap();
+    assert_ne!(new, anna);
+    assert_eq!(first_of(&away, "away-run"), [anna.0]);
+    let penalties = away.db.result(own.id).unwrap().unwrap().result.penalties;
+    assert_eq!(penalties.len(), 1);
+    assert_eq!(first_of(&away, "race-run"), [new.0]);
+    // Whoever drove a day of the series here stays among its entrants.
+    let entrants = away.db.series(series).unwrap().unwrap().entrants;
+    assert!(entrants.iter().any(|entrant| entrant.driver == anna.0));
+    assert!(entrants_of(&away, day).contains(&anna.0));
+    // A day driven elsewhere has whoever drove there.
+    let elsewhere = entrants_of(&away, away.days(series)[0]);
+    assert!(elsewhere.contains(&new.0) && !elsewhere.contains(&anna.0));
+    assert_eq!(changed(&away.preview(&package, &none())), []);
+
+    // Back at the first and at the third nobody loses what they drove.
+    let back = away.write_at(series, at("2027-01-01T10:00:00Z")).unwrap();
+    let own = away.db.uuid(anna).unwrap().unwrap();
+    let choices = choose_driver(own, None);
+    home.take_with(&back, &choices);
+    let other = home.db.item_of_uuid::<DriverId>(own).unwrap().unwrap();
+    assert_ne!(other, season.anna);
+    assert_eq!(first_of(home, "race-run"), [season.anna.0]);
+    assert_eq!(first_of(home, "away-run"), [other.0]);
+    assert_eq!(changed(&home.preview(&back, &none())), []);
+
+    let content = third.db.package_content(&upload(&back).read).unwrap();
+    let [asked] = content.drivers.as_slice() else {
+        panic!("{:?}", content.drivers);
+    };
+    third.take_with(&back, &choose_driver(asked.uuid, None));
+    let by = |uuid| third.db.item_of_uuid::<DriverId>(uuid).unwrap().unwrap();
+    assert_eq!(first_of(&third, "away-run"), [by(own).0]);
+    assert_eq!(first_of(&third, "race-run"), [by(theirs).0]);
+
+    // And on from there: the first is asked nothing and changes nothing.
+    let on = third.write_at(there, at("2027-01-02T10:00:00Z")).unwrap();
+    assert!(asks_nobody(home, &on) && asks_nobody(&away, &on));
+    away.take(&on);
+    home.take(&on);
+    assert_eq!(first_of(&away, "away-run"), [anna.0]);
+    assert_eq!(first_of(home, "race-run"), [season.anna.0]);
+}
+
+/// Cars and teams: whom a team has, what somebody usually drives and what
+/// a result names.
+#[test]
+fn cars_and_teams_follow_as_drivers_do() {
+    let (home, away) = (Club::new(), other_club());
+    let (anna, gt3) = (home.driver("Anna"), home.car("GT3"));
+    home.db.set_preferred_car(anna, Some(gt3)).unwrap();
+    let team = |club: &Club, member: DriverId| {
+        let input = TeamInput {
+            name: "Blue".to_owned(),
+            short_name: "BLU".to_owned(),
+            members: vec![member],
+            ..TeamInput::default()
+        };
+        club.db.create_team(&input).unwrap().id
+    };
+    let blue = team(&home, anna);
+    let series = home.series(SeriesKind::Teams);
+    let entrant = EntrantInput {
+        driver: anna.0,
+        car: Some(gt3.0),
+        team: Some(blue.0),
+        co_drivers: Vec::new(),
+    };
+    home.db.set_series_entrants(series, &[entrant]).unwrap();
+    let days = [(); 2].map(|()| home.plan(series, EveningInput::default()));
+    let race = |club: &Club, id, run: &str, who: DriverId, car: CarId, team: TeamId| {
+        let mut race = result(ResultKind::Race, &[(who, Some(car))]);
+        race.entries[0].team = Some(crate::results::ResultTeam {
+            id: Some(team.0),
+            name: "Blue".to_owned(),
+            short_name: "BLU".to_owned(),
+        });
+        club.db.save_result(run, &race).unwrap();
+        club.drive(id, &[(SectionKind::Race, "file-of-race", run)]);
+    };
+    race(&home, days[0], "home-run", anna, gt3, blue);
+    let car_uuid = home.db.uuid(gt3).unwrap().unwrap();
+    let team_uuid = home.db.uuid(blue).unwrap().unwrap();
+
+    let (car, driver) = (away.car("GT3"), away.driver("Anna"));
+    let theirs = team(&away, driver);
+    let package = home.write_at(series, NOW).unwrap();
+    let there = away.take(&package);
+    race(&away, away.days(there)[1], "away-run", driver, car, theirs);
+    away.db.disconnect(car).unwrap();
+    away.db.disconnect(theirs).unwrap();
+    home.take(&away.write_at(there, at("2026-12-31T10:00:00Z")).unwrap());
+
+    let mut choices = none();
+    choices.cars.insert(car_uuid, None);
+    choices.teams.insert(team_uuid, None);
+    let package = home.write_at(series, at("2026-12-31T11:00:00Z")).unwrap();
+    let preview = away.preview(&package, &choices);
+    let changed_results = preview.results.iter().map(fields).collect::<Vec<_>>();
+    let both = vec![PackageField::Cars, PackageField::Teams];
+    assert!(changed_results.contains(&both), "{changed_results:?}");
+    assert!(changed_results.contains(&Vec::new()));
+    away.take_with(&package, &choices);
+    let named = |run: &str| {
+        let saved = away.db.run_results(run).unwrap().pop().unwrap();
+        let entry = &saved.result.entries[0];
+        let team = entry.team.as_ref().and_then(|team| team.id);
+        (entry.car.as_ref().unwrap().id, team.unwrap())
+    };
+    let new_car = away.db.item_of_uuid::<CarId>(car_uuid).unwrap().unwrap();
+    let new_team = away.db.item_of_uuid::<TeamId>(team_uuid).unwrap().unwrap();
+    assert!(new_car != car && new_team != theirs);
+    assert_eq!(named("home-run"), (new_car.0, new_team.0));
+    assert_eq!(named("away-run"), (car.0, theirs.0));
+    // What was driven here with them says who usually drives what.
+    assert_eq!(away.db.preferred_car(driver).unwrap(), Some(car));
+    assert_eq!(changed(&away.preview(&package, &none())), []);
 }
