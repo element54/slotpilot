@@ -380,7 +380,7 @@ Series and race evenings, which the API still calls so:
 
 - **`GET /api/evenings`** also lists those only planned, whose `started_at` is `null`. `status` says where each stands.
 - **`PUT /api/series/choice`** is gone: assign a single race with `POST /api/series/{id}/assign` once it is saved. The snapshot's `series_choice` is the series and round of the race evening under way.
-- **`DELETE /api/evenings/{id}`** deletes the round of its series along with it.
+- **`DELETE /api/evenings/{id}`** deletes the round of its series along with it. While the series is closed, it is refused with [`series_closed`](../reference/errors.md#series_closed); before, it was not.
 - **A race evening is finished** once the result of its last section is left; its `status` is then `done`.
 - **The CSV of a series** heads a race day without a name `Day 1` instead of `Round 1`.
 
