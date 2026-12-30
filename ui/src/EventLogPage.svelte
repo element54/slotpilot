@@ -5,7 +5,7 @@
   // It shows the run under way, fetched again as it goes on, or a saved
   // result; filtered by kind, lane and, with several, device.
   import { giverText } from './lib/commandLog';
-  import { entryOrLane, teamDrivers } from './lib/teams';
+  import { entryOrLane } from './lib/teams';
   import DataTable from './DataTable.svelte';
   import { ApiError, apiErrorText, resultEventsUrl, type Api, type RaceResult } from './lib/api';
   import {
@@ -23,7 +23,7 @@
   import type { Snapshot } from './lib/protocol';
   import type { Column } from './lib/table';
   import { formatWhen } from './lib/format';
-  import { raceProfileName, resultTitle } from './lib/results';
+  import { eventRun, raceProfileName, resultTitle, runsLabel } from './lib/results';
   import {
     analysisUrl,
     entryOn,
@@ -133,6 +133,8 @@
   };
   /** Whether several drivers drove on a lane, in the runs of a qualifying. */
   const turns = $derived(result?.entries.some((entry) => entry.runs) ?? false);
+  /** What the runs of a qualifying are called; `null` without any. */
+  const runs = $derived(result ? runsLabel(result) : null);
   const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)';
 
   type LogEvent = NonNullable<RaceResult['events']>[number];
@@ -144,14 +146,7 @@
   const rows = $derived(shown.map((event, index): Row => ({ event, index })));
 
   const label = (event: LogEvent) =>
-    eventLabel(
-      event,
-      nameOf,
-      t,
-      result?.penalties,
-      result?.corrections,
-      teamDrivers(result?.entries ?? []),
-    );
+    eventLabel(event, nameOf, t, result?.penalties, result?.corrections, result?.entries ?? []);
   const columns = $derived<Column<Row>[]>([
     {
       id: 'clock',
@@ -166,6 +161,16 @@
       sort: (row) => (row.event.lap > 0 ? row.event.lap : null),
       numeric: true,
     },
+    ...(runs && result
+      ? [
+          {
+            id: 'run',
+            label: t(runs),
+            sort: (row: Row) => row.event.run ?? null,
+            text: (row: Row) => (result ? eventRun(result, row.event, t) : ''),
+          },
+        ]
+      : []),
     {
       id: 'lane',
       label: t('log.column.lane'),
@@ -294,6 +299,8 @@
           {formatLogClock(event.at_s)}
         {:else if column.id === 'lap'}
           {event.lap > 0 ? event.lap : ''}
+        {:else if column.id === 'run'}
+          {result ? eventRun(result, event, t) : ''}
         {:else if column.id === 'lane'}
           {@const own = eventLane(event)}
           {#if own !== null}

@@ -4,6 +4,7 @@
   // `header`, each part can be switched off (lib/blocks/header.ts); all show
   // by default, as on the TV big screen. Sizes count in pixels of the
   // 1600 × 900 draft (`--v`, set by the view around it).
+  import { stateKey } from '../../lib/meeting';
   import RaceLogo from '../RaceLogo.svelte';
   import WeatherBanner from '../../WeatherBanner.svelte';
   import type { ViewProps } from '../../lib/views/props';
@@ -49,7 +50,7 @@
   <div class="title">
     {#if parts.weather}<WeatherBanner weather={snapshot.weather} {t} />{/if}
     {#if parts.state}
-      <StateBadge text={t(`status.${snapshot.state}`)} tone={stateTone(snapshot.state)} />
+      <StateBadge text={t(stateKey(snapshot))} tone={stateTone(snapshot.state)} />
     {/if}
     {#if parts.clock}
       <div class="clock mono">

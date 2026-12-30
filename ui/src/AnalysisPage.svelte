@@ -9,7 +9,7 @@
   // the race events with their lap.
   import HelpTip from './HelpTip.svelte';
   import OffPaceMark from './OffPaceMark.svelte';
-  import { entryName, entryOrLane, teamDrivers } from './lib/teams';
+  import { entryName, entryOrLane } from './lib/teams';
   import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
   import { formatLapTime, formatSpread, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
@@ -392,7 +392,7 @@
                 t,
                 result?.penalties,
                 result?.corrections,
-                teamDrivers(result?.entries ?? []),
+                result?.entries ?? [],
               )}
             </li>
           {:else}

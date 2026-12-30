@@ -122,7 +122,8 @@ A `Qualifiers` comes in two kinds:
 
 - `HeatPlan.svelte` shows the plan where that of a race in heats stands ([Race control's page](#race-controls-page)). In setup it gets `order`: draw again, and two drivers picked one after the other trade places (`swapped`), sent as a whole order.
 - `OverallStandings.svelte` shows `plan.standings` beside the group's own standings (`overallRows` in `ui/src/lib/overallStandings.ts`), and everyone's of a [practice in turns](#practice-in-turns).
-- `commandsFor` and `commandLabel` take `turnsOf` for the buttons of a group, a single run or a heat.
+- `commandsFor` and `commandLabel` take `turnsOf` for the buttons of a group, a single run or a heat, and `stateKey` (`meeting.ts`) for the state in words: between groups or between runs. Ask it rather than `status.${state}`.
+- The event log of a result has a column for the group or run (`runsLabel` and `eventRun` in `ui/src/lib/results.ts`), which a practice has not: its `run` is a stint.
 - `HeatScreen.svelte` is the screen between them: the run from `heat_podium` with the standings of all (`qualifyingSoFar`); after a single driver, whose own podium tells nothing, the standings stand large instead.
 - In the race views `fastestTimeOf` and `fastestOfRun` (`ui/src/lib/views/standings.ts`) take the fastest lap over all runs, and a driver alone on the track has the place among all (`placeAlone`); a group keeps its own places.
 

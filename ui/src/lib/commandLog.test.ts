@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CommandLogEntry, CommandLogPage, LoggedCommand } from './api';
 import {
   commandDetail,
+  commandAction,
   commandRun,
   commandSubject,
   deletedResults,
@@ -67,6 +68,18 @@ describe('commandRun', () => {
     );
     expect(commandRun({ ...run, kind: 'meeting' }, t)).toBe('Race in heats: overall · Ten laps');
     expect(commandRun({ ...run, mini: true, race_profile: '' }, t)).toBe('Mini race');
+  });
+
+  it('says which run of a qualifying it was', () => {
+    const run = { ...command().run, kind: 'qualifying' as const, heat: 2 };
+    expect(commandRun(run, t)).toBe('Qualifying: run 2 · Ten laps');
+    expect(commandRun({ ...run, name: 'Club race' }, t)).toBe(
+      'Club race · Qualifying: run 2 · Ten laps',
+    );
+    expect(commandAction(command({ action: 'discard_heat', run }), t)).toBe(
+      'Discarded the group or run',
+    );
+    expect(commandAction(command({ action: 'discard_heat' }), t)).toBe('Discarded the heat');
   });
 
   it('puts the name of the run first', () => {

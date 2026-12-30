@@ -63,10 +63,28 @@ export function heatsOf({ meeting, qualifying }: Heats): HeatsPlan | null {
  * one after another; `null` if nobody takes turns. */
 export type Turns = 'heats' | 'groups' | 'drivers' | null;
 
-export function turnsOf({ kind, meeting, qualifying }: Heats & Pick<Snapshot, 'kind'>): Turns {
+export function turnsOf({
+  kind,
+  meeting,
+  qualifying,
+}: Partial<Heats & Pick<Snapshot, 'kind'>>): Turns {
   if (kind === 'race') return meeting ? 'heats' : null;
   if (kind !== 'qualifying' || !qualifying?.plan) return null;
   return qualifying.lane === null ? 'groups' : 'drivers';
+}
+
+/** The run's state in words, by what drives in turn. */
+export function stateText(state: RaceStatus, turns: Turns): MessageKey {
+  return state === 'between_runs' && turns === 'groups'
+    ? 'status.between_groups'
+    : `status.${state}`;
+}
+
+/** The state of the run `snapshot` shows, in words. */
+export function stateKey(
+  snapshot: Pick<Snapshot, 'state'> & Partial<Heats & Pick<Snapshot, 'kind'>>,
+): MessageKey {
+  return stateText(snapshot.state, turnsOf(snapshot));
 }
 
 /** The entrants as the service takes them, by id. */

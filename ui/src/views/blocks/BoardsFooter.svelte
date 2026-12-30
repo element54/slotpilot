@@ -5,6 +5,7 @@
   // much of the run is done. The block `boards-footer`, the last part of
   // the lane boards (LaneBoards.svelte). Sizes count in pixels of the
   // 1600 × 900 draft (`--v`, set by the view around it).
+  import { stateKey } from '../../lib/meeting';
   import { formatClock, formatLapTime } from '../../lib/format';
   import { knockoutStatus } from '../../lib/knockout';
   import { sessionTitle } from '../../lib/session';
@@ -32,7 +33,7 @@
   /** The state, and what the clock or the race counts. */
   const state = $derived(
     [
-      t(`status.${snapshot.state}`),
+      t(stateKey(snapshot)),
       knockoutStatus(snapshot.knockout, t) ??
         (clock.laps
           ? t('view.leader_lap', { lap: clock.laps.lap, total: clock.laps.total })

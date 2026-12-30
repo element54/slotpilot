@@ -9,6 +9,7 @@
   // page warns of a lost connection (`lost`, ViewPage) the button calls
   // nothing. As the block `chaos-button` (`block`) it fills its field
   // instead of the screen.
+  import { turnsOf } from '../lib/meeting';
   import type { Snippet } from 'svelte';
   import type { MessageKey, Params } from '../lib/i18n';
   import type { Snapshot } from '../lib/protocol';
@@ -58,6 +59,7 @@
       snapshot.chaos_switches,
       replay,
       lost,
+      turnsOf(snapshot),
     ),
   );
 

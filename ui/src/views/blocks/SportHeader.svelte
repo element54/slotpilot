@@ -5,6 +5,7 @@
   // block `sport-header`, the first part of the sports gauges; its dials are
   // `sport-dials` (SportDials.svelte). Sizes count in pixels of the
   // 1600 × 900 draft (`--v`, set by the view around it).
+  import { stateKey } from '../../lib/meeting';
   import RaceLogo from '../RaceLogo.svelte';
   import WeatherBanner from '../../WeatherBanner.svelte';
   import type { ViewProps } from '../../lib/views/props';
@@ -40,7 +41,7 @@
     <WeatherBanner weather={snapshot.weather} {t} />
     {#if snapshot.state !== 'running'}
       <div class="state-badge" class:paused={snapshot.state === 'paused'}>
-        {t(`status.${snapshot.state}`)}
+        {t(stateKey(snapshot))}
       </div>
     {/if}
     <div class="clock mono">

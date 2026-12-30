@@ -3,6 +3,7 @@
 // a chaos switch that holds the race, the finish once the first driver
 // has it, the end.
 
+import { stateKey } from '../meeting';
 import type { MessageKey } from '../i18n';
 import { isRace, type RaceStatus, type Snapshot } from '../protocol';
 
@@ -28,5 +29,5 @@ export function raceStatus(snapshot: Snapshot): { key: MessageKey; tone: StatusT
     snapshot.standings.some((standing) => standing.finished && !standing.disqualified);
   if (finishing) return { key: 'blocks.status.finishing', tone: 'finish' };
   if (state === 'over') return { key: 'status.over', tone: 'finish' };
-  return { key: `status.${state}`, tone: stateTone(state) };
+  return { key: stateKey(snapshot), tone: stateTone(state) };
 }

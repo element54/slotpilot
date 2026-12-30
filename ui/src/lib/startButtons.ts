@@ -1,6 +1,7 @@
 // Start buttons at the track: why one started nothing, in words, and how
 // the log of commands names one.
 
+import { commandAction } from './commandLog';
 import type { CommandButton, LoggedCommand } from './api';
 import type { Translate } from './i18n';
 import type { StartRefusal } from './protocol';
@@ -41,7 +42,7 @@ export const buttonText = (button: CommandButton, t: Translate): string =>
  * that not everyone was ready for "Started anyway (lanes 1, 3 not
  * ready)". */
 export function actionText(command: LoggedCommand, t: Translate): string {
-  const action = t(`command_log.action.${command.action}`);
+  const action = commandAction(command, t);
   const notReady = command.not_ready ?? [];
   if (notReady.length > 0) {
     return t('command_log.not_ready', {

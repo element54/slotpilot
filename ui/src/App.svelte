@@ -593,7 +593,7 @@
 />
 
 {#snippet state(current: Snapshot)}
-  {@const badge = stateBadge(current.state, devicesAbsent, deviceUpdating)}
+  {@const badge = stateBadge(current.state, devicesAbsent, deviceUpdating, turnsOf(current))}
   <div
     class="state-badge"
     class:running={badge.look === 'running'}

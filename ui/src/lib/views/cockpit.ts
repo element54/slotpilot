@@ -2,6 +2,7 @@
 // huge last lap and its difference to the best before it, the recent laps,
 // the tank and the car ahead.
 
+import { stateKey } from '../meeting';
 import { formatLapTime } from '../format';
 import type { MessageKey } from '../i18n';
 import {
@@ -164,12 +165,13 @@ export function cockpitGrid(
 /** What the cockpits show of the track: where the controller switches the
  * track power, whether it is on (`key`) with the race's state below
  * (`detail`); otherwise only the state, `powered` while it runs. */
-export function trackState(snapshot: {
-  state: Snapshot['state'];
-  track_power: boolean;
-  track: { power_relays: boolean };
-}): { powered: boolean; key: MessageKey; detail: MessageKey | null } {
-  const state: MessageKey = `status.${snapshot.state}`;
+export function trackState(
+  snapshot: Pick<Snapshot, 'state' | 'track_power'> &
+    Partial<Pick<Snapshot, 'kind' | 'meeting' | 'qualifying'>> & {
+      track: { power_relays: boolean };
+    },
+): { powered: boolean; key: MessageKey; detail: MessageKey | null } {
+  const state = stateKey(snapshot);
   if (!snapshot.track.power_relays) {
     return { powered: snapshot.state === 'running', key: state, detail: null };
   }

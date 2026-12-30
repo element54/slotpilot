@@ -66,7 +66,7 @@ Further down, as far as the run has them:
 - **Sector times and top speed** (see [Sector times and top speeds](#sector-times-and-top-speeds));
 - **Pit stops**: each stop with its race clock, lap and length;
 - **Tires and rain**: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see [Fuel and pit stops](fuel-and-pit-stops.md));
-- **Events (without passes)**: the event log of the run without the single passes.
+- **Events (without passes)**: the event log of the run without the single passes, in a qualifying whose drivers take turns with the group or run each belongs to.
 
 ![A saved race result titled with the name of the race, with the buttons for printing, certificates, exports, the analysis, the event log and the replay at the top, the field to change the name, and the classification below.](../images/race-control/results-race.png)
 
@@ -200,7 +200,7 @@ Narrow the list down with the filters:
 - **Only passes not counted**: finds missed or bouncing laps quickly.
 - **Lane**, and **Device** when the run used several devices. Events from a device name it after the text, e.g. "connection lost · Relay board".
 
-The columns are **Race clock**, **Lap**, **Lane**, **Event**, **Details** and **By**. **By** names who gave a command, a penalty or a correction; these names are public like the result itself.
+The columns are **Race clock**, **Lap**, **Lane**, **Event**, **Details** and **By**. A qualifying whose drivers [take turns](practice-qualifying-race.md#the-groups) also has **Group** or **Run**, which says in which one it happened; the race clock starts anew with each. **By** names who gave a command, a penalty or a correction; these names are public like the result itself.
 
 A saved run's log has the buttons **Analysis** and **Event log as CSV**.
 

@@ -4,6 +4,7 @@
   // chaos for everyone, pause and resume for race control. Sizes follow the
   // 390 × 844 draft; more lanes than fit scroll. As the block `phone`
   // (`block`) it fills its field and scrolls there.
+  import { stateKey } from '../lib/meeting';
   import { tireWeather } from '../lib/tires';
   import { isRace, type ErrorCode } from '../lib/protocol';
   import RaceLogo from './RaceLogo.svelte';
@@ -95,7 +96,7 @@
 
   {#if snapshot.state !== 'running'}
     <div class="state-badge" class:paused={snapshot.state === 'paused'}>
-      {t(`status.${snapshot.state}`)}
+      {t(stateKey(snapshot))}
     </div>
   {/if}
   <WeatherBanner weather={snapshot.weather} {t} />

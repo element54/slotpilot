@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ResultEntry, ResultSummary, StatisticsBestLap } from './api';
+import { eventLabel } from './analysis';
+import type { ResultEntry, ResultEvent, ResultSummary, StatisticsBestLap } from './api';
 import { translate } from './i18n';
 import {
   groupRuns,
@@ -10,6 +11,8 @@ import {
   resultTitle,
   runChoices,
   runTitle,
+  runsLabel,
+  eventRun,
   withName,
   markedLapTimes,
   bestReaction,
@@ -247,5 +250,27 @@ describe('the runs of a qualifying by turns', () => {
     expect(lapsByRun(groups([before]), before, t)).toEqual([{ title: null, first: 1, laps: 2 }]);
     // One after another there is no group.
     expect(runTitle(entries, 2, t)).toBe('Run 2');
+  });
+
+  it('are told at each event of the log, but not the stints of a practice', () => {
+    const seat = (run: number, lane: number) => ({ run, lane, laps: [], lap_times_s: [] });
+    const entry = (lane: number, ...runs: number[]) =>
+      ({ lane, runs: runs.map((run) => seat(run, lane)) }) as unknown as ResultEntry;
+    const groups = {
+      kind: 'qualifying' as const,
+      entries: [entry(1, 1), entry(2, 1), entry(1, 2)],
+    };
+    expect(runsLabel(groups)).toBe('log.column.group');
+    expect(eventRun(groups, { run: 2 }, t)).toBe('Group 2');
+    expect(eventRun(groups, {}, t)).toBe('');
+    const alone = { kind: 'qualifying' as const, entries: [entry(1, 1), entry(1, 2)] };
+    expect(runsLabel(alone)).toBe('log.column.run');
+    expect(runsLabel({ ...groups, kind: 'practice' })).toBeNull();
+    expect(runsLabel({ kind: 'qualifying', entries: [{ lane: 1 } as ResultEntry] })).toBeNull();
+    const discarded = { kind: 'heat_discarded', run: 2, lane: null, lap: 0 } as ResultEvent;
+    const said = (entries: ResultEntry[]) =>
+      eventLabel({ ...discarded, time_s: null, duration_s: null }, () => '', t, [], [], entries);
+    expect(said(groups.entries)).toBe('group discarded, to be driven again');
+    expect(said(alone.entries)).toBe('run discarded, to be driven again');
   });
 });

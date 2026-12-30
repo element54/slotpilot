@@ -19,6 +19,8 @@ import { resultPenaltyText } from './penalties';
 import { laneShown } from './lanes';
 import { currentHeat } from './meeting';
 import { pageUrl } from './menu';
+import { inGroups } from './results';
+import { teamDrivers } from './teams';
 import { DISTURBED_FACTOR, median, timesAtPace } from './lapTimeChart';
 import type { Snapshot } from './protocol';
 
@@ -203,27 +205,28 @@ export function eventText(
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
   corrections: readonly ResultCorrection[] = [],
-  drivers: readonly ResultDriver[] = [],
+  entries: readonly ResultEntry[] = [],
 ): string {
   return t('analysis.event_lap', {
     lap: event.lap,
-    text: eventLabel(event, name, t, penalties, corrections, drivers),
+    text: eventLabel(event, name, t, penalties, corrections, entries),
   });
 }
 
 /** What happened, without the lap; `name` names a track lane counted
  * from 0, in the event's run (`entryOn`); `penalties` and `corrections` are the result's, to say which
- * penalty or correction an event is about. */
+ * penalty or correction an event is about, and `entries` its entries, for
+ * the drivers of teams and what its runs are. */
 export function eventLabel(
   event: ResultEvent,
   name: (lane: number, run?: number) => string,
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
   corrections: readonly ResultCorrection[] = [],
-  drivers: readonly ResultDriver[] = [],
+  entries: readonly ResultEntry[] = [],
 ): string {
   const lane = eventLane(event);
-  const eventDriver = drivers.find((d) => d.id === event.driver);
+  const eventDriver = teamDrivers(entries).find((d) => d.id === event.driver);
   const params: Params = {
     name: lane === null ? '' : name(lane, event.run),
     time: formatLapTime(event.time_s === null ? null : Math.round(event.time_s * 1_000)),
@@ -262,7 +265,9 @@ export function eventLabel(
             ? t('analysis.event.tire_change_rain', params)
             : event.kind === 'rain_warning' && event.tires === 'slick'
               ? t('analysis.event.rain_warning_dry', params)
-              : t(`analysis.event.${event.kind}`, params);
+              : event.kind === 'heat_discarded' && event.run !== undefined
+                ? t(`analysis.event.${inGroups(entries) ? 'group' : 'run'}_discarded`)
+                : t(`analysis.event.${event.kind}`, params);
   if (PAUSES.includes(event.kind) && event.duration_s !== null) {
     text = t('analysis.event.stood', { text, duration: params.duration });
   }

@@ -1,5 +1,5 @@
 import type { MessageKey, Params } from './i18n';
-import type { Turns } from './meeting';
+import { stateText, type Turns } from './meeting';
 import type { RaceCommand, RaceStatus, SessionKind } from './protocol';
 
 /** The commands race control can give, in button order. Qualifying and a
@@ -88,12 +88,13 @@ export function stateBadge(
   state: RaceStatus,
   devicesBlocking: boolean,
   updating = false,
+  turns: Turns = null,
 ): { key: MessageKey; look: 'running' | 'paused' | null } {
   if (devicesBlocking && (state === 'setup' || state === 'between_runs')) {
     return { key: updating ? 'devices.state.updating' : 'devices.state.off', look: 'paused' };
   }
   const look = state === 'running' || state === 'paused' ? state : null;
-  return { key: `status.${state}`, look };
+  return { key: stateText(state, turns), look };
 }
 
 /** What race control's notice says while chaos switches are on (`lane`

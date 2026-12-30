@@ -20,18 +20,31 @@ export function giverText(by: CommandGiver | null | undefined, t: Translate): st
   return by.token ? t('command_log.token', { name: by.name }) : by.name;
 }
 
+/** What race control did, in words; groups and single runs of a qualifying
+ * are discarded by the command that heats are. */
+export function commandAction({ action, run }: LoggedCommand, t: Translate): string {
+  return action === 'discard_heat' && run.kind === 'qualifying'
+    ? t('command_log.action.discard_run')
+    : t(`command_log.action.${action}`);
+}
+
 /** The run a command was about, e.g. "Race in heats: heat 2 · Ten laps",
  * after its name if it has one: "Club race · Heat 2 · Ten laps". */
 export function commandRun(run: CommandRun, t: Translate): string {
   const kind = { kind: run.kind, mini: run.mini, heat: null };
   const number = run.mini ? null : run.heat;
-  const title = number === null ? resultTitle(kind, t) : t('results.kind.heat', { number });
+  // A run of a qualifying, a group or a single driver's, or a heat.
+  const inQualifying = run.kind === 'qualifying';
+  const title =
+    number === null
+      ? resultTitle(kind, t)
+      : t(inQualifying ? 'command_log.qualifying_run' : 'results.kind.heat', { number });
   const named =
     run.name === null
       ? title
       : number === null
         ? resultTitle(kind, t, run.name)
-        : withName(run.name, t('results.part.heat', { number }), t);
+        : withName(run.name, inQualifying ? title : t('results.part.heat', { number }), t);
   const profile = raceProfileName(
     { mini: run.mini, race_profile: { id: '', name: run.race_profile } },
     t,

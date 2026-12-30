@@ -4,6 +4,7 @@
 // in on the phone, gets its command buttons in its place while nothing runs
 // (`showsRaceCommands`), locked at first (`lockCommands`).
 
+import { stateText, type Turns } from '../meeting';
 import type { MessageKey } from '../i18n';
 import type { RaceStatus } from '../protocol';
 
@@ -28,12 +29,17 @@ export function chaosButton(
   chaosSwitches: readonly (number | null)[],
   replay = false,
   lost = false,
+  turns: Turns = null,
 ): { status: MessageKey; active: boolean } {
   if (replay) return { status: 'replay.badge', active: false };
-  if (lost) return { ...chaosButton(state, countingDown, chaosSwitches), active: false };
+  if (lost)
+    return {
+      ...chaosButton(state, countingDown, chaosSwitches, false, false, turns),
+      active: false,
+    };
   if (countingDown) return { status: 'lights.label', active: true };
   if (chaosSwitches.length > 0 && state !== 'running') {
     return { status: 'chaos_view.switch_on', active: false };
   }
-  return { status: `status.${state}`, active: state === 'running' };
+  return { status: stateText(state, turns), active: state === 'running' };
 }

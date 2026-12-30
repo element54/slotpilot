@@ -145,7 +145,7 @@ Once the qualifying has started, the groups stay as they are.
 #### Running the groups
 
 1. Click **Start** for the first group or driver.
-2. When they are done, the state is **Between runs**. A group's end is announced with its number and who leads the qualifying so far.
+2. When they are done, the state is **Between groups**, or one at a time **Between runs**. A group's end is announced with its number and who leads the qualifying so far.
 3. Click **Next group**, or one at a time **Next run**, to go on.
 
 The **Race** page shows who drives now or next, the standings of the group on the track, the groups with **running**, **next** or **driven**, and beside them the **Overall standings** by best lap.

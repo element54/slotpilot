@@ -13,6 +13,7 @@
   // as the columns have room (`rowSizes`: `--grow`, and `--r` for the
   // values, `--n` for the name, the place and the lane). The block
   // `tower-list`.
+  import { stateKey } from '../../lib/meeting';
   import { tireWeather } from '../../lib/tires';
   import RaceLogo from '../RaceLogo.svelte';
   import { isRace, usesFuel } from '../../lib/protocol';
@@ -124,7 +125,7 @@
         class:running={snapshot.state === 'running'}
         class:paused={snapshot.state === 'paused'}
       >
-        {t(`status.${snapshot.state}`)}
+        {t(stateKey(snapshot))}
       </span>
     </div>
   </div>

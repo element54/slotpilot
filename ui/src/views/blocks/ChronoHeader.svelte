@@ -6,6 +6,7 @@
   // part of the chronograph; its watches are `chrono-watches`
   // (ChronoWatches.svelte). Sizes count in pixels of the 1600 × 900 draft
   // (`--v`, set by the view around it).
+  import { stateKey } from '../../lib/meeting';
   import RaceLogo from '../RaceLogo.svelte';
   import WeatherBanner from '../../WeatherBanner.svelte';
   import type { ViewProps } from '../../lib/views/props';
@@ -29,7 +30,7 @@
     </div>
     {#if snapshot.state !== 'running'}
       <div class="state-badge" class:paused={snapshot.state === 'paused'}>
-        {t(`status.${snapshot.state}`)}
+        {t(stateKey(snapshot))}
       </div>
     {/if}
     <WeatherBanner weather={snapshot.weather} {t} />

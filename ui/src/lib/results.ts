@@ -1,9 +1,16 @@
 // Logic of the results page: titles, lengths, times and grouping.
 
-import type { EntryConsistency, RaceResult, ResultEntry, ResultLength, ResultSummary } from './api';
+import type {
+  EntryConsistency,
+  RaceResult,
+  ResultEntry,
+  ResultEvent,
+  ResultLength,
+  ResultSummary,
+} from './api';
 import { formatClock, formatSeconds } from './format';
 import { timesAtPace } from './lapTimeChart';
-import type { Translate } from './i18n';
+import type { MessageKey, Translate } from './i18n';
 import { laneNumber } from './lanes';
 
 /** What a result is of, e.g. "Race in heats: heat 3"; with the name race
@@ -176,13 +183,35 @@ export function formatStartGap(seconds: number | undefined): string {
 /** What a run of a qualifying is called in its result, counting from 1: a
  * group, or where one drove after another the turn. */
 export function runTitle(entries: readonly ResultEntry[], run: number, t: Translate): string {
+  return inGroups(entries) ? t('qualifying.group', { number: run }) : t('qualifying.run', { run });
+}
+
+/** Whether the runs of a qualifying were groups, not one driver after
+ * another on the same lane. */
+export function inGroups(entries: readonly ResultEntry[]): boolean {
   const seats = entries.flatMap((entry) => entry.runs ?? []);
-  const alone = seats.every(
+  return !seats.every(
     (seat, index) =>
       seat.lane === seats[0].lane &&
       !seats.some((other, at) => at !== index && other.run === seat.run),
   );
-  return alone ? t('qualifying.run', { run }) : t('qualifying.group', { number: run });
+}
+
+/** What the runs of a qualifying are called over a column of the event log
+ * (`eventRun`); `null` where a result has none: in practice an event's
+ * `run` is a driver's stint. */
+export function runsLabel({ kind, entries }: Driven): MessageKey | null {
+  if (kind !== 'qualifying' || !entries.some((entry) => entry.runs)) return null;
+  return inGroups(entries) ? 'log.column.group' : 'log.column.run';
+}
+
+/** The run of a qualifying `event` was in, as `runTitle` has it. */
+export function eventRun(
+  { entries }: Driven,
+  event: Pick<ResultEvent, 'run'>,
+  t: Translate,
+): string {
+  return event.run === undefined ? '' : runTitle(entries, event.run, t);
 }
 
 type Driven = Pick<RaceResult, 'kind' | 'entries'>;

@@ -7,7 +7,7 @@
   import { confirmDialog } from './lib/confirm';
   import { Latest } from './lib/latest';
   import { deleteChoice } from './lib/deleteQuestion';
-  import { entryLabel, entryOrLane, lapsPerDriver, teamDrivers, winnerLabel } from './lib/teams';
+  import { entryLabel, entryOrLane, lapsPerDriver, winnerLabel } from './lib/teams';
   import {
     ApiError,
     resultExportUrl,
@@ -53,6 +53,8 @@
     raceProfileName,
     runChoices,
     runTitle,
+    runsLabel,
+    eventRun,
   } from './lib/results';
   import { knockedOutText } from './lib/knockout';
   import { formatSeconds, formatSpread, formatWhen } from './lib/format';
@@ -1091,6 +1093,9 @@
                 <tr>
                   <td class="num muted">{formatLogClock(event.at_s)}</td>
                   <td class="num muted">{event.lap > 0 ? event.lap : ''}</td>
+                  {#if open && runsLabel(open.result)}
+                    <td class="muted">{eventRun(open.result, event, t)}</td>
+                  {/if}
                   <td>
                     {eventLabel(
                       event,
@@ -1098,7 +1103,7 @@
                       t,
                       open?.result.penalties,
                       open?.result.corrections,
-                      teamDrivers(open?.result.entries ?? []),
+                      open?.result.entries ?? [],
                     )}
                   </td>
                   <td class="muted">{giverText(event.by, t)}</td>

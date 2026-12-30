@@ -11,6 +11,7 @@
   // panels scale with their share of the screen, two columns of them from
   // five lanes on, three from nine (`panelColumns`); a panel much wider
   // than its draft spreads out to fill its width.
+  import { stateKey } from '../../lib/meeting';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Sun from '@lucide/svelte/icons/sun';
   import RaceLogo from '../RaceLogo.svelte';
@@ -79,7 +80,7 @@
         {sessionTitle(snapshot, t)}
       </span>
       {#if snapshot.state !== 'running'}
-        <span class="status">{t(`status.${snapshot.state}`)}</span>
+        <span class="status">{t(stateKey(snapshot))}</span>
       {/if}
     </div>
     {#if weather}

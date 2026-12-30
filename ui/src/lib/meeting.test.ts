@@ -18,6 +18,7 @@ import {
   shownHeat,
   swapped,
   teamEntrant,
+  stateKey,
   turnsOf,
 } from './meeting';
 import { translate } from './i18n';
@@ -227,6 +228,14 @@ describe('a qualifying whose drivers take turns', () => {
       'Reihenfolge',
       'Laufplan',
     ]);
+  });
+
+  it('is between groups where groups drive, else between runs', () => {
+    const between = (shown: Snapshot) => t(stateKey({ ...shown, state: 'between_runs' }));
+    expect(between(qualifying(null))).toBe('Zwischen den Gruppen');
+    expect(between(qualifying(0))).toBe('Zwischen den Läufen');
+    expect(between({ ...qualifying(null), kind: 'race' })).toBe('Zwischen den Läufen');
+    expect(stateKey({ ...qualifying(null), state: 'running' })).toBe('status.running');
   });
 
   it('has two drivers trade places', () => {
