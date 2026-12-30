@@ -817,3 +817,70 @@ fn a_track_record_goes_with_the_group_it_was_driven_in() {
     assert_eq!((record.time_ms, record.previous_ms), (2_900, 3_000));
     assert_eq!(record.driver.map(|d| d.id), Some(1));
 }
+
+#[test]
+fn a_race_or_tournament_starts_from_a_qualifying_by_turns_of_every_style() {
+    for style in [
+        QualifyingStyle::Simultaneous,
+        QualifyingStyle::EveryLane,
+        QualifyingStyle::OneAtATime { lane: 0 },
+    ] {
+        let mut setup = taking_turns(2, 1, style, &[1, 2, 3, 4]);
+        let mut profile = setup.session.profile().clone();
+        profile.pursuit = Some(slotpilot_core::PursuitRules {
+            order: slotpilot_core::PursuitOrder::Pursuit,
+            max_gap: Duration::from_secs(30),
+        });
+        let mut bracket = race_profile("bracket", RaceMode::Laps(10));
+        bracket.meeting = Some(MeetingFormat::Bracket);
+        let tracks = vec![real_track(2)];
+        setup
+            .session
+            .set_profiles(tracks, vec![profile, bracket])
+            .unwrap();
+        // The higher the number, the faster the driver.
+        let mut at = 0;
+        while setup.session.snapshot().state != RaceStatus::Over {
+            setup.command_at(at, Command::Start).unwrap();
+            let mut seats: Vec<_> = lane_drivers(&setup.session.snapshot())
+                .into_iter()
+                .enumerate()
+                .filter_map(|(lane, id)| Some((5_000 - 200 * u64::try_from(id?).unwrap(), lane)))
+                .collect();
+            seats.sort_unstable();
+            for (time, lane) in seats {
+                setup.pass(lane, at + time);
+            }
+            at += 20_000;
+            assert!(at < 400_000, "{style:?} does not end");
+        }
+        // Driver 4 broke a rule in a run long over.
+        let runs = plan_of(&setup).runs;
+        let seat = |run: &crate::protocol::QualifyingRunDto| {
+            run.seats.iter().find(|s| s.driver == 4).map(|s| s.lane)
+        };
+        let (run, lane) = (runs.iter().enumerate())
+            .find_map(|(run, of)| Some((run, seat(of)?)))
+            .unwrap();
+        setup
+            .session
+            .give_penalty(lane, Some(run), PenaltyDto::Disqualified {}, None)
+            .unwrap();
+        setup.command_at(at, Command::BackToSetup).unwrap();
+
+        setup.session.select_kind(SessionKind::Race).unwrap();
+        setup.session.set_lane_entries(vec![driver(1), driver(2)]);
+        let gaps = setup.session.pursuit_preview();
+        let gaps: Vec<_> = gaps.iter().map(|g| (g.best_ms, g.gap_ms)).collect();
+        assert_eq!(gaps, [(Some(4_600), 2_000), (Some(4_400), 0)], "{style:?}");
+
+        setup.session.select_race("bracket").unwrap();
+        let entrants = [1, 2, 3, 4].map(entrant).to_vec();
+        setup.session.set_entrants(entrants).unwrap();
+        setup
+            .session
+            .set_start_order(StartOrder::Qualifying)
+            .unwrap();
+        assert_eq!(start_order(&setup), [3, 2, 1, 4], "{style:?}");
+    }
+}
