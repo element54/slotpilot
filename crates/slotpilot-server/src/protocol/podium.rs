@@ -121,7 +121,8 @@ pub struct PodiumEntryDto {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = RecordBeaten)]
 pub struct RecordBeatenDto {
-    /// Counting from 0; `None` in a race in heats.
+    /// Counting from 0; `None` in the overall result of a race in heats and
+    /// in a qualifying by turns.
     #[schema(required = true)]
     pub lane: Option<usize>,
     #[schema(required = true)]

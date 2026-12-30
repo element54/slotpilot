@@ -775,12 +775,21 @@ impl Session {
     }
 }
 
-/// The track record a run beat, if somebody of `podium` drove it.
+/// The track record a run beat, if somebody of `podium` drove it: who was on
+/// its lane, or its driver where the record names no lane, as in a
+/// qualifying by turns.
 fn record_in(podium: &PodiumDto, record: Option<&RecordBeatenDto>) -> Option<RecordBeatenDto> {
     let record = record?;
+    let id = |driver: &Option<DriverRef>| driver.as_ref().map(|driver| driver.id);
     let mut entries = podium.entries.iter();
     entries
-        .any(|entry| entry.lane == record.lane && entry.best_lap_ms == Some(record.time_ms))
+        .any(|entry| {
+            let who = match record.lane {
+                Some(lane) => entry.lane == Some(lane),
+                None => id(&entry.driver) == id(&record.driver),
+            };
+            who && entry.best_lap_ms == Some(record.time_ms)
+        })
         .then(|| record.clone())
 }
 

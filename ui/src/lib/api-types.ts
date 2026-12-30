@@ -13795,7 +13795,10 @@ export interface components {
      */
     RecordBeaten: {
       driver: components['schemas']['DriverRef'] | null;
-      /** @description Counting from 0; `None` in a race in heats. */
+      /**
+       * @description Counting from 0; `None` in the overall result of a race in heats and
+       *     in a qualifying by turns.
+       */
       lane: number | null;
       /**
        * Format: int64

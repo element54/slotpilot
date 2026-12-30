@@ -19924,7 +19924,7 @@
             ]
           },
           "lane": {
-            "description": "Counting from 0; `None` in a race in heats.",
+            "description": "Counting from 0; `None` in the overall result of a race in heats and\nin a qualifying by turns.",
             "minimum": 0,
             "type": [
               "integer",

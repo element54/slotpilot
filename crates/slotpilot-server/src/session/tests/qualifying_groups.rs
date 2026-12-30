@@ -76,6 +76,35 @@ fn runs_of(result: &RaceResult, driver: i64) -> Vec<(usize, usize, usize)> {
 }
 
 #[test]
+fn the_finish_screen_of_a_group_names_the_track_record_it_beat() {
+    let mut setup = two_groups();
+    setup.session.set_track_record("a", Some(3_500));
+    let named = |podium: Option<PodiumDto>| {
+        let record = podium.unwrap().track_record?;
+        Some((record.driver?.id, record.time_ms, record.previous_ms))
+    };
+    drive_run(&mut setup, 0, [4_000, 3_000]);
+    let group = setup.session.snapshot().heat_podium;
+    assert_eq!(named(group), Some((2, 3_000, 3_500)));
+    // The overall result names it too.
+    drive_run(&mut setup, 20_000, [3_000, 4_000]);
+    let overall = setup.session.snapshot().podium;
+    assert_eq!(named(overall), Some((2, 3_000, 3_500)));
+}
+
+#[test]
+fn the_finish_screen_of_a_group_without_the_record_does_not_name_it() {
+    let ids = [1, 2, 3, 4, 5, 6];
+    let mut setup = taking_turns(2, 2, QualifyingStyle::Simultaneous, &ids);
+    setup.session.set_track_record("a", Some(3_500));
+    drive_run(&mut setup, 0, [4_000, 3_000]);
+    // As fast, but the record is the first's.
+    drive_run(&mut setup, 20_000, [3_000, 4_000]);
+    let podium = setup.session.snapshot().heat_podium.unwrap();
+    assert_eq!(podium.track_record, None);
+}
+
+#[test]
 fn four_drivers_on_two_lanes_qualify_in_two_groups() {
     let mut setup = two_groups();
     // In setup the lanes show the first group.
