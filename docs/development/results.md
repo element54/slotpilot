@@ -605,14 +605,19 @@ The server's `series_api.rs` (tag `series`, experimental):
 
 The import takes a `slotpilot.result` file of another installation, at most 16 MiB.
 
-1. It is checked against the result schema and its places against its entries (`places_fit`: positions and shared places from 1 to the number of entries, which the schema cannot say); `invalid_result_file` else.
-   - `entries` and `standings_after` have at most `MAX_RESULT_ENTRIES` entries each, 256 (`MAX_LANES` squared: a full track's drivers in as many heats as it has lanes), in the schema (`maxItems`) and in `places_fit`; `a_result_file_has_no_more_entries_than_a_run_can_have` keeps the two equal. Results saved here have no such limit.
+1. It is checked against the result schema (the server's `result_validator`) and with `foreign_result_fits` (`result_bounds.rs` in the store), which says what the schema cannot; `invalid_result_file` else. Every result brought in from elsewhere has to pass both, whichever way it comes. `foreign_result_fits` asks that:
+   - its places lie among its entries (`places_fit`: positions and shared places from 1 to the number of entries);
+   - every number is one a run can give (`hold`): at most 1,000,000 of anything counted, times up to 100,000,000 s, lanes 1–16 …, far beyond any run, but nothing that runs over when added up or makes a list as long as it says;
+   - no list is longer than a run makes it (`MAX_RESULT_LAPS`, `MAX_ENTRY_RUNS`), and the runs of a qualifying are numbered up to `MAX_QUALIFYING_RUNS`;
+   - `entries` and `standings_after` have at most `MAX_RESULT_ENTRIES` entries each, 256 (`MAX_LANES` squared: a full track's drivers in as many heats as it has lanes), as the schema says too (`maxItems`); `a_result_file_has_no_more_entries_than_a_run_can_have` keeps the two equal. Results saved here have no such limit.
 2. `result_import.rs` in the store lists its drivers and replaces every id of the file:
    - drivers as chosen, else the driver of the same full name, ignoring case and extra spaces, else a new one; where several have the name, here or in the file, or the year of birth says otherwise, the preview gives no `driver` but everyone of the name (`same_name`), and an import without a choice is refused (`ambiguous_driver`);
    - the years of birth show as in a run of here ([drivers-cars-teams.md](drivers-cars-teams.md#birth-dates-and-drivers-of-the-same-name));
    - saved teams and cars by name, an unknown team losing its id and an unknown car left out.
 3. It is saved with `save_imported_result` under a run id `import-<random>`, its track never a round's track.
 4. The new drivers are checked before anything is made; then they are made, the result saved and assigned in one `Database::atomically`, so a refusal on the way leaves no driver behind.
+
+A saved result may hold such numbers all the same, from an import before they were checked. So every saved document is read with `read_document`, which holds its numbers to the same limits (those of a run stay as they are), and what reads results need not ask. **A new number of a result goes into `hold`**, and into `tests/data/every-number.result.json`, whose numbers `tests/extreme_results.rs` and the replay's tests set to their extremes one by one.
 
 ### How a result gets there
 

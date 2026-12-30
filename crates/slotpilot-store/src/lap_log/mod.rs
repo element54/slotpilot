@@ -38,6 +38,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::calendar::Day;
 use crate::db::{Database, DbError};
+use crate::result_bounds::read_document;
 use crate::results::{RaceResult, ResultId, ResultKind, ResultRound, results_touched};
 
 pub(crate) use delete::LAPS_DELETED;
@@ -576,7 +577,7 @@ impl Database {
                 };
                 let id = ResultId(id);
                 done.results += 1;
-                let result: RaceResult = match serde_json::from_str(&document) {
+                let result: RaceResult = match read_document(&document) {
                     Ok(result) => result,
                     Err(error) => {
                         tracing::warn!("result {} is not read, nor its laps: {error}", id.0);

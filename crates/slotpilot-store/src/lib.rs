@@ -99,6 +99,7 @@ pub mod profile_dir;
 pub mod race_moments;
 pub mod record;
 pub mod records;
+pub mod result_bounds;
 pub mod result_bracket;
 pub mod result_corrections;
 pub mod result_import;
@@ -209,10 +210,11 @@ pub use record::{Invalid, RecordError};
 pub use records::{
     GhostLap, GhostLaps, RecordLap, TrackRecords, ghost_laps, track_record, track_records,
 };
-pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
-pub use result_import::{
-    ForeignDriver, ImportMap, MAX_RESULT_ENTRIES, foreign_drivers, localize, places_fit,
+pub use result_bounds::{
+    MAX_ENTRY_RUNS, MAX_QUALIFYING_RUNS, MAX_RESULT_LAPS, foreign_result_fits,
 };
+pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
+pub use result_import::{ForeignDriver, ImportMap, MAX_RESULT_ENTRIES, foreign_drivers, localize};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultBracket, ResultCar, ResultDevice, ResultDriver, ResultDriverChange,

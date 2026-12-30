@@ -31,8 +31,8 @@ use std::time::Instant;
 
 use slotpilot_cc::Lanes;
 use slotpilot_store::{
-    LaneRotationFile, MeetingFormatFile, PassStatus, RaceResult, ResultDriver, ResultEntry,
-    ResultEvent, ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultLevel,
+    LaneRotationFile, MAX_QUALIFYING_RUNS, MeetingFormatFile, PassStatus, RaceResult, ResultDriver,
+    ResultEntry, ResultEvent, ResultEventKind, ResultGauges, ResultKind, ResultLength, ResultLevel,
     ResultLevels, ResultPenaltyKind, ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult,
     TireKind,
 };
@@ -571,13 +571,23 @@ struct TurnsContext {
 
 impl TurnsContext {
     /// Of `result`, unless it is of one run, does not say its runs (as those
-    /// saved up to 0.3.0), or everyone went one after another but had a lane
-    /// of their own on the views.
+    /// saved up to 0.3.0) or numbers them beyond [`MAX_QUALIFYING_RUNS`], or
+    /// everyone went one after another but had a lane of their own on the
+    /// views.
     fn of(result: &RaceResult, known: &Known) -> Option<Self> {
-        let driven: Vec<usize> = result.runs_driven().iter().map(|run| run - 1).collect();
-        if result.kind != ResultKind::Qualifying || driven.is_empty() {
+        let mut driven = result.runs_driven();
+        // Lists are as long as the highest number of a run says, which a
+        // result of another installation may have put anywhere.
+        let numbers =
+            (result.entries.iter()).flat_map(|entry| entry.runs.iter().map(|run| run.run));
+        let known_runs = 1..=MAX_QUALIFYING_RUNS;
+        if result.kind != ResultKind::Qualifying
+            || driven.is_empty()
+            || !(driven.iter().copied().chain(numbers)).all(|run| known_runs.contains(&run))
+        {
             return None;
         }
+        driven.iter_mut().for_each(|run| *run -= 1);
         let seats = result.entries.iter().flat_map(|entry| {
             let driver = entry.driver.as_ref().map(|driver| driver.id);
             entry.runs.iter().map(move |drive| (drive, driver))
@@ -852,8 +862,9 @@ impl Segment {
             if wall <= at.saturating_sub(clock) {
                 break;
             }
-            wall -= at - clock;
-            clock = at;
+            // The pauses of a file may lie in any order.
+            wall -= at.saturating_sub(clock);
+            clock = clock.max(at);
             if wall <= hold {
                 return clock.min(self.clock_end);
             }
@@ -1233,7 +1244,8 @@ impl RowGauges {
             } else {
                 ((level - rules.worn_level) / per_lap + 1e-9)
                     .floor()
-                    .max(0.0) as u32
+                    .max(0.0)
+                    .min(f64::from(u32::MAX - 1)) as u32
                     + 1
             };
             TiresDto {
@@ -2719,6 +2731,81 @@ mod tests {
         }
     }
 
+    /// Every number of a result in turn at its extremes, as a file of
+    /// another installation saved before files were checked for it may have
+    /// them: the replay and the podium are made all the same.
+    #[test]
+    fn no_number_of_a_saved_result_brings_its_replay_down() {
+        use serde_json::{Value, json};
+        fn walk(value: &Value, at: &str, found: &mut Vec<String>) {
+            match value {
+                Value::Number(_) => found.push(at.to_owned()),
+                Value::Array(items) => (items.iter().enumerate())
+                    .for_each(|(index, item)| walk(item, &format!("{at}/{index}"), found)),
+                Value::Object(fields) => (fields.iter())
+                    .for_each(|(name, field)| walk(field, &format!("{at}/{name}"), found)),
+                _ => {}
+            }
+        }
+        let whole: Value = serde_json::from_str(include_str!(
+            "../../slotpilot-store/tests/data/every-number.result.json"
+        ))
+        .unwrap();
+        let db = slotpilot_store::Database::open_in_memory().unwrap();
+        let mut failed = Vec::new();
+        for kind in ["race", "qualifying", "practice", "heat"] {
+            let mut whole = whole.clone();
+            whole["kind"] = json!(kind);
+            let mut places = Vec::new();
+            walk(&whole, "", &mut places);
+            // One entry and its first laps are enough.
+            places.retain(|place| {
+                let mut indexes = place.split('/').filter_map(|at| at.parse::<u32>().ok());
+                !place.starts_with("/entries/1")
+                    && (place.starts_with("/events") || indexes.all(|at| at < 5))
+            });
+            for place in places {
+                for value in [
+                    json!(0),
+                    json!(-1),
+                    json!(10_000_000_000_000_u64),
+                    json!(i64::MIN),
+                    json!(u64::MAX),
+                    json!(1e308),
+                    json!(-1e308),
+                ] {
+                    let mut changed = whole.clone();
+                    *changed.pointer_mut(&place).unwrap() = value.clone();
+                    let Ok(result) = serde_json::from_value::<RaceResult>(changed) else {
+                        continue;
+                    };
+                    let id = db.save_imported_result("run", &result).unwrap();
+                    let saved = db.result(id).unwrap().unwrap();
+                    db.delete_result(id).unwrap();
+                    let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let nobody = crate::podium::Known {
+                            drivers: &[],
+                            cars: &[],
+                            teams: &[],
+                        };
+                        crate::podium::podium(PodiumRanking::Race, &saved.result, nobody, None);
+                        let run = [saved.clone()];
+                        let replay = Replay::new(&saved, &run, Known::default()).unwrap();
+                        let end = replay.length_ms();
+                        for at in [0, 5_000, 9_000, 14_000, 21_000, end / 2, end, u64::MAX] {
+                            replay.snapshot(at);
+                        }
+                        replay.cues(0, u64::MAX);
+                    }));
+                    if shown.is_err() {
+                        failed.push(format!("{kind} {place} = {value}"));
+                    }
+                }
+            }
+        }
+        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
     /// A race of three laps on two lanes: lane 1 wins in 12 s, lane 2
     /// follows in 13.5 s.
     fn race() -> RaceResult {
@@ -3299,6 +3386,48 @@ mod tests {
         assert_eq!(resumed.elapsed_ms, 5_500);
         assert!(resumed.race_clock_running);
         assert_eq!(replay.length_ms(), 23_500 + END_SCREEN_MS);
+    }
+
+    #[test]
+    fn pauses_out_of_order_do_not_break_the_race_clock() {
+        let mut race = race();
+        for at in [8.0, 5.0] {
+            race.events.push(ResultEvent {
+                duration_s: Some(1.0),
+                ..event(ResultEventKind::Pause, at, None)
+            });
+            race.events.push(event(ResultEventKind::Resume, at, None));
+        }
+        let replay = replay_of(race);
+        for at in (0..replay.length_ms()).step_by(500) {
+            replay.snapshot(at);
+        }
+    }
+
+    #[test]
+    fn a_qualifying_with_a_run_beyond_any_number_plays_as_one() {
+        let of_run = |position, driver, run| ResultEntry {
+            runs: vec![slotpilot_store::ResultRun {
+                run,
+                lane: 1,
+                laps: 1,
+                timed_laps: 1,
+                car: None,
+                without_car: false,
+            }],
+            ..entry(position, 1, driver, &[4.0])
+        };
+        let start = |run| ResultEvent {
+            run: Some(run),
+            ..event(ResultEventKind::Start, 0.0, None)
+        };
+        for far in [10_000_000_000_000, usize::MAX, 0] {
+            let entries = vec![of_run(1, 7, 1), of_run(2, 8, far)];
+            let events = vec![start(1), start(far), event(ResultEventKind::End, 9.0, None)];
+            let replay = replay_of(result(ResultKind::Qualifying, entries, events));
+            assert!(replay.length_ms() < 60_000, "{far}");
+            replay.snapshot(replay.length_ms());
+        }
     }
 
     #[test]

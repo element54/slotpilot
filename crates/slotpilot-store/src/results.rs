@@ -23,6 +23,7 @@ use crate::db::{Database, DbError};
 use crate::lap_log::UsualLaps;
 use crate::namesakes::with_year;
 use crate::profile::DeviceId;
+use crate::result_bounds::read_document;
 use crate::result_corrections::ResultCorrection;
 pub use crate::result_penalties::{
     PenaltySource, PenaltyTarget, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
@@ -437,8 +438,8 @@ impl ResultEntry {
                 let stint = Stint {
                     run: Some(run.run),
                     lane: Some(run.lane),
-                    laps: laps..(laps + run.laps).min(self.lap_times_s.len()),
-                    timed: timed..(timed + run.timed_laps).min(self.timed_laps.len()),
+                    laps: laps..laps.saturating_add(run.laps).min(self.lap_times_s.len()),
+                    timed: timed..(timed.saturating_add(run.timed_laps)).min(self.timed_laps.len()),
                 };
                 (laps, timed) = (stint.laps.end, stint.timed.end);
                 stint
@@ -1638,7 +1639,7 @@ impl UnreadResults {
 }
 
 fn saved(row: Row) -> Option<SavedResult> {
-    let result = serde_json::from_str(&row.document).ok()?;
+    let result = read_document(&row.document).ok()?;
     Some(SavedResult {
         id: ResultId(row.id),
         run: row.run,
@@ -1687,6 +1688,8 @@ impl RaceResult {
             .filter_map(|entry| entry.of_run(run))
             .collect();
         result.events.retain(|event| event.run == Some(run));
+        // One of these is kept for every run.
+        result.events.shrink_to_fit();
         for event in &mut result.events {
             event.run = None;
         }

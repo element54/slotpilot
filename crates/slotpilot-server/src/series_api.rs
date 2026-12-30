@@ -25,8 +25,8 @@ use slotpilot_store::{
     BUILTIN_SCHEMES, BirthDate, Database, Driver, DriverInput, DriverName, ForeignDriver,
     ImportMap, PointsScheme, RaceResult, ResultDriver, ResultId, ResultKind, ResultProfile, Role,
     RoundId, RoundInput, RoundSlot, SchemeId, SchemeTemplate, Series, SeriesError, SeriesFile,
-    SeriesId, SeriesInput, SeriesTable, TemplateSection, fits, foreign_drivers, localize,
-    places_fit, same_name, series_csv, show_needed_years, utc_timestamp,
+    SeriesId, SeriesInput, SeriesTable, TemplateSection, fits, foreign_drivers,
+    foreign_result_fits, localize, same_name, series_csv, show_needed_years, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -1084,7 +1084,7 @@ fn read_file(
         return Err(invalid());
     }
     let (result, name) = RaceResult::from_file(file).map_err(|_| invalid())?;
-    if !places_fit(&result) {
+    if !foreign_result_fits(&result) {
         return Err(invalid());
     }
     if series.closed {
@@ -1870,6 +1870,48 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         assert_eq!(body, test_support::problem_named("invalid_result_file"));
+    }
+
+    #[tokio::test]
+    async fn a_result_file_with_numbers_no_run_gives_is_refused() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        let file = |field: &str, value: Value| {
+            let mut file = serde_json::to_value(race(&[(51, "Anna"), (52, "Ben")])).unwrap();
+            file["kind"] = json!("qualifying");
+            file["entries"][0]["runs"] = json!([
+                {"run": 1, "lane": 1, "laps": 1, "timed_laps": 0},
+                {"run": 2, "lane": 1, "laps": 1, "timed_laps": 0}
+            ]);
+            file["entries"][0]["runs"][1][field] = value;
+            file
+        };
+        let imported = |path: &str, file: Value| match path {
+            "import" => json!({"file": file}),
+            _ => file,
+        };
+        for path in ["import/preview", "import"] {
+            let call = format!("/api/series/{id}/{path}");
+            for (field, far) in [
+                ("run", json!(10_000_000_000_000_u64)),
+                ("lane", json!(17)),
+                ("laps", json!(u64::MAX)),
+                ("timed_laps", json!(u64::MAX)),
+            ] {
+                let body = imported(path, file(field, far));
+                let (status, body) = f.call(Method::POST, &call, Some(body)).await;
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{path} {field}");
+                assert_eq!(
+                    body,
+                    test_support::problem_named("invalid_result_file"),
+                    "{path} {field}"
+                );
+            }
+            let body = imported(path, file("run", json!(3)));
+            let (status, body) = f.call(Method::POST, &call, Some(body)).await;
+            assert!(status.is_success(), "{path}: {body}");
+        }
     }
 
     #[tokio::test]
