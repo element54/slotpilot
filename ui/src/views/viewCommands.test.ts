@@ -99,6 +99,16 @@ describe("race control's buttons over a view", () => {
     expect(first(commands(null, { state: 'over' }))).toBe(t('action.back_to_setup'));
   });
 
+  it('hand team cars to other drivers beside the pause, also while the others are folded', () => {
+    const change = (due: boolean) =>
+      bar({ folds: { elsewhere: [] }, driverChange: { due, onopen: () => {} } });
+    expect(buttons(change(false))).toEqual(['pause', 'driver-change', 'more']);
+    expect(change(false)).toContain(t('driver_change.open'));
+    expect(change(false)).not.toContain(t('driver_change.due'));
+    expect(change(true)).toContain(t('driver_change.due'));
+    expect(buttons(bar({ folds: { elsewhere: [] } }))).not.toContain('driver-change');
+  });
+
   it('open the metre laps first, while they are asked for', () => {
     const timeUp = snapshot({ state: 'metre_laps' });
     expect(buttons(bar({ snapshot: timeUp, onmetrelaps: () => {} }))[0]).toBe('metre-laps');

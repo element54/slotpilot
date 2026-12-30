@@ -822,7 +822,15 @@ Before a start that not everyone is ready for while the race profile waits for e
 - It opens by itself wherever race control's buttons may be (`viewAsksMetreLaps`), so not in a preview, a replay, without a login or on the chaos button, and only if somebody owes a metre lap (`owesMetreLaps`). It waits while another dialog is open.
 - `MetreLapPrompt` (`ui/src/lib/views/metreLapDialog.svelte.ts`) keeps what **Later** said for the heat in `sessionStorage` until the race leaves the state `metre_laps`; a button before race control's others opens it again. It closes as soon as the metre laps are in, whoever entered them.
 - What was meant for the race as it opened confirms nothing (0.7 s). After the metre laps `StartHold` (`ui/src/lib/startHold.svelte.ts`) holds a start back for 1.5 s, all of race control's buttons and the key **Enter**; so it does once a result was left, whose button stood where Start is now: one Enter too many, or one that comes after another device was faster, starts no heat.
-- While any dialog is open, a view takes no keys, and a swipe over a dialog or race control's buttons switches no view (`swipesFrom`).
+- While any dialog is open, a view takes no keys (but the space bar in that for driver changes, below), and a swipe over a dialog or race control's buttons switches no view (`swipesFrom`).
+
+**Driver changes of teams** are made in a dialog over the view (`views/DriverChangeDialog.svelte`), opened by a button beside the pause that does not fold during a run:
+
+- `driverChangeLanes` (`ui/src/lib/driverChange.ts`) gives its rows, one per lane with a team of several drivers; the button is there while there are any. `allowsDriverChange` says when a change is allowed, for the race page's standings too.
+- Every driver keeps their place in the row, the one at the controller marked and no button, so that a double tap does not change back.
+- The button stands out while a planned change is due (`isChangeDue`, `next_change.in_ms` 0, so with the procedure `pit`). The snapshot has no driving times and none of the rules' limits, so the dialog shows only the planned change.
+- It closes once the change is in if only one lane has a team, else on Esc or **Close**, and when no change is allowed any more (the end, a countdown).
+- The space bar pauses the race from the dialog (`stopsRace`), unlike in the other dialogs, as the cars go on behind it. It neither resumes nor picks the driver in focus; Enter does.
 
 **Beside the commands** a race view offers race control what the race page has elsewhere, only when the race page would (`offersBeside` in `ui/src/lib/views/raceCommands.ts`), and neither on the chaos button nor in a countdown:
 

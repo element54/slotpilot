@@ -23,6 +23,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { raceMark } from './lib/knockout';
   import { penaltyBadges } from './lib/penalties';
+  import { allowsDriverChange } from './lib/driverChange';
   import { can } from './lib/permissions';
   import { idEntries } from './lib/pick';
   import { pitBadge } from './lib/pits';
@@ -36,8 +37,6 @@
   interface Props {
     snapshot: Snapshot;
     role: Role | null;
-    /** The start lights count down: setup is closed, a pause calls it off. */
-    countingDown: boolean;
     /** What the standings call a lane: its driver, else the lane's name. */
     lane: (index: number) => string;
     connection: Connection;
@@ -52,15 +51,10 @@
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { snapshot, role, countingDown, lane, connection, may, giving, form, onopen, t }: Props =
-    $props();
+  let { snapshot, role, lane, connection, may, giving, form, onopen, t }: Props = $props();
 
   /** Whether race control may hand a team car to another driver now. */
-  const changingDrivers = $derived(
-    can(role, 'control_race') &&
-      !countingDown &&
-      (snapshot?.state === 'running' || snapshot?.state === 'paused'),
-  );
+  const changingDrivers = $derived(can(role, 'control_race') && allowsDriverChange(snapshot));
   /** Whether the standings show tanks: in a race or practice whose profile uses fuel. */
   const withFuel = $derived(snapshot != null && usesFuel(snapshot.kind) && snapshot.fuel);
   /** Whether the standings show tires: as tanks, with tire wear. */

@@ -32,6 +32,7 @@
     onpositions,
     ondraw,
     drivers = null,
+    driverChange = null,
     onleave,
     t,
   }: {
@@ -57,6 +58,9 @@
     /** Opens the list of drivers, while they can be changed, and who waits
      * for a lane. */
     drivers?: { waiting: readonly string[]; onopen: () => void } | null;
+    /** Opens the dialog that hands team cars to other drivers, while that
+     * may be, and whether a planned change is due. */
+    driverChange?: { due: boolean; onopen: () => void } | null;
     /** A result is left. */
     onleave?: () => void;
     t: Translate;
@@ -134,6 +138,7 @@
       {onpositions}
       {ondraw}
       {drivers}
+      {driverChange}
       {onleave}
       {t}
     />

@@ -129,7 +129,6 @@
       <RaceStandings
         {snapshot}
         {role}
-        {countingDown}
         {lane}
         {connection}
         {may}

@@ -133,6 +133,7 @@
   import { MetreLapPrompt } from '../lib/views/metreLapDialog.svelte';
   import { openModals } from '../lib/modals.svelte';
   import { DayEnd } from '../lib/evening';
+  import { driverChangeLanes, isChangeDue } from '../lib/driverChange';
   import { dayUrl } from '../lib/menu';
   import { StartHold } from '../lib/startHold.svelte';
   import { releaseFocus, usesKey } from '../lib/shortcuts';
@@ -141,6 +142,7 @@
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
   import LostWarning from './LostWarning.svelte';
+  import DriverChangeDialog from './DriverChangeDialog.svelte';
   import MetreLapDialog from './MetreLapDialog.svelte';
   import HeatScreen from './HeatScreen.svelte';
   import PositionsDialog from './PositionsDialog.svelte';
@@ -683,6 +685,15 @@
   });
   /** Whether race control's buttons show. */
   const commands = $derived(viewShowsCommands(commanded));
+  /** The team lanes race control can hand to another driver here. */
+  const changeLanes = $derived(
+    commands && !recovery && snapshot ? driverChangeLanes(snapshot, t) : [],
+  );
+  let changingDriver = $state(false);
+  // Over or not allowed for now: it does not come back by itself.
+  $effect(() => {
+    if (changeLanes.length === 0) changingDriver = false;
+  });
   /** Whether race control is asked for the metre laps here. */
   const metreLapsDue = $derived(viewAsksMetreLaps(commanded) && !recovery);
   const prompt = new MetreLapPrompt(sessionStorage);
@@ -979,6 +990,9 @@
       onpositions={positionsOpen ? () => (noting = true) : undefined}
       ondraw={draw ? () => send(draw) : undefined}
       drivers={driversDue ? { waiting, onopen: () => (driversOpen = true) } : null}
+      driverChange={changeLanes.length > 0
+        ? { due: isChangeDue(changeLanes), onopen: () => (changingDriver = true) }
+        : null}
       onleave={() => snapshot && dayEnd.leave(snapshot)}
       {t}
     />
@@ -1151,6 +1165,16 @@
     {role}
     onclose={() => (driversOpen = false)}
     onloginchange={refreshLogin}
+    {t}
+  />
+{/if}
+
+{#if changingDriver && changeLanes.length > 0 && snapshot}
+  <DriverChangeDialog
+    lanes={changeLanes}
+    {snapshot}
+    {connection}
+    onclose={() => (changingDriver = false)}
     {t}
   />
 {/if}

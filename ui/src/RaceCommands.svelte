@@ -18,6 +18,7 @@
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Flag from '@lucide/svelte/icons/flag';
   import MapPin from '@lucide/svelte/icons/map-pin';
+  import Repeat from '@lucide/svelte/icons/repeat';
   import Ruler from '@lucide/svelte/icons/ruler';
   import Shuffle from '@lucide/svelte/icons/shuffle';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
@@ -38,6 +39,7 @@
     onpositions,
     ondraw,
     drivers = null,
+    driverChange = null,
     onleave,
     besideFirst,
     children,
@@ -60,6 +62,9 @@
     /** With it, a button opens the list of drivers; `waiting`: who waits for
      * a lane. */
     drivers?: { waiting: readonly string[]; onopen: () => void } | null;
+    /** With it, a button beside the first hands team cars to other drivers,
+     * never folded; it stands out while a change is `due`. */
+    driverChange?: { due: boolean; onopen: () => void } | null;
     /** A result is left. */
     onleave?: () => void;
     /** Stays mounted while the buttons change. */
@@ -175,6 +180,20 @@
       {#if waiting.length > 0}<span class="waiting">{waiting.join(', ')}</span>{/if}
     </button>
   {/if}
+  {#if driverChange}
+    {@const { due, onopen } = driverChange}
+    <button
+      class="command command-driver-change"
+      class:due
+      disabled={locked}
+      aria-haspopup="dialog"
+      onclick={onopen}
+    >
+      <span class="command-label">
+        <Repeat />{t(due ? 'driver_change.due' : 'driver_change.open')}
+      </span>
+    </button>
+  {/if}
   {#if fold}
     {@const { open, ontoggle } = fold}
     <button class="command command-more" aria-expanded={open} onclick={ontoggle}>
@@ -266,6 +285,12 @@
     background: var(--accent);
     color: var(--accent-fg);
     border-color: var(--accent);
+  }
+
+  .command-driver-change.due {
+    background: var(--button-warning);
+    color: var(--button-warning-fg);
+    border-color: var(--button-warning);
   }
 
   /* Over a view that shows a race: no larger than a finger needs. */

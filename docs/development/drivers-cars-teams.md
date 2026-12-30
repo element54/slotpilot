@@ -204,7 +204,7 @@ An entry of the field (`EntrantInput`) has the starting `driver`, the `car`, an 
 
 ### Driver changes by hand
 
-During practice, a race, a heat of a race in heats or a mini race (not qualifying) race control sends `change_driver` (`lane`, `driver`). The session keeps the changes per lane on the race clock in `crews.rs` (`Crews`, reset per run) and:
+During practice, a race, a heat of a race in heats or a mini race (not qualifying) race control sends `change_driver` (`lane`, `driver`), from the standings on the race page or a dialog over the race views ([ui.md](ui.md#race-controls-command-buttons)). The session keeps the changes per lane on the race clock in `crews.rs` (`Crews`, reset per run) and:
 
 - shows the driver at the controller in the track lanes (`Crews::applied`),
 - journals it (`DriverChange`),
