@@ -191,6 +191,8 @@ const en: Record<keyof typeof de, Message> = {
   'setup.length_reset': 'As in the profile',
   'setup.run_name': 'Name of the race',
   'setup.run_name_placeholder': 'Optional, e.g. Club race December',
+  // Beside the name of who is on a lane, in the standings of everyone.
+  'practice.driving': 'driving',
   'practice.open': 'Practice · open',
   'practice.limit': 'Practice · {minutes} min',
   'print.logo': 'Logo',
@@ -2914,6 +2916,10 @@ const en: Record<keyof typeof de, Message> = {
   'field.waiting': 'Without a lane',
   'field.waiting_hint': 'Everyone here waits. Pick one of them on a lane to change places.',
   'field.to_lane': '{name}: put on {lane}',
+  'field.relieve': '{name}: put on {lane}, {other} then waits',
+  'field.off_lane': '{name}: take off {lane}',
+  'field.driving_hint':
+    'An arrow puts a driver on that lane; whoever drives there then waits. The lap under way counts for nobody, and whoever gets the lane starts with a full tank and new tires.',
   'field.add': 'Add a driver or team …',
   'field.add_team': 'Add a team …',
   'field.add_club': 'Whole club',

@@ -1,27 +1,32 @@
 <script lang="ts">
   // The race page from the start lights on: the standings with the heat
-  // plan on the left; on the right what race control has to do or has done
+  // plan on the left, in a practice also who has which lane and who waits; on the right what race control has to do or has done
   // (metre laps, where the cars stand between heats, the form for a penalty or a correction opened from a
-  // driver's row, the list of both), the standings over all heats and the
+  // driver's row, the list of both), the standings over all heats or of everyone and the
   // race evening; a tournament bracket below over the whole width. Where
   // there is less room, one below the other, what is to be filled in first.
   // Who sees nothing on the right has the standings over the whole width.
+  import { untrack } from 'svelte';
   import BracketPanel from './BracketPanel.svelte';
   import EveningPanel from './EveningPanel.svelte';
   import HeatPlan from './HeatPlan.svelte';
+  import LaneSetup from './LaneSetup.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
   import MetreLapPanel from './MetreLapPanel.svelte';
   import { openEvening } from './lib/evening';
   import { runMetreLapDigits } from './lib/metreLaps';
   import PositionsPanel from './PositionsPanel.svelte';
-  import QualifyingStandings from './QualifyingStandings.svelte';
+  import OverallStandings from './OverallStandings.svelte';
   import RaceEntries from './RaceEntries.svelte';
   import RaceFormPanel from './RaceFormPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
-  import type { Api, Role } from './lib/api';
+  import { failureText, type Api, type Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
+  import { RosterChoice } from './lib/rosterChoice.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { heatPlanPlace, heatsOf, turnsOf } from './lib/meeting';
+  import { overallRows } from './lib/overallStandings';
+  import { practiceOpen } from './lib/views/practice';
   import { owesMetreLaps, positionFields } from './lib/markEntry';
   import { penaltyKindsFor } from './lib/penalties';
   import { can } from './lib/permissions';
@@ -59,8 +64,21 @@
   const meeting = $derived(inHeats(snapshot) ? snapshot.meeting : null);
   /** The heats, or the runs of a qualifying whose drivers take turns. */
   const heats = $derived(turnsOf(snapshot) === null ? null : heatsOf(snapshot));
-  const qualifying = $derived(snapshot.qualifying.plan ?? null);
+  /** Everyone's standings where the drivers take turns. */
+  const overall = $derived(overallRows(snapshot, t));
   const planPlace = $derived(heatPlanPlace(snapshot.state, countingDown));
+
+  /** Race control changes who drives in a practice under way. */
+  const changing = $derived(can(role, 'manage_roster') && practiceOpen(snapshot));
+  const choices = new RosterChoice(
+    untrack(() => api),
+    (key, params) => t(key, params),
+    (reason) => failureText(reason, t, onloginchange),
+  );
+  choices.follow(
+    () => changing,
+    () => status?.roster_revision,
+  );
 
   /** What race control gives in a run of this kind. */
   const may = $derived({
@@ -111,7 +129,7 @@
       positions.length > 0 ||
       evening !== null ||
       (meeting?.standings.length ?? 0) > 0 ||
-      qualifying !== null,
+      overall.length > 0,
   );
 </script>
 
@@ -132,6 +150,20 @@
         {t}
       />
       {#if planPlace === 'below' && !meeting?.bracket}{@render plan()}{/if}
+      {#if changing}
+        {#if choices.error}<p class="error" role="alert">{choices.error}</p>{/if}
+        <LaneSetup
+          {snapshot}
+          field={status?.field ?? []}
+          roster={choices.roster}
+          enter={choices.enter}
+          resync={`${connection.refusals} ${connection.connected}`}
+          canMark={false}
+          driving
+          {send}
+          {t}
+        />
+      {/if}
     </div>
 
     {#if beside}
@@ -169,7 +201,7 @@
               metreDigits={runMetreLapDigits(snapshot)}
               {t}
             />{/if}
-          {#if qualifying}<QualifyingStandings plan={qualifying} {snapshot} {t} />{/if}
+          <OverallStandings rows={overall} {t} />
           {#if may.penalties || may.corrections}
             <RaceEntries {snapshot} {may} name={lane} {send} {t} />
           {/if}

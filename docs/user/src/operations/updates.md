@@ -213,6 +213,10 @@ Race control can name a run in setup before it starts it, or later on its result
 
 **Admin** → **System** → **Browser settings** now ticks what opens after the service starts: the start page and any number of presets (see [Opening a browser after the start](service-and-tray.md#opening-a-browser-after-the-start)). The earlier choice stays: **Nothing** has no box ticked, **Start page** the start page, and a preset that preset.
 
+### Changing drivers during practice
+
+While a [practice](../race-control/practice-qualifying-race.md#taking-turns-in-practice) is driven, race control can now put waiting drivers on a lane and relieve others. Before, that took a practice of its own for each driver. A practice in which nobody changes runs and is saved as before.
+
 ### Programs that use the API
 
 Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream overlay, may need changes:
@@ -344,6 +348,7 @@ Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
 - **Metre laps in heats**: `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats, and `end` takes the `metre_laps` still missing. After `end_run` in a driver's last heat, the state is `metre_laps`, and the heat waits for `enter_metre_laps`. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more.
 - **Laps whose times do not count** are named by `laps_off_pace`. Leave their times out of whatever you work out from the lap times.
 - **A qualifying whose drivers take turns** has its groups in the snapshot's `qualifying.plan`. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
+- **A practice whose drivers take turns** has everyone in the snapshot's `practice.standings`; `standings` stay those of the lanes. In its result, entries have `runs`, which may name a `car` of their own, and events `run` (see [the API](../reference/api.md)).
 - **Race profiles** (`/api/races`) have `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s` in `rain.random`, in place of `every_s`, `chance`, `shortest_s` and `longest_s`. A profile sent with the old fields is still taken and converted; one with both is refused with `invalid_profile`.
 - **Chaos events** name all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
 - **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors; its `seconds` are 0 while the service tries an entry again.

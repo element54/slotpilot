@@ -31,7 +31,7 @@
   import { gapLabel } from './lib/session';
   import { laneCountdown } from './lib/startLights';
   import { changeBadge } from './lib/teams';
-  import { offMeanText, placeAlone, spreadText } from './lib/views/standings';
+  import { offMeanText, rowsOf, spreadText } from './lib/views/standings';
 
   interface Props {
     snapshot: Snapshot;
@@ -73,6 +73,9 @@
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const consistent = $derived(snapshot.standings.some((standing) => standing.consistency));
   const gapTitle = $derived(t(consistent ? 'column.spread' : 'column.gap'));
+
+  /** Each lane's place, among everyone who drove where they take turns. */
+  const places = $derived(new Map(rowsOf(snapshot, null).map((row) => [row.lane, row.position])));
 
   let table: HTMLTableElement;
   const order = $derived(snapshot.standings.map((standing) => standing.lane).join());
@@ -148,7 +151,7 @@
       </tr>
     </thead>
     <tbody>
-      {#each snapshot.standings as standing, index (standing.lane)}
+      {#each snapshot.standings as standing (standing.lane)}
         {@const entry = snapshot.track.lanes[standing.lane]}
         {@const countdown = laneCountdown(snapshot, standing.lane)}
         {@const mark = raceMark({
@@ -160,9 +163,7 @@
           class:disqualified={standing.disqualified || mark === 'out'}
           class:open={form?.lane === standing.lane}
         >
-          <td class="position">
-            {placeAlone(snapshot.qualifying?.plan, standing.lane) ?? index + 1}
-          </td>
+          <td class="position">{places.get(standing.lane)}</td>
           <td class="lane">
             <div class="who">
               {#if entry?.driver}<Avatar driver={entry.driver} />{/if}

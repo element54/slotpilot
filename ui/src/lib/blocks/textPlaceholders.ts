@@ -28,6 +28,7 @@ import { eveningName } from '../raceDay';
 import { sessionTitle } from '../session';
 import { weatherBanner } from '../tires';
 import { raceClock } from '../views/clock';
+import { withEveryone } from '../views/practice';
 import type { ViewSource } from '../views/viewApi';
 import { timeOfDay } from './timeOfDay';
 
@@ -189,15 +190,17 @@ const VALUES: Record<ViewPlaceholder, (data: ViewTextData, format: string | null
     timeOfDay(now, language, { seconds: format === 'seconds' }).time,
   date: ({ now, language }, format) =>
     formatDate(now, language, DATE_STYLES[format as keyof typeof DATE_STYLES] ?? 'long'),
-  leader: ({ snapshot, t }) => {
+  leader: ({ snapshot: shown, t }) => {
+    const snapshot = withEveryone(shown);
     const first = snapshot.standings[0];
     return first && underWay(snapshot) ? entrantName(snapshot.track.lanes, first.lane, t) : '';
   },
   fastest_lap: ({ snapshot }) => {
-    const best = fastest(snapshot);
+    const best = fastest(withEveryone(snapshot));
     return best === null ? '' : formatLapTime(best.ms);
   },
-  fastest_driver: ({ snapshot, t }) => {
+  fastest_driver: ({ snapshot: shown, t }) => {
+    const snapshot = withEveryone(shown);
     const best = fastest(snapshot);
     return best === null ? '' : entrantName(snapshot.track.lanes, best.lane, t);
   },

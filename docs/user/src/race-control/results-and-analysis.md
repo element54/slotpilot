@@ -62,7 +62,7 @@ Further down, as far as the run has them:
 
 - the **Tournament bracket** of a race with one, and the **Standings after this heat** of a heat;
 - **Penalties** and **Lap corrections**, with the forms race control uses to give or take back one after the run (see [Penalties and corrections](penalties-and-corrections.md));
-- **Lap times**: every lap of each driver, the best one highlighted, and in a qualifying a driver drove in several groups, the laps under each group and its lane;
+- **Lap times**: every lap of each driver, the best one highlighted, and in a qualifying a driver drove in several groups, the laps under each group and its lane; in a practice whose drivers [took turns](practice-qualifying-race.md#taking-turns-in-practice), under each stint of a driver and its lane;
 - **Sector times and top speed** (see [Sector times and top speeds](#sector-times-and-top-speeds));
 - **Pit stops**: each stop with its race clock, lap and length;
 - **Tires and rain**: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see [Fuel and pit stops](fuel-and-pit-stops.md));

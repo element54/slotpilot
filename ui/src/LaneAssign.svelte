@@ -29,6 +29,7 @@
     startWith,
     type Assignment,
   } from './lib/teams';
+  import ArrowDownToLine from '@lucide/svelte/icons/arrow-down-to-line';
   import Play from '@lucide/svelte/icons/play';
   import UserPlus from '@lucide/svelte/icons/user-plus';
   import X from '@lucide/svelte/icons/x';
@@ -48,14 +49,31 @@
      * control says it is) and answers the driver's id; `taken` are those
      * who cannot be picked. */
     enter: (name: string, taken: readonly number[]) => Promise<number | null>;
+    /** A practice is under way: a button takes the driver off the lane, and
+     * teams stay as they are. */
+    driving?: boolean;
+    /** Puts an entry of the list on a lane or off it (LaneSetup.svelte). */
+    onplace?: (entrant: FieldEntry, lane: number | null) => void;
     /** Changes when a choice sent may not have been taken. */
     resync: unknown;
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { row, field, roster, withGaps, withReady, canMark, enter, resync, send, t }: Props =
-    $props();
+  let {
+    row,
+    field,
+    roster,
+    withGaps,
+    withReady,
+    canMark,
+    enter,
+    driving = false,
+    onplace,
+    resync,
+    send,
+    t,
+  }: Props = $props();
 
   const id = $props.id();
   const drivers = $derived(withPickNames(roster?.drivers ?? []));
@@ -66,6 +84,9 @@
   const assignment = $derived(assignmentOf(lane));
   const crew = $derived(crewOf(assignment));
   const idOf = (value: string) => (value === '' ? null : Number(value));
+
+  /** The entry of the list that has the lane. */
+  const onLane = $derived(field.find((entrant) => entrant.lane === row.lane));
 
   /** Those who wait for a lane are offered first, and only once. */
   const waiting = $derived(waitingOf(field));
@@ -130,7 +151,7 @@
   }
 </script>
 
-<tr style:--lane-color={lane.color}>
+<tr style:--lane-color={lane.color} data-lane={row.lane}>
   <td class="lead"><span class="lane-name">{name}</span></td>
   <td class="who">
     {#if roster}
@@ -143,7 +164,9 @@
         {resync}
         {t}
       />
-      {#if assignment.driver !== null && isTeam(assignment)}
+      {#if driving && lane.team}
+        <span class="cell-detail">{crewNames(lane).join(', ')}</span>
+      {:else if assignment.driver !== null && isTeam(assignment)}
         <ol class="crew">
           {#each crew as member, index (member)}
             <li>
@@ -213,7 +236,7 @@
     {:else}
       <span class="muted">{t('setup.no_car')}</span>
     {/if}
-    {#if row.fuel}<div class="fuel"><FuelBar fuel={row.fuel} {t} label /></div>{/if}
+    {#if row.fuel && !driving}<div class="fuel"><FuelBar fuel={row.fuel} {t} label /></div>{/if}
   </td>
   {#if withGaps}
     <td class="gap">
@@ -232,17 +255,27 @@
   {#if roster}
     <td class="act">
       {#if assignment.driver !== null}
-        <button
-          type="button"
-          class="small"
-          bind:this={teamButton}
-          title={t('setup.add_driver')}
-          aria-label={`${name}: ${t('setup.add_driver')}`}
-          aria-expanded={adding}
-          onclick={toggleAdding}
-        >
-          <UserPlus aria-hidden="true" /><span class="compact-text">{t('setup.team')}</span>
-        </button>
+        {#if !driving}
+          <button
+            type="button"
+            class="small"
+            bind:this={teamButton}
+            title={t('setup.add_driver')}
+            aria-label={`${name}: ${t('setup.add_driver')}`}
+            aria-expanded={adding}
+            onclick={toggleAdding}
+          >
+            <UserPlus aria-hidden="true" /><span class="compact-text">{t('setup.team')}</span>
+          </button>
+        {:else if onLane}
+          <div class="row-actions">
+            <IconButton
+              icon={ArrowDownToLine}
+              label={t('field.off_lane', { name: entrantName(onLane), lane: name })}
+              onclick={() => onplace?.(onLane, null)}
+            />
+          </div>
+        {/if}
       {/if}
     </td>
   {/if}

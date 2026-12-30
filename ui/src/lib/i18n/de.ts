@@ -190,6 +190,8 @@ const de = {
   'setup.length_reset': 'Wie im Profil',
   'setup.run_name': 'Name des Rennens',
   'setup.run_name_placeholder': 'Optional, z. B. Clubrennen Dezember',
+  // Beside the name of who is on a lane, in the standings of everyone.
+  'practice.driving': 'fährt',
   'practice.open': 'Training · offen',
   'practice.limit': 'Training · {minutes} min',
   'print.logo': 'Logo',
@@ -2956,6 +2958,10 @@ const de = {
   'field.waiting_hint':
     'Wer hier steht, wartet. Wähle jemanden davon bei einer Spur aus, um zu tauschen.',
   'field.to_lane': '{name}: auf {lane} setzen',
+  'field.relieve': '{name}: auf {lane} setzen, {other} wartet dann',
+  'field.off_lane': '{name}: von {lane} nehmen',
+  'field.driving_hint':
+    'Ein Pfeil setzt jemanden auf diese Spur; wer dort fährt, wartet dann. Die angefangene Runde zählt für niemanden, und wer auf die Spur kommt, beginnt mit vollem Tank und neuen Reifen.',
   'field.add': 'Fahrer oder Team hinzufügen …',
   'field.add_team': 'Team hinzufügen …',
   'field.add_club': 'Ganzer Verein',

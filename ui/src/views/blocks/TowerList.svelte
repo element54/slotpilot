@@ -30,7 +30,8 @@
   import { denseRows } from '../../lib/views/layout';
   import { laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
-  import { offMeanText, spreadText, viewRows } from '../../lib/views/standings';
+  import { lanesOfEveryone, withEveryone } from '../../lib/views/practice';
+  import { offMeanText, spreadText, rowsOf } from '../../lib/views/standings';
   import { metreLapWidth, runMetreLapDigits } from '../../lib/metreLaps';
   import LapsCount from '../../LapsCount.svelte';
   import {
@@ -60,9 +61,10 @@
     area: ViewArea;
   } = $props();
 
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  /** Also who waits for a lane in a practice whose drivers take turns: with
+   * no lane beside the name. */
+  const everyone = $derived(withEveryone(snapshot));
+  const rows = $derived(rowsOf(snapshot, lanesOfEveryone(snapshot, everyone, lanes)));
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');
@@ -151,17 +153,19 @@
 
   <div class="rows" class:dense>
     {#each rows as entry (entry.lane)}
-      {@const info = snapshot.track.lanes[entry.lane]}
+      {@const info = everyone.track.lanes[entry.lane]}
       {@const speeds = lapSpeeds(snapshot, entry.lane, entry, speed)}
       {@const start = laneStart(snapshot, entry.lane)}
       <div class="row" style:grid-template-columns={columns}>
         <span class="position mono" class:leader={ranked && entry.position === 1}>
           {ranked ? entry.position : ''}
         </span>
-        <span class="badge" style:--lane-color={info?.color}>{entry.lane + 1}</span>
+        <span class="badge" style:--lane-color={info?.color}>
+          {snapshot.track.lanes[entry.lane] ? entry.lane + 1 : ''}
+        </span>
         <span class="name">
           <span class="label">
-            <DriverName name={laneViewName(snapshot, entry.lane, t)} {lines} />
+            <DriverName name={laneViewName(everyone, entry.lane, t)} {lines} />
           </span>
           {#if raceMark(entry) && dense && !withFuel}
             <span class="mark"><FinishMark mark={raceMark(entry) ?? undefined} {t} /></span>

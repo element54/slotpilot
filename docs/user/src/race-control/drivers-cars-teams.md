@@ -206,7 +206,7 @@ While practice, a race or a mini race runs or is paused, race control changes dr
 1. In race control's standings, find the team lane's box **At the controller**.
 2. Choose the driver who takes over.
 
-The change counts from that moment, is announced ("Driver change: … takes over") and is kept in the result. In a race in heats it works the same in every heat. Qualifying has no driver changes.
+The change counts from that moment, is announced ("Driver change: … takes over") and is kept in the result. In a race in heats it works the same in every heat. Qualifying has no driver changes. In practice you can also put other drivers on the lanes (see [Taking turns in practice](practice-qualifying-race.md#taking-turns-in-practice)).
 
 The race profile's **Driver changes** tab can do more in races: planned changes, what happens at a change, and rules.
 

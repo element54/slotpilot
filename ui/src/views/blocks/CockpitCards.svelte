@@ -19,7 +19,7 @@
     trackState,
   } from '../../lib/views/cockpit';
   import { anyLastName, laneViewName, oneLine } from '../../lib/views/names';
-  import { fastestTime, viewRows } from '../../lib/views/standings';
+  import { fastestTimeOf, rowsOf } from '../../lib/views/standings';
   import { runMetreLapDigits } from '../../lib/metreLaps';
   import LapsCount from '../../LapsCount.svelte';
   import DriverCards from '../DriverCards.svelte';
@@ -43,12 +43,10 @@
   }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'ghost' | 't'> = $props();
 
   const hold = $derived(anyLastName(snapshot, lanes));
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  const rows = $derived(rowsOf(snapshot, lanes));
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
-  const fastest = $derived(fastestTime(snapshot.standings, snapshot.qualifying?.plan));
+  const fastest = $derived(fastestTimeOf(snapshot));
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );

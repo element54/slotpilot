@@ -1,30 +1,22 @@
 <script lang="ts">
-  // The overall standings of a qualifying whose drivers take turns, for race
-  // control: everyone by their best lap over all groups, with the lane it
-  // was driven on. For a narrow column beside the standings of the group.
+  // The standings of everyone for race control where the drivers take turns,
+  // in a qualifying over all groups or in a practice: by their best lap,
+  // with the lane it was driven on, and in practice who is on a lane now.
+  // For a narrow column beside the standings of the lanes.
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
-  import { laneName } from './lib/lanes';
-  import { entrantName, entrantOf } from './lib/meeting';
-  import type { QualifyingPlan, Snapshot } from './lib/protocol';
+  import type { OverallRow } from './lib/overallStandings';
 
   let {
-    plan,
-    snapshot,
+    rows,
     t,
   }: {
-    plan: QualifyingPlan;
-    snapshot: Pick<Snapshot, 'track'>;
+    rows: OverallRow[];
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
-
-  const name = (driver: number) => {
-    const entrant = entrantOf(plan, driver);
-    return entrant ? entrantName(entrant) : '–';
-  };
 </script>
 
-{#if plan.standings.length > 0}
+{#if rows.length > 0}
   <section class="panel wide">
     <h2>{t('meeting.standings')}</h2>
     <div class="table-frame compact">
@@ -38,29 +30,28 @@
           </tr>
         </thead>
         <tbody>
-          {#each plan.standings as standing, index (standing.driver)}
+          {#each rows as row, index (index)}
             <tr>
               <td class="position">{index + 1}</td>
               <td class="driver">
-                {name(standing.driver)}
-                {#if standing.disqualified}
+                {row.name}
+                {#if row.disqualified}
                   <span class="muted">({t('penalty.badge.disqualified')})</span>
                 {/if}
-                {#if standing.lane !== null}
+                {#if row.lane !== null || row.driving}
                   <span class="cell-detail">
-                    {laneName(snapshot.track.lanes, standing.lane, t)}
+                    {row.lane ?? ''}
+                    {#if row.driving}<span class="tag">{t('practice.driving')}</span>{/if}
                   </span>
                 {/if}
               </td>
               <td class="num">
-                {standing.laps}
-                {#if standing.laps_deducted > 0}
-                  <span class="cell-detail">
-                    {t('penalty.badge.laps', { count: standing.laps_deducted })}
-                  </span>
+                {row.laps}
+                {#if row.struck > 0}
+                  <span class="cell-detail">{t('penalty.badge.laps', { count: row.struck })}</span>
                 {/if}
               </td>
-              <td class="num">{formatLapTime(standing.best_lap_ms)}</td>
+              <td class="num">{formatLapTime(row.best_lap_ms)}</td>
             </tr>
           {/each}
         </tbody>

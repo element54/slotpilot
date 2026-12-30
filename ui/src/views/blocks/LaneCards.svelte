@@ -21,7 +21,7 @@
   import { anyLastName, laneViewName } from '../../lib/views/names';
   import { cardGrid, type CardContent } from '../../lib/views/laneCard';
   import { formatSpeed, lapSpeeds, showsSpeed } from '../../lib/views/speed';
-  import { offMeanText, raceGapText, viewRows } from '../../lib/views/standings';
+  import { offMeanText, raceGapText, rowsOf } from '../../lib/views/standings';
   import { runMetreLapDigits } from '../../lib/metreLaps';
   import LapsCount from '../../LapsCount.svelte';
   import DriverName from '../DriverName.svelte';
@@ -42,9 +42,7 @@
     parts?: Readonly<LaneCardParts>;
   } = $props();
 
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  const rows = $derived(rowsOf(snapshot, lanes));
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const totalLaps = $derived(

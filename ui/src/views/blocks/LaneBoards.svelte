@@ -36,11 +36,11 @@
   import type { ViewProps } from '../../lib/views/props';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
   import {
-    fastestTime,
+    fastestTimeOf,
     offMeanText,
     raceGapText,
     spreadText,
-    viewRows,
+    rowsOf,
     type ViewRow,
   } from '../../lib/views/standings';
   import { lapsWithMetreLap, runMetreLapDigits } from '../../lib/metreLaps';
@@ -60,11 +60,9 @@
     t,
   }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'ghost' | 't'> = $props();
 
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  const rows = $derived(rowsOf(snapshot, lanes));
   const metreDigits = $derived(runMetreLapDigits(snapshot));
-  const fastest = $derived(fastestTime(snapshot.standings, snapshot.qualifying?.plan));
+  const fastest = $derived(fastestTimeOf(snapshot));
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );

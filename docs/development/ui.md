@@ -845,15 +845,16 @@ While the snapshot's `state` is `setup` and no start lights count down, the race
 - **The list of drivers** is the same in both ([The field](drivers-cars-teams.md#the-field), the status's `field`): `FieldAdd.svelte` is the line below it (a pick box that adds at once, the whole club, emptying the list), `EntrantRow.svelte` a row of somebody without a row of their lane (in a race in heats everyone, else those who wait, under **Without a lane**). What a pick does, whom the club adds and the notice of drivers left out are in `ui/src/lib/field.ts`: `pickOnLane` lets somebody of the field change places (`place_entrant`), anyone else come in (`assign_lane`). `leftOutNotice` is a notice of the page and through `blockedBy` the reason at the start button.
 - **Below, over the whole width,** in a race in heats or a qualifying by turns: the heat plan (`HeatPlan.svelte`), whose first heat is marked as next (`nextHeat` in `ui/src/lib/meeting.ts`) and says at each seat who is ready; of a tournament the bracket above it, the plan folded unless it tells who is ready.
 - **Ready:** `ReadyToggle.svelte` is the badge, for race control a button (`set_ready`); `ReadyCount.svelte` the count with the help in the box's head.
-- **Without the right to assign drivers**, or until they are loaded, both boxes on the right get no `roster` and show the same rows as text.
+- **Without the right to assign drivers**, or until they are loaded, both boxes on the right get no `roster` (`ui/src/lib/rosterChoice.svelte.ts` loads it) and show the same rows as text.
+- **During a practice** `LaneSetup.svelte` changes who drives on the page of the run ([Practice in turns](racing.md#practice-in-turns)).
 - **Width:** `RaceSetup.svelte` is a container, as the side menu takes room or not: two columns from 1000 px, else one below the other, the race evening last. The tables of the right column (`.setup-table`) are containers of their own: below 1000 px the start gap goes below the driver, below 860 px the ready and team buttons show only their icon (`.compact-text`, still read out), below 560 px each row stands on several lines.
 
 ### The race page during a run
 
 From the start lights on the race page shows `ui/src/RaceRun.svelte`:
 
-- **Left:** the standings (`RaceStandings.svelte`) and in a race in heats or a qualifying by turns the heat plan ([Race control's page](racing.md#race-controls-page)).
-- **Right:** the form open for a penalty or a correction, the metre laps (`MetreLapPanel.svelte`), between heats where the cars stand (`PositionsPanel.svelte`), the standings over all heats or groups, the penalties and corrections of the run on show (`RaceEntries.svelte`, its data from `raceEntries` in `ui/src/lib/raceEntries.ts`) and the race evening. Who sees none of these has the standings over the whole width.
+- **Left:** the standings (`RaceStandings.svelte`), in a practice who has which lane and who waits ([Practice in turns](racing.md#practice-in-turns)), and in a race in heats or a qualifying by turns the heat plan ([Race control's page](racing.md#race-controls-page)).
+- **Right:** the form open for a penalty or a correction, the metre laps (`MetreLapPanel.svelte`), between heats where the cars stand (`PositionsPanel.svelte`), the standings over all heats or groups or of everyone in a practice, the penalties and corrections of the run on show (`RaceEntries.svelte`, its data from `raceEntries` in `ui/src/lib/raceEntries.ts`) and the race evening. Who sees none of these has the standings over the whole width.
 - **Below, over the whole width,** the bracket of a tournament.
 
 **Penalties and corrections** are given at the driver's row (`give_penalties`, `correct_laps`), whose buttons open `RaceFormPanel.svelte`:

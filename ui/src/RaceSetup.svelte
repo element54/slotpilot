@@ -14,15 +14,13 @@
   import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
   import SetupLength from './SetupLength.svelte';
+  import { untrack } from 'svelte';
   import { failureText, type Api, type Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
-  import { askNamesake } from './lib/confirm';
   import { onControlUnit } from './lib/controller';
   import { openEvening } from './lib/evening';
-  import type { Roster } from './lib/field';
-  import { enterGuest, namesakesOf } from './lib/guests';
+  import { RosterChoice } from './lib/rosterChoice.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import { Latest } from './lib/latest';
   import { limits } from './lib/limits';
   import { can } from './lib/permissions';
   import type { ClientMessage, SessionKind, Snapshot, Status } from './lib/protocol';
@@ -50,67 +48,19 @@
 
   const send = (message: ClientMessage) => connection.send(message);
 
-  /** Drivers and cars to choose from; `null` until they are loaded, and
-   * for who may not choose. */
-  let roster = $state<Roster | null>(null);
-  /** Why the drivers, teams and cars could not be loaded. */
-  let rosterError = $state<string | null>(null);
-  /** An answer to an earlier request may be out of date. */
-  const rosterRequests = new Latest();
   const assigning = $derived(choosing && can(role, 'manage_roster'));
-  /** Changes with every driver, team or car made, changed or deleted,
-   * also in another browser. */
-  const revision = $derived(status?.roster_revision);
-  $effect(() => {
-    void revision;
-    if (!assigning) {
-      rosterRequests.drop();
-      roster = null;
-      rosterError = null;
-      return;
-    }
-    const current = rosterRequests.begin();
-    Promise.all([api.drivers(), api.teams(), api.cars()]).then(
-      ([drivers, teams, cars]) => {
-        if (!current()) return;
-        roster = { drivers, teams, cars };
-        rosterError = null;
-      },
-      (problem: unknown) => {
-        if (!current()) return;
-        // The rows go on telling who drives.
-        roster = null;
-        rosterError = failureText(problem, t, onloginchange);
-      },
-    );
-    return () => rosterRequests.drop();
-  });
-
-  /** Why a guest could not be entered, until the next one is. */
-  let guestError = $state<string | null>(null);
-  /** The names are entered one after the other, so that one typed twice
-   * finds the guest made the first time. */
-  let entering: Promise<unknown> = Promise.resolve();
-
-  function enter(name: string, taken: readonly number[]): Promise<number | null> {
-    const entered = entering.then(async () => {
-      guestError = null;
-      try {
-        const found = await enterGuest(name, api, (drivers) =>
-          askNamesake(t, name.trim(), namesakesOf(name, drivers, taken, t)),
-        );
-        if (found === null) return null;
-        // In the lists at once, not only when they are loaded again.
-        if (roster) roster = { ...roster, drivers: found.drivers };
-        return found.driver.id;
-      } catch (problem) {
-        guestError = failureText(problem, t, onloginchange);
-        return null;
-      }
-    });
-    entering = entered;
-    return entered;
-  }
+  /** Drivers and cars to choose from, and the guests entered. */
+  const choices = new RosterChoice(
+    untrack(() => api),
+    (key, params) => t(key, params),
+    (reason) => failureText(reason, t, onloginchange),
+  );
+  choices.follow(
+    () => assigning,
+    () => status?.roster_revision,
+  );
+  const roster = $derived(choices.roster);
+  const { enter } = choices;
 
   /** Changes when a choice sent may not have been taken. */
   const resync = $derived(`${connection.refusals} ${connection.connected}`);
@@ -210,12 +160,9 @@
     {/if}
 
     <div class="drivers">
-      {#if assigning && rosterError}
-        <!-- The drivers, teams and cars to choose from could not be loaded. -->
-        <p class="error" role="alert">{rosterError}</p>
-      {/if}
-      {#if assigning && guestError}
-        <p class="error" role="alert">{guestError}</p>
+      {#if assigning && choices.error}
+        <!-- They could not be loaded, or a guest not be entered. -->
+        <p class="error" role="alert">{choices.error}</p>
       {/if}
       {#if meeting || qualifying}
         <MeetingSetup {meeting} {field} {roster} {enter} {send} {t} />

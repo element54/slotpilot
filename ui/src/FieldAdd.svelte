@@ -3,7 +3,8 @@
   // every kind of run: a field that adds the driver or team picked (or a
   // guest typed) at once, the whole club, and emptying the list. The forms
   // of a series and of a race day have it below their own lists, `only` with
-  // the drivers or the teams a series takes.
+  // the drivers or the teams a series takes. In a practice under way the list
+  // is not emptied: everyone would leave the lanes.
   import Trash from '@lucide/svelte/icons/trash';
   import Users from '@lucide/svelte/icons/users';
   import IconButton from './IconButton.svelte';
@@ -23,6 +24,7 @@
     roster,
     enter,
     only = null,
+    driving = false,
     send,
     t,
   }: {
@@ -32,6 +34,8 @@
      * (RaceSetup.svelte). */
     enter: (name: string, taken: readonly number[]) => Promise<number | null>;
     only?: SeriesKind | null;
+    /** A practice is under way. */
+    driving?: boolean;
     send: (message: ClientMessage) => void;
     t: Translate;
   } = $props();
@@ -103,7 +107,7 @@
         <Users aria-hidden="true" />{t('field.add_club')}
       </button>
     {/if}
-    {#if field.length > 0}
+    {#if field.length > 0 && !driving}
       <IconButton icon={Trash} label={t('field.clear')} onclick={clear} />
     {/if}
   </div>

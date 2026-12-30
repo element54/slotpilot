@@ -60,7 +60,7 @@ What starts with drivers without a lane:
 | Race in heats | Everyone in the list drives, see [Races in heats](heats.md). |
 | Qualifying | Everyone in the list drives, by turns, see [Qualifying](#qualifying). |
 | Race without heats, mini race | Nothing starts, so that nobody is left out by mistake. A notice names who has no lane. For a race, choose a race profile with heats, or take drivers off the list. |
-| Practice | Those on the lanes drive, the others wait. |
+| Practice | Those on the lanes drive, the others wait for a lane, see [Taking turns in practice](#taking-turns-in-practice). |
 
 ### Changing the length
 
@@ -96,6 +96,32 @@ In practice everyone just drives, without a goal to reach. The race profile's **
 Fuel, tires and rain work in practice as in a race. There are no penalties or lap corrections in practice.
 
 At the end, the best placed driver is announced.
+
+#### Taking turns in practice
+
+With more drivers than lanes, let them take turns in one practice: put a driver on a lane while the others wait, and relieve them whenever you like. While a practice runs or is paused, also after chaos, the **Race** page shows race control the list **Drivers and cars** below the standings, as in setup:
+
+- **Put somebody on a lane**: under **Without a lane**, click the arrow with the number of the lane at their row. If somebody drives there, they make way and wait; free lanes stand out in colour. Or choose them in the lane's **Driver** box.
+- **Swap two lanes**: choose the driver of one lane in the **Driver** box of the other. Both keep their cars.
+- **Take somebody off a lane**: click the arrow down at the lane. They wait, and the lane stays free until you put somebody on it.
+- **Add drivers** below the list, also a guest by their name. They wait until you put them on a lane.
+- **Take somebody off the list** with **Remove** at their row. What they have driven stays in the result.
+- **Change the car** beside the driver, on a lane or while they wait.
+
+What happens at a change:
+
+- The lap under way counts for nobody. The new driver's first lap begins with their first pass at start/finish.
+- The car starts with a full tank and new tires, as at the start of the practice. The same holds after a new car, and for a driver who comes back.
+- Who comes back goes on where they left off: their laps and best lap are kept.
+
+Once a driver has changed, **Overall standings** beside the standings of the lanes show everyone who has driven, with the lane of their best lap; **driving** marks those on a lane now. Places and the fastest lap go by everyone, also on the race views. Views with one list, such as **Timing tower**, show the drivers without a lane too, unless the display shows only some lanes.
+
+The practice has one result with everyone who had a lane. It lists each driver's laps by their stints on the lanes, and records count for the driver, the lane and the car of the lap. The event log says who came onto which lane, e.g. "Mia on lane 2 from now on".
+
+- Once the time limit is reached or the practice is over, drivers cannot be changed any more.
+- A [team](drivers-cars-teams.md) takes turns as one entry. Its own drivers change as in any run (see [Driver changes in a run](drivers-cars-teams.md#driver-changes-in-a-run)).
+- Laps on a lane without a driver count for nobody. The result keeps them for the lane.
+- If the best driver has no lane at the end, no winner is announced; the standings and the result show them.
 
 ### Qualifying
 

@@ -23,7 +23,7 @@
   import { panelColumns } from '../../lib/views/layout';
   import { lapDigits } from '../../lib/views/sport';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
-  import { raceGapText, viewRows } from '../../lib/views/standings';
+  import { raceGapText, rowsOf } from '../../lib/views/standings';
   import DriverName from '../DriverName.svelte';
   import FinishMark from '../FinishMark.svelte';
   import LaneStartMark from '../LaneStartMark.svelte';
@@ -53,9 +53,7 @@
   /** The weather, as the other designs' banner says it. */
   const weather = $derived(weatherBanner(snapshot.weather));
 
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  const rows = $derived(rowsOf(snapshot, lanes));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),

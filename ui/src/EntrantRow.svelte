@@ -59,7 +59,7 @@
   }
 </script>
 
-<tr>
+<tr data-driver={id}>
   <td class="lead">
     {#if lead}{@render lead()}{:else}{place}{/if}
   </td>

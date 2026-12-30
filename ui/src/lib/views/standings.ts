@@ -21,6 +21,7 @@ import { laneLabel } from '../lanes';
 import { entrantName } from '../meeting';
 import { gapLabel } from '../session';
 import { formatLapTime } from '../format';
+import { practiceName, practiceStandings, withEveryone } from './practice';
 
 export interface ViewRow {
   lane: number;
@@ -114,6 +115,15 @@ export function fastestTime(
   return times.length > 0 ? Math.min(...times) : null;
 }
 
+/** The best time to mark as the fastest in the run shown: of everyone who
+ * drove, also of those without a lane now. */
+export function fastestTimeOf(snapshot: RunShown): number | null {
+  return fastestTime(withEveryone(snapshot).standings, snapshot.qualifying?.plan);
+}
+
+type RunShown = Pick<Snapshot, 'standings' | 'track' | 'kind' | 'qualifying'> &
+  Partial<Pick<Snapshot, 'practice'>>;
+
 /** Where a driver who is alone on the track in a qualifying by turns stands
  * among all; `null` in a group, which has its own order. */
 export function placeAlone(plan: QualifyingPlan | null | undefined, lane: number): number | null {
@@ -125,12 +135,25 @@ export function placeAlone(plan: QualifyingPlan | null | undefined, lane: number
 }
 
 /** The fastest lap of the run and what whoever drove it is called. In a
- * qualifying by turns it is that of all groups or drivers so far, and the
- * one to beat may not be on the track. */
+ * qualifying by turns it is that of all groups or drivers so far, in a
+ * practice in turns of everyone, and the one to beat may not be on the
+ * track. */
 export function fastestOfRun(
-  { standings, track, qualifying }: Pick<Snapshot, 'standings' | 'track' | 'qualifying'>,
+  snapshot: Pick<Snapshot, 'standings' | 'track' | 'qualifying'> &
+    Partial<Pick<Snapshot, 'practice'>>,
   t: Translate,
 ): { name: string; lane: number; ms: number } | null {
+  const { standings, track, qualifying } = snapshot;
+  const everyone = practiceStandings(snapshot).filter((entry) => entry.best_lap_ms !== null);
+  if (everyone.length > 0) {
+    // Equal times stay in the order of the standings.
+    const best = everyone.reduce((a, b) => (b.best_lap_ms! < a.best_lap_ms! ? b : a));
+    return {
+      name: practiceName(best, track.lanes, t),
+      lane: best.lane,
+      ms: best.best_lap_ms!,
+    };
+  }
   const plan = qualifying?.plan;
   if (plan) {
     const best = plan.standings.find((standing) => !standing.disqualified);
@@ -140,6 +163,13 @@ export function fastestOfRun(
   }
   const fastest = fastestLap(standings);
   return fastest && { ...fastest, name: laneLabel(track.lanes, fastest.lane, t) };
+}
+
+/** The rows of the chosen lanes (`null`: all) in the run shown, with place
+ * and fastest lap among everyone who drove (`viewRows`). */
+export function rowsOf(snapshot: RunShown, lanes: number[] | null): ViewRow[] {
+  const { standings } = withEveryone(snapshot);
+  return viewRows(standings, lanes, snapshot.kind, snapshot.qualifying?.plan);
 }
 
 /** The rows of the chosen lanes (`null`: all), in the order of the race.

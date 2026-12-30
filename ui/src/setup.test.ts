@@ -130,6 +130,33 @@ describe('the lanes in setup', () => {
     expect(read).not.toMatch(/<input|<button/);
   });
 
+  it('change who drives while a practice is driven', () => {
+    const dora = driverRef(4, 'Dora');
+    const body = render(LaneSetup, {
+      props: {
+        snapshot: snapshot({ state: 'running', kind: 'practice' }),
+        field: [...onLanes, entry(dora, null)],
+        roster,
+        canMark: false,
+        enter,
+        driving: true,
+        resync: '',
+        send,
+        t,
+      },
+    }).body;
+    // Every lane for who waits, the free one first to see.
+    expect(body).toContain('aria-label="Dora: put on Lane 1, Anna then waits"');
+    expect(body).toContain('aria-label="Dora: put on Lane 2, Night Owls then waits"');
+    expect(body).toMatch(/class="to-lane[^"]* primary"[^>]*aria-label="Dora: put on Lane 3"/);
+    expect(body).toContain('aria-label="Anna: take off Lane 1"');
+    // Teams stay as they are, and nobody empties the list by mistake.
+    expect(body).toContain('Bert, Cleo');
+    expect(body).not.toContain(t('setup.add_driver'));
+    expect(body).not.toContain(t('field.clear'));
+    expect(body).toContain(`placeholder="${t('field.add')}"`);
+  });
+
   it('have the line that adds to the list', () => {
     const body = html(snapshot());
     expect(body).toContain(`placeholder="${t('field.add')}"`);

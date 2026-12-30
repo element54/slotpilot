@@ -121,10 +121,10 @@ A `Qualifiers` comes in two kinds:
 **In the UI** groups are shown as heats are. `ui/src/lib/meeting.ts` has one view of both: `heatsOf` gives the plan of a qualifying by turns or of a meeting (`HeatsPlan`; a group's `round` is `group`, a single driver's `driver` with the name), `turnsOf` says which of them run (`heats`, `groups`, `drivers` or `null`). Ask these, not `snapshot.meeting`: with a race profile in heats that is there in a qualifying, too.
 
 - `HeatPlan.svelte` shows the plan where that of a race in heats stands ([Race control's page](#race-controls-page)). In setup it gets `order`: draw again, and two drivers picked one after the other trade places (`swapped`), sent as a whole order.
-- `QualifyingStandings.svelte` shows `plan.standings` beside the group's own standings.
+- `OverallStandings.svelte` shows `plan.standings` beside the group's own standings (`overallRows` in `ui/src/lib/overallStandings.ts`), and everyone's of a [practice in turns](#practice-in-turns).
 - `commandsFor` and `commandLabel` take `turnsOf` for the buttons of a group, a single run or a heat.
 - `HeatScreen.svelte` is the screen between them: the run from `heat_podium` with the standings of all (`qualifyingSoFar`); after a single driver, whose own podium tells nothing, the standings stand large instead.
-- In the race views `fastestTime` and `fastestOfRun` (`ui/src/lib/views/standings.ts`) take the fastest lap over all runs, and a driver alone on the track has the place among all (`placeAlone`); a group keeps its own places.
+- In the race views `fastestTimeOf` and `fastestOfRun` (`ui/src/lib/views/standings.ts`) take the fastest lap over all runs, and a driver alone on the track has the place among all (`placeAlone`); a group keeps its own places.
 
 ### Practice in turns
 
@@ -140,6 +140,13 @@ While a practice is driven, race control changes who drives with the commands of
 - **Log:** `put_on_lane` and `taken_off_lane` in the event log with the driver, and one entry per lane in the log of commands. Once a driver changed, each event on a lane has its stint in `run`.
 - **Snapshot:** `standings` keep one row per lane, with all laps of who drives there now. `practice.standings` has everyone who drove, also without a lane now; it is empty until the first change.
 - **Announcements** are made by lane, so `race_over` names no winner if the best driver has no lane at the end. Personal bests go by the driver over all their stints.
+
+**In the UI** only the race page changes drivers: `RaceRun.svelte` shows setup's `LaneSetup.svelte` with `driving` while `practiceOpen` (`ui/src/lib/views/practice.ts`) and the role may. Then each driver who waits has a button per lane, each driver on a lane one to leave it, and teams on a lane and emptying the list are left out. The button pressed is gone after the change, so the focus moves to the one that undoes it; on the page itself the space bar would pause the practice.
+
+The snapshot's `standings` have lanes only, so the race views ask for everyone:
+
+- `withEveryone` gives a snapshot in which who waits has a lane of their own behind the track's, without a colour. Blocks with one list (`StandingsBlock`, `TowerList`, `BestLapsBlock`) take their lanes from `lanesOfEveryone`, which leaves them out on a display of chosen lanes.
+- Blocks per lane keep their lanes and take place and fastest lap from `rowsOf`, `fastestTimeOf` and `fastestOfRun` (`ui/src/lib/views/standings.ts`), which go by everyone. Ask these, not `viewRows` and `fastestTime` with `snapshot.standings`.
 
 ### Race events
 

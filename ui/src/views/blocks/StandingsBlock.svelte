@@ -2,7 +2,8 @@
   // The block `standings`: the standings as a list, leader first, of the
   // lanes the display shows: the place, the lane's colour, the driver and
   // the columns its settings choose (lib/blocks/standings.ts), with a
-  // heading. The list grows with its field (BlockList.svelte): the text as
+  // heading; of a practice whose drivers take turns everyone who drove. The
+  // list grows with its field (BlockList.svelte): the text as
   // large as lets it fit, and with few drivers larger and the lines higher;
   // a narrow field leaves out the columns that give way first, for larger
   // text, and a tall, narrow one puts the numbers below the name, two rows
@@ -22,7 +23,8 @@
   import { laneViewName } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
   import type { ViewArea } from '../../lib/views/viewApi';
-  import { raceGapText, viewRows } from '../../lib/views/standings';
+  import { lanesOfEveryone, withEveryone } from '../../lib/views/practice';
+  import { raceGapText, rowsOf } from '../../lib/views/standings';
   import { metreLapWidth, runMetreLapDigits } from '../../lib/metreLaps';
   import LapsCount from '../../LapsCount.svelte';
   import DriverName from '../DriverName.svelte';
@@ -44,9 +46,9 @@
     unit: number;
   } = $props();
 
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  /** Also who waits for a lane in a practice whose drivers take turns. */
+  const everyone = $derived(withEveryone(snapshot));
+  const rows = $derived(rowsOf(snapshot, lanesOfEveryone(snapshot, everyone, lanes)));
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   /** The digits the laps need room for; 0 without a metre lap. */
   const metreWidth = $derived(
@@ -88,9 +90,9 @@
     {@const mark = raceMark(row)}
     <div class="list-line" class:out={mark === 'out'} class:two>
       <span class="place mono">{ranked ? row.position : ''}</span>
-      <span class="lane" style:background={snapshot.track.lanes[row.lane]?.color}></span>
+      <span class="lane" style:background={everyone.track.lanes[row.lane]?.color}></span>
       <span class="name">
-        <DriverName name={laneViewName(snapshot, row.lane, t)} lines={1} />
+        <DriverName name={laneViewName(everyone, row.lane, t)} lines={1} />
       </span>
       {#if two}
         <!-- The numbers' row starts below the place and the name. -->

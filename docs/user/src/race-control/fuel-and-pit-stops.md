@@ -10,7 +10,7 @@ On a Carrera Digital Control Unit, its fuel switch decides whether the Control U
 
 Which runs can have what:
 
-- **Races and practice**: fuel, tires and rain. Pit stop limits are for races only.
+- **Races and practice**: fuel, tires and rain. Pit stop limits are for races only. In a practice whose drivers [take turns](practice-qualifying-race.md#taking-turns-in-practice), each driver put on a lane starts with a full tank and new tires.
 - **Mini races**: fuel, but no tires, rain, driving style or pit stop limits (see [Mini races](practice-qualifying-race.md#mini-races)).
 - **Qualifying**: none of them.
 - Pit stops count in every run.

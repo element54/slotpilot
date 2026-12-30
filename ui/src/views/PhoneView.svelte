@@ -23,7 +23,7 @@
   import { fuelWarningKey, fuelWarnings } from '../lib/views/phone';
   import { laneViewName } from '../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { offMeanText, spreadText, viewRows } from '../lib/views/standings';
+  import { offMeanText, spreadText, rowsOf } from '../lib/views/standings';
   import { runMetreLapDigits } from '../lib/metreLaps';
   import LapsCount from '../LapsCount.svelte';
   import DriverName from './DriverName.svelte';
@@ -63,9 +63,7 @@
     block?: boolean;
   } = $props();
 
-  const rows = $derived(
-    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
-  );
+  const rows = $derived(rowsOf(snapshot, lanes));
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const running = runningClock(
     () => snapshot,

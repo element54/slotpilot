@@ -12,6 +12,7 @@
   import { isOn } from '../../lib/blocks/settings';
   import { formatDelta } from '../../lib/views/cockpit';
   import { laneViewName } from '../../lib/views/names';
+  import { lanesOfEveryone, withEveryone } from '../../lib/views/practice';
   import type { ViewProps } from '../../lib/views/props';
   import type { ViewArea } from '../../lib/views/viewApi';
   import DriverName from '../DriverName.svelte';
@@ -32,7 +33,11 @@
     unit: number;
   } = $props();
 
-  const rows = $derived(bestLapRows(snapshot.standings, lanes));
+  /** Also who waits for a lane in a practice whose drivers take turns. */
+  const everyone = $derived(withEveryone(snapshot));
+  const rows = $derived(
+    bestLapRows(everyone.standings, lanesOfEveryone(snapshot, everyone, lanes)),
+  );
   const form = $derived(fittingBestLaps(isOn(options, 'gap'), rows.length, area, unit));
   const gap = $derived(form.gap);
   const two = $derived(form.rows === 2);
@@ -48,9 +53,9 @@
   {#each rows as row (row.lane)}
     <div class="list-line" class:two>
       <span class="place mono">{row.place ?? ''}</span>
-      <span class="lane" style:background={snapshot.track.lanes[row.lane]?.color}></span>
+      <span class="lane" style:background={everyone.track.lanes[row.lane]?.color}></span>
       <span class="name">
-        <DriverName name={laneViewName(snapshot, row.lane, t)} lines={1} />
+        <DriverName name={laneViewName(everyone, row.lane, t)} lines={1} />
       </span>
       {#if two}<span></span><span></span>{/if}
       <span

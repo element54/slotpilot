@@ -53,6 +53,7 @@ const snapshot = (more: object = {}) =>
     corrections: [],
     meeting: null,
     qualifying: { length: { kind: 'laps', laps: 5 }, lane: null, run: [] },
+    practice: { ranking: 'best_lap', time_limit_ms: null, standings: [] },
     start_lights: null,
     fuel: false,
     power_cut: [],
@@ -181,6 +182,44 @@ describe('the race page during a run', () => {
     const body = html(over, null);
     expect(body.replace(/<!--.*?-->|<[^>]*>/g, '')).toContain('123,47');
     expect(body).toContain('aria-label="123 laps and 47 marks"');
+  });
+});
+
+describe('a practice whose drivers take turns', () => {
+  const cleo = driverRef(3, 'Cleo');
+  const practice = (more: object = {}) =>
+    snapshot({
+      kind: 'practice',
+      practice: {
+        ranking: 'best_lap',
+        time_limit_ms: 600_000,
+        standings: [
+          { driver: cleo, lane: 1, on_lane: null, laps: 9, best_lap_ms: 5_100 },
+          { driver: anna, lane: 0, on_lane: 0, laps: 4, best_lap_ms: 5_300 },
+          { driver: bert, lane: 1, on_lane: 1, laps: 0, best_lap_ms: null },
+        ].map((entry) => ({ car: null, team: null, last_lap_ms: null, finished: false, ...entry })),
+      },
+      ...more,
+    });
+  const places = (body: string) =>
+    [...body.matchAll(/class="position[^"]*">(\d+)</g)].map((match) => Number(match[1]));
+
+  it('shows everyone beside the lanes, with who drives now', () => {
+    const body = html(practice(), null);
+    expect(body).toContain(t('meeting.standings'));
+    expect(body.split(`>${t('practice.driving')}<`)).toHaveLength(3);
+    // The lanes with their places among everyone, then everyone.
+    expect(places(body)).toEqual([3, 2, 1, 2, 3]);
+  });
+
+  it('lets race control change who drives until the time is up', () => {
+    const changing = `<th>${t('setup.car')}</th>`;
+    expect(html(practice(), 'race_control')).toContain(changing);
+    expect(html(practice({ state: 'paused' }), 'race_control')).toContain(changing);
+    expect(html(practice({ elapsed_ms: 600_000 }), 'race_control')).not.toContain(changing);
+    expect(html(practice({ state: 'over' }), 'race_control')).not.toContain(changing);
+    expect(html(practice(), null)).not.toContain(changing);
+    expect(html(snapshot(), 'race_control')).not.toContain(changing);
   });
 });
 
