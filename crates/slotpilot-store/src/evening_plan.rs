@@ -494,7 +494,8 @@ impl Database {
     }
 
     /// Puts evening `id` into `series`, open, with all it has: as a new
-    /// round or, with `round`, in place of the evening planned there. One
+    /// round or, with `round`, in place of the evening planned there, whose
+    /// name it takes, or gives its own to a round without one. One
     /// that drove brings its results, which must fit the series. An evening
     /// of another series leaves that one.
     pub fn put_in_series(
@@ -518,6 +519,13 @@ impl Database {
             match round {
                 Some(round) if held.rounds.iter().any(|held| held.id == round.0) => {
                     self.make_evening_of_round(id, round)?;
+                    // A round without a name is called as it, but not by the
+                    // name it has of its template.
+                    self.conn().execute(
+                        "UPDATE series_rounds SET name = ?2 WHERE id = ?1 AND name = ''
+                             AND ?2 NOT IN (SELECT name FROM evening_templates)",
+                        params![round.0, evening.name],
+                    )?;
                 }
                 Some(_) => return Err(SeriesError::UnknownRound.into()),
                 None => {
@@ -1544,6 +1552,37 @@ mod tests {
     }
 
     #[test]
+    fn an_evening_put_in_the_place_of_a_round_has_one_name_with_it() {
+        let club = club();
+        let planned = club
+            .db
+            .plan_evenings(Some(club.series), &[named(""), named("Finale"), named("")])
+            .unwrap();
+        let round = |evening| RoundId(club.evening(evening).day.round.unwrap().round);
+        let rounds: Vec<_> = planned.into_iter().map(round).collect();
+        club.db
+            .create_evening_template(&EveningTemplateInput {
+                name: "Club night".to_owned(),
+                sections: plan(&[SectionKind::Race]),
+            })
+            .unwrap();
+        let own = club
+            .db
+            .plan_evenings(
+                None,
+                &[named("Open night"), named("Second"), named("Club night")],
+            )
+            .unwrap();
+        let mut called = Vec::new();
+        for (evening, round) in own.into_iter().zip(rounds) {
+            let put = club.db.put_in_series(evening, club.series, Some(round));
+            called.push(put.unwrap().name);
+        }
+        // The name of a template says nothing about the day.
+        assert_eq!(called, ["Open night", "Finale", ""]);
+    }
+
+    #[test]
     fn an_evening_whose_series_went_away_assigns_nothing_more() {
         let club = club();
         let id = club
@@ -1625,9 +1664,9 @@ mod tests {
         assert_eq!(named(3), both("Third night"));
         assert_eq!(named(4), ("Fourth night".to_owned(), None));
         assert_eq!(named(5), ("Tonight".to_owned(), None));
-        // An unnamed round of an evening called as its template.
+        // Put into a round without a name, it brings its own.
         db.put_in_series(EveningId(4), SeriesId(1), Some(RoundId(5)))
             .unwrap();
-        assert_eq!(named(4), both(""));
+        assert_eq!(named(4), both("Fourth night"));
     }
 }
