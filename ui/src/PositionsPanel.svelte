@@ -4,9 +4,9 @@
   // control may note and correct it; the heat plan shows it ("Starts at
   // 47"), and it counts for nothing.
   import HelpTip from './HelpTip.svelte';
-  import MarksForm from './MarksForm.svelte';
+  import PositionsForm from './PositionsForm.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import { positionMessages, type PositionField } from './lib/markEntry';
+  import type { PositionField } from './lib/markEntry';
   import type { ClientMessage, Meeting } from './lib/protocol';
 
   let {
@@ -34,15 +34,7 @@
     <HelpTip {t} topic={t('positions.title')} text={t('positions.hint')} />
   </div>
   <p class="hint">{t('metre_lap.positions')}</p>
-  <MarksForm
-    fields={[]}
-    optional={fields}
-    {perLap}
-    confirmLabel={t('positions.save')}
-    onlyChanges
-    onconfirm={(marks) => positionMessages(meeting, fields, marks).forEach(send)}
-    {t}
-  />
+  <PositionsForm {meeting} {fields} {perLap} {send} {t} />
 </section>
 
 <style>

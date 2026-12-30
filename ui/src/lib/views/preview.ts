@@ -15,7 +15,7 @@
 import type { Role } from '../api';
 import type { DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
 import { replaySounds, type ReplayPosition } from '../replay';
-import { asksMetreLaps, keyCommand, showsRaceCommands } from './raceCommands';
+import { asksMetreLaps, keyCommand, notesPositions, showsRaceCommands } from './raceCommands';
 import type { ViewId } from './directory';
 import { canonicalViewAddress, viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
@@ -111,6 +111,11 @@ export function viewShowsCommands(view: CommandedView): boolean {
 /** Whether a view asks race control for the metre laps now. */
 export function viewAsksMetreLaps(view: CommandedView): boolean {
   return offersControl(view, asksMetreLaps);
+}
+
+/** Whether race control may note where the cars stand on a view now. */
+export function viewNotesPositions(view: CommandedView): boolean {
+  return offersControl(view, notesPositions);
 }
 
 /** Whether the view's sound is on at first: `null` asks (a link with

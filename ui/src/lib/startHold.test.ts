@@ -38,4 +38,14 @@ describe('StartHold', () => {
     hold.follow('between_runs');
     expect(hold.held).toBe(false);
   });
+
+  it('holds one when asked to, as after the Enter that noted the positions', () => {
+    const hold = new StartHold();
+    hold.follow('between_runs');
+    hold.hold();
+    hold.follow('between_runs');
+    expect(hold.held).toBe(true);
+    vi.advanceTimersByTime(START_HOLD_MS);
+    expect(hold.held).toBe(false);
+  });
 });

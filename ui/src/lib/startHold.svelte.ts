@@ -1,8 +1,9 @@
 // Holds race control's buttons back for a moment where a start takes the
 // place of something else: once the metre laps are in, as the Enter or tap
 // meant for the last field must not begin the next heat, also when another
-// device was faster and the form is gone already; and once a result was
-// left, as a second tap on that button would start what is set up next.
+// device was faster and the form is gone already; once the positions were
+// noted over a race view, for the same Enter; and once a result was left,
+// as a second tap on that button would start what is set up next.
 
 import type { RaceStatus } from './protocol';
 
@@ -21,7 +22,11 @@ export class StartHold {
     this.#state = state;
     const comes =
       before === 'metre_laps' ? state !== before : before === 'over' && state === 'setup';
-    if (!comes || state === null) return;
+    if (comes && state !== null) this.hold();
+  }
+
+  /** Holds a start back from now on for a moment. */
+  hold(): void {
     this.held = true;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => (this.held = false), START_HOLD_MS);

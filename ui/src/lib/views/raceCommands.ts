@@ -5,10 +5,10 @@
 // race control have none of it.
 
 import type { Role } from '../api';
-import { owesMetreLaps } from '../markEntry';
+import { owesMetreLaps, positionFields } from '../markEntry';
 import { can } from '../permissions';
 import type { DeviceStatus, RaceCommand, Snapshot } from '../protocol';
-import { isHeldBack, offeredCommands } from '../raceControl';
+import { inHeats, isHeldBack, offeredCommands } from '../raceControl';
 import { shortcutFor } from '../shortcuts';
 import { isCountingDown } from '../startLights';
 import { phoneButtons } from './phone';
@@ -57,6 +57,28 @@ export function foldedCommands(
 export function asksMetreLaps(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
   return (
     can(role, 'control_race') && viewEntry(view)?.controls !== 'chaos' && owesMetreLaps(snapshot)
+  );
+}
+
+/** Whether a view offers race control what the race page has beside the
+ * commands while nothing runs: not in a countdown, nor on the chaos button,
+ * which has the commands alone. */
+function offersBeside(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
+  return (
+    can(role, 'control_race') &&
+    viewEntry(view)?.controls !== 'chaos' &&
+    !isCountingDown(snapshot.start_lights ?? null)
+  );
+}
+
+/** Whether race control may note on a view where the cars stand, as the
+ * race page offers it: between the heats, while a driver goes on from
+ * there. */
+export function notesPositions(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
+  return (
+    offersBeside(view, snapshot, role) &&
+    inHeats(snapshot) &&
+    positionFields(snapshot, (key) => key).length > 0
   );
 }
 

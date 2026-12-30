@@ -28,6 +28,7 @@
     folds = null,
     busy = false,
     onmetrelaps,
+    onpositions,
     onleave,
     t,
   }: {
@@ -46,6 +47,8 @@
     busy?: boolean;
     /** Opens the dialog for the metre laps, while they are asked for. */
     onmetrelaps?: () => void;
+    /** Opens the dialog for where the cars stand, while it may be noted. */
+    onpositions?: () => void;
     /** A result is left. */
     onleave?: () => void;
     t: Translate;
@@ -101,6 +104,7 @@
       {locked}
       fold={folds && { ...folds, open, ontoggle: () => (open = !open) }}
       {onmetrelaps}
+      {onpositions}
       {onleave}
       {t}
     />

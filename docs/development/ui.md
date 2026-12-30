@@ -822,6 +822,10 @@ Before a start that not everyone is ready for while the race profile waits for e
 - What was meant for the race as it opened confirms nothing (0.7 s). After the metre laps `StartHold` (`ui/src/lib/startHold.svelte.ts`) holds a start back for 1.5 s, all of race control's buttons and the key **Enter**; so it does once a result was left, whose button stood where Start is now: one Enter too many, or one that comes after another device was faster, starts no heat.
 - While any dialog is open, a view takes no keys, and a swipe over a dialog or race control's buttons switches no view (`swipesFrom`).
 
+**Beside the commands** a race view offers race control what the race page has elsewhere, only when the race page would (`offersBeside` in `ui/src/lib/views/raceCommands.ts`), and neither on the chaos button nor in a countdown:
+
+- **Note positions** (`notesPositions`) between the heats, while `positionFields` names a car: `views/PositionsDialog.svelte` with the form of the race page's panel, `PositionsForm.svelte`. It closes once the positions are sent or the next heat begins. Sending them holds a start back as the metre laps do (`StartHold.hold`), since on the race page the fields stay and take one Enter too many.
+
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 
 ### After the start

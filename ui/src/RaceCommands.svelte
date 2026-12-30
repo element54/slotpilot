@@ -16,6 +16,7 @@
   import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
   import Flag from '@lucide/svelte/icons/flag';
+  import MapPin from '@lucide/svelte/icons/map-pin';
   import Ruler from '@lucide/svelte/icons/ruler';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
@@ -31,6 +32,7 @@
     locked = false,
     fold = null,
     onmetrelaps,
+    onpositions,
     onleave,
     besideFirst,
     children,
@@ -46,6 +48,8 @@
     fold?: { open: boolean; elsewhere: readonly RaceCommand[]; ontoggle: () => void } | null;
     /** With it, a button for the metre laps comes first. */
     onmetrelaps?: () => void;
+    /** With it, a button after the commands for where the cars stand. */
+    onpositions?: () => void;
     /** A result is left. */
     onleave?: () => void;
     /** Stays mounted while the buttons change. */
@@ -161,6 +165,11 @@
   {#each children ? rest.slice(0, -1) : rest as command (command)}
     {@render either(command)}
   {/each}
+  {#if onpositions}
+    <button class="command command-positions" disabled={locked} onclick={onpositions}>
+      <span class="command-label"><MapPin />{t('positions.open')}</span>
+    </button>
+  {/if}
   {#if children}
     <!-- With the last button, so that what follows never wraps alone. -->
     <div class="last">

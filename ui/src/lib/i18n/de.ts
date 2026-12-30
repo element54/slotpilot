@@ -434,6 +434,7 @@ const de = {
   'positions.field': 'Position des Autos (Teilstriche), freiwillig',
   'positions.hint':
     'Jedes Auto fährt im nächsten Lauf seines Fahrers dort weiter, wo es stehen blieb. Trägst du den Teilstrich ein, zeigen ihn der Laufplan und der Bildschirm nach dem Lauf („Start bei 47“), damit das Auto richtig steht. Er zählt nicht. Bleibt ein Feld leer, startet das Auto, wo es steht. Ändern kannst du ihn, bis der nächste Lauf des Fahrers beginnt.',
+  'positions.open': 'Positionen notieren',
   'positions.save': 'Positionen übernehmen',
   'end_metre_laps.title': 'Rennen mit Wertung beenden',
   'end_metre_laps.text':

@@ -428,6 +428,7 @@ const en: Record<keyof typeof de, Message> = {
   'positions.field': 'Position of the car (marks), optional',
   'positions.hint':
     'Each car goes on in its driver’s next heat from where it stopped. If you enter the mark along the track, the heat plan and the screen after the heat show it (“Starts at 47”), so that the car is put in the right place. It counts for nothing. If a field stays empty, the car starts where it stands. You can change it until the driver’s next heat starts.',
+  'positions.open': 'Note positions',
   'positions.save': 'Note positions',
   'end_metre_laps.title': 'End the race with a result',
   'end_metre_laps.text':

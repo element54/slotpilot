@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LayoutDetail } from '../api';
 import { starterLayout } from '../blockLayouts/format';
 import type { Snapshot } from '../protocol';
-import { asksMetreLaps, foldedCommands, keyCommand, showsRaceCommands } from './raceCommands';
+import {
+  asksMetreLaps,
+  foldedCommands,
+  keyCommand,
+  notesPositions,
+  showsRaceCommands,
+} from './raceCommands';
 import { registerPackageEntries, viewEntries, viewEntry } from './directory';
 
 const snapshot = (state: string, red = 0) =>
@@ -115,6 +121,37 @@ describe('asksMetreLaps', () => {
   it('asks on every view but the chaos button', () => {
     const ids = viewEntries().map((entry) => entry.id);
     expect(ids.filter((id) => !asksMetreLaps(id, timeUp(), 'admin'))).toEqual(['slotpilot-chaos']);
+  });
+});
+
+describe('notesPositions', () => {
+  const lanes = [{ driver: { id: 1, name: 'Anna' } }, { driver: null }];
+  const driver = { id: 1, name: 'Anna', short_name: 'Anna' };
+  const between = (metre_lap: string, more: object = {}) =>
+    ({
+      ...snapshot('between_runs'),
+      track: { lanes },
+      meeting: {
+        entrants: [{ driver }],
+        heats: [{ driven: true, seats: [{ lane: 0, driver: 1, metre_lap }] }],
+      },
+      ...more,
+    }) as unknown as Snapshot;
+
+  it('offers it between the heats, while a car goes on from where it stands', () => {
+    expect(notesPositions('slotpilot-tv', between('position'), 'race_control')).toBe(true);
+    expect(notesPositions('slotpilot-phone', between('position'), 'admin')).toBe(true);
+    expect(notesPositions('slotpilot-tv', between('owed'), 'admin')).toBe(false);
+    const running = between('position', { state: 'running' });
+    expect(notesPositions('slotpilot-tv', running, 'admin')).toBe(false);
+    const { start_lights } = snapshot('setup', 2);
+    const countdown = between('position', { start_lights });
+    expect(notesPositions('slotpilot-tv', countdown, 'admin')).toBe(false);
+  });
+
+  it('is neither for a display without a login nor for the chaos button', () => {
+    expect(notesPositions('slotpilot-tv', between('position'), null)).toBe(false);
+    expect(notesPositions('slotpilot-chaos', between('position'), 'admin')).toBe(false);
   });
 });
 

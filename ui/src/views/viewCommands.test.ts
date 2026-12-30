@@ -104,4 +104,13 @@ describe("race control's buttons over a view", () => {
     expect(buttons(bar({ snapshot: timeUp, onmetrelaps: () => {} }))[0]).toBe('metre-laps');
     expect(buttons(bar({ snapshot: timeUp }))).not.toContain('metre-laps');
   });
+
+  it('note the positions between the heats, after the commands', () => {
+    const between = snapshot({ state: 'between_runs' });
+    const body = bar({ snapshot: between, onpositions: () => {} });
+    expect(buttons(body).at(0)).toBe('start');
+    expect(buttons(body).at(-1)).toBe('positions');
+    expect(body).toContain(t('positions.open'));
+    expect(buttons(bar({ snapshot: between }))).not.toContain('positions');
+  });
 });

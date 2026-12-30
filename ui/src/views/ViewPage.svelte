@@ -60,6 +60,7 @@
     viewAsksMetreLaps,
     viewKeyAction,
     viewLink,
+    viewNotesPositions,
     viewRole,
     viewShowsCommands,
     viewShowsSlideshow,
@@ -138,6 +139,7 @@
   import LostWarning from './LostWarning.svelte';
   import MetreLapDialog from './MetreLapDialog.svelte';
   import HeatScreen from './HeatScreen.svelte';
+  import PositionsDialog from './PositionsDialog.svelte';
   import RainOverlay from './RainOverlay.svelte';
   import SlideshowScreen from './SlideshowScreen.svelte';
   import ViewCommands from './ViewCommands.svelte';
@@ -685,6 +687,12 @@
     const waits = openModals.count > 0;
     untrack(() => prompt.follow(heat, waits));
   });
+  /** Whether race control may note where the cars stand, and does. */
+  const positionsOpen = $derived(viewNotesPositions(commanded) && !recovery);
+  let noting = $state(false);
+  $effect(() => {
+    if (!positionsOpen) noting = false;
+  });
   /** The race's own state, whatever a replay shows. */
   const raceState = $derived(connection.snapshot?.state ?? null);
   const hold = new StartHold();
@@ -949,6 +957,7 @@
       folds={foldedCommands(shownId, snapshot, role)}
       busy={menuOpen}
       onmetrelaps={metreLapsDue ? () => prompt.reopen() : undefined}
+      onpositions={positionsOpen ? () => (noting = true) : undefined}
       onleave={() => snapshot && dayEnd.leave(snapshot)}
       {t}
     />
@@ -1096,6 +1105,21 @@
 
 {#if metreLapsDue && prompt.open && snapshot}
   <MetreLapDialog {snapshot} {send} onlater={() => prompt.later()} {t} />
+{/if}
+
+{#if positionsOpen && noting && snapshot?.meeting}
+  <PositionsDialog
+    {snapshot}
+    meeting={snapshot.meeting}
+    send={(message) => {
+      // One Enter more than the fields need starts no heat.
+      hold.hold();
+      noting = false;
+      send(message);
+    }}
+    onclose={() => (noting = false)}
+    {t}
+  />
 {/if}
 
 {#if !withLanes}
