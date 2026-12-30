@@ -268,8 +268,7 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 **Close** or **Esc** closes it. It closes by itself once the drivers cannot be changed any more. Between heats or groups there is no such button.
 
-<!-- screenshot: the Drivers dialog over a race view during a practice, with a driver without a lane -->
-![The Drivers dialog over a race view during a practice: the driver and car of each lane, below them somebody without a lane with a button for each lane, and the state of the practice beside Close.](../images/race-control/race-view-drivers.png)
+![The Drivers dialog over a race view during a practice: the driver and car of each lane, below them two drivers without a lane, each with a button for every lane, and the state of the practice beside Close.](../images/race-control/race-view-drivers.png)
 
 ### Changing the driver of a team
 
@@ -279,8 +278,7 @@ While a practice or race with a [team](drivers-cars-teams.md#teams) of several d
 - With one team on the track, the dialog closes after the change. With several it stays open for the next one, until you click **Close** or press **Esc**.
 - **Space** pauses the race from the dialog.
 
-<!-- screenshot: the dialog for a driver change over a race view during a team race -->
-![The dialog "Driver change: who takes over?" over a race view during a team race: a row for each team with its drivers as large buttons, the one driving marked At the controller.](../images/race-control/race-view-driver-change.png)
+![The dialog "Driver change: who takes over?" over a race view during a team race: a row for each team with its drivers as large buttons, the one driving marked At the controller, and one row highlighted as its change is due.](../images/race-control/race-view-driver-change.png)
 
 ### Drawing again and noting positions
 
@@ -309,7 +307,6 @@ It stays, also after a reload, until race control sets up something else, starts
 
 The chaos button, the bracket and displays with their [winner screen](#the-winner-screen) off do not show it.
 
-<!-- screenshot: the finished race day on a display, with the overview, the table of the series and the next race day -->
 ![The finished race day on a display: the winner, the pole and the fastest lap at the top, below them the overview of the day beside the table of the series, and the next race day.](../images/race-control/race-view-day-finished.png)
 
 ### What stays on the Race page

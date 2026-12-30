@@ -536,7 +536,7 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
     page,
     'getting-started/first-race-setup.png',
     'Race page right after creating the administrator, in setup with the default profiles chosen',
-    { width: raceWidth },
+    { width: raceWidth, height: 830 },
   );
 
   // Drivers, cars, a team, a user for race control.
@@ -575,6 +575,8 @@ async function tour(browser: Browser, base: string, camera: Camera, dataDir: str
   }
   await adminPages(camera, api, page, dataDir);
   await funFact(camera, browser, base, api);
+  // Last, so that no other picture shows its results.
+  await finishedDay(browser, base, camera, api, driverIds);
   await context.close();
 }
 
@@ -887,6 +889,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     await wetAndDry(camera, seeded),
   ];
   await metreLap(camera, seeded);
+  await driverChange(camera, seeded);
   await groupsAndTurns(camera, seeded);
   const evening = await raceEvening(camera, seeded);
   await series(camera, seeded, [...rounds, evening.race], evening.qualifying, evening.profile);
@@ -1020,13 +1023,16 @@ async function newRaceProfile(api: APIRequestContext, changes: Record<string, un
   return (await call<{ id: string }>(api, 'POST', '/api/races', profile)).id;
 }
 
-/** The id of the four-lane "Club track". */
-async function clubTrack(api: APIRequestContext): Promise<string> {
+/** The id of the track profile `name`. */
+async function trackNamed(api: APIRequestContext, name: string): Promise<string> {
   const tracks = await call<{ id: string; profile: { name: string } }[]>(api, 'GET', '/api/tracks');
-  const club = tracks.find((track) => track.profile.name === fourLanes.name);
-  if (club === undefined) fail(`The track profile "${fourLanes.name}" is missing.`);
-  return club.id;
+  const found = tracks.find((track) => track.profile.name === name);
+  if (found === undefined) fail(`The track profile "${name}" is missing.`);
+  return found.id;
 }
+
+/** The id of the four-lane "Club track". */
+const clubTrack = (api: APIRequestContext) => trackNamed(api, fourLanes.name);
 
 /** The newest saved result of `kind` (`race`, `qualifying`, `meeting` for
  * the overall result of a race in heats …). */
@@ -1521,6 +1527,85 @@ async function metreLap(camera: Camera, seeded: Seeded) {
   await watch.until('setup', (s) => s.state === 'setup');
 }
 
+/** A race of three teams of two whose drivers change at the pit stop: one
+ * change due, as its car has not stopped yet, the others, made by hand a
+ * while ago, still counting down; the dialog for it over a race view. The
+ * race is discarded and the two teams made for it are deleted, so no later
+ * picture shows them. */
+async function driverChange(camera: Camera, seeded: Seeded) {
+  const { api, page, watch, driverIds, carIds, team } = seeded;
+  const race = await newRaceProfile(api, {
+    name: 'Team race',
+    mode: { kind: 'laps', laps: 30 },
+    driver_changes: { plan: { every_s: 20, warn_s: 15 }, procedure: { kind: 'pit' } },
+  });
+  const made: number[] = [];
+  for (const [name, short, members] of [
+    ['Early Birds', 'EAR', [0, 1]],
+    ['Pit Foxes', 'FOX', [2, 3]],
+  ] as const) {
+    const { id } = await call<{ id: number }>(api, 'POST', '/api/teams', {
+      name,
+      short_name: short,
+      members: members.map((i) => driverIds[i]),
+    });
+    made.push(id);
+  }
+  // Three lanes, one for each team (`podium`).
+  await command(api, { type: 'select_track', id: await trackNamed(api, 'Short track') });
+  await command(api, { type: 'select_kind', kind: 'race' });
+  await command(api, { type: 'select_race', id: race });
+  await command(api, { type: 'set_entrants', entrants: [] });
+  for (const [lane, crew] of [
+    { team: made[0], drivers: [0, 1] },
+    { team, drivers: [4, 5] },
+    { team: made[1], drivers: [2, 3] },
+  ].entries()) {
+    await command(api, {
+      type: 'assign_lane',
+      lane,
+      driver: driverIds[crew.drivers[0]],
+      car: carIds[lane],
+      team: crew.team,
+      co_drivers: [driverIds[crew.drivers[1]]],
+    });
+  }
+  const view = await page.context().newPage();
+  await view.setViewportSize(designSize);
+  await open(view, viewPath('tv'));
+  await command(api, { type: 'start' });
+  let taken = false;
+  await driveSeated(api, watch, driverIds, 30, {
+    halt: () => taken,
+    onLap: async (lane, laps) => {
+      if (lane === 0 && laps === 3) {
+        await command(api, { type: 'change_driver', lane, driver: driverIds[1] });
+      }
+      if (lane === 2 && laps === 4) {
+        await command(api, { type: 'change_driver', lane, driver: driverIds[3] });
+      }
+      if (lane !== 1 || laps !== 7) return;
+      await view.getByRole('button', { name: 'Driver change due' }).click();
+      await view.locator('.driver-change-dialog .lane.due').waitFor();
+      await camera.shot(
+        view,
+        'race-control/race-view-driver-change.png',
+        'the dialog for a driver change over a race view during a team race',
+        designSize,
+      );
+      taken = true;
+    },
+  });
+  await view.close();
+  await command(api, { type: 'discard' });
+  await watch.until('setup', (s) => s.state === 'setup');
+  await command(api, { type: 'set_entrants', entrants: [] });
+  for (const id of made) {
+    const deleted = await api.delete(`/api/teams/${id}`);
+    if (!deleted.ok()) fail(`DELETE /api/teams/${id}: ${deleted.status()}`);
+  }
+}
+
 /** A car for each driver: those of the first four, then the others. */
 async function carsForAll(api: APIRequestContext, carIds: number[]): Promise<number[]> {
   const cars = await call<{ id: number }[]>(api, 'GET', '/api/cars');
@@ -1528,7 +1613,8 @@ async function carsForAll(api: APIRequestContext, carIds: number[]): Promise<num
 }
 
 /** Six drivers on four lanes: a qualifying in groups, in setup and between
- * its groups, and a practice in which they take turns. Both are discarded,
+ * its groups, and a practice in which they take turns, on the race page and
+ * in the dialog of a race view. Both are discarded,
  * so no later picture shows them. */
 async function groupsAndTurns(camera: Camera, seeded: Seeded) {
   const { api, page, watch, driverIds, carIds } = seeded;
@@ -1558,8 +1644,8 @@ async function groupsAndTurns(camera: Camera, seeded: Seeded) {
   await camera.shot(
     page,
     'race-control/qualifying-groups-between.png',
-    'Race page between two groups of a qualifying, with Next group and the overall standings',
-    { width: raceWidth, height: 900 },
+    'Race page between two groups of a qualifying, with Start group 2 and the overall standings',
+    { width: raceWidth, height: 980 },
   );
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
@@ -1579,6 +1665,20 @@ async function groupsAndTurns(camera: Camera, seeded: Seeded) {
     'Race page during a practice with more drivers than lanes, with those waiting and the overall standings',
     { width: raceWidth, height: 1220 },
   );
+  const view = await page.context().newPage();
+  await view.setViewportSize(designSize);
+  await open(view, viewPath('tv'));
+  await driveSeated(api, watch, driverIds, 7);
+  await view.getByRole('button', { name: 'Controls' }).click();
+  await view.getByRole('button', { name: /^Drivers · 2 waiting/ }).click();
+  await view.getByRole('dialog', { name: 'Drivers' }).waitFor();
+  await camera.shot(
+    view,
+    'race-control/race-view-drivers.png',
+    'the Drivers dialog over a race view during a practice, with a driver without a lane',
+    designSize,
+  );
+  await view.close();
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
 }
@@ -1648,6 +1748,10 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
       'table.overview tbody tr:last-child td:nth-child(5)',
     ],
   });
+  // Something else set up for a moment, so that the race views opened later
+  // show themselves and the slide show, not the day just closed.
+  await command(api, { type: 'select_race', id: 'laps-10' });
+  await command(api, { type: 'select_race', id: race });
   return { race: result, qualifying, profile: race };
 }
 
@@ -1747,6 +1851,66 @@ async function series(
     { height: 1200 },
   );
   await newSeries(camera, page, driverIds.length, track);
+}
+
+/** The next race day of the series driven with four of its drivers, as a
+ * display without a login shows it once it is closed: who won, the overview,
+ * the table of the series and the race day after it. */
+async function finishedDay(
+  browser: Browser,
+  base: string,
+  camera: Camera,
+  api: APIRequestContext,
+  driverIds: number[],
+) {
+  const days = await call<{ id: number; status: string; title: string }[]>(
+    api,
+    'GET',
+    '/api/evenings',
+  );
+  const day = days.find(
+    ({ status, title }) => status === 'planned' && title.includes('Winter classic'),
+  );
+  if (day === undefined) fail('The race day "Winter classic" is missing.');
+  const cars = await call<{ id: number }[]>(api, 'GET', '/api/cars');
+  const watch = new RaceWatch(base);
+  try {
+    await call(api, 'POST', `/api/evenings/${day.id}/begin`, {
+      entrants: [0, 1, 2, 4].map((i) => ({ driver: driverIds[i], car: cars[i].id })),
+    });
+    await watch.until('the practice to be set up', (s) => s.state === 'setup');
+    const display = await openDisplay(browser, base, `${viewPath('tv')}?mode=light`, designSize, {
+      still: true,
+      colorScheme: 'light',
+    });
+    await sleep(500);
+    await command(api, { type: 'start' });
+    await driveSeated(api, watch, driverIds, 3);
+    await command(api, { type: 'end' });
+    await backToSetup(api, watch);
+    await sleep(500);
+    await command(api, { type: 'start' });
+    await driveSeated(api, watch, driverIds, 3);
+    await backToSetup(api, watch);
+    await sleep(500);
+    await command(api, { type: 'start' });
+    // Mia, the fastest, stands for a while, so that another driver wins.
+    await driveSeated(api, watch, driverIds, 6, {
+      stop: (lane, pass) => (lane === 0 && pass === 3 ? 2000 : 0),
+    });
+    await backToSetup(api, watch);
+    await display.page.getByText('Next race day:').waitFor();
+    await sleep(500);
+    await camera.shot(
+      display.page,
+      'race-control/race-view-day-finished.png',
+      'the finished race day on a display, with the overview, the table of the series and the next race day',
+      designSize,
+    );
+    await display.context.close();
+  } finally {
+    watch.close();
+  }
 }
 
 /** The form of a new series, filled in and not saved; its plan is the
