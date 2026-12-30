@@ -43,6 +43,20 @@ describe('the matching', () => {
     expect(body).not.toContain(t('roster.cars'));
   });
 
+  it('does not hide a new one somebody here comes close to', () => {
+    const near = { ...unknown('b', null), name: 'Here 22' };
+    const body = shown(MatchStep, workWith(packageContent({ drivers: [near] })));
+    expect(body).toContain(t('series_package.match.alike', { names: 'Here 2 (H2)' }));
+    expect(body).not.toContain('<details');
+  });
+
+  it('names who an open one may be, as after a match taken back', () => {
+    const candidates = [{ id: 2, known: false, name: 'Here 2', traits: {} }];
+    const item = { ...unknown('b', null), open: true, candidates };
+    const body = shown(MatchStep, workWith(packageContent({ drivers: [item] })));
+    expect(body).toContain(t('series_package.match.alike', { names: 'Here 2 (H2)' }));
+  });
+
   it('says in both rows that two are the same one, and opens the fold', () => {
     const work = workWith(content);
     work.choices = withMatch(work.choices, 'drivers', 'c', 1);

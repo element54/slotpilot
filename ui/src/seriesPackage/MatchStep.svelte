@@ -1,19 +1,21 @@
 <script lang="ts">
   // The second step: who of the package is who here. Those nobody can tell
-  // stand first; whoever was found by name, and who is new, is one line
-  // that opens.
+  // stand first, then those that are new unless somebody here with nearly
+  // that name is the same; whoever was found by name, and who is new for
+  // sure, is one line that opens.
   import { type MatchKind, type SeriesPackageUnknown } from '../lib/api';
   import type { ComboOption } from '../lib/combo';
   import type { Language, Translate } from '../lib/i18n';
   import {
     clashes,
     matchGroups,
+    lookalikes,
     matchKinds,
     targetOf,
     type MatchGroups,
   } from '../lib/seriesPackage';
   import type { PackageImport } from '../lib/seriesPackageImport.svelte';
-  import { hereEntries } from '../lib/seriesPackageTexts';
+  import { hereEntries, type HereEntry } from '../lib/seriesPackageTexts';
   import MatchRow from './MatchRow.svelte';
 
   let { t, language, work }: { t: Translate; language: Language; work: PackageImport } = $props();
@@ -28,12 +30,15 @@
     matchKinds
       .map((kind) => {
         const items = work.content?.[kind] ?? [];
+        const here = hereEntries(t, language, work.here, kind);
+        const like = new Map(items.map((item) => [item.uuid, lookalikes(item, here)]));
         return {
           kind,
           items,
-          groups: matchGroups(items),
+          like,
+          groups: matchGroups(items, (item) => like.get(item.uuid) ?? []),
           twice: clashes(work.choices, kind, items),
-          here: hereEntries(t, language, work.here, kind),
+          here,
         };
       })
       .filter(({ items }) => items.length > 0),
@@ -49,14 +54,11 @@
     items.some((item) => twice.has(item.uuid));
 
   /** Everybody here to choose from, those it may be first. */
-  function entriesFor(
-    item: SeriesPackageUnknown,
-    here: ReturnType<typeof hereEntries>,
-  ): ComboOption[] {
-    const likely = new Set(item.candidates.map((candidate) => candidate.id));
+  function entriesFor(like: readonly HereEntry[], here: readonly HereEntry[]): ComboOption[] {
+    const likely = new Set(like.map((each) => each.id));
     const option =
       (group: string) =>
-      ({ id, name, detail }: (typeof here)[number]) => ({
+      ({ id, name, detail }: HereEntry) => ({
         value: String(id),
         text: name,
         detail,
@@ -71,7 +73,7 @@
 </script>
 
 <p class="hint">{t('series_package.match.hint')}</p>
-{#each kinds as { kind, groups, twice, here } (kind)}
+{#each kinds as { kind, groups, twice, like, here } (kind)}
   {#snippet rows(items: readonly SeriesPackageUnknown[])}
     <ul class="rows">
       {#each items as item (item.uuid)}
@@ -84,7 +86,8 @@
           upload={work.upload?.id ?? ''}
           {target}
           chosen={here.find((each) => each.id === target) ?? null}
-          entries={entriesFor(item, here)}
+          entries={entriesFor(like.get(item.uuid) ?? [], here)}
+          alike={item.suggested !== null ? [] : (like.get(item.uuid) ?? [])}
           also={twice.get(item.uuid) ?? []}
           onmatch={(to) => work.match(kind, item.uuid, to)}
         />
@@ -93,7 +96,9 @@
   {/snippet}
   <section>
     <h3>{t(headings[kind])}</h3>
-    {#if groups.open.length > 0}{@render rows(groups.open)}{/if}
+    {#if groups.open.length + groups.alike.length > 0}
+      {@render rows([...groups.open, ...groups.alike])}
+    {/if}
     {#each ['found', 'fresh'] as const as group (group)}
       {#if groups[group].length > 0}
         <details class="fold" open={needsLook(groups[group], twice) || undefined}>

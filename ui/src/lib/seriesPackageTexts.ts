@@ -43,6 +43,8 @@ export interface HereEntry {
   name: string;
   photo: string | null;
   short_name: string;
+  /** Of a driver, if known. */
+  birth_date?: string | null;
   detail: string;
 }
 
@@ -85,6 +87,7 @@ export function hereEntries(
     name,
     photo,
     short_name,
+    birth_date,
     detail: traitsText(t, language, { short_name, birth_date: birth_date ?? undefined }),
   }));
 }

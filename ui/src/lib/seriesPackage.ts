@@ -99,15 +99,77 @@ export interface MatchGroups {
   open: SeriesPackageUnknown[];
   /** Somebody here has the same name. */
   found: SeriesPackageUnknown[];
-  /** Nobody here has. */
+  /** Nobody here has, but somebody comes close. */
+  alike: SeriesPackageUnknown[];
+  /** Nobody here comes close. */
   fresh: SeriesPackageUnknown[];
 }
 
-export const matchGroups = (items: readonly SeriesPackageUnknown[]): MatchGroups => ({
-  open: items.filter((item) => item.open),
-  found: items.filter((item) => !item.open && item.suggested !== null),
-  fresh: items.filter((item) => !item.open && item.suggested === null),
-});
+/** By their names, as a list of people is read. */
+const byName = <T extends { name: string }>(items: readonly T[]): T[] =>
+  [...items].sort((a, b) => a.name.localeCompare(b.name));
+
+/** `like` gives who here comes close to one (`lookalikes`). */
+export function matchGroups(
+  items: readonly SeriesPackageUnknown[],
+  like: (item: SeriesPackageUnknown) => readonly unknown[],
+): MatchGroups {
+  const sorted = byName(items);
+  const fresh = sorted.filter((item) => !item.open && item.suggested === null);
+  return {
+    open: sorted.filter((item) => item.open),
+    found: sorted.filter((item) => !item.open && item.suggested !== null),
+    alike: fresh.filter((item) => like(item).length > 0),
+    fresh: fresh.filter((item) => like(item).length === 0),
+  };
+}
+
+/** A name to compare: without case, accents and the order of its words. */
+const plain = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .sort()
+    .join(' ');
+
+/** How many letters to change, add or take away until `a` is `b`. */
+function editsBetween(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const same = a[i - 1] === b[j - 1] ? 0 : 1;
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + same);
+    }
+    row = next;
+  }
+  return row[b.length];
+}
+
+/** Whether two names may be one spelled in two ways. Short ones differ by
+ * less, as "GT 1" and "GT 2" do. */
+function closeNames(a: string, b: string): boolean {
+  const [one, other] = [plain(a), plain(b)];
+  const length = Math.min(one.length, other.length);
+  return editsBetween(one, other) <= (length < 6 ? 0 : length < 10 ? 1 : 2);
+}
+
+/** Who of `here` may be `item` of the package under another name: named by
+ * the service, spelled nearly alike or born on the same day. The service
+ * suggests only the same name, so these are for whoever looks. */
+export const lookalikes = <T extends { id: number; name: string; birth_date?: string | null }>(
+  item: SeriesPackageUnknown,
+  here: readonly T[],
+): T[] =>
+  here.filter(
+    (each) =>
+      item.candidates.some((candidate) => candidate.id === each.id) ||
+      (item.traits.birth_date != null && item.traits.birth_date === each.birth_date) ||
+      closeNames(item.name, each.name),
+  );
 
 /** Those of `items` that are the same one here as another: by UUID, the
  * names of the others. */
@@ -240,7 +302,12 @@ const allOf = (preview: SeriesPackagePreview): Told[] =>
 
 /** What was changed on both sides. */
 export const conflictsOf = (preview: SeriesPackagePreview): Told[] =>
-  allOf(preview).filter(({ item }) => item.status === 'conflict');
+  itemKinds.flatMap((kind) =>
+    inOrder(
+      kind,
+      itemsOf(preview, kind).filter(({ status }) => status === 'conflict'),
+    ).map((item) => ({ kind, item })),
+  );
 
 /** What was deleted here and is in the package. */
 export const deletedOf = (preview: SeriesPackagePreview): Told[] =>
@@ -261,6 +328,10 @@ export interface RestGroup {
   unchanged: number;
 }
 
+/** Race days and results stay in the order they are driven in. */
+const inOrder = (kind: ItemKind, items: SeriesPackageItem[]) =>
+  kind === 'days' || kind === 'results' ? items : byName(items);
+
 export function restOf(preview: SeriesPackagePreview): RestGroup[] {
   return (
     itemKinds
@@ -271,7 +342,10 @@ export function restOf(preview: SeriesPackagePreview): RestGroup[] {
         const count = (fits: (item: SeriesPackageItem) => boolean) => all.filter(fits).length;
         return {
           kind,
-          items: all.filter(({ status }) => status !== 'unchanged'),
+          items: inOrder(
+            kind,
+            all.filter(({ status }) => status !== 'unchanged'),
+          ),
           fresh: count(({ status, taken }) => status === 'new' && taken),
           updated: count(({ status }) => status === 'updated'),
           leftOut: count(({ status, taken }) => status === 'new' && !taken),

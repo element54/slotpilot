@@ -17,6 +17,7 @@
     target,
     chosen,
     entries,
+    alike,
     also,
     onmatch,
   }: {
@@ -32,6 +33,8 @@
     /** The one here `target` names. */
     chosen: HereEntry | null;
     entries: ComboOption[];
+    /** Who here comes close to a new or open one. */
+    alike: readonly HereEntry[];
     /** The names of others that are the same one here. */
     also: readonly string[];
     onmatch: (target: number | null) => void;
@@ -76,6 +79,15 @@
         onchange={(to) => onmatch(to === 'new' ? null : Number(to))}
       />
       {#if chosen?.detail}<span class="below-name">{chosen.detail}</span>{/if}
+      {#if target == null && alike.length > 0}
+        <span class="below-name">
+          {t('series_package.match.alike', {
+            names: alike
+              .map(({ name, detail }) => (detail ? `${name} (${detail})` : name))
+              .join(', '),
+          })}
+        </span>
+      {/if}
       {#if also.length > 0}
         <span class="also" role="alert">
           {t('series_package.match.also', { names: also.join(', ') })}

@@ -5,6 +5,7 @@ import {
   conflictsOf,
   deletedOf,
   fittingChoices,
+  lookalikes,
   matchGroups,
   matchProblem,
   mayLeaveOut,
@@ -53,7 +54,23 @@ describe('who of the package is who here', () => {
   });
 
   it('keeps everybody in their group whatever is chosen', () => {
-    expect(matchGroups(content.drivers)).toEqual({ open: [c], found: [a], fresh: [b] });
+    const groups = { open: [c], found: [a], alike: [], fresh: [b] };
+    expect(matchGroups([c, b, a], () => [])).toEqual(groups);
+    expect(matchGroups(content.drivers, () => [1])).toEqual({ ...groups, alike: [b], fresh: [] });
+  });
+
+  it('may be somebody spelled in another way, or born on the same day', () => {
+    const here = (name: string, birth_date: string | null = null) => ({ id: 1, name, birth_date });
+    const close = (name: string, one: ReturnType<typeof here>, birth_date?: string) =>
+      lookalikes({ ...b, name, traits: { birth_date } }, [one]).length > 0;
+    expect(close('Elena Ricci', here('Elena Rizzi'))).toBe(true);
+    expect(close('Jörg Müller', here('Mueller, Jorg'))).toBe(true);
+    expect(close('Jonas Brandt', here('Jonas Brandt', '1966-02-01'), '1990-07-02')).toBe(true);
+    expect(close('Lena Ricci', here('Helena Rizzi-Maier', '1979-11-23'), '1979-11-23')).toBe(true);
+    expect(close('Elena Ricci', here('Greta Holm'))).toBe(false);
+    expect(close('GT 1', here('GT 2'))).toBe(false);
+    // Nobody is like another only because neither has a birth date.
+    expect(close('Tom', here('Mia'))).toBe(false);
   });
 
   it('is nobody twice, but any number may be new', () => {
