@@ -3,8 +3,10 @@
   // is set up: who won, the pole and the fastest lap, the drivers with what
   // they got in each section, the table of its series and the race day that
   // comes next. Read without a login; a long table shows its top alone, as
-  // nobody may be there to scroll. In the look of the winner screen
-  // (`ResultFrame.svelte`); what fits is in `lib/views/closedDay.ts`.
+  // nobody may be there to scroll. With race control's buttons it says above
+  // them what the start begins and who drives (`NextLine.svelte`). In the
+  // look of the winner screen (`ResultFrame.svelte`); what fits is in
+  // `lib/views/closedDay.ts`.
   import type { Snippet } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import type { Api, Evening, EveningDetail, SeriesDetail } from '../lib/api';
@@ -13,18 +15,21 @@
   import { formatDate, formatSeconds } from '../lib/format';
   import type { Translate } from '../lib/i18n';
   import { poll } from '../lib/poll';
-  import type { Snapshot } from '../lib/protocol';
+  import type { FieldEntry, Snapshot } from '../lib/protocol';
   import { dayTitle, eveningCaption, eveningName, offProblems } from '../lib/raceDay';
   import { roundLabel } from '../lib/series';
   import { localDay } from '../lib/statistics';
   import { dayAfter, shownParts, topRows } from '../lib/views/closedDay';
   import { oneLine } from '../lib/views/names';
   import DriverName from './DriverName.svelte';
+  import NextLine from './NextLine.svelte';
   import ResultFrame from './ResultFrame.svelte';
 
   interface Props {
     api: Pick<Api, 'evening' | 'evenings' | 'series'>;
     snapshot: Snapshot;
+    /** The list of drivers, with and without a lane. */
+    field?: readonly FieldEntry[];
     language: string;
     /** Whether race control sees it, and with it why the results do not
      * count as planned. */
@@ -42,6 +47,7 @@
   let {
     api,
     snapshot,
+    field = [],
     language,
     staff = false,
     vintage = false,
@@ -156,6 +162,11 @@
   );
 </script>
 
+{#snippet start()}
+  <NextLine {snapshot} {field} closed {t} />
+  {@render footer?.()}
+{/snippet}
+
 <ResultFrame
   heading={eveningName(evening, t)}
   session={caption}
@@ -164,7 +175,7 @@
   {trackLogo}
   {showLogo}
   trackName={snapshot.track.name}
-  {footer}
+  footer={footer && start}
 >
   {#each problems as problem (problem)}
     <p class="problem" role="status">{problem}</p>

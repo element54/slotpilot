@@ -1067,6 +1067,7 @@
   <ClosedDayScreen
     {api}
     {snapshot}
+    field={connection.status?.field ?? []}
     {language}
     staff={commands}
     vintage={entry.resultLook === 'vintage'}

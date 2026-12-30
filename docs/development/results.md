@@ -832,5 +832,6 @@ The result page names the evening that counts the result above its buttons and l
   - It survives a reload of the display, not a restart of the service. The slide show stays away as long as it shows; its wait begins once it is gone. A display without the screen has the slide show as after any run.
   - It reads `/api/evenings`, `/api/evenings/{id}` and `/api/series/{id}`, all without a login, whenever the snapshot's `evening` changes and every 30 s. The problems (`offProblems`) show only with race control's buttons.
   - Nobody may be there to scroll: `topRows` keeps the top of a long table and says how many more, `shownParts` the sections with room for a column.
+  - With race control's buttons it says above them, small, what **Start** begins and who drives (`startText`, `NextLine.svelte` with `closed`, as below the slide show): mostly the last race once more.
 - **The winner screen** has the day's name as its heading and names the next section.
 - `openEvening` tells the evening open from the one just closed, which only the screen of the closed day and the block `evening` show.

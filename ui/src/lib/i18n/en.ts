@@ -3408,6 +3408,7 @@ const en: Record<keyof typeof de, Message> = {
     'The sections are driven in this order, each under its race profile. A race starts in the order of the qualifying before it.',
   'evening.section_title': '{number}. {kind} · {profile}',
   'evening.next': 'Next up: {section}',
+  'evening.start_begins': 'The start begins: {section}',
   'evening.section_beside': '{kind} · {profile}',
   'evening.section_short': '{number}. {kind}',
   'evening.next_day': 'Next race day: {name} · {date}',

@@ -59,6 +59,22 @@ export function nextSectionText(evening: EveningPlan, t: Translate): string {
   return t('evening.next', { section: sectionTitle(next, evening.current, t) });
 }
 
+/** The kind of run set up and its race profile; a mini race has none. */
+function setUpTitle(
+  { kind, race_profile: profile }: Pick<Snapshot, 'kind' | 'race_profile'>,
+  t: Translate,
+): string {
+  return kind === 'mini'
+    ? t('kind.mini')
+    : t('evening.section_beside', { kind: t(`kind.${kind}`), profile: profile.name });
+}
+
+/** What the start begins where the race day is closed already: beside the
+ * race day next it does not read as a part of a plan. */
+export function startText(snapshot: Pick<Snapshot, 'kind' | 'race_profile'>, t: Translate): string {
+  return t('evening.start_begins', { section: setUpTitle(snapshot, t) });
+}
+
 /** What the start begins in setup, for the race views (`next`), and that it
  * is not the section next in the plan of the race day open (`beside`,
  * `null` where it is, or without a day): race control may have chosen
@@ -73,10 +89,7 @@ export function setUpText(
   if (evening && planned?.kind === kind && planned.race_profile === profile.id) {
     return { next: nextSectionText(evening, t), beside: null };
   }
-  const section =
-    kind === 'mini'
-      ? t('kind.mini')
-      : t('evening.section_beside', { kind: t(`kind.${kind}`), profile: profile.name });
+  const section = setUpTitle(snapshot, t);
   const beside = (current: number) =>
     t('evening.beside_plan', { section: sectionTitle(evening!.sections[current], current, t) });
   return {

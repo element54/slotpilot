@@ -16,6 +16,7 @@ import {
   planOf,
   sectionTitle,
   setUpText,
+  startText,
   templateProblem,
   stepText,
 } from './evening';
@@ -171,6 +172,11 @@ describe('the plan of an evening', () => {
       next: 'Next up: Mini race',
       beside: planned,
     });
+  });
+
+  it('names it as what the start begins where the day is closed', () => {
+    expect(startText(inSetup('race', 'race', null), t)).toBe('The start begins: Race · The race');
+    expect(startText(inSetup('mini', 'race', null), t)).toBe('The start begins: Mini race');
   });
 
   it('names what is set up with every section driven, or without a race day', () => {
