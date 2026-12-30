@@ -142,7 +142,7 @@ While a practice is driven, race control changes who drives with the commands of
 - **Snapshot:** `standings` keep one row per lane, with all laps of who drives there now. `practice.standings` has everyone who drove, also without a lane now; it is empty until the first change.
 - **Announcements** are made by lane. If the best driver has no lane at the end, that is announced as `meeting_over` with the driver instead of `race_over`, as in a qualifying by turns. Personal bests go by the driver over all their stints.
 
-**In the UI** only the race page changes drivers: `RaceRun.svelte` shows setup's `LaneSetup.svelte` with `driving` while `practiceOpen` (`ui/src/lib/views/practice.ts`) and the role may. Then each driver who waits has a button per lane, each driver on a lane one to leave it, and teams on a lane and emptying the list are left out. The button pressed is gone after the change, so the focus moves to the one that undoes it; on the page itself the space bar would pause the practice.
+**In the UI** the race page and a dialog over the race views ([ui.md](ui.md#race-controls-command-buttons)) change drivers: both show setup's `LaneSetup.svelte` with `driving` (`RaceDrivers.svelte`) while `practiceOpen` (`ui/src/lib/views/practice.ts`) and the role may. Then each driver who waits has a button per lane, each driver on a lane one to leave it, and teams on a lane and emptying the list are left out. The button pressed is gone after the change, so the focus moves to the one that undoes it; on the page itself the space bar would pause the practice.
 
 The snapshot's `standings` have lanes only, so the race views ask for everyone:
 

@@ -9,6 +9,7 @@ import {
   speaks,
   soundAtStart,
   viewAsksMetreLaps,
+  viewChangesDrivers,
   viewKeyAction,
   viewLink,
   viewRole,
@@ -135,6 +136,29 @@ describe('a race view as a preview, with race control logged in', () => {
       { asking: true },
     ]) {
       expect(viewAsksMetreLaps({ ...shown, ...more }), JSON.stringify(more)).toBe(false);
+    }
+  });
+
+  it('changes no drivers, nor does a replay or a view that still asks something', () => {
+    const shown = {
+      preview: false,
+      design: 'slotpilot-tv',
+      snapshot: snapshot('setup'),
+      role: 'race_control' as const,
+      replay: false,
+      choosing: false,
+      asking: false,
+    };
+    expect(viewChangesDrivers(shown)).toBe(true);
+    for (const more of [
+      { preview: true },
+      { replay: true },
+      { role: null },
+      { choosing: true },
+      { asking: true },
+      { snapshot: snapshot('running') },
+    ]) {
+      expect(viewChangesDrivers({ ...shown, ...more }), JSON.stringify(more)).toBe(false);
     }
   });
 

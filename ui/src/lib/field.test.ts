@@ -5,6 +5,7 @@ import {
   freeLane,
   leftOutNotice,
   pickOnLane,
+  waitingForLane,
   waitingOf,
   wholeClub,
   type Roster,
@@ -39,6 +40,21 @@ describe('the field', () => {
     expect(freeLane(field, 2)).toBeNull();
     expect(freeLane(field, 3)).toBe(2);
     expect(freeLane([], 0)).toBeNull();
+  });
+
+  it('has nobody waiting for a lane where everyone drives in turn', () => {
+    const field = [entry(anna, 0), entry(bert, null)];
+    const waiting = (kind: string, more: object = {}) =>
+      waitingForLane(
+        { kind, meeting: null, qualifying: { lane: null, plan: null }, ...more } as never,
+        field,
+      );
+    expect(waiting('practice')).toEqual([field[1]]);
+    expect(waiting('race')).toEqual([field[1]]);
+    expect(waiting('race', { meeting: { heats: [] } })).toEqual([]);
+    expect(waiting('qualifying', { qualifying: { lane: null, plan: { runs: [] } } })).toEqual([]);
+    // The heats of the race profile are there in a practice, too.
+    expect(waiting('practice', { meeting: { heats: [] } })).toEqual([field[1]]);
   });
 
   it('changes places with who is in it already', () => {

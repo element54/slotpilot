@@ -1,7 +1,7 @@
 // Race control's commands on the race views, so that one screen is enough
 // for a race: the buttons, during a run folded to the pause (in a block of
-// their own on a layout always all), the metre laps once the time is up, the
-// shortcuts always, except on the chaos button. Displays without a login as
+// their own on a layout always all), the metre laps once the time is up, who
+// drives in setup and during a practice, the shortcuts always, except on the chaos button. Displays without a login as
 // race control have none of it.
 
 import type { Role } from '../api';
@@ -13,6 +13,7 @@ import { inHeats, isHeldBack, offeredCommands } from '../raceControl';
 import { shortcutFor } from '../shortcuts';
 import { isCountingDown } from '../startLights';
 import { phoneButtons } from './phone';
+import { practiceOpen } from './practice';
 import { viewEntry, type ViewId } from './directory';
 
 /** Whether race control's buttons show over a view, folded during a run
@@ -100,6 +101,15 @@ export function drawAgain(
     return heats.length > 0 && order === 'random' ? { type: 'draw_start_order' } : null;
   }
   return snapshot.qualifying.plan?.runs.length ? { type: 'draw_qualifying_order' } : null;
+}
+
+/** Whether race control may change who drives from a view, in a dialog:
+ * where its buttons are, in setup until the start lights count down, and
+ * during a practice until its time is up. */
+export function changesDrivers(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
+  if (!can(role, 'manage_roster') || !showsRaceCommands(view, snapshot, role)) return false;
+  const inSetup = snapshot.state === 'setup' && !isCountingDown(snapshot.start_lights ?? null);
+  return inSetup || practiceOpen(snapshot);
 }
 
 /** The command of a key on a view, as on the race page. While the display

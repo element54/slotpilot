@@ -4,7 +4,8 @@
   // place them; what a page adds comes beside the first of them, which is
   // the start wherever there is one, or as children after the buttons. Over
   // a race view they fold during a run (`fold`): only the pause and a button
-  // that brings out the others stay.
+  // that brings out the others stay, and with `drivers` the button that opens
+  // the list of drivers and says who waits for a lane.
   import type { Snippet } from 'svelte';
   import { commandLabel } from './lib/commands';
   import { dayStep, stepText } from './lib/evening';
@@ -21,6 +22,7 @@
   import Shuffle from '@lucide/svelte/icons/shuffle';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
+  import Users from '@lucide/svelte/icons/users';
   import { turnsOf } from './lib/meeting';
   import { blockedBy, giveCommand, offeredCommands, weatherCall } from './lib/raceControl';
   import { keysOf, releaseFocus, type ShortcutKey } from './lib/shortcuts';
@@ -35,6 +37,7 @@
     onmetrelaps,
     onpositions,
     ondraw,
+    drivers = null,
     onleave,
     besideFirst,
     children,
@@ -54,6 +57,9 @@
     onpositions?: () => void;
     /** With it, one to draw again who drives when. */
     ondraw?: () => void;
+    /** With it, a button opens the list of drivers; `waiting`: who waits for
+     * a lane. */
+    drivers?: { waiting: readonly string[]; onopen: () => void } | null;
     /** A result is left. */
     onleave?: () => void;
     /** Stays mounted while the buttons change. */
@@ -150,6 +156,25 @@
   {/if}
   {#each lead as command (command)}{@render button(command)}{/each}
   {@render besideFirst?.()}
+  {#if drivers}
+    {@const { waiting, onopen } = drivers}
+    <button
+      class="command command-drivers"
+      disabled={locked}
+      aria-haspopup="dialog"
+      title={waiting.length > 0 ? `${t('field.waiting')}: ${waiting.join(', ')}` : undefined}
+      onclick={onopen}
+    >
+      <span class="command-label">
+        <Users /><span>
+          {t('drivers.open')}{waiting.length > 0
+            ? ` · ${t('drivers.waiting', { count: waiting.length })}`
+            : ''}
+        </span>
+      </span>
+      {#if waiting.length > 0}<span class="waiting">{waiting.join(', ')}</span>{/if}
+    </button>
+  {/if}
   {#if fold}
     {@const { open, ontoggle } = fold}
     <button class="command command-more" aria-expanded={open} onclick={ontoggle}>
@@ -217,6 +242,16 @@
     font-weight: 500;
   }
 
+  /* Who waits, as far as there is room. */
+  .waiting {
+    max-width: 18em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
   .last {
     display: flex;
     flex: 1 1 auto;
@@ -266,6 +301,10 @@
 
     .keys {
       display: none;
+    }
+
+    .waiting {
+      max-width: 10em;
     }
   }
 </style>

@@ -17,6 +17,7 @@ import type { ClientMessage, DeviceStatus, RaceCommand, Replay, Snapshot } from 
 import { replaySounds, type ReplayPosition } from '../replay';
 import {
   asksMetreLaps,
+  changesDrivers,
   drawAgain,
   keyCommand,
   notesPositions,
@@ -128,6 +129,11 @@ export function viewNotesPositions(view: CommandedView): boolean {
 export function viewDrawAgain(view: CommandedView): ClientMessage | null {
   const drawn = view.snapshot && drawAgain(view.design, view.snapshot, view.role);
   return offersControl(view, () => drawn !== null) ? drawn : null;
+}
+
+/** Whether race control may change who drives over a view now. */
+export function viewChangesDrivers(view: CommandedView): boolean {
+  return offersControl(view, changesDrivers);
 }
 
 /** Whether the view's sound is on at first: `null` asks (a link with

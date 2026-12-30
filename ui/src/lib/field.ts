@@ -5,7 +5,7 @@
 import type { Car, Driver, Team } from './api';
 import { nameList } from './guests';
 import type { Translate } from './i18n';
-import { availableDrivers, entrantInputs, entrantName, teamEntrant } from './meeting';
+import { availableDrivers, entrantInputs, entrantName, teamEntrant, turnsOf } from './meeting';
 import type { ClientMessage, EntrantInput, FieldEntry, Snapshot } from './protocol';
 import { choose, withPreferredCar, type Assignment } from './teams';
 
@@ -19,6 +19,15 @@ export interface Roster {
 /** Those without a lane, in the order in which they get one. */
 export function waitingOf(field: readonly FieldEntry[]): FieldEntry[] {
   return field.filter((entry) => entry.lane === null);
+}
+
+/** Those who wait for a lane in the run `snapshot` shows: none where
+ * everyone drives in turn, in heats, groups or one by one. */
+export function waitingForLane(
+  snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'qualifying'>,
+  field: readonly FieldEntry[],
+): FieldEntry[] {
+  return turnsOf(snapshot) === null ? waitingOf(field) : [];
 }
 
 /** The first of `lanes` lanes nobody is on; `null` if there is none. */

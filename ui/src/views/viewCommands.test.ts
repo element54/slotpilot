@@ -121,4 +121,45 @@ describe("race control's buttons over a view", () => {
     expect(body).toContain(t('meeting.draw_again'));
     expect(buttons(bar({ snapshot: setup }))).toEqual(['start']);
   });
+
+  describe('with the drivers to change', () => {
+    const drivers = (...waiting: string[]) => ({ waiting, onopen: () => {} });
+    const text = (body: string) =>
+      /<button[^>]*command-drivers[^>]*>([\s\S]*?)<\/button>/
+        .exec(body)![1]
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    it('have a button for them beside the first, also while the others are folded', () => {
+      const setup = snapshot({ state: 'setup' });
+      expect(buttons(bar({ snapshot: setup, drivers: drivers() }))).toEqual(['start', 'drivers']);
+      expect(buttons(bar({ folds: { elsewhere: [] }, drivers: drivers() }))).toEqual([
+        'pause',
+        'drivers',
+        'more',
+      ]);
+      expect(buttons(bar({ snapshot: setup }))).toEqual(['start']);
+    });
+
+    it('say on it who waits for a lane', () => {
+      expect(text(bar({ drivers: drivers() }))).toBe('Drivers');
+      expect(text(bar({ drivers: drivers('Eva', 'Finn') }))).toBe('Drivers · 2 waiting Eva, Finn');
+    });
+
+    it('lead there from the notice that too many are chosen, and from no other', () => {
+      const setup = (more: object) => ({
+        snapshot: snapshot({ state: 'setup', ...more }),
+        drivers: drivers('Eva'),
+      });
+      const left_out = { drivers_without_lane: [{ driver: { id: 5, name: 'Eva' }, team: null }] };
+      expect(bar(setup(left_out))).toContain(t('drivers.change'));
+      expect(bar({ ...setup(left_out), drivers: undefined })).not.toContain(t('drivers.change'));
+      expect(bar(setup({ chaos_switches: [null] }))).not.toContain(t('drivers.change'));
+    });
+
+    it('are not there while a run waits to be recovered', () => {
+      expect(bar({ recovery: true, drivers: drivers() })).not.toContain('command-drivers');
+    });
+  });
 });

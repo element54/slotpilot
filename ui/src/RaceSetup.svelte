@@ -10,17 +10,14 @@
   import EveningPanel from './EveningPanel.svelte';
   import HeatPlan from './HeatPlan.svelte';
   import IconButton from './IconButton.svelte';
-  import LaneSetup from './LaneSetup.svelte';
-  import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
   import NextDay from './NextDay.svelte';
+  import RaceDrivers from './RaceDrivers.svelte';
   import SetupLength from './SetupLength.svelte';
-  import { untrack } from 'svelte';
-  import { failureText, type Api, type Role } from './lib/api';
+  import type { Api, Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
   import { onControlUnit } from './lib/controller';
   import { openEvening } from './lib/evening';
-  import { RosterChoice } from './lib/rosterChoice.svelte';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { limits } from './lib/limits';
   import { can } from './lib/permissions';
@@ -60,22 +57,8 @@
 
   const send = (message: ClientMessage) => connection.send(message);
 
+  /** Whether the drivers can be chosen here. */
   const assigning = $derived(choosing && can(role, 'manage_roster'));
-  /** Drivers and cars to choose from, and the guests entered. */
-  const choices = new RosterChoice(
-    untrack(() => api),
-    (key, params) => t(key, params),
-    (reason) => failureText(reason, t, onloginchange),
-  );
-  choices.follow(
-    () => assigning,
-    () => status?.roster_revision,
-  );
-  const roster = $derived(choices.roster);
-  const { enter } = choices;
-
-  /** Changes when a choice sent may not have been taken. */
-  const resync = $derived(`${connection.refusals} ${connection.connected}`);
 
   const kinds: SessionKind[] = ['practice', 'qualifying', 'race', 'mini'];
   const mini = $derived(snapshot.kind === 'mini');
@@ -85,8 +68,6 @@
   const qualifying = $derived(
     snapshot.kind === 'qualifying' && snapshot.qualifying.plan ? heatsOf(snapshot) : null,
   );
-  /** The list of drivers, the same for every kind of run. */
-  const field = $derived(status?.field ?? []);
   const canMark = $derived(can(role, 'control_race'));
   const mayChoose = $derived(can(role, 'choose_profiles'));
   const evening = $derived(openEvening(snapshot));
@@ -172,15 +153,7 @@
     {/if}
 
     <div class="drivers">
-      {#if assigning && choices.error}
-        <!-- They could not be loaded, or a guest not be entered. -->
-        <p class="error" role="alert">{choices.error}</p>
-      {/if}
-      {#if meeting || qualifying}
-        <MeetingSetup {meeting} {field} {roster} {enter} {send} {t} />
-      {:else}
-        <LaneSetup {snapshot} {field} {roster} {canMark} {enter} {resync} {send} {t} />
-      {/if}
+      <RaceDrivers {api} {connection} {snapshot} {status} {role} {choosing} {onloginchange} {t} />
     </div>
 
     {#if meeting}
@@ -197,7 +170,7 @@
 
     {#if qualifying && qualifying.heats.length > 0}
       <div class="heats">
-        <HeatPlan meeting={qualifying} {snapshot} {canMark} order={roster !== null} {send} {t} />
+        <HeatPlan meeting={qualifying} {snapshot} {canMark} order={assigning} {send} {t} />
       </div>
     {/if}
 

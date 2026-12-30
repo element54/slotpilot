@@ -4,6 +4,7 @@ import { starterLayout } from '../blockLayouts/format';
 import type { Snapshot } from '../protocol';
 import {
   asksMetreLaps,
+  changesDrivers,
   drawAgain,
   foldedCommands,
   keyCommand,
@@ -96,6 +97,47 @@ describe('foldedCommands', () => {
     expect(folded('slotpilot-phone', 'running')).toEqual({ elsewhere });
     expect(folded('slotpilot-phone', 'paused')).toEqual({ elsewhere });
     expect(folded('slotpilot-phone', 'between_runs')).toBeNull();
+  });
+});
+
+describe('changesDrivers', () => {
+  const practice = (state: string, elapsed_ms = 0, limit: number | null = null) =>
+    ({
+      ...snapshot(state),
+      kind: 'practice',
+      practice: { time_limit_ms: limit },
+      elapsed_ms,
+    }) as unknown as Snapshot;
+  const changes = (now: Snapshot, view = 'slotpilot-tv', role: 'admin' | null = 'admin') =>
+    changesDrivers(view, now, role);
+
+  it('is offered in setup before any run, but not once the lights count down', () => {
+    expect(changes(snapshot('setup'))).toBe(true);
+    expect(changes(practice('setup'))).toBe(true);
+    expect(changes(snapshot('setup', 2))).toBe(false);
+  });
+
+  it('is offered in a practice, chaos included, until its time is up', () => {
+    expect(changes(practice('running'))).toBe(true);
+    expect(changes(practice('paused'))).toBe(true);
+    expect(changes(practice('running', 59_999, 60_000))).toBe(true);
+    expect(changes(practice('running', 60_000, 60_000))).toBe(false);
+    expect(changes(practice('over'))).toBe(false);
+  });
+
+  it('is not offered during or between other runs, nor without a login', () => {
+    for (const state of ['running', 'paused', 'between_runs', 'metre_laps', 'over']) {
+      expect(changes(snapshot(state)), state).toBe(false);
+    }
+    expect(changes(snapshot('setup'), 'slotpilot-tv', null)).toBe(false);
+    expect(changes(practice('running'), 'slotpilot-tv', null)).toBe(false);
+  });
+
+  it('is offered on every design, but never in place of the chaos button', () => {
+    for (const { id } of viewEntries()) {
+      expect(changes(snapshot('setup'), id), id).toBe(true);
+      expect(changes(practice('running'), id), id).toBe(id !== 'slotpilot-chaos');
+    }
   });
 });
 

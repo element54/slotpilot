@@ -45,7 +45,8 @@
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, type Me } from '../lib/api';
-  import { turnsOf } from '../lib/meeting';
+  import { entrantName, turnsOf } from '../lib/meeting';
+  import { waitingForLane } from '../lib/field';
   import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { appearance } from '../lib/appearance/state.svelte';
@@ -59,6 +60,7 @@
     speaks,
     viewAsksMetreLaps,
     viewDrawAgain,
+    viewChangesDrivers,
     viewKeyAction,
     viewLink,
     viewNotesPositions,
@@ -135,6 +137,7 @@
   import { StartHold } from '../lib/startHold.svelte';
   import { releaseFocus, usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
+  import DriversDialog from './DriversDialog.svelte';
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
   import LostWarning from './LostWarning.svelte';
@@ -696,6 +699,19 @@
   });
   /** What draws again who drives when, while race control may. */
   const draw = $derived(viewDrawAgain(commanded));
+  /** Whether race control may change who drives here, in a dialog, which
+   * closes once that is over: a start with lights or of another run, the
+   * practice's time up or its end, by whomever. */
+  const driversDue = $derived(viewChangesDrivers(commanded) && !recovery);
+  let driversOpen = $state(false);
+  $effect(() => {
+    if (!driversDue) driversOpen = false;
+  });
+  const waiting = $derived(
+    driversDue && snapshot
+      ? waitingForLane(snapshot, connection.status?.field ?? []).map(entrantName)
+      : [],
+  );
   /** The race's own state, whatever a replay shows. */
   const raceState = $derived(connection.snapshot?.state ?? null);
   const hold = new StartHold();
@@ -962,6 +978,7 @@
       onmetrelaps={metreLapsDue ? () => prompt.reopen() : undefined}
       onpositions={positionsOpen ? () => (noting = true) : undefined}
       ondraw={draw ? () => send(draw) : undefined}
+      drivers={driversDue ? { waiting, onopen: () => (driversOpen = true) } : null}
       onleave={() => snapshot && dayEnd.leave(snapshot)}
       {t}
     />
@@ -1122,6 +1139,18 @@
       send(message);
     }}
     onclose={() => (noting = false)}
+    {t}
+  />
+{/if}
+
+{#if driversDue && driversOpen && snapshot}
+  <DriversDialog
+    {api}
+    {connection}
+    {snapshot}
+    {role}
+    onclose={() => (driversOpen = false)}
+    onloginchange={refreshLogin}
     {t}
   />
 {/if}

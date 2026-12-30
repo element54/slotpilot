@@ -187,6 +187,8 @@
       // send it with the former choice.
       event.preventDefault();
     } else if (event.key === 'Escape' && open) {
+      // Not also the dialog around it.
+      event.preventDefault();
       event.stopPropagation();
       close();
     } else if (event.key === 'Escape' && onsettle) {

@@ -14,6 +14,7 @@
     RaceCommand,
     Snapshot,
   } from '../lib/protocol';
+  import { leftOutNotice } from '../lib/field';
   import { blockedBy, offeredCommands } from '../lib/raceControl';
   import { FoldTimer } from '../lib/views/foldTimer';
   import RaceCommands from '../RaceCommands.svelte';
@@ -30,6 +31,7 @@
     onmetrelaps,
     onpositions,
     ondraw,
+    drivers = null,
     onleave,
     t,
   }: {
@@ -52,6 +54,9 @@
     onpositions?: () => void;
     /** Draws again who drives when, while that may be. */
     ondraw?: () => void;
+    /** Opens the list of drivers, while they can be changed, and who waits
+     * for a lane. */
+    drivers?: { waiting: readonly string[]; onopen: () => void } | null;
     /** A result is left. */
     onleave?: () => void;
     t: Translate;
@@ -62,6 +67,9 @@
       .map((command) => blockedBy(command, snapshot, devices, t))
       .find((reason) => reason !== null) ?? null,
   );
+
+  /** The start waits only for drivers to be taken off the list. */
+  const tooMany = $derived(reason !== null && reason === leftOutNotice(snapshot, t));
 
   let bar: HTMLElement;
   /** Whether the folded buttons are out. */
@@ -98,7 +106,23 @@
     <p role="status"><a href={locked ? undefined : pageUrl('race')}>{t('recovery.title')}</a></p>
   {:else}
     {#if reason}
-      <p role="status">{reason}</p>
+      <p role="status">
+        {reason}
+        {#if tooMany && drivers}
+          {@const { onopen } = drivers}
+          <button
+            class="change"
+            disabled={locked}
+            aria-haspopup="dialog"
+            onclick={(event) => {
+              if (event.detail > 0) event.currentTarget.blur();
+              onopen();
+            }}
+          >
+            {t('drivers.change')}
+          </button>
+        {/if}
+      </p>
     {/if}
     <RaceCommands
       {snapshot}
@@ -109,6 +133,7 @@
       {onmetrelaps}
       {onpositions}
       {ondraw}
+      {drivers}
       {onleave}
       {t}
     />
@@ -140,5 +165,16 @@
 
   a {
     color: inherit;
+  }
+
+  /* As the link of a notice, but big enough for a finger. */
+  .change {
+    min-height: 32px;
+    padding: 4px 8px;
+    border: none;
+    background: none;
+    color: inherit;
+    font-weight: 700;
+    text-decoration: underline;
   }
 </style>

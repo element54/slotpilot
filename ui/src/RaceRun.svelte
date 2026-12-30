@@ -6,23 +6,21 @@
   // race evening; a tournament bracket below over the whole width. Where
   // there is less room, one below the other, what is to be filled in first.
   // Who sees nothing on the right has the standings over the whole width.
-  import { untrack } from 'svelte';
   import BracketPanel from './BracketPanel.svelte';
   import EveningPanel from './EveningPanel.svelte';
   import HeatPlan from './HeatPlan.svelte';
-  import LaneSetup from './LaneSetup.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
   import MetreLapPanel from './MetreLapPanel.svelte';
   import { openEvening } from './lib/evening';
   import { runMetreLapDigits } from './lib/metreLaps';
   import PositionsPanel from './PositionsPanel.svelte';
   import OverallStandings from './OverallStandings.svelte';
+  import RaceDrivers from './RaceDrivers.svelte';
   import RaceEntries from './RaceEntries.svelte';
   import RaceFormPanel from './RaceFormPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
-  import { failureText, type Api, type Role } from './lib/api';
+  import type { Api, Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
-  import { RosterChoice } from './lib/rosterChoice.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { heatPlanPlace, heatsOf, turnsOf } from './lib/meeting';
   import { overallRows } from './lib/overallStandings';
@@ -70,15 +68,6 @@
 
   /** Race control changes who drives in a practice under way. */
   const changing = $derived(can(role, 'manage_roster') && practiceOpen(snapshot));
-  const choices = new RosterChoice(
-    untrack(() => api),
-    (key, params) => t(key, params),
-    (reason) => failureText(reason, t, onloginchange),
-  );
-  choices.follow(
-    () => changing,
-    () => status?.roster_revision,
-  );
 
   /** What race control gives in a run of this kind. */
   const may = $derived({
@@ -151,18 +140,7 @@
       />
       {#if planPlace === 'below' && !meeting?.bracket}{@render plan()}{/if}
       {#if changing}
-        {#if choices.error}<p class="error" role="alert">{choices.error}</p>{/if}
-        <LaneSetup
-          {snapshot}
-          field={status?.field ?? []}
-          roster={choices.roster}
-          enter={choices.enter}
-          resync={`${connection.refusals} ${connection.connected}`}
-          canMark={false}
-          driving
-          {send}
-          {t}
-        />
+        <RaceDrivers {api} {connection} {snapshot} {status} {role} {onloginchange} {t} />
       {/if}
     </div>
 

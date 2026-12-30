@@ -2966,6 +2966,9 @@ const de = {
   'confirm.discard_run': 'Den Lauf verwerfen? Er wird danach neu gefahren.',
   'error.no_entrants': 'Für ein Rennen in Läufen fehlen die Fahrer.',
   'error.drivers_without_lane': 'Es sind mehr Fahrer gewählt, als die Bahn Spuren hat.',
+  'drivers.open': 'Fahrer',
+  'drivers.waiting': { one: '{count} wartet', other: '{count} warten' },
+  'drivers.change': 'Fahrer ändern',
   'field.waiting': 'Ohne Spur',
   'field.waiting_hint':
     'Wer hier steht, wartet. Wähle jemanden davon bei einer Spur aus, um zu tauschen.',
