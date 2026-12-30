@@ -13,7 +13,7 @@
   import { raceClock } from '../../lib/views/clock';
   import { runningClock } from '../../lib/views/runningClock.svelte';
   import { arcPath, dialPoint, ticksPath } from '../../lib/views/dial';
-  import { fastestLap } from '../../lib/views/standings';
+  import { fastestOfRun } from '../../lib/views/standings';
   import { clockFace } from '../../lib/views/vintage';
 
   let { snapshot, replay = null, t }: Pick<ViewProps, 'snapshot' | 'replay' | 't'> = $props();
@@ -24,7 +24,7 @@
   );
   const clock = $derived(raceClock(snapshot, running.elapsedMs));
   const dial = $derived(clockFace(snapshot, running.elapsedMs));
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const fastest = $derived(fastestOfRun(snapshot, t));
 
   // The race clock: 280 × 280.
   const K = 140;
@@ -80,7 +80,7 @@
       <div class="fastest">
         {t('view.fastest_lap')}<br />
         <span class="mono">
-          {formatLapTime(fastest.ms)} · {laneLabel(snapshot.track.lanes, fastest.lane, t)}
+          {formatLapTime(fastest.ms)} · {fastest.name}
         </span>
       </div>
     {/if}

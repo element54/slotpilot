@@ -31,7 +31,7 @@
   import { gapLabel } from './lib/session';
   import { laneCountdown } from './lib/startLights';
   import { changeBadge } from './lib/teams';
-  import { offMeanText, spreadText } from './lib/views/standings';
+  import { offMeanText, placeAlone, spreadText } from './lib/views/standings';
 
   interface Props {
     snapshot: Snapshot;
@@ -160,7 +160,9 @@
           class:disqualified={standing.disqualified || mark === 'out'}
           class:open={form?.lane === standing.lane}
         >
-          <td class="position">{index + 1}</td>
+          <td class="position">
+            {placeAlone(snapshot.qualifying?.plan, standing.lane) ?? index + 1}
+          </td>
           <td class="lane">
             <div class="who">
               {#if entry?.driver}<Avatar driver={entry.driver} />{/if}

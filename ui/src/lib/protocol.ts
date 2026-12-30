@@ -118,6 +118,7 @@ export type Heat = Schemas['Heat'];
 export type DriverMetreLap = Schemas['DriverMetreLap'];
 export type MeetingStanding = Schemas['MeetingStanding'];
 export type Meeting = Schemas['Meeting'];
+export type QualifyingPlan = Schemas['QualifyingPlan'];
 /** An event worth announcing; lanes count from 0, times in ms. */
 export type Announcement = Schemas['Announcement'];
 /** Why a start button at the track started or resumed nothing. */

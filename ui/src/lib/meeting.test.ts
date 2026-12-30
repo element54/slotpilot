@@ -6,14 +6,19 @@ import {
   entrantInputs,
   entrantName,
   entrantOf,
+  heatOf,
+  heatsOf,
   heatStatus,
   heatLabel,
   heatTitle,
   heatPlanPlace,
   nextHeat,
+  planTitle,
   setCar,
   shownHeat,
+  swapped,
   teamEntrant,
+  turnsOf,
 } from './meeting';
 import { translate } from './i18n';
 import type { Entrant, Heat, Meeting, Snapshot } from './protocol';
@@ -170,5 +175,62 @@ describe('teams in a race in heats', () => {
       { id: 9, members: [] },
     ];
     expect(availableTeams(teams, list).map((team) => team.id)).toEqual([6]);
+  });
+});
+
+describe('a qualifying whose drivers take turns', () => {
+  const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+    translate('de', key, params);
+  const plan = {
+    entrants: [entrant(1), entrant(2), entrant(3)],
+    runs: [
+      { seats: [{ lane: 0, driver: 2 }], driven: true },
+      { seats: [{ lane: 0, driver: 1 }], driven: false },
+    ],
+    current_run: 1,
+    shown_run: 0,
+    standings: [],
+  };
+  const qualifying = (lane: number | null, more: Partial<Snapshot> = {}) =>
+    ({ kind: 'qualifying', meeting: null, qualifying: { lane, plan }, ...more }) as Snapshot;
+
+  it('has its groups in the place of heats', () => {
+    const groups = heatsOf(qualifying(null))!;
+    expect(heatOf(groups.heats, 1, t)).toBe('Gruppe 2 von 2');
+    expect(heatLabel(groups, 'running', t)).toBe('Gruppe 2 von 2');
+    expect(heatLabel(groups, 'between_runs', t)).toBe('Als Nächstes: Gruppe 2 von 2');
+    expect([0, 1].map((index) => heatStatus(groups, index, 'running'))).toEqual([
+      'driven',
+      'driving',
+    ]);
+    expect([groups.current_heat, groups.shown_heat]).toEqual([1, 0]);
+  });
+
+  it('calls one driver after another by name', () => {
+    const drivers = heatsOf(qualifying(0))!;
+    expect(heatOf(drivers.heats, 0, t)).toBe('Driver 2');
+    expect(heatLabel(drivers, 'between_runs', t)).toBe('Als Nächstes: Driver 1');
+  });
+
+  it('is told from a race in heats that it decides the start order of', () => {
+    const before = { meeting: meeting([heat('heats')], null) };
+    expect(heatsOf(qualifying(null, before))?.heats).toHaveLength(2);
+    expect(turnsOf(qualifying(null, before))).toBe('groups');
+    expect(turnsOf(qualifying(0, before))).toBe('drivers');
+    expect(turnsOf({ ...qualifying(null, before), kind: 'race' })).toBe('heats');
+    expect(turnsOf({ ...qualifying(null, before), kind: 'practice' })).toBeNull();
+    const together = { kind: 'qualifying', meeting: null, qualifying: { lane: null } } as Snapshot;
+    expect(turnsOf(together)).toBeNull();
+    expect(heatsOf(together)).toBeNull();
+    expect((['groups', 'drivers', 'heats'] as const).map((turns) => t(planTitle(turns)))).toEqual([
+      'Gruppen',
+      'Reihenfolge',
+      'Laufplan',
+    ]);
+  });
+
+  it('has two drivers trade places', () => {
+    expect(swapped(plan.entrants, 1, 3)).toEqual([3, 2, 1]);
+    expect(swapped(plan.entrants, 3, 2)).toEqual([1, 3, 2]);
   });
 });

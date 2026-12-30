@@ -52,6 +52,7 @@ const snapshot = (more: object = {}) =>
     penalties: [],
     corrections: [],
     meeting: null,
+    qualifying: { length: { kind: 'laps', laps: 5 }, lane: null, run: [] },
     start_lights: null,
     fuel: false,
     power_cut: [],

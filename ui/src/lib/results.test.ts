@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import type { ResultSummary, StatisticsBestLap } from './api';
+import type { ResultEntry, ResultSummary, StatisticsBestLap } from './api';
 import { translate } from './i18n';
 import {
   groupRuns,
+  lapsByRun,
   mostConsistent,
   raceProfileName,
   resultLength,
   resultTitle,
+  runChoices,
+  runTitle,
   withName,
   markedLapTimes,
   bestReaction,
@@ -195,5 +198,39 @@ describe('results', () => {
   it('finds the best reaction', () => {
     expect(bestReaction([{ reaction_s: 0.5 }, {}, { reaction_s: 0.412 }])).toBe(0.412);
     expect(bestReaction([{}, {}])).toBeNull();
+  });
+});
+
+describe('the runs of a qualifying by turns', () => {
+  const entry = (runs: [run: number, lane: number, laps: number][]) =>
+    ({
+      lap_times_s: runs.flatMap(([, , laps]) => Array(laps).fill(4)),
+      runs: runs.map(([run, lane, laps]) => ({ run, lane, laps, timed_laps: laps })),
+    }) as unknown as ResultEntry;
+
+  it('split the laps of a driver who drove several, each by its group and lane', () => {
+    const anna = entry([
+      [1, 1, 3],
+      [3, 2, 2],
+    ]);
+    const entries = [anna, entry([[1, 2, 3]]), entry([[2, 1, 3]])];
+    expect(runChoices(entries, anna, t)).toEqual([
+      { run: 1, label: 'Group 1 · Lane 1' },
+      { run: 3, label: 'Group 3 · Lane 2' },
+    ]);
+    expect(lapsByRun(entries, anna, t)).toEqual([
+      { title: 'Group 1 · Lane 1', first: 1, laps: 3 },
+      { title: 'Group 3 · Lane 2', first: 4, laps: 2 },
+    ]);
+  });
+
+  it('leave nothing to choose where everyone drove once', () => {
+    const entries = [entry([[1, 1, 3]]), entry([[2, 1, 3]])];
+    expect(runChoices(entries, entries[1], t)).toEqual([]);
+    expect(lapsByRun(entries, entries[1], t)).toEqual([{ title: null, first: 1, laps: 3 }]);
+    const before = { lap_times_s: [4, 4] } as ResultEntry;
+    expect(lapsByRun([before], before, t)).toEqual([{ title: null, first: 1, laps: 2 }]);
+    // One after another there is no group.
+    expect(runTitle(entries, 2, t)).toBe('Run 2');
   });
 });

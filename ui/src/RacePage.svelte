@@ -64,9 +64,11 @@
   /** Before the start; the start lights counting down close setup. */
   const inSetup = $derived(snapshot?.state === 'setup' && !countingDown);
 
-  /** Who drives in the current qualifying run, or in the next one. */
+  /** Who drives in the current qualifying run, or in the next one, where
+   * not everybody is on the track. */
   function runLabel(current: Snapshot): string | null {
-    if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null;
+    if (current.kind !== 'qualifying') return null;
+    if (current.qualifying.lane === null && !current.qualifying.plan) return null;
     if (current.state === 'over') return null;
     const names = qualifyingNow(current, lane).join(', ');
     if (names === '') return null;

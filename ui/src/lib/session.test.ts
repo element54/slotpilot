@@ -119,6 +119,21 @@ describe('sessionTitle', () => {
     expect(sessionTitle(base, t)).toBe('Lap race · 40 laps');
   });
 
+  it('names the group or driver of a qualifying by turns', () => {
+    const plan = {
+      entrants: [{ driver: driverRef(7, 'Cleo'), car: null, team: null, drivers: [] }],
+      runs: [{ seats: [{ lane: 0, driver: 7 }], driven: false }],
+      current_run: 0,
+      shown_run: 0,
+      standings: [],
+    };
+    const running = { ...base, kind: 'qualifying', state: 'running' } as const;
+    const groups = { ...running, qualifying: { ...base.qualifying, plan } };
+    expect(sessionTitle(groups, t)).toBe('Qualifying · 2 min · Group 1 of 1');
+    const alone = { ...running, qualifying: { ...base.qualifying, plan, lane: 0 } };
+    expect(sessionTitle(alone, t)).toBe('Qualifying · 2 min · Cleo');
+  });
+
   it('adds the heat on show', () => {
     const meeting: Snapshot['meeting'] = {
       format: { format: 'rotation', rotation: 'sequential' },

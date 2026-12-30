@@ -233,7 +233,7 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 ### During a run
 
 - **Pause** pauses at once.
-- **Controls** brings out the other buttons, e.g. **End heat**, **Discard heat**, **End with result** and **Rain**. They go again 8 seconds after you last used them, or with another click on **Controls**. They stay while a question or the menu is open, and while you move through them with the Tab key.
+- **Controls** brings out the other buttons, e.g. **End heat** or **End group**, **Discard heat** or **Discard group**, **End with result** and **Rain**. They go again 8 seconds after you last used them, or with another click on **Controls**. They stay while a question or the menu is open, and while you move through them with the Tab key.
 - The phone view has buttons of its own to pause and resume. There **Controls** is below them, also in a pause.
 - The chaos button shows no buttons of race control during a run. A layout of your own with race control's buttons in a block always shows all of them there.
 
@@ -245,7 +245,7 @@ When the time of a race ending with the [metre lap](practice-qualifying-race.md#
 
 1. Enter the marks as in the **Metre lap** box of the **Race** page. In a race in heats you can also note where the other cars stand, which is optional.
 2. Click **Confirm**, or press Enter in the last field. The dialog closes on every display as soon as one of them has confirmed.
-3. In a race in heats, go on with **Next heat**. The button and the key **Enter** wait 1.5 seconds, so that one press too many starts no heat.
+3. In a race in heats go on with **Next heat**, in a [qualifying in groups](practice-qualifying-race.md#the-groups) with **Next group**. The button and the key **Enter** wait 1.5 seconds, so that one press too many starts no heat.
 
 **Later** or Esc closes the dialog on this display for this heat, also after a reload. **Enter metre laps** beside race control's buttons opens it again.
 
@@ -307,7 +307,7 @@ Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare play
 
 Other screens in the same place:
 
-- **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next, with the metre lap also at which mark each car starts (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)).
+- **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next, with the metre lap also at which mark each car starts (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)). A [qualifying in groups](practice-qualifying-race.md#running-the-groups) has one between the groups, too.
 - **During a race evening**, while it is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)).
 - **Tournament bracket**: in a race with one, the views show the bracket between the duels.
 

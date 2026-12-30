@@ -2,7 +2,7 @@
 
 import { formatLapTime } from './format';
 import type { Translate } from './i18n';
-import { entrantName, heatLabel } from './meeting';
+import { entrantName, heatLabel, heatsOf } from './meeting';
 import type { Gap, Mode, Snapshot } from './protocol';
 
 const minutes = (ms: number) => Math.round(ms / 60_000);
@@ -69,12 +69,17 @@ export function qualifyingNow(
   );
 }
 
-/** The title of a race view: what runs, and in a race in heats the heat on
- * show. */
+/** The title of a race view: what runs, and in a race in heats or a
+ * qualifying by turns the heat, group or driver on show; with the driver's
+ * name the lane is left out, for a shorter title. */
 export function sessionTitle(current: Snapshot, t: Translate): string {
-  return [sessionLabel(current, t), heatLabel(current.meeting, current.state, t)]
-    .filter(Boolean)
-    .join(' · ');
+  const turn = heatLabel(heatsOf(current), current.state, t);
+  const { qualifying } = current;
+  const brief =
+    turn !== null && qualifying.plan
+      ? { ...current, qualifying: { ...qualifying, lane: null } }
+      : current;
+  return [sessionLabel(brief, t), turn].filter(Boolean).join(' · ');
 }
 
 /** A gap as shown in the standings; empty for none. */

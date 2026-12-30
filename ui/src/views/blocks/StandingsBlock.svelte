@@ -44,7 +44,9 @@
     unit: number;
   } = $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   /** The digits the laps need room for; 0 without a metre lap. */
   const metreWidth = $derived(

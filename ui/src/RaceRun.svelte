@@ -14,13 +14,14 @@
   import { openEvening } from './lib/evening';
   import { runMetreLapDigits } from './lib/metreLaps';
   import PositionsPanel from './PositionsPanel.svelte';
+  import QualifyingStandings from './QualifyingStandings.svelte';
   import RaceEntries from './RaceEntries.svelte';
   import RaceFormPanel from './RaceFormPanel.svelte';
   import RaceStandings from './RaceStandings.svelte';
   import type { Api, Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import { heatPlanPlace } from './lib/meeting';
+  import { heatPlanPlace, heatsOf, turnsOf } from './lib/meeting';
   import { owesMetreLaps, positionFields } from './lib/markEntry';
   import { penaltyKindsFor } from './lib/penalties';
   import { can } from './lib/permissions';
@@ -56,6 +57,9 @@
   const send = (message: ClientMessage) => connection.send(message);
 
   const meeting = $derived(inHeats(snapshot) ? snapshot.meeting : null);
+  /** The heats, or the runs of a qualifying whose drivers take turns. */
+  const heats = $derived(turnsOf(snapshot) === null ? null : heatsOf(snapshot));
+  const qualifying = $derived(snapshot.qualifying.plan ?? null);
   const planPlace = $derived(heatPlanPlace(snapshot.state, countingDown));
 
   /** What race control gives in a run of this kind. */
@@ -106,7 +110,8 @@
       enteringMetreLaps ||
       positions.length > 0 ||
       evening !== null ||
-      (meeting?.standings.length ?? 0) > 0,
+      (meeting?.standings.length ?? 0) > 0 ||
+      qualifying !== null,
   );
 </script>
 
@@ -164,6 +169,7 @@
               metreDigits={runMetreLapDigits(snapshot)}
               {t}
             />{/if}
+          {#if qualifying}<QualifyingStandings plan={qualifying} {snapshot} {t} />{/if}
           {#if may.penalties || may.corrections}
             <RaceEntries {snapshot} {may} name={lane} {send} {t} />
           {/if}
@@ -190,8 +196,8 @@
 </div>
 
 {#snippet plan()}
-  {#if meeting && meeting.heats.length > 0}
-    <HeatPlan {meeting} {snapshot} canMark={can(role, 'control_race')} {send} {t} />
+  {#if heats && heats.heats.length > 0}
+    <HeatPlan meeting={heats} {snapshot} canMark={can(role, 'control_race')} {send} {t} />
   {/if}
 {/snippet}
 

@@ -60,7 +60,9 @@
     area: ViewArea;
   } = $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const race = $derived(isRace(snapshot.kind));
   const ranked = $derived(snapshot.state !== 'setup');

@@ -11,7 +11,7 @@
   import PenaltyForm from './PenaltyForm.svelte';
   import { formatLapTime } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
-  import { heatTitle } from './lib/meeting';
+  import { heatsOf, heatTitle } from './lib/meeting';
   import { penaltyKindsFor } from './lib/penalties';
   import type { ClientMessage, PenaltyRules, Snapshot } from './lib/protocol';
   import type { RaceForm } from './lib/raceForm';
@@ -45,9 +45,10 @@
   const targets = $derived([{ id: form.lane, label: name }]);
   const heat = $derived(form.heat === null ? {} : { heat: form.heat });
   const title = $derived.by(() => {
-    if (form.heat === null) return null;
-    if (!snapshot.meeting) return t('qualifying.run', { run: form.heat + 1 });
-    const { key, params } = heatTitle(snapshot.meeting.heats, form.heat);
+    const plan = heatsOf(snapshot);
+    // One driver alone is named above.
+    if (form.heat === null || !plan || plan.heats[form.heat]?.round === 'driver') return null;
+    const { key, params } = heatTitle(plan.heats, form.heat);
     return t(key, params);
   });
   /** The driver's last laps, to find the one to correct. */

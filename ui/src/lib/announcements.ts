@@ -10,7 +10,7 @@ import { formatTopSpeed } from './timing';
 /** The text shown for a race event, or `null` for events not shown (every
  * lap time, which only speech output announces). `name(lane)` is what the
  * views call a lane, e.g. its driver; `language` is that of `t`; `time`
- * writes a lap time. */
+ * writes a lap time; `groups`: a qualifying is driven in groups. */
 export function announcementText(
   event: Announcement,
   name: (lane: number) => string,
@@ -18,6 +18,7 @@ export function announcementText(
   language: Language,
   time: (ms: number) => string = formatLapTime,
   session: SessionKind = 'race',
+  groups = false,
 ): string | null {
   // Practice and qualifying are not called a race.
   if (session === 'qualifying') {
@@ -39,7 +40,9 @@ export function announcementText(
           ? t('announce.session_over', { kind: t('kind.qualifying') })
           : t('announce.qualifying_over_pole', { name: shownName(event.winner) });
       case 'heat_discarded':
-        return t('announce.qualifying_run_discarded', { run: event.heat });
+        return groups
+          ? t('announce.qualifying_group_discarded', { group: event.heat })
+          : t('announce.qualifying_run_discarded', { run: event.heat });
     }
   }
   if (!isRace(session)) {

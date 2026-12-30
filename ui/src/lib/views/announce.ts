@@ -36,6 +36,8 @@ export interface ViewSoundSetup {
   language: Language;
   podium: Podium | null | undefined;
   session: SessionKind | undefined;
+  /** Whether a qualifying is driven in groups. */
+  groups: boolean;
   /** How announcements say a lane. */
   spokenName: (lane: number) => string;
   t: Translate;
@@ -79,6 +81,7 @@ export function eventSound(
           setup.language,
           setup.session,
           short,
+          setup.groups,
         );
         if (text === null) return null;
         const once = saidOnce(event, short);

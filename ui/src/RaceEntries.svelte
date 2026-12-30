@@ -1,13 +1,13 @@
 <script lang="ts">
   // Race control's list of the penalties and corrections of the run on
-  // show, in a race in heats of the heat on show, each with a button to
+  // show, where drivers take turns of the heat or run on show, each with a button to
   // take it back where that is allowed. They are given at the driver's row.
   import Gavel from '@lucide/svelte/icons/gavel';
   import PencilLine from '@lucide/svelte/icons/pencil-line';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import { confirmDialog } from './lib/confirm';
   import type { MessageKey, Params } from './lib/i18n';
-  import { shownHeat } from './lib/meeting';
+  import { shownHeat, turnsOf } from './lib/meeting';
   import type { ClientMessage, Snapshot } from './lib/protocol';
   import { raceEntries, type RaceEntry } from './lib/raceEntries';
 
@@ -28,6 +28,7 @@
   } = $props();
 
   const heat = $derived(shownHeat(snapshot));
+  const turns = $derived(turnsOf(snapshot));
   const entries = $derived(raceEntries(snapshot, may, name, t));
 
   async function revoke({ kind, revoke }: RaceEntry) {
@@ -41,9 +42,12 @@
     <h2>
       {heat === null
         ? t('race.entries')
-        : snapshot.kind === 'qualifying'
-          ? t('race.entries_run', { run: heat + 1 })
-          : t('race.entries_heat', { heat: heat + 1 })}
+        : turns === 'heats'
+          ? t('race.entries_heat', { heat: heat + 1 })
+          : turns === 'groups'
+            ? t('race.entries_group', { group: heat + 1 })
+            : // One driver, whom every entry names.
+              t('race.entries')}
     </h2>
   </div>
   {#if entries.length === 0}

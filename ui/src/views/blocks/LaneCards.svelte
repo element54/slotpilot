@@ -42,7 +42,9 @@
     parts?: Readonly<LaneCardParts>;
   } = $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const totalLaps = $derived(

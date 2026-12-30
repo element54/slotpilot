@@ -5,7 +5,9 @@
   // list; beside it who drives next, always whole, with the tank and tires
   // they start with and where their car goes on within its lap, and below, in the room left, the standings of the
   // round so far. After the last heat the winner screen shows the overall
-  // result.
+  // result. Likewise between the groups or drivers of a qualifying by turns,
+  // whose standings go by the best lap; after a single driver they stand
+  // large in place of a result of one.
   import { lapsWithMetreLap, runMetreLapDigits } from '../lib/metreLaps';
   import LapsCount from '../LapsCount.svelte';
   import type { Snippet } from 'svelte';
@@ -18,17 +20,19 @@
   import { formatLapTime } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
   import { startText } from '../lib/markEntry';
-  import { heatLabel, heatOf } from '../lib/meeting';
+  import { heatLabel, heatOf, heatsOf, turnsOf } from '../lib/meeting';
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
   import { sessionLabel } from '../lib/session';
   import {
     nextGauges,
     nextSeats,
     ownDrivers,
+    qualifyingSoFar,
     roundSoFar,
     rowsShown,
     sideRows,
   } from '../lib/views/heatScreen';
+  import { fastestTime } from '../lib/views/standings';
   import { numbersShare } from '../lib/views/resultColumns';
   import { entryViewName, runDrivers } from '../lib/views/names';
   import { entryColor, fastestEntry, gapText, isOwnEntry, podiumLayout } from '../lib/views/podium';
@@ -58,50 +62,77 @@
   }: Props = $props();
 
   const podium = $derived(snapshot.heat_podium!);
-  const meeting = $derived(snapshot.meeting!);
-  const heat = $derived(meeting.shown_heat ?? 0);
+  const plan = $derived(heatsOf(snapshot)!);
+  const turns = $derived(turnsOf(snapshot));
+  const qualifying = $derived(snapshot.qualifying.plan ?? null);
+  const heat = $derived(plan.shown_heat ?? 0);
+  const meeting = $derived(qualifying ? null : snapshot.meeting);
+  const rounds = $derived(meeting?.rounds ?? []);
   const trackLanes = $derived(snapshot.track.lanes);
-  const fastest = $derived(fastestEntry(podium));
   const record = $derived(podium.track_record);
 
   const drivers = $derived(runDrivers(snapshot));
-  const standings = $derived(roundSoFar(meeting, heat));
-  const round = $derived(meeting.heats[heat]?.round ?? 'heats');
-  const next = $derived(nextSeats(meeting, drivers));
+  const standings = $derived(meeting ? roundSoFar(meeting, heat) : qualifyingSoFar(qualifying!));
+  const round = $derived(meeting?.heats[heat]?.round ?? 'heats');
+  const alone = $derived(turns === 'drivers');
+  /** What stands large. */
+  const main = $derived(alone ? standings : podium);
+  /** The entry with the fastest lap; that of a qualifying may have come in
+   * an earlier group. */
+  const fastest = $derived.by(() => {
+    const best = fastestEntry(main);
+    const overall = qualifying && fastestTime(snapshot.standings, qualifying);
+    return overall !== null && best?.best_lap_ms !== overall ? null : best;
+  });
+  /** The driver just driven, in the standings of all. */
+  const justDriven = (entry: PodiumEntry) =>
+    alone && entry.driver?.id === plan.heats[heat]?.seats[0]?.driver;
+  const next = $derived(nextSeats(plan, drivers));
   const gauges = $derived(nextGauges(next));
   const starting = $derived(next.some((seat) => startText(seat, t) !== null));
-  const own = $derived(ownDrivers(meeting, heat, lanes));
+  const own = $derived(ownDrivers(plan, heat, lanes));
   const isOwn = (entry: PodiumEntry) => entry.driver !== null && own.includes(entry.driver.id);
   const heights = $derived(sideRows(standings.entries.length, next.length));
   const shown = $derived(rowsShown(standings.entries, heights.rows, own));
   const hidden = $derived(standings.entries.length - shown.size);
 
   /** How many heats of the round the driver at `index` has driven. */
-  const driven = (index: number) =>
-    meeting.rounds.find((r) => r.round === round)?.standings[index]?.heats;
+  const driven = (index: number) => rounds.find((r) => r.round === round)?.standings[index]?.heats;
 
-  /** A list's last column: the first one's time, else the gap. */
+  /** A list's last column: the first one's time, else the gap. In a
+   * qualifying the first has the best lap beside it already. */
   const gap = (entry: PodiumEntry, list: typeof podium) =>
-    entry === list.entries[0] ? formatLapTime(entry.time_ms) : gapText(entry, list, t);
+    entry !== list.entries[0]
+      ? gapText(entry, list, t)
+      : list.ranking === 'qualifying'
+        ? ''
+        : formatLapTime(entry.time_ms);
+  /** The last column of the standings: in a qualifying the best lap. */
+  const last = (entry: PodiumEntry) =>
+    !qualifying
+      ? gap(entry, standings)
+      : entry.disqualified
+        ? t('winner.disqualified')
+        : best(entry);
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const laps = (entry: PodiumEntry) => lapsWithMetreLap(entry.laps, entry.metre_lap, metreDigits);
   const best = (entry: PodiumEntry) => formatLapTime(entry.best_lap_ms);
 
   /** The height of a line of the heat's list, in pixels of the draft, and
    * the size of the texts in it. */
-  const heatRow = $derived(Math.min(104, (record ? 620 : 704) / podium.entries.length));
+  const heatRow = $derived(Math.min(104, (record ? 620 : 704) / main.entries.length));
   const heatSize = $derived(Math.min(0.42 * heatRow, 34));
   /** The size of the lists' numbers, as a share of their texts': on a wide
    * screen, and on one taller than wide. There, where the numbers of the
    * heat's list do not fit beside each other, the best lap stands below the
    * gap (`folded`). */
   const heatNumbers = $derived.by(() => {
-    const { entries } = podium;
+    const { entries } = main;
     const pictures = entries.some((entry) => entry.car?.photo) ? 62 : 0;
     const texts = {
       laps: entries.map(laps),
       best: entries.map(best),
-      gap: entries.map((entry) => gap(entry, podium)),
+      gap: entries.map((entry) => gap(entry, main)),
     };
     const wide = [
       { texts: texts.laps, least: 72 },
@@ -126,9 +157,11 @@
   const standingsNumbers = $derived.by(() => {
     const { entries } = standings;
     const columns = (heats: number, lapsLeast: number, gapLeast: number) => [
-      { texts: entries.map((_, index) => String(driven(index) ?? '')), least: heats },
+      ...(qualifying
+        ? []
+        : [{ texts: entries.map((_, index) => String(driven(index) ?? '')), least: heats }]),
       { texts: entries.map(laps), least: lapsLeast },
-      { texts: entries.map((entry) => gap(entry, standings)), least: gapLeast },
+      { texts: entries.map(last), least: gapLeast },
     ];
     return {
       share: numbersShare(columns(46, 38, 110), Math.min(0.42 * heights.row, 20), 226),
@@ -138,9 +171,9 @@
 </script>
 
 <ResultFrame
-  heading={heatOf(meeting.heats, heat, t)}
+  heading={heatOf(plan.heats, heat, t)}
   session={sessionLabel(snapshot, t)}
-  badge={t('winner.heat_over')}
+  badge={t(turns === 'groups' ? 'winner.group_over' : 'winner.heat_over')}
   {vintage}
   {trackLogo}
   {showLogo}
@@ -149,8 +182,8 @@
 >
   <div class="split">
     <section class="heat">
-      {#if podiumLayout(podium) === 'podium'}
-        <ResultPodium {podium} {lanes} {trackLanes} {drivers} {metreDigits} {t} />
+      {#if podiumLayout(main) === 'podium'}
+        <ResultPodium podium={main} {lanes} {trackLanes} {drivers} {metreDigits} {t} />
       {:else}
         <div
           class="rows columns"
@@ -166,14 +199,14 @@
             <span class="right">{t('view.laps_short')}</span>
             <span class="right best">{t('view.best_lap')}</span>
             <span class="right gap">
-              {t(podium.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
+              {t(main.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
             </span>
           </div>
-          {#each podium.entries as entry, index (entry.position)}
+          {#each main.entries as entry, index (entry.position)}
             <div
               class="row"
               class:first={index === 0}
-              class:own={isOwnEntry(entry, lanes, trackLanes)}
+              class:own={justDriven(entry) || isOwnEntry(entry, lanes, trackLanes)}
               style:--lane-color={entryColor(entry, trackLanes)}
             >
               <span class="pos">{entry.position}</span>
@@ -190,7 +223,7 @@
               <span class="mono right number best" class:fastest={entry === fastest}>
                 {best(entry)}
               </span>
-              <span class="mono right number gap">{gap(entry, podium)}</span>
+              <span class="mono right number gap">{gap(entry, main)}</span>
             </div>
           {/each}
         </div>
@@ -214,7 +247,7 @@
           class:starting
           style:--row={heights.nextRow}
         >
-          <h2>{heatLabel(meeting, snapshot.state, t)}</h2>
+          <h2>{heatLabel(plan, snapshot.state, t)}</h2>
           {#each next as seat (seat.lane)}
             <div
               class="row"
@@ -237,44 +270,53 @@
         </section>
       {/if}
 
-      <section
-        class="rows columns standings"
-        style:--row={heights.row}
-        style:--wide-share={standingsNumbers.share}
-        style:--tall-share={standingsNumbers.tall}
-      >
-        <h2>
-          {t('meeting.standings')}
-          {#if meeting.rounds.length > 1}· {t(`meeting.round.${round}`)}{/if}
-        </h2>
-        <div class="row head">
-          <span>{t('winner.position')}</span>
-          <span>{t('view.driver')}</span>
-          <span class="right">{t('meeting.heats_driven')}</span>
-          <span class="right">{t('view.laps_short')}</span>
-          <span class="right">
-            {t(standings.ranking === 'consistency' ? 'winner.total_time' : 'view.gap')}
-          </span>
-        </div>
-        {#each standings.entries as entry, index (entry.position)}
-          <div
-            class="row"
-            class:first={index === 0}
-            class:own={isOwn(entry)}
-            class:left-out={!shown.has(entry)}
-            style:--lane-color="var(--accent)"
-          >
-            <span class="pos">{entry.position}</span>
-            <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
-            <span class="mono right number">{driven(index)}</span>
-            <span class="mono right number">
-              <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+      {#if !alone}
+        <section
+          class="rows columns standings"
+          class:qualifying={qualifying !== null}
+          style:--row={heights.row}
+          style:--wide-share={standingsNumbers.share}
+          style:--tall-share={standingsNumbers.tall}
+        >
+          <h2>
+            {t('meeting.standings')}
+            {#if rounds.length > 1}· {t(`meeting.round.${round}`)}{/if}
+          </h2>
+          <div class="row head">
+            <span>{t('winner.position')}</span>
+            <span>{t('view.driver')}</span>
+            {#if !qualifying}<span class="right">{t('meeting.heats_driven')}</span>{/if}
+            <span class="right">{t('view.laps_short')}</span>
+            <span class="right">
+              {t(
+                qualifying
+                  ? 'view.best_lap'
+                  : standings.ranking === 'consistency'
+                    ? 'winner.total_time'
+                    : 'view.gap',
+              )}
             </span>
-            <span class="mono right number">{gap(entry, standings)}</span>
           </div>
-        {/each}
-        {#if hidden > 0}<div class="more">{t('winner.more', { count: hidden })}</div>{/if}
-      </section>
+          {#each standings.entries as entry, index (entry.position)}
+            <div
+              class="row"
+              class:first={index === 0}
+              class:own={isOwn(entry)}
+              class:left-out={!shown.has(entry)}
+              style:--lane-color="var(--accent)"
+            >
+              <span class="pos">{entry.position}</span>
+              <span class="name"><DriverName name={entryViewName(entry, drivers, t)} /></span>
+              {#if !qualifying}<span class="mono right number">{driven(index)}</span>{/if}
+              <span class="mono right number">
+                <LapsCount laps={entry.laps} metreLap={entry.metre_lap} digits={metreDigits} {t} />
+              </span>
+              <span class="mono right number">{last(entry)}</span>
+            </div>
+          {/each}
+          {#if hidden > 0}<div class="more">{t('winner.more', { count: hidden })}</div>{/if}
+        </section>
+      {/if}
     </div>
   </div>
 </ResultFrame>
@@ -343,6 +385,12 @@
     --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr)
       minmax(calc(46 * var(--share) * var(--v)), max-content)
       minmax(calc(38 * var(--share) * var(--v)), max-content)
+      minmax(calc((110 + var(--edge)) * var(--share) * var(--v)), max-content);
+  }
+
+  .standings.qualifying {
+    --columns: calc((34 + var(--edge)) * var(--v)) minmax(0, 1fr)
+      minmax(calc(46 * var(--share) * var(--v)), max-content)
       minmax(calc((110 + var(--edge)) * var(--share) * var(--v)), max-content);
   }
 
@@ -508,6 +556,12 @@
       --columns: calc((40 + var(--edge)) * var(--v)) minmax(0, 1fr)
         minmax(calc(60 * var(--share) * var(--v)), max-content)
         minmax(calc(50 * var(--share) * var(--v)), max-content)
+        minmax(calc((150 + var(--edge)) * var(--share) * var(--v)), max-content);
+    }
+
+    .standings.qualifying {
+      --columns: calc((40 + var(--edge)) * var(--v)) minmax(0, 1fr)
+        minmax(calc(60 * var(--share) * var(--v)), max-content)
         minmax(calc((150 + var(--edge)) * var(--share) * var(--v)), max-content);
     }
 

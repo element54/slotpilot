@@ -40,7 +40,7 @@ The values follow the race as it runs; the time of day and the date follow the d
 |---|---|
 | `{session}` | what runs and the heat on show, as the head of the TV big screen says it: "Lap race · 40 laps · Heat 3" |
 | `{kind}` | the kind of run: "Race", "Practice", "Qualifying" or "Mini race" |
-| `{heat}` | the heat on show, "Heat 3", or between heats "Next: Heat 4"; empty in a race without heats |
+| `{heat}` | the heat on show, "Heat 3", or between heats "Next: Heat 4"; in a qualifying in groups the group, "Group 2 of 3", or one at a time the driver; empty where everyone drives at once |
 | `{event}` | the name race control gave the race, else the race profile's name, as a certificate's event is by default. A name given only after the start shows from the next pause or the end. A preview and a replay show the race profile's name |
 | `{location}` | the track profile's name, as a certificate's place is by default |
 | `{evening}` | the name of the race evening under way; empty without one |

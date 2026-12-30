@@ -181,7 +181,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 |---|---|---|
 | `fuel` | The tank of each lane, the pit stops and, below, how many laps it lasts and where to refuel, as the driver cockpit says it. A narrow block leaves out the pit stops rather than show a tiny tank. | `hint` (laps left and where to refuel, on), `pits` (on) |
 | `tires` | The tires of each lane, and above them the rain or a change of weather coming. | `weather` (on) |
-| `heat-plan` | The heats of a race in heats with their drivers on their lanes and where each stands; the heat under way or next stands out. | `driven` (the heats driven, on) |
+| `heat-plan` | The heats of a race in heats, or the groups of a [qualifying in groups](practice-qualifying-race.md#the-groups), with their drivers on their lanes and where each stands; the heat under way or next stands out. | `driven` (the heats driven, on) |
 | `bracket` | The tournament bracket, as on the display **Tournament bracket**. It needs a large block to be read. | none |
 | `evening` | Where the race evening stands: what comes next, then every section and whether it is driven. | `next` (what comes next, on), `done` (the sections driven, on) |
 | `series` | The table of the race series the race evening belongs to: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line. | `title` (the series' name and round above the table, on) |

@@ -10,11 +10,15 @@ import {
   type Gap,
   type LiveConsistency,
   type NextChange,
+  type QualifyingPlan,
   type SessionKind,
+  type Snapshot,
   type Standing,
   type StopAndGo,
 } from '../protocol';
 import type { Translate } from '../i18n';
+import { laneLabel } from '../lanes';
+import { entrantName } from '../meeting';
 import { gapLabel } from '../session';
 import { formatLapTime } from '../format';
 
@@ -94,13 +98,61 @@ export function fastestLap(standings: Standing[]): { lane: number; ms: number } 
   return fastest;
 }
 
-/** The rows of the chosen lanes (`null`: all), in the order of the race. */
+/** The best time to mark as the fastest: of all lanes, in a qualifying by
+ * turns of everyone who drove so far. */
+export function fastestTime(
+  standings: Standing[],
+  plan: QualifyingPlan | null | undefined,
+): number | null {
+  const lanes = fastestLap(standings)?.ms ?? null;
+  if (!plan) return lanes;
+  const times = plan.standings
+    .filter((standing) => !standing.disqualified)
+    .map((standing) => standing.best_lap_ms)
+    .concat(lanes)
+    .filter((ms) => ms !== null);
+  return times.length > 0 ? Math.min(...times) : null;
+}
+
+/** Where a driver who is alone on the track in a qualifying by turns stands
+ * among all; `null` in a group, which has its own order. */
+export function placeAlone(plan: QualifyingPlan | null | undefined, lane: number): number | null {
+  const seats = plan?.runs[plan.shown_run ?? plan.current_run ?? -1]?.seats ?? [];
+  if (!plan || seats.length !== 1 || plan.runs.some((run) => run.seats.length > 1)) return null;
+  const driver = seats[0].lane === lane ? seats[0].driver : null;
+  const at = plan.standings.findIndex((standing) => standing.driver === driver);
+  return at < 0 ? null : at + 1;
+}
+
+/** The fastest lap of the run and what whoever drove it is called. In a
+ * qualifying by turns it is that of all groups or drivers so far, and the
+ * one to beat may not be on the track. */
+export function fastestOfRun(
+  { standings, track, qualifying }: Pick<Snapshot, 'standings' | 'track' | 'qualifying'>,
+  t: Translate,
+): { name: string; lane: number; ms: number } | null {
+  const plan = qualifying?.plan;
+  if (plan) {
+    const best = plan.standings.find((standing) => !standing.disqualified);
+    const entrant = plan.entrants.find((entrant) => entrant.driver.id === best?.driver);
+    if (!best || !entrant || best.best_lap_ms === null) return null;
+    return { name: entrantName(entrant), lane: best.lane ?? 0, ms: best.best_lap_ms };
+  }
+  const fastest = fastestLap(standings);
+  return fastest && { ...fastest, name: laneLabel(track.lanes, fastest.lane, t) };
+}
+
+/** The rows of the chosen lanes (`null`: all), in the order of the race.
+ * With the `plan` of a qualifying by turns, the fastest lap is that of
+ * everyone so far, and a driver alone on the track has the place among
+ * all. */
 export function viewRows(
   standings: Standing[],
   lanes: number[] | null,
   kind: SessionKind,
+  plan: QualifyingPlan | null = null,
 ): ViewRow[] {
-  const fastest = fastestLap(standings);
+  const fastest = fastestTime(standings, plan);
   const race = isRace(kind);
   const rows: ViewRow[] = [];
   let above: Standing | null = null;
@@ -108,14 +160,14 @@ export function viewRows(
     if (lanes !== null && !lanes.includes(standing.lane)) return;
     rows.push({
       lane: standing.lane,
-      position: index + 1,
+      position: placeAlone(plan, standing.lane) ?? index + 1,
       laps: standing.laps,
       last_lap_ms: standing.last_lap_ms,
       best_lap_ms: standing.best_lap_ms,
       finished: standing.finished && !standing.disqualified,
       gap: race ? standing.gap : null,
       interval: race && above !== null ? gapBetween(above, standing) : null,
-      fastest: fastest !== null && standing.best_lap_ms === fastest.ms,
+      fastest: fastest !== null && standing.best_lap_ms === fastest,
       newBest: standing.last_lap_ms !== null && standing.last_lap_ms === standing.best_lap_ms,
       fuel: usesFuel(kind) ? standing.fuel : null,
       tires: usesFuel(kind) ? (standing.tires ?? null) : null,

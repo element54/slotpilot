@@ -6,6 +6,7 @@
 
 import { shownTeam } from '../driverNames';
 import { laneLabel } from '../lanes';
+import { heatsOf } from '../meeting';
 import type { Translate } from '../i18n';
 import type { DriverRef, Entrant, PodiumEntry, Snapshot } from '../protocol';
 import { entryName } from './podium';
@@ -30,10 +31,12 @@ export function oneLine(text: string): ViewName {
   return { first: text, last: null, alone: text };
 }
 
-/** Every driver of the run: on the lanes, entered in a race in heats, and
- * the others of their teams. */
-export function runDrivers(snapshot: Pick<Snapshot, 'track' | 'meeting'>): DriverRef[] {
-  const entries = [...snapshot.track.lanes, ...(snapshot.meeting?.entrants ?? [])];
+/** Every driver of the run: on the lanes, entered in a race in heats or a
+ * qualifying by turns, and the others of their teams. */
+export function runDrivers(
+  snapshot: Pick<Snapshot, 'track' | 'meeting' | 'qualifying'>,
+): DriverRef[] {
+  const entries = [...snapshot.track.lanes, ...(heatsOf(snapshot)?.entrants ?? [])];
   return entries.flatMap(({ driver, drivers }) => [
     ...(driver ? [driver] : []),
     ...(drivers ?? []),
@@ -77,7 +80,7 @@ export function driverViewName(driver: Named, drivers: readonly Named[]): ViewNa
 
 /** The name on lane `index`: its driver's, else the lane's. */
 export function laneViewName(
-  snapshot: Pick<Snapshot, 'track' | 'meeting'>,
+  snapshot: Pick<Snapshot, 'track' | 'meeting' | 'qualifying'>,
   index: number,
   t: Translate,
 ): ViewName {

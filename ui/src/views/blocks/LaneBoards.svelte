@@ -36,7 +36,7 @@
   import type { ViewProps } from '../../lib/views/props';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
   import {
-    fastestLap,
+    fastestTime,
     offMeanText,
     raceGapText,
     spreadText,
@@ -60,9 +60,11 @@
     t,
   }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'ghost' | 't'> = $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const metreDigits = $derived(runMetreLapDigits(snapshot));
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const fastest = $derived(fastestTime(snapshot.standings, snapshot.qualifying?.plan));
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
@@ -336,11 +338,7 @@
       </div>
       <div class="field"><b>{own?.best_lap_number ?? ''}</b></div>
     {:else if name === 'recent'}
-      {@const laps = own
-        ? recentLaps(own, fastest?.ms ?? null)
-            .slice(0, -1)
-            .reverse()
-        : []}
+      {@const laps = own ? recentLaps(own, fastest).slice(0, -1).reverse() : []}
       {#each { length: recentCount(narrow) }, index}
         {@const lap = laps[index]}
         <div class="field stack">

@@ -4,11 +4,11 @@
   // follow the 1280 × 800 draft of the tower and scale with `--v`. The
   // block `tower-side`.
   import { formatClock, formatLapTime } from '../../lib/format';
-  import { laneLabel, laneName } from '../../lib/lanes';
+  import { laneName } from '../../lib/lanes';
   import type { LogViewProps } from '../../lib/views/props';
   import { clockText, raceClock } from '../../lib/views/clock';
   import { runningClock } from '../../lib/views/runningClock.svelte';
-  import { fastestLap } from '../../lib/views/standings';
+  import { fastestOfRun } from '../../lib/views/standings';
 
   let {
     snapshot,
@@ -22,7 +22,7 @@
     () => replay,
   );
   const clock = $derived(raceClock(snapshot, running.elapsedMs));
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const fastest = $derived(fastestOfRun(snapshot, t));
 </script>
 
 <aside>
@@ -47,11 +47,10 @@
     <div class="caption">{t('view.fastest_lap')}</div>
     <div class="fastest-time mono">{formatLapTime(fastest?.ms ?? null)}</div>
     {#if fastest}
+      {@const onLane = laneName(snapshot.track.lanes, fastest.lane, t)}
       <div class="detail">
-        {laneLabel(snapshot.track.lanes, fastest.lane, t)}
-        {#if snapshot.track.lanes[fastest.lane]?.driver}
-          · {laneName(snapshot.track.lanes, fastest.lane, t)}
-        {/if}
+        {fastest.name}
+        {#if fastest.name !== onLane}· {onLane}{/if}
       </div>
     {/if}
   </div>

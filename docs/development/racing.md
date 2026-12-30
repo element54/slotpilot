@@ -118,6 +118,14 @@ A `Qualifiers` comes in two kinds:
 - A penalty or correction names its run in `heat`; without one the driver's latest is meant. One for an earlier run works as long as the qualifying is under way, and stands in the log on the clock of that run.
 - There is one result, by the best lap over all runs ([A qualifying of several runs](results.md)). The start order, a race evening and pole go by it as by any other.
 
+**In the UI** groups are shown as heats are. `ui/src/lib/meeting.ts` has one view of both: `heatsOf` gives the plan of a qualifying by turns or of a meeting (`HeatsPlan`; a group's `round` is `group`, a single driver's `driver` with the name), `turnsOf` says which of them run (`heats`, `groups`, `drivers` or `null`). Ask these, not `snapshot.meeting`: with a race profile in heats that is there in a qualifying, too.
+
+- `HeatPlan.svelte` shows the plan where that of a race in heats stands ([Race control's page](#race-controls-page)). In setup it gets `order`: draw again, and two drivers picked one after the other trade places (`swapped`), sent as a whole order.
+- `QualifyingStandings.svelte` shows `plan.standings` beside the group's own standings.
+- `commandsFor` and `commandLabel` take `turnsOf` for the buttons of a group, a single run or a heat.
+- `HeatScreen.svelte` is the screen between them: the run from `heat_podium` with the standings of all (`qualifyingSoFar`); after a single driver, whose own podium tells nothing, the standings stand large instead.
+- In the race views `fastestTime` and `fastestOfRun` (`ui/src/lib/views/standings.ts`) take the fastest lap over all runs, and a driver alone on the track has the place among all (`placeAlone`); a group keeps its own places.
+
 ### Race events
 
 After each change the server sends the snapshot and then, if any, an `announcements` message with the race events; `ui/src/lib/announcements.ts` turns them into text.
@@ -1455,7 +1463,7 @@ Saved results keep `penalties` (`result_penalties.rs` in the store) and take mor
 
 - `ui/src/lib/penalties.ts`, for race control, the results page and the race profile editor.
 - Race control gives a penalty at the driver's row of the standings ([The race page during a run](ui.md#the-race-page-during-a-run)).
-- Race control and the results page share the form (`PenaltyForm.svelte`): in race control for one driver (`single`), on the results page with a choice of the driver and the catalog of the result's race profile as it is now, the form off until it is loaded, as the stop-and-go's replacement comes from it.
+- Race control and the results page share the form (`PenaltyForm.svelte`): in race control for one driver (`single`), on the results page with a choice of the driver, of the run if a driver has several (`runsOf`), and the catalog of the result's race profile as it is now, the form off until it is loaded, as the stop-and-go's replacement comes from it.
 - What was given stands in race control's list with the corrections (`RaceEntries.svelte`), on the results page in `RevocableList.svelte`.
 
 ## Lap corrections

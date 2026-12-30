@@ -24,7 +24,7 @@
   import { gapLabel } from '../lib/session';
   import { carAhead, fuelHint } from '../lib/views/cockpit';
   import { formatSpeed, lapSpeeds } from '../lib/views/speed';
-  import { fastestLap, offMeanText, spreadText, type ViewRow } from '../lib/views/standings';
+  import { fastestOfRun, offMeanText, spreadText, type ViewRow } from '../lib/views/standings';
 
   let {
     snapshot,
@@ -46,7 +46,7 @@
 
   const name = (lane: number) => laneLabel(snapshot.track.lanes, lane, t);
   const info = $derived(snapshot.track.lanes[lane]);
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const fastest = $derived(fastestOfRun(snapshot, t));
   const ranked = $derived(snapshot.state !== 'setup');
   const race = $derived(isRace(snapshot.kind));
   const ahead = $derived(race && ranked ? carAhead(snapshot.standings, lane) : null);
@@ -82,10 +82,10 @@
     {:else}
       <div class="driver-card-label">{t('cockpit.fastest_lap')}</div>
       {#if fastest}
-        <div class="big mono" class:own-fastest={fastest.lane === lane}>
+        <div class="big mono" class:own-fastest={entry?.fastest}>
           {formatLapTime(fastest.ms)}
         </div>
-        <div class="hint">{name(fastest.lane)}</div>
+        <div class="hint">{fastest.name}</div>
       {:else}
         <div class="big">{t('cockpit.no_time')}</div>
       {/if}

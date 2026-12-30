@@ -1,12 +1,13 @@
 // Race control's commands as the buttons and shortcuts give them, the same
 // on the race page and over the race views.
 
-import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
+import { chaosSwitchNotice, commandBlockedBy, commandLabel, commandsFor } from './commands';
 import { askMetreLaps, confirmDialog } from './confirm';
 import { missingDevicesNotices, updatingNotice } from './deviceStatus';
 import { leftOutNotice } from './field';
 import type { MessageKey, Translate } from './i18n';
 import { laneLabel, laneName } from './lanes';
+import { turnsOf, type Turns } from './meeting';
 import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './protocol';
 import { holdingStart } from './ready';
 import { isCountingDown } from './startLights';
@@ -18,12 +19,12 @@ export function inHeats(snapshot: Pick<Snapshot, 'kind' | 'meeting'>): boolean {
 
 /** The commands race control can give now, in button order. */
 export function offeredCommands(
-  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'start_lights'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying' | 'start_lights'>,
 ): RaceCommand[] {
   return commandsFor(
     snapshot.kind,
     snapshot.state,
-    inHeats(snapshot),
+    turnsOf(snapshot),
     isCountingDown(snapshot.start_lights ?? null),
   );
 }
@@ -74,8 +75,14 @@ export function isHeldBack(
 const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
   end: 'confirm.end',
   discard: 'confirm.discard',
-  discard_heat: 'confirm.discard_heat',
   restart: 'confirm.restart',
+};
+
+/** What is asked before a heat, group or single run is dropped. */
+const discarding: Record<NonNullable<Turns>, MessageKey> = {
+  heats: 'confirm.discard_heat',
+  groups: 'confirm.discard_group',
+  drivers: 'confirm.discard_run',
 };
 
 /** What is asked before `command`, with what is lost below it (`detail`)
@@ -85,7 +92,7 @@ const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
  * in a race in heats, `giveCommand` asks for them instead. */
 export function commandQuestion(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying'>,
   t: Translate,
 ): { text: string; confirm: string; detail?: string } | null {
   if (command === 'end' && snapshot.state === 'metre_laps' && !inHeats(snapshot)) {
@@ -95,11 +102,13 @@ export function commandQuestion(
       confirm: t('action.end_without_metre_laps'),
     };
   }
-  const question = confirmations[command];
+  const turns = turnsOf(snapshot);
+  const question =
+    command === 'discard_heat' ? discarding[turns ?? 'heats'] : confirmations[command];
   if (question === undefined) return null;
   return {
     text: t(question, { kind: t(`kind.noun.${snapshot.kind}`) }),
-    confirm: t(`action.${command}` as MessageKey),
+    confirm: t(commandLabel(command, snapshot.state, turns)),
   };
 }
 
@@ -130,7 +139,7 @@ export function notReadyQuestion(
  * for instead of the plain question. Whether it was given. */
 export async function giveCommand(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'ready' | 'track'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying' | 'ready' | 'track'>,
   send: (message: ClientMessage) => void,
   t: Translate,
 ): Promise<boolean> {

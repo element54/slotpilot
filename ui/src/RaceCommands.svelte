@@ -16,7 +16,8 @@
   import Ruler from '@lucide/svelte/icons/ruler';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
-  import { blockedBy, giveCommand, inHeats, offeredCommands, weatherCall } from './lib/raceControl';
+  import { turnsOf } from './lib/meeting';
+  import { blockedBy, giveCommand, offeredCommands, weatherCall } from './lib/raceControl';
   import { keysOf, type ShortcutKey } from './lib/shortcuts';
   import { isCountingDown } from './lib/startLights';
 
@@ -50,7 +51,7 @@
   const commands = $derived(
     offeredCommands(snapshot).filter((command) => !fold?.elsewhere.includes(command)),
   );
-  const heats = $derived(inHeats(snapshot));
+  const turns = $derived(turnsOf(snapshot));
   const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
   const weather = $derived(weatherCall(snapshot));
   /** The first command, which stays when the others fold only if it is the
@@ -81,7 +82,7 @@
     onclick={() => void giveCommand(command, snapshot, send, t)}
   >
     <span class="command-label">
-      <Icon />{t(commandLabel(command, snapshot.state, heats, countingDown))}
+      <Icon />{t(commandLabel(command, snapshot.state, turns, countingDown))}
     </span>
     {#if keysOf(command).length > 0}
       <span class="keys" aria-hidden="true">

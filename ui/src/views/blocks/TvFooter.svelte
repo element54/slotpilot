@@ -7,10 +7,9 @@
   import { footerEvent, footerParts } from '../../lib/blocks/footer';
   import type { FormValues } from '../../lib/form/described';
   import { formatLapTime } from '../../lib/format';
-  import { laneLabel } from '../../lib/lanes';
   import type { LogViewProps } from '../../lib/views/props';
   import type { LogEntry } from '../../lib/views/events';
-  import { fastestLap } from '../../lib/views/standings';
+  import { fastestOfRun } from '../../lib/views/standings';
 
   let {
     snapshot,
@@ -23,7 +22,7 @@
   } = $props();
 
   const parts = $derived(footerParts(options));
-  const fastest = $derived(parts.fastest ? fastestLap(snapshot.standings) : null);
+  const fastest = $derived(parts.fastest ? fastestOfRun(snapshot, t) : null);
 
   /** The newest race event, shown for a while; not the one that was
    * newest already when the foot was mounted. */
@@ -44,7 +43,7 @@
     <span>
       {t('view.fastest_lap')}:
       <b>
-        {laneLabel(snapshot.track.lanes, fastest.lane, t)} · {formatLapTime(fastest.ms)} s
+        {fastest.name} · {formatLapTime(fastest.ms)} s
       </b>
     </span>
   {/if}

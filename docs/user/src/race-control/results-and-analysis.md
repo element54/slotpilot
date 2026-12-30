@@ -62,7 +62,7 @@ Further down, as far as the run has them:
 
 - the **Tournament bracket** of a race with one, and the **Standings after this heat** of a heat;
 - **Penalties** and **Lap corrections**, with the forms race control uses to give or take back one after the run (see [Penalties and corrections](penalties-and-corrections.md));
-- **Lap times**: every lap of each driver, the best one highlighted;
+- **Lap times**: every lap of each driver, the best one highlighted, and in a qualifying a driver drove in several groups, the laps under each group and its lane;
 - **Sector times and top speed** (see [Sector times and top speeds](#sector-times-and-top-speeds));
 - **Pit stops**: each stop with its race clock, lap and length;
 - **Tires and rain**: when it rained, and per driver the tire changes, tire penalties and the laps on worn or wrong tires (see [Fuel and pit stops](fuel-and-pit-stops.md));
@@ -216,7 +216,7 @@ Open it with **Analysis** on a result or in a saved run's event log, or with **V
 
 It shows:
 
-- **Lap times per lap**: a chart with one line per lane in its colour, each lane's best lap marked. Laps with a pause or chaos are shaded.
+- **Lap times per lap**: a chart with one line per lane in its colour, each lane's best lap marked. After a qualifying in groups, drivers who share a colour have lines dashed differently, as the names above the chart show. Laps with a pause or chaos are shaded.
 - **Most consistent driver**: the driver with the smallest consistency rating, among those rated and not disqualified.
 - A card per driver:
   - **Best lap**, **Average** (without disturbed laps: a pause, an off, a refuelling stop), **Consistency (±)** with the laps left out, and **Laps**;

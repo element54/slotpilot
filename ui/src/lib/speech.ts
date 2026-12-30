@@ -54,6 +54,7 @@ function shortText(
   name: (lane: number) => string,
   t: (key: MessageKey, params?: Params) => string,
   session: SessionKind,
+  groups: boolean,
 ): string | null {
   switch (event.kind) {
     case 'fastest_lap':
@@ -71,9 +72,8 @@ function shortText(
     case 'qualifying_run_over':
       return t(`announce_short.${event.kind}`, { name: name(event.lane) });
     case 'heat_discarded':
-      return session === 'qualifying'
-        ? t('announce_short.qualifying_run_discarded')
-        : t('announce_short.heat_discarded');
+      if (session !== 'qualifying') return t('announce_short.heat_discarded');
+      return t(`announce_short.qualifying_${groups ? 'group' : 'run'}_discarded`);
     case 'heat_over':
     case 'qualifying_group_over':
       return t(`announce_short.${event.kind}`);
@@ -84,7 +84,8 @@ function shortText(
 
 /** What a display says for a race event; the same texts as the notices,
  * plus every lap time. `name(lane)` is how to say a lane's driver. `short`:
- * in the short form, if the event has one. */
+ * in the short form, if the event has one; `groups`: a qualifying is driven
+ * in groups. */
 export function spokenText(
   event: Announcement,
   name: (lane: number) => string,
@@ -92,9 +93,10 @@ export function spokenText(
   language: Language,
   session: SessionKind = 'race',
   short = false,
+  groups = false,
 ): string | null {
   if (short) {
-    const text = shortText(event, name, t, session);
+    const text = shortText(event, name, t, session, groups);
     if (text !== null) return text;
   }
   const time = (ms: number) => spokenTime(ms, language);
@@ -151,7 +153,7 @@ export function spokenText(
       name: spokenDriver(event.leader),
     });
   }
-  return announcementText(event, name, t, language, time, session);
+  return announcementText(event, name, t, language, time, session, groups);
 }
 
 /** A sound to be played once. `play` resolves once it has ended, failed or

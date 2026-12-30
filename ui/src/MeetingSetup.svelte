@@ -1,6 +1,8 @@
 <script lang="ts">
   // Race control's setup of a race in heats: the list of drivers, everyone
-  // in it, each with a car, and how the start order is decided. Without the
+  // in it, each with a car, and how the start order is decided. The same for
+  // a qualifying whose drivers take turns, whose order the plan below has
+  // (HeatPlan.svelte): the lanes are drawn there. Without the
   // drivers and cars to choose from (nobody logged in, or not loaded) the
   // table only tells who takes part.
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -11,7 +13,7 @@
   import IconButton from './IconButton.svelte';
   import type { Roster } from './lib/field';
   import type { Translate } from './lib/i18n';
-  import type { ClientMessage, FieldEntry, Meeting, StartOrder } from './lib/protocol';
+  import type { ClientMessage, Entrant, FieldEntry, Meeting, StartOrder } from './lib/protocol';
 
   let {
     meeting,
@@ -21,7 +23,8 @@
     send,
     t,
   }: {
-    meeting: Meeting;
+    /** The race in heats; `null` in a qualifying. */
+    meeting: Meeting | null;
     /** The list in race control's order; `meeting` has it in start order. */
     field: FieldEntry[];
     /** What to choose from; `null` for who may not, or until it is loaded. */
@@ -33,6 +36,7 @@
     t: Translate;
   } = $props();
 
+  const entrants = $derived<readonly Entrant[]>(meeting?.entrants ?? field);
   const orders: StartOrder[] = ['random', 'manual', 'qualifying'];
 </script>
 
@@ -40,9 +44,11 @@
   <div class="panel-head">
     <h2>
       {t('setup.lanes')}
-      <span class="muted">{meeting.entrants.length}</span>
+      <span class="muted">{entrants.length}</span>
     </h2>
-    {#if roster}
+    {#if !meeting}
+      <!-- The order is that of the plan. -->
+    {:else if roster}
       {#if meeting.order === 'random'}
         <button onclick={() => send({ type: 'draw_start_order' })}>
           <Shuffle />{t('meeting.draw_again')}
@@ -64,13 +70,13 @@
       <span class="muted">{t('meeting.order')}: {t(`meeting.order.${meeting.order}`)}</span>
     {/if}
   </div>
-  {#if roster && meeting.order === 'qualifying'}
+  {#if roster && meeting?.order === 'qualifying'}
     <p class="hint">
       {t(meeting.qualifying_result ? 'meeting.order.qualifying_hint' : 'meeting.no_qualifying')}
     </p>
   {/if}
 
-  {#if meeting.entrants.length === 0}
+  {#if entrants.length === 0}
     <p class="muted">{t('meeting.no_entrants')}</p>
   {:else}
     <div class="table-frame setup-table entrants">
@@ -84,12 +90,12 @@
           </tr>
         </thead>
         <tbody>
-          {#each meeting.entrants as entrant, index (entrant.driver.id)}
+          {#each entrants as entrant, index (entrant.driver.id)}
             {@const move = (to: number) =>
               send({ type: 'move_entrant', driver: entrant.driver.id, to })}
             <EntrantRow {entrant} place={index + 1} {field} {roster} {send} {t}>
               {#snippet actions()}
-                {#if meeting.order === 'manual'}
+                {#if meeting?.order === 'manual'}
                   <IconButton
                     icon={ArrowUp}
                     label={t('meeting.move_up')}
@@ -99,7 +105,7 @@
                   <IconButton
                     icon={ArrowDown}
                     label={t('meeting.move_down')}
-                    disabled={index === meeting.entrants.length - 1}
+                    disabled={index === entrants.length - 1}
                     onclick={() => move(index + 1)}
                   />
                 {/if}

@@ -44,11 +44,14 @@
     formatStartGap,
     hasReactions,
     hasStartGaps,
+    lapsByRun,
     markedLapTimes,
     missedFinish,
     resultLength,
     resultTitle,
     raceProfileName,
+    runChoices,
+    runTitle,
   } from './lib/results';
   import { knockedOutText } from './lib/knockout';
   import { formatSeconds, formatSpread, formatWhen } from './lib/format';
@@ -251,7 +254,14 @@
     if (open?.id === id) open = changed;
   }
 
-  async function givePenalty(index: number, given: Penalty, name: string | null) {
+  /** The runs of a qualifying by turns that entry `index` drove in. */
+  const runsOf = (index: number) =>
+    runChoices(open?.result.entries ?? [], open?.result.entries[index], t);
+  /** In which run of a qualifying something was given, for its line. */
+  const inRun = (run: number | undefined) =>
+    run === undefined ? [] : [runTitle(open?.result.entries ?? [], run, t)];
+
+  async function givePenalty(index: number, given: Penalty, name: string | null, run?: number) {
     const entry = open?.result.entries[index];
     const penalty = resultPenaltyOf(given, replacement);
     if (!open || !entry || penalty === null) return;
@@ -265,6 +275,7 @@
           driver: entry.driver?.id ?? null,
           penalty,
           ...(name === null ? {} : { name }),
+          ...(run === undefined ? {} : { run }),
         }),
       );
     } catch (problem) {
@@ -277,9 +288,10 @@
       id: given.id,
       who:
         (given.driver && shownName(given.driver)) ??
-        (given.lane === null ? '' : nameOf(given.lane - 1)),
+        (given.lane === null ? '' : nameOf(given.lane - 1, given.run)),
       what: resultPenaltyText(given.penalty, t) + (given.name ? ` · ${given.name}` : ''),
       meta: [
+        ...inRun(given.run),
         given.at_s === null ? t('results.penalty_after') : t('penalties.lap', { lap: given.lap }),
         ...(given.source === 'race_control' ? [] : [t(`penalties.source.${given.source}`)]),
         ...(given.status === 'active' ? [] : [t(`penalties.status.${given.status}`)]),
@@ -308,9 +320,10 @@
       id: made.id,
       who:
         (made.driver && shownName(made.driver)) ??
-        (made.lane === null ? '' : nameOf(made.lane - 1)),
+        (made.lane === null ? '' : nameOf(made.lane - 1, made.run)),
       what: correctionText(made.correction, t),
       meta: [
+        ...inRun(made.run),
         made.at_s === null ? t('results.penalty_after') : formatLogClock(made.at_s),
         ...(made.revoked ? [t('corrections.revoked')] : []),
       ].join(' · '),
@@ -319,7 +332,7 @@
     })),
   );
 
-  async function correct(index: number, correction: Correction) {
+  async function correct(index: number, correction: Correction, run?: number) {
     const entry = open?.result.entries[index];
     if (!open || !entry) return;
     const id = open.id;
@@ -331,6 +344,7 @@
           lane: entry.lane,
           driver: entry.driver?.id ?? null,
           correction,
+          ...(run === undefined ? {} : { run }),
         }),
       );
     } catch (problem) {
@@ -861,6 +875,7 @@
           {#if mayPenalize && kinds.length > 0}
             <PenaltyForm
               targets={entryTargets}
+              {runsOf}
               {kinds}
               {catalog}
               bind:replacement
@@ -881,7 +896,7 @@
             onrevoke={revokeCorrection}
           />
           {#if mayCorrect && correctable}
-            <CorrectionForm targets={entryTargets} {t} oncorrect={correct} />
+            <CorrectionForm targets={entryTargets} {runsOf} {t} oncorrect={correct} />
           {/if}
         </div>
       {/if}
@@ -890,20 +905,26 @@
         <h3>{t('results.lap_times')}</h3>
         <div class="laps">
           {#each result.entries as entry (entry.position)}
-            {#if entry.lap_times_s.length > 0}
+            {@const laps = markedLapTimes(entry.lap_times_s, entry.laps_off_pace)}
+            {#if laps.length > 0}
               <div class="table-frame compact fit">
                 <table>
                   <caption>
                     {entry.position}. {captionOf(entry)}
                   </caption>
                   <tbody>
-                    {#each markedLapTimes(entry.lap_times_s, entry.laps_off_pace) as lap (lap.lap)}
-                      <tr class:best={lap.best}>
-                        <td class="num muted">{lap.lap}</td>
-                        <td class="num">
-                          {formatSeconds(lap.time)}{#if lap.offPace}<OffPaceMark {t} />{/if}
-                        </td>
-                      </tr>
+                    {#each lapsByRun(result.entries, entry, t) as run (run.first + (run.title ?? ''))}
+                      {#if run.title}
+                        <tr><th colspan="2">{run.title}</th></tr>
+                      {/if}
+                      {#each laps.slice(run.first - 1, run.first - 1 + run.laps) as lap (lap.lap)}
+                        <tr class:best={lap.best}>
+                          <td class="num muted">{lap.lap - run.first + 1}</td>
+                          <td class="num">
+                            {formatSeconds(lap.time)}{#if lap.offPace}<OffPaceMark {t} />{/if}
+                          </td>
+                        </tr>
+                      {/each}
                     {/each}
                   </tbody>
                 </table>

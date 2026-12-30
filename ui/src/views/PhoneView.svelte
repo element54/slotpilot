@@ -63,7 +63,9 @@
     block?: boolean;
   } = $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const running = runningClock(
     () => snapshot,

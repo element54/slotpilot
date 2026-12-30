@@ -1,9 +1,73 @@
 // A race in heats as race control sets it up and follows it: the list of
-// drivers sent to the service, and how the heat plan is shown.
+// drivers sent to the service, and how the heat plan is shown, which a
+// qualifying whose drivers take turns shares (`heatsOf`).
 
 import { shownName, shownTeam } from './driverNames';
 import type { MessageKey, Params, Translate } from './i18n';
-import type { Entrant, EntrantInput, Heat, Meeting, RaceStatus, Snapshot } from './protocol';
+import type {
+  Entrant,
+  EntrantInput,
+  Heat,
+  Meeting,
+  QualifyingPlan,
+  RaceStatus,
+  Snapshot,
+} from './protocol';
+
+/** Something driven in its turn: a heat of a race, or a run of a
+ * qualifying, which is a group or one driver (`name`). */
+export type PlannedHeat = Pick<Heat, 'seats' | 'driven'> & {
+  round: Heat['round'] | 'group' | 'driver';
+  name?: string;
+};
+
+/** The heats of a race in heats or the runs of a qualifying, as
+ * `Meeting` has them. */
+export interface HeatsPlan extends Pick<
+  Meeting,
+  'entrants' | 'current_heat' | 'shown_heat' | 'bracket'
+> {
+  heats: PlannedHeat[];
+}
+
+/** The runs of a qualifying as heats; `lane` is the one all drive on when
+ * they go one after another, `null` for groups. */
+function runsAsHeats(plan: QualifyingPlan, lane: number | null): HeatsPlan {
+  const { entrants } = plan;
+  const nameOf = (driver: number | undefined) => {
+    const entrant = entrants.find((entrant) => entrant.driver.id === driver);
+    return entrant ? entrantName(entrant) : '–';
+  };
+  return {
+    entrants,
+    heats: plan.runs.map(({ seats, driven }) => ({
+      seats: seats.map((seat) => ({ ...seat, fuel: null })),
+      driven,
+      ...(lane === null ? { round: 'group' } : { round: 'driver', name: nameOf(seats[0]?.driver) }),
+    })),
+    current_heat: plan.current_run,
+    shown_heat: plan.shown_run,
+  };
+}
+
+type Heats = Pick<Snapshot, 'meeting' | 'qualifying'>;
+
+/** What is driven one after the other: the heats of a race in heats, or
+ * the runs of a qualifying whose drivers take turns, also before such a
+ * race; `null` in any other run. */
+export function heatsOf({ meeting, qualifying }: Heats): HeatsPlan | null {
+  return qualifying?.plan ? runsAsHeats(qualifying.plan, qualifying.lane) : meeting;
+}
+
+/** What drives in turn: heats, the groups of a qualifying or its drivers
+ * one after another; `null` if nobody takes turns. */
+export type Turns = 'heats' | 'groups' | 'drivers' | null;
+
+export function turnsOf({ kind, meeting, qualifying }: Heats & Pick<Snapshot, 'kind'>): Turns {
+  if (kind === 'race') return meeting ? 'heats' : null;
+  if (kind !== 'qualifying' || !qualifying?.plan) return null;
+  return qualifying.lane === null ? 'groups' : 'drivers';
+}
 
 /** The entrants as the service takes them, by id. */
 export function entrantInputs(entrants: Entrant[]): EntrantInput[] {
@@ -64,11 +128,30 @@ export function availableDrivers<T extends { id: number }>(
   return drivers.filter((driver) => !taken.includes(driver.id));
 }
 
+/** The heading of the plan of what drives in turn. */
+export function planTitle(turns: Turns): MessageKey {
+  if (turns === 'groups') return 'qualifying.groups';
+  return turns === 'drivers' ? 'qualifying.order' : 'meeting.plan';
+}
+
+/** The ids of `entrants` in their order, with two drivers in each other's
+ * place. */
+export function swapped(entrants: readonly Entrant[], one: number, other: number): number[] {
+  return entrants.map(({ driver: { id } }) => (id === one ? other : id === other ? one : id));
+}
+
 /** The title of heat `index`: heats are counted within their round (the
  * runs of a tournament bracket as heats); a final of one heat has no
- * number. */
-export function heatTitle(heats: Heat[], index: number): { key: MessageKey; params: Params } {
+ * number. In a qualifying the group's number or the driver's name. */
+export function heatTitle(
+  heats: readonly PlannedHeat[],
+  index: number,
+): { key: MessageKey; params: Params } {
   const round = heats[index]?.round ?? 'heats';
+  if (round === 'driver') {
+    return { key: 'qualifying.driver', params: { name: heats[index].name ?? '–' } };
+  }
+  if (round === 'group') return { key: 'qualifying.group', params: { number: index + 1 } };
   const number = heats.slice(0, index + 1).filter((heat) => heat.round === round).length;
   if (round !== 'final') return { key: 'meeting.heat', params: { number } };
   const finals = heats.filter((heat) => heat.round === 'final').length;
@@ -77,21 +160,22 @@ export function heatTitle(heats: Heat[], index: number): { key: MessageKey; para
     : { key: 'meeting.final_number', params: { number } };
 }
 
-/** The title of heat `index` with how many its round has: "Heat 2 of 6". A
- * final has only its own title. */
-export function heatOf(heats: Heat[], index: number, t: Translate): string {
+/** The title of heat `index` with how many its round has: "Heat 2 of 6",
+ * "Group 2 of 3". A final and a driver have only their own title. */
+export function heatOf(heats: readonly PlannedHeat[], index: number, t: Translate): string {
   const { key, params } = heatTitle(heats, index);
   const label = t(key, params);
-  if (heats[index]?.round !== 'heats') return label;
-  const total = heats.filter((heat) => heat.round === 'heats').length;
+  const round = heats[index]?.round;
+  if (round !== 'heats' && round !== 'group') return label;
+  const total = heats.filter((heat) => heat.round === round).length;
   return t('meeting.heat_of', { heat: label, total });
 }
 
 /** The heat the race views name next to the race: the one under way, or
- * the next one between heats; `null` outside a race in heats or when none
+ * the next one between heats; `null` where nobody takes turns or when none
  * is due. */
 export function heatLabel(
-  meeting: Meeting | null,
+  meeting: HeatsPlan | null,
   state: RaceStatus,
   t: (key: MessageKey, params?: Params) => string,
 ): string | null {
@@ -105,7 +189,7 @@ export function heatLabel(
 type HeatStatus = 'driven' | 'driving' | 'next' | 'planned';
 
 /** Where heat `index` stands while the race is in `state`. */
-export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): HeatStatus {
+export function heatStatus(meeting: HeatsPlan, index: number, state: RaceStatus): HeatStatus {
   if (meeting.heats[index]?.driven) return 'driven';
   if (meeting.current_heat !== index) return 'planned';
   // The time up, it is not over before its metre laps are in.
@@ -117,7 +201,7 @@ export function heatStatus(meeting: Meeting, index: number, state: RaceStatus): 
  * heats has begun (`current_heat`); in setup it is the first of the plan.
  * `null` when none is due. */
 export function nextHeat(
-  meeting: Pick<Meeting, 'current_heat' | 'heats'>,
+  meeting: Pick<HeatsPlan, 'current_heat' | 'heats'>,
   state: RaceStatus,
 ): number | null {
   if (meeting.current_heat !== null) return meeting.current_heat;
@@ -133,11 +217,9 @@ export function heatPlanPlace(state: RaceStatus, countingDown: boolean): 'above'
 }
 
 /** The entrant who is driver `id`. */
-export function entrantOf(meeting: Meeting, id: number): Entrant | undefined {
+export function entrantOf(meeting: Pick<Meeting, 'entrants'>, id: number): Entrant | undefined {
   return meeting.entrants.find((entrant) => entrant.driver.id === id);
 }
-
-type Heats = Pick<Snapshot, 'meeting' | 'qualifying'>;
 
 /** The heat on show in a race in heats, or the run on show in a qualifying
  * whose drivers take turns, whose drivers the lanes and the standings name

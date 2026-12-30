@@ -7,13 +7,12 @@
   // 1600 × 900 draft (`--v`, set by the view around it).
   import { formatClock, formatLapTime } from '../../lib/format';
   import { knockoutStatus } from '../../lib/knockout';
-  import { laneLabel } from '../../lib/lanes';
   import { sessionTitle } from '../../lib/session';
   import { clockText, raceClock } from '../../lib/views/clock';
   import { runningClock } from '../../lib/views/runningClock.svelte';
   import { trackState } from '../../lib/views/cockpit';
   import type { LogViewProps } from '../../lib/views/props';
-  import { fastestLap } from '../../lib/views/standings';
+  import { fastestOfRun } from '../../lib/views/standings';
 
   let {
     snapshot,
@@ -28,7 +27,7 @@
   );
   const clock = $derived(raceClock(snapshot, running.elapsedMs));
   const power = $derived(trackState(snapshot));
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const fastest = $derived(fastestOfRun(snapshot, t));
   const latest = $derived(log[0] ?? null);
   /** The state, and what the clock or the race counts. */
   const state = $derived(
@@ -56,7 +55,7 @@
       {t('view.fastest_lap')}:
       {#if fastest}
         <b>
-          {laneLabel(snapshot.track.lanes, fastest.lane, t)} ·
+          {fastest.name} ·
           <span class="fastest">{formatLapTime(fastest.ms)} s</span>
         </b>
       {:else}–{/if}

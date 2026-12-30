@@ -23,6 +23,7 @@
     analysisEntries,
     chartPath,
     entryOn,
+    lineDashes,
     eventLane,
     eventText,
     lapStats,
@@ -101,8 +102,7 @@
     return driver ? `${driver} · ${name}` : name;
   };
   /** Lines differ by dashes too, not only by colour. */
-  const DASHES = ['', '10 6', '2 5', '14 5 3 5'];
-  const dash = (index: number) => DASHES[index % DASHES.length];
+  const dashes = $derived(lineDashes(entries.map((row) => row.lane)));
 
   // The chart: 1100 × 320 units, stretched to its box.
   const W = 1100;
@@ -159,7 +159,7 @@
         {#each entries as row, index (row.entry)}
           <span class="key" style:--lane-color={colorOf(row.lane)}>
             <svg viewBox="0 0 24 6" aria-hidden="true">
-              <line x1="0" y1="3" x2="24" y2="3" stroke-dasharray={dash(index)} />
+              <line x1="0" y1="3" x2="24" y2="3" stroke-dasharray={dashes[index]} />
             </svg>
             {labelOf(row)}
           </span>
@@ -208,7 +208,7 @@
                   <path
                     class="line"
                     d={chartPath(times, scale, laps, W, H)}
-                    stroke-dasharray={dash(index)}
+                    stroke-dasharray={dashes[index]}
                   />
                   {#if best >= 0}
                     {@const x = lapX(best + 1, laps, W)}

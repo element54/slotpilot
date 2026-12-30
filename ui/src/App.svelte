@@ -53,6 +53,7 @@
   import { Api, type Me } from './lib/api';
   import { Latest } from './lib/latest';
   import { announcementText } from './lib/announcements';
+  import { turnsOf } from './lib/meeting';
   import { chaosSwitchNotice, stateBadge } from './lib/commands';
   import { leftOutNotice } from './lib/field';
   import Menu from '@lucide/svelte/icons/menu';
@@ -449,10 +450,11 @@
   const ANNOUNCEMENTS_SHOWN = 4;
   let notices = $state<{ id: number; text: string }[]>([]);
   let nextNotice = 0;
+  const groups = () => snapshot !== null && turnsOf(snapshot) === 'groups';
 
   function announce(events: Announcement[]) {
     for (const event of events) {
-      const text = announcementText(event, lane, t, language, undefined, snapshot?.kind);
+      const text = announcementText(event, lane, t, language, undefined, snapshot?.kind, groups());
       if (text === null) continue;
       const id = nextNotice++;
       notices = [...notices, { id, text }].slice(-ANNOUNCEMENTS_SHOWN);

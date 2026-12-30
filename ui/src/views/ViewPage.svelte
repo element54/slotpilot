@@ -45,6 +45,7 @@
   import { untrack } from 'svelte';
   import { announcementText } from '../lib/announcements';
   import { Api, type Me } from '../lib/api';
+  import { turnsOf } from '../lib/meeting';
   import { browserAwakeEnv, keepAwake } from '../lib/keepAwake';
   import { Connection, serviceUrl } from '../lib/connection.svelte';
   import { appearance } from '../lib/appearance/state.svelte';
@@ -788,6 +789,7 @@
         language,
         podium: snapshot?.podium,
         session: snapshot?.kind,
+        groups: groups(),
         spokenName,
         t,
       },
@@ -822,6 +824,7 @@
    * log a view reads. */
   let log = $state<LogEntry[]>([]);
   let nextEntry = 0;
+  const groups = () => snapshot !== null && turnsOf(snapshot) === 'groups';
 
   connection.onreplayevents = (events) => announce(events);
   connection.onannouncements = (events) => {
@@ -835,7 +838,8 @@
       lanes: chosenLanes,
       atMs: snapshot?.elapsed_ms ?? 0,
       nextId: () => nextEntry++,
-      text: (event) => announcementText(event, name, t, language, undefined, snapshot?.kind),
+      text: (event) =>
+        announcementText(event, name, t, language, undefined, snapshot?.kind, groups()),
       sound,
     });
     if (heard.anew) speech.clear();

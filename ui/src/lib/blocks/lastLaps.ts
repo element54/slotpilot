@@ -10,7 +10,7 @@ import type { FormDescription, FormValues } from '../form/described';
 import type { Snapshot } from '../protocol';
 import type { ViewArea } from '../views/viewApi';
 import { recentLaps, type CockpitLap } from '../views/cockpit';
-import { fastestLap, viewRows } from '../views/standings';
+import { fastestTime, viewRows } from '../views/standings';
 import { fittingRows, LANE_EM, listText, spanningName, TIME_EM, type ListColumn } from './list';
 import { isOn, switchSetting } from './settings';
 
@@ -26,20 +26,22 @@ export interface LastLapsRow {
 /** The lines of the lanes shown, in the order of the race, and how many
  * laps the longest has (at least one, for the list's width). */
 export function lastLapRows(
-  snapshot: Pick<Snapshot, 'standings' | 'kind'>,
+  snapshot: Pick<Snapshot, 'standings' | 'kind' | 'qualifying'>,
   lanes: number[],
   options: Readonly<FormValues>,
 ): { rows: LastLapsRow[]; columns: number } {
-  const fastest = fastestLap(snapshot.standings)?.ms ?? null;
+  const fastest = fastestTime(snapshot.standings, snapshot.qualifying?.plan);
   const marks = isOn(options, 'marks');
-  const rows = viewRows(snapshot.standings, lanes, snapshot.kind).map(({ lane }) => {
-    const standing = snapshot.standings.find((each) => each.lane === lane)!;
-    const laps = recentLaps(standing, fastest)
-      .reverse()
-      // A time that does not count says so in any case.
-      .map((lap) => (marks || lap.mark === 'off-pace' ? lap : { ...lap, mark: null }));
-    return { lane, laps };
-  });
+  const rows = viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan).map(
+    ({ lane }) => {
+      const standing = snapshot.standings.find((each) => each.lane === lane)!;
+      const laps = recentLaps(standing, fastest)
+        .reverse()
+        // A time that does not count says so in any case.
+        .map((lap) => (marks || lap.mark === 'off-pace' ? lap : { ...lap, mark: null }));
+      return { lane, laps };
+    },
+  );
   return { rows, columns: Math.max(1, ...rows.map((row) => row.laps.length)) };
 }
 

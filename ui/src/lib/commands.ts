@@ -1,29 +1,29 @@
 import type { MessageKey, Params } from './i18n';
+import type { Turns } from './meeting';
 import type { RaceCommand, RaceStatus, SessionKind } from './protocol';
 
 /** The commands race control can give, in button order. Qualifying and a
- * race in heats (`heats`) add ending a run or heat early, and between runs
- * or heats `start` begins the next one; a heat can also be discarded and
- * driven again. While the start lights count down (`countingDown`), a
+ * race in heats add ending a run or heat early, and between runs or heats
+ * `start` begins the next one; where drivers take turns (`turns`), the
+ * heat, group or driver under way can also be discarded and driven again. While the start lights count down (`countingDown`), a
  * pause calls the start or resume off. */
 export function commandsFor(
   kind: SessionKind,
   state: RaceStatus,
-  heats = false,
+  turns: Turns = null,
   countingDown = false,
 ): RaceCommand[] {
   if (countingDown) {
     if (state === 'setup') return ['pause'];
-    return commandsFor(kind, state, heats).map((command) =>
+    return commandsFor(kind, state, turns).map((command) =>
       command === 'start' || command === 'resume' ? 'pause' : command,
     );
   }
-  const early: RaceCommand[] =
-    kind === 'qualifying'
+  const early: RaceCommand[] = turns
+    ? ['end_run', 'discard_heat']
+    : kind === 'qualifying'
       ? ['end_run']
-      : heats && kind === 'race'
-        ? ['end_run', 'discard_heat']
-        : [];
+      : [];
   switch (state) {
     case 'setup':
       return ['start'];
@@ -35,29 +35,29 @@ export function commandsFor(
       return ['start', 'end', 'restart', 'discard'];
     // The metre laps are entered apart; ending leaves them out.
     case 'metre_laps':
-      return [
-        ...(heats && kind === 'race' ? (['discard_heat'] as const) : []),
-        'end',
-        'restart',
-        'discard',
-      ];
+      return [...(turns ? (['discard_heat'] as const) : []), 'end', 'restart', 'discard'];
     case 'over':
       return ['back_to_setup', 'restart', 'discard'];
   }
 }
 
-/** The text of a command's button; `heats` in a race in heats. */
+/** The text of a command's button, by what drives in turn. */
 export function commandLabel(
   command: RaceCommand,
   state: RaceStatus,
-  heats: boolean,
+  turns: Turns,
   countingDown = false,
 ): MessageKey {
   if (command === 'pause' && countingDown) return 'action.cancel_start';
   if (command === 'start' && state === 'between_runs') {
-    return heats ? 'action.next_heat' : 'action.next_run';
+    if (turns === 'groups') return 'action.next_group';
+    return turns === 'heats' ? 'action.next_heat' : 'action.next_run';
   }
-  if (command === 'end_run' && heats) return 'action.end_heat';
+  if (turns === 'groups' && (command === 'end_run' || command === 'discard_heat')) {
+    return command === 'end_run' ? 'action.end_group' : 'action.discard_group';
+  }
+  if (command === 'discard_heat' && turns === 'drivers') return 'action.discard_run';
+  if (command === 'end_run' && turns === 'heats') return 'action.end_heat';
   return `action.${command}`;
 }
 

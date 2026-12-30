@@ -53,7 +53,9 @@
   /** The weather, as the other designs' banner says it. */
   const weather = $derived(weatherBanner(snapshot.weather));
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),

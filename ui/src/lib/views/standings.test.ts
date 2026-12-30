@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Standing } from '../protocol';
+import type { QualifyingPlan, Snapshot, Standing } from '../protocol';
+import { driverRef } from '../testDrivers';
 import { translate, type MessageKey, type Params } from '../i18n';
 import {
   fastestLap,
+  fastestOfRun,
   gapBetween,
   offMeanText,
   raceGapText,
@@ -88,12 +90,57 @@ describe('fastestLap', () => {
   });
 });
 
+describe('fastestOfRun', () => {
+  const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+  it('is that of all groups in a qualifying by turns, whoever is on the track', () => {
+    const entrants = [{ driver: driverRef(4, 'Dora'), car: null, team: null, drivers: [] }];
+    const best = { driver: 4, best_lap_ms: 3_900, lane: 1, disqualified: false };
+    const snapshot = {
+      standings: [],
+      track: { lanes: [] },
+      qualifying: { plan: { entrants, standings: [best] } },
+    } as unknown as Snapshot;
+    expect(fastestOfRun(snapshot, t)).toEqual({ name: 'Dora', lane: 1, ms: 3_900 });
+    const none = { entrants, standings: [{ ...best, best_lap_ms: null }] };
+    const before = { ...snapshot, qualifying: { plan: none } } as unknown as Snapshot;
+    expect(fastestOfRun(before, t)).toBeNull();
+  });
+});
+
 describe('viewRows', () => {
   it('keeps the order and the overall positions of the chosen lanes', () => {
     const rows = viewRows(standings, [1, 3], 'race');
     expect(rows.map((row) => [row.lane, row.position])).toEqual([
       [1, 3],
       [3, 4],
+    ]);
+  });
+
+  it('goes by everyone so far in a qualifying by turns', () => {
+    const total = (driver: number, best_lap_ms: number | null) => ({
+      driver,
+      best_lap_ms,
+      disqualified: false,
+    });
+    const plan = (seats: { lane: number; driver: number }[]) =>
+      ({
+        runs: [{ seats: seats.slice(0, 1) }, { seats }],
+        current_run: 1,
+        shown_run: 1,
+        standings: [total(7, 3_000), total(8, 4_000), total(9, null)],
+      }) as unknown as QualifyingPlan;
+    const alone = [standing(1, 2, { best_lap_ms: 4_000 })];
+    const own = viewRows(alone, null, 'qualifying', plan([{ lane: 1, driver: 8 }]));
+    expect(own.map((row) => [row.position, row.fastest])).toEqual([[2, false]]);
+    const group = [standing(1, 2, { best_lap_ms: 4_000 }), standing(0, 0)];
+    const seats = [
+      { lane: 1, driver: 8 },
+      { lane: 0, driver: 9 },
+    ];
+    const both = viewRows(group, null, 'qualifying', plan(seats));
+    expect(both.map((row) => [row.position, row.fastest])).toEqual([
+      [1, false],
+      [2, false],
     ]);
   });
 

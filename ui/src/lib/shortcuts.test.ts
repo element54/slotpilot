@@ -12,7 +12,7 @@ describe('shortcutFor', () => {
 
   it('pauses with Escape, also calling a countdown off', () => {
     expect(shortcutFor('Escape', commandsFor('race', 'running'))).toBe('pause');
-    expect(shortcutFor('Escape', commandsFor('race', 'setup', false, true))).toBe('pause');
+    expect(shortcutFor('Escape', commandsFor('race', 'setup', null, true))).toBe('pause');
     expect(shortcutFor('Escape', commandsFor('race', 'paused'))).toBeNull();
     expect(shortcutFor('Escape', commandsFor('race', 'setup'))).toBeNull();
   });
@@ -20,7 +20,7 @@ describe('shortcutFor', () => {
   it('pauses and resumes with the space bar', () => {
     expect(shortcutFor(' ', commandsFor('race', 'running'))).toBe('pause');
     expect(shortcutFor(' ', commandsFor('race', 'paused'))).toBe('resume');
-    expect(shortcutFor(' ', commandsFor('race', 'paused', false, true))).toBe('pause');
+    expect(shortcutFor(' ', commandsFor('race', 'paused', null, true))).toBe('pause');
     expect(shortcutFor(' ', commandsFor('race', 'setup'))).toBeNull();
   });
 

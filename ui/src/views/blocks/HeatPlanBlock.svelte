@@ -1,12 +1,14 @@
 <script lang="ts">
-  // The block `heat-plan`: the heats of a race in heats, a line each, as
+  // The block `heat-plan`: the heats of a race in heats, or the groups or
+  // drivers of a qualifying by turns, a line each, as
   // race control's heat plan has them (lib/blocks/heatPlan.ts): the heat's
   // title, where it stands and its drivers, each beside their lane's
   // colour, as a list of a block (BlockList.svelte). The heat under way or
-  // next stands out, those driven are faded. Outside a race in heats it
+  // next stands out, those driven are faded. Where nobody takes turns it
   // says so.
   import type { FormValues } from '../../lib/form/described';
   import { plannedHeats, seatColumns } from '../../lib/blocks/heatPlan';
+  import { heatsOf, planTitle, turnsOf } from '../../lib/meeting';
   import type { ListColumn } from '../../lib/blocks/list';
   import type { ViewProps } from '../../lib/views/props';
   import BlockBox from './BlockBox.svelte';
@@ -18,7 +20,8 @@
     t,
   }: Pick<ViewProps, 'snapshot' | 't'> & { options: Readonly<FormValues> } = $props();
 
-  const heats = $derived(plannedHeats(snapshot.meeting, snapshot.state, options));
+  const plan = $derived(heatsOf(snapshot));
+  const heats = $derived(plannedHeats(plan, snapshot.state, options));
   const seats = $derived(seatColumns(heats));
   const columns = $derived<ListColumn[]>([
     5.5,
@@ -30,13 +33,13 @@
 {#if heats.length === 0}
   <BlockBox>
     <p class="block-note">
-      {t(snapshot.meeting ? 'meeting.no_entrants' : 'blocks.heat_plan.none')}
+      {t(plan ? 'meeting.no_entrants' : 'blocks.heat_plan.none')}
     </p>
   </BlockBox>
 {:else}
   <BlockList {columns} lines={heats.length}>
     <div class="list-line list-heading">
-      <span class="caption">{t('meeting.plan')}</span>
+      <span class="caption">{t(planTitle(turnsOf(snapshot)))}</span>
     </div>
     {#each heats as heat (heat.index)}
       <div

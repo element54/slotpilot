@@ -4,6 +4,7 @@ import type { EntryConsistency, RaceResult, ResultEntry, ResultLength, ResultSum
 import { formatClock, formatSeconds } from './format';
 import { timesAtPace } from './lapTimeChart';
 import type { Translate } from './i18n';
+import { laneNumber } from './lanes';
 
 /** What a result is of, e.g. "Race in heats: heat 3"; with the name race
  * control gave its run (`name`, the result's or summary's own `name`, not
@@ -170,4 +171,50 @@ export function hasStartGaps(entries: readonly Pick<ResultEntry, 'start_gap_s'>[
  * entry without one. */
 export function formatStartGap(seconds: number | undefined): string {
   return formatSeconds(seconds ?? null);
+}
+
+/** What a run of a qualifying is called in its result, counting from 1: a
+ * group, or where one drove after another the turn. */
+export function runTitle(entries: readonly ResultEntry[], run: number, t: Translate): string {
+  const seats = entries.flatMap((entry) => entry.runs ?? []);
+  const alone = seats.every(
+    (seat, index) =>
+      seat.lane === seats[0].lane &&
+      !seats.some((other, at) => at !== index && other.run === seat.run),
+  );
+  return alone ? t('qualifying.run', { run }) : t('qualifying.group', { number: run });
+}
+
+/** The runs of `entry` to choose from for a penalty or a correction, by
+ * number and with their lanes; none where it drove once, as then there is
+ * nothing to choose. */
+export function runChoices(
+  entries: readonly ResultEntry[],
+  entry: ResultEntry | undefined,
+  t: Translate,
+): { run: number; label: string }[] {
+  const runs = entry?.runs ?? [];
+  if (runs.length < 2) return [];
+  return runs.map(({ run, lane }) => ({
+    run,
+    label: `${runTitle(entries, run, t)} · ${laneNumber(t, lane)}`,
+  }));
+}
+
+/** The laps of an entry by the runs they were driven in: each run with its
+ * title (`null` where it is the only one) and which of the entry's laps it
+ * has, from `first` (counting from 1). */
+export function lapsByRun(
+  entries: readonly ResultEntry[],
+  entry: ResultEntry,
+  t: Translate,
+): { title: string | null; first: number; laps: number }[] {
+  const choices = runChoices(entries, entry, t);
+  if (choices.length === 0) return [{ title: null, first: 1, laps: entry.lap_times_s.length }];
+  let first = 1;
+  return (entry.runs ?? []).map(({ laps }, index) => {
+    const part = { title: choices[index].label, first, laps };
+    first += laps;
+    return part;
+  });
 }

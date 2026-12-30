@@ -31,7 +31,7 @@
   } from '../../lib/views/sport';
   import { laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
-  import { fastestLap, raceGapText, viewRows } from '../../lib/views/standings';
+  import { fastestTime, raceGapText, viewRows } from '../../lib/views/standings';
   import TireType from '../../TireType.svelte';
   import { tireWeather, typeShown } from '../../lib/tires';
   import DriverName from '../DriverName.svelte';
@@ -43,7 +43,9 @@
   let { snapshot, lanes, speed, t }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 't'> =
     $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
@@ -53,7 +55,7 @@
 
   // The lap time dial: 460 × 460, centred.
   const C = 230;
-  const scale = $derived(lapScale(fastestLap(snapshot.standings)?.ms ?? null));
+  const scale = $derived(lapScale(fastestTime(snapshot.standings, snapshot.qualifying?.plan)));
   const labels = $derived(
     scaleLabels(scale).map((text, index) => {
       const angle = DIAL_START + ((DIAL_END - DIAL_START) * index) / scale.steps;

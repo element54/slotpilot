@@ -15,7 +15,7 @@ import { CERTIFICATE_WORDS } from '../certificateDesign/vocabulary';
 import { formatClock, formatDate, formatLapTime, formatRaceClock } from '../format';
 import type { Language, MessageKey, Translate } from '../i18n';
 import { laneLabel } from '../lanes';
-import { heatLabel } from '../meeting';
+import { heatLabel, heatsOf } from '../meeting';
 import {
   fillTemplate,
   parseTemplate,
@@ -161,7 +161,7 @@ function lapsOf(snapshot: Snapshot): { lap: number; total: number | null } {
 const VALUES: Record<ViewPlaceholder, (data: ViewTextData, format: string | null) => string> = {
   session: ({ snapshot, t }) => sessionTitle(snapshot, t),
   kind: ({ snapshot, t }) => t(`kind.${snapshot.kind}`),
-  heat: ({ snapshot, t }) => heatLabel(snapshot.meeting, snapshot.state, t) ?? '',
+  heat: ({ snapshot, t }) => heatLabel(heatsOf(snapshot), snapshot.state, t) ?? '',
   event: ({ snapshot, t, runName }) =>
     runName || (snapshot.kind === 'mini' ? t('kind.mini') : snapshot.race_profile.name),
   location: ({ snapshot }) => snapshot.track.name,

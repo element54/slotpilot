@@ -1,11 +1,21 @@
 // Logic of the finish screen of a heat: between the heats of a race in
 // heats, until the next one starts, every race view shows the result of the
-// heat just driven, who drives next and the standings of its round so far.
+// heat just driven, who drives next and the standings of its round so far;
+// likewise between the groups or drivers of a qualifying by turns.
 
 import { shownTeam } from '../driverNames';
 import { openEvening } from '../evening';
-import { entrantOf } from '../meeting';
-import type { DriverRef, Heat, Meeting, Podium, PodiumEntry, Snapshot } from '../protocol';
+import { entrantOf, heatsOf, type HeatsPlan } from '../meeting';
+import type {
+  DriverRef,
+  Entrant,
+  Heat,
+  Meeting,
+  Podium,
+  PodiumEntry,
+  QualifyingPlan,
+  Snapshot,
+} from '../protocol';
 import { entrantViewName, oneLine, type ViewName } from './names';
 
 /** Which screen covers the race views: the winner screen once a run is
@@ -18,8 +28,41 @@ export function resultScreen(
   if (snapshot?.podium) return snapshot.podium.entries.length > 0 ? 'winner' : null;
   if (openEvening(snapshot) && snapshot?.state === 'setup' && !snapshot.start_lights)
     return 'evening';
-  if (snapshot?.meeting?.bracket && snapshot.state === 'between_runs') return 'bracket';
-  return snapshot?.heat_podium && snapshot.meeting ? 'heat' : null;
+  // A qualifying by turns may come before a tournament bracket.
+  const bracket = snapshot?.qualifying?.plan ? null : snapshot?.meeting?.bracket;
+  if (bracket && snapshot?.state === 'between_runs') return 'bracket';
+  return snapshot?.heat_podium && heatsOf(snapshot) ? 'heat' : null;
+}
+
+/** Who `entrant` is in a classification. */
+function whoIs(entrant: Entrant | undefined) {
+  return {
+    driver: entrant?.driver ?? null,
+    team: entrant?.team ? shownTeam(entrant.team, entrant.drivers) : null,
+    // As the winner screen has it: a team's own, never its starter's.
+    melody: (entrant?.team ? entrant.team.melody : entrant?.driver.melody) ?? null,
+    car: entrant?.car ?? null,
+  };
+}
+
+/** The standings of a qualifying by turns so far, by best lap, as a
+ * classification; without those who have not driven yet. */
+export function qualifyingSoFar(plan: QualifyingPlan): Podium {
+  const drove = plan.standings.filter((standing) =>
+    plan.runs.some(
+      (run) => run.driven && run.seats.some((seat) => seat.driver === standing.driver),
+    ),
+  );
+  const entries = drove.map((standing, index): PodiumEntry => ({
+    position: index + 1,
+    lane: standing.lane,
+    ...whoIs(entrantOf(plan, standing.driver)),
+    laps: standing.laps,
+    time_ms: null,
+    best_lap_ms: standing.best_lap_ms,
+    disqualified: standing.disqualified,
+  }));
+  return { ranking: 'qualifying', entries, track_record: null };
 }
 
 /** The standings of the round of heat `heat` so far, as a classification:
@@ -28,15 +71,10 @@ export function roundSoFar(meeting: Meeting, heat: number): Podium {
   const round = meeting.heats[heat]?.round ?? 'heats';
   const standings = meeting.rounds.find((r) => r.round === round)?.standings ?? [];
   const entries = standings.map((standing, index): PodiumEntry => {
-    const entrant = entrantOf(meeting, standing.driver);
     return {
       position: index + 1,
       lane: null,
-      driver: entrant?.driver ?? null,
-      team: entrant?.team ? shownTeam(entrant.team, entrant.drivers) : null,
-      // As the winner screen has it: a team's own, never its starter's.
-      melody: (entrant?.team ? entrant.team.melody : entrant?.driver.melody) ?? null,
-      car: entrant?.car ?? null,
+      ...whoIs(entrantOf(meeting, standing.driver)),
       laps: standing.laps,
       time_ms: standing.laps > 0 ? standing.time_ms : null,
       best_lap_ms: standing.best_lap_ms,
@@ -53,7 +91,7 @@ export function roundSoFar(meeting: Meeting, heat: number): Podium {
  * it shows apart in the standings and the next heat too; with all lanes
  * (`null`) none. */
 export function ownDrivers(
-  meeting: Meeting,
+  meeting: HeatsPlan,
   heat: number,
   chosen: readonly number[] | null,
 ): number[] {
@@ -64,7 +102,7 @@ export function ownDrivers(
 /** Who drives on which lane in the next heat, in lane order; `drivers` are
  * those of the run. */
 export function nextSeats(
-  meeting: Meeting,
+  meeting: HeatsPlan,
   drivers: readonly DriverRef[],
 ): (Heat['seats'][number] & { name: ViewName })[] {
   const seats = meeting.heats[meeting.current_heat ?? -1]?.seats ?? [];

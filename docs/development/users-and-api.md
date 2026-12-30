@@ -160,6 +160,7 @@ Views, admin and the admin groups start folded (`foldedByDefault`); the public g
 The analysis (`/analysis?result=<id>`, `ui/src/AnalysisPage.svelte`, `analysisUrl` and the shaping of the result in `ui/src/lib/analysis.ts`) is a page of the app, not a race view.
 
 - It has no menu entry: it opens from the results and the log.
+- The lines have the colours of the lanes. Drivers of a qualifying by turns may share a lane: from the second on `lineDashes` gives each a dash of its own, in the legend, too.
 - Without a result the results open, and old `/view/analysis` links open the chooser.
 
 ### Paths

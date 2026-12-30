@@ -25,6 +25,7 @@
     replacement = $bindable(),
     stopAndGoHint = null,
     disabled = false,
+    runsOf = () => [],
     single = false,
     oncancel,
     t,
@@ -42,12 +43,15 @@
     stopAndGoHint?: string | null;
     /** No penalty is given yet (e.g. while the catalog is loaded). */
     disabled?: boolean;
+    /** In a saved qualifying: the runs of `target` to choose from, where
+     * they drove more than once. */
+    runsOf?: (target: number) => readonly { run: number; label: string }[];
     /** For the one of `targets`, whom the heading names: no choice. */
     single?: boolean;
     /** Shows a button to cancel. */
     oncancel?: () => void;
     t: (key: MessageKey, params?: Params) => string;
-    ongive: (target: number, penalty: Penalty, name: string | null) => void;
+    ongive: (target: number, penalty: Penalty, name: string | null, run?: number) => void;
   } = $props();
 
   const id = $props.id();
@@ -56,6 +60,13 @@
   let kind = $state<PenaltyKind>(untrack(() => kinds[0] ?? 'disqualified'));
   let value = $state(5);
   let reason = $state('');
+
+  const runs = $derived(target === null ? [] : runsOf(target));
+  let chosenRun = $state<number | null>(null);
+  /** The run it is for; `undefined` where there is nothing to choose. */
+  const run = $derived(
+    runs.some((each) => each.run === chosenRun) ? chosenRun! : runs[runs.length - 1]?.run,
+  );
 
   const driverEntries = $derived(
     idEntries(targets.map((each) => ({ id: each.id, name: each.label }))),
@@ -85,7 +96,7 @@
       !(await confirmDialog(t, t('penalties.confirm_disqualify', { name: who }), { danger: true }))
     )
       return;
-    ongive(target, penalty, name);
+    ongive(target, penalty, name, run);
   }
 
   function giveFree(event: SubmitEvent) {
@@ -176,6 +187,14 @@
         {t}
       />
     </div>
+    {#if run !== undefined}
+      <label>
+        <span>{t('results.run_of')}</span>
+        <select bind:value={() => run, (value) => (chosenRun = value ?? null)}>
+          {#each runs as each (each.run)}<option value={each.run}>{each.label}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {@render named()}
     <form class="free" onsubmit={giveFree}>
       <select bind:value={kind} aria-label={t('penalties.kind')}>{@render choices()}</select>

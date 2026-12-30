@@ -172,6 +172,21 @@ describe('the question before a command', () => {
     expect(commandQuestion('end_run', running, t)).toBeNull();
   });
 
+  it('speaks of the group in a qualifying in groups', () => {
+    const qualifying = { lane: null, plan: {} } as unknown as Snapshot['qualifying'];
+    const group = snapshot({ kind: 'qualifying', state: 'running', qualifying });
+    expect(offeredCommands(group)).toContain('discard_heat');
+    expect(commandQuestion('discard_heat', group, t)).toEqual({
+      text: 'Discard the group? It will be driven again.',
+      confirm: 'Discard group',
+    });
+    const alone = { ...group, qualifying: { ...qualifying, lane: 0 } };
+    expect(commandQuestion('discard_heat', alone, t)).toEqual({
+      text: 'Discard the run? It will be driven again.',
+      confirm: 'Discard run',
+    });
+  });
+
   it('names the metre laps lost when the race ends without them', () => {
     expect(commandQuestion('end', snapshot({ state: 'metre_laps' }), t)).toEqual({
       text: 'End the race without the metre laps?',

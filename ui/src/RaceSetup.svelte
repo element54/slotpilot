@@ -26,6 +26,7 @@
   import { limits } from './lib/limits';
   import { can } from './lib/permissions';
   import type { ClientMessage, SessionKind, Snapshot, Status } from './lib/protocol';
+  import { heatsOf } from './lib/meeting';
   import { inHeats } from './lib/raceControl';
   import type { RunNameField } from './lib/runName.svelte';
 
@@ -118,6 +119,10 @@
   const mini = $derived(snapshot.kind === 'mini');
   /** The race in heats about to start. */
   const meeting = $derived(inHeats(snapshot) ? snapshot.meeting : null);
+  /** The groups or drivers of a qualifying whose drivers take turns. */
+  const qualifying = $derived(
+    snapshot.kind === 'qualifying' && snapshot.qualifying.plan ? heatsOf(snapshot) : null,
+  );
   /** The list of drivers, the same for every kind of run. */
   const field = $derived(status?.field ?? []);
   const canMark = $derived(can(role, 'control_race'));
@@ -212,7 +217,7 @@
       {#if assigning && guestError}
         <p class="error" role="alert">{guestError}</p>
       {/if}
-      {#if meeting}
+      {#if meeting || qualifying}
         <MeetingSetup {meeting} {field} {roster} {enter} {send} {t} />
       {:else}
         <LaneSetup {snapshot} {field} {roster} {canMark} {enter} {resync} {send} {t} />
@@ -228,6 +233,12 @@
         {#if meeting.heats.length > 0}
           <HeatPlan {meeting} {snapshot} {canMark} {send} {t} />
         {/if}
+      </div>
+    {/if}
+
+    {#if qualifying && qualifying.heats.length > 0}
+      <div class="heats">
+        <HeatPlan meeting={qualifying} {snapshot} {canMark} order={roster !== null} {send} {t} />
       </div>
     {/if}
 

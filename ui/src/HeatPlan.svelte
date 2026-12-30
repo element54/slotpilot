@@ -5,32 +5,51 @@
   // their car starts if it goes on within a lap. Before the
   // first heat and between two the next one's drivers show whether they are
   // ready, with race control's button to say so. Below a tournament bracket
-  // the plan is folded.
+  // the plan is folded. A qualifying whose drivers take turns has its groups,
+  // or its drivers one after another, planned here too: in setup (`order`)
+  // drawn again, and two drivers trade places by picking one and the other.
+  import Shuffle from '@lucide/svelte/icons/shuffle';
   import FuelBar from './FuelBar.svelte';
   import ReadyCount from './ReadyCount.svelte';
   import ReadyToggle from './ReadyToggle.svelte';
   import TireBar from './TireBar.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { laneName } from './lib/lanes';
-  import { entrantName, entrantOf, heatStatus, heatTitle, nextHeat } from './lib/meeting';
+  import {
+    entrantName,
+    entrantOf,
+    heatStatus,
+    heatTitle,
+    nextHeat,
+    planTitle,
+    swapped,
+    turnsOf,
+    type HeatsPlan,
+  } from './lib/meeting';
   import { setupFuel } from './lib/laneRows';
   import { startText } from './lib/markEntry';
-  import type { ClientMessage, Meeting, Snapshot } from './lib/protocol';
+  import type { ClientMessage, Snapshot } from './lib/protocol';
   import { readyState } from './lib/ready';
 
   let {
     meeting,
     snapshot,
     canMark,
+    order = false,
     send,
     t,
   }: {
-    meeting: Meeting;
+    meeting: HeatsPlan;
     /** The run: its state, lanes, who is ready, and its tire rules, by which
      * a tire bar turns low from the highest reminder on. */
-    snapshot: Pick<Snapshot, 'state' | 'track' | 'tires' | 'ready' | 'standings'>;
+    snapshot: Pick<
+      Snapshot,
+      'kind' | 'state' | 'track' | 'tires' | 'ready' | 'standings' | 'meeting' | 'qualifying'
+    >;
     /** Race control may mark lanes ready or not ready. */
     canMark: boolean;
+    /** The order of a qualifying may be drawn again and changed. */
+    order?: boolean;
     send: (message: ClientMessage) => void;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
@@ -49,7 +68,32 @@
     const entrant = entrantOf(meeting, driver);
     return entrant ? entrantName(entrant) : '–';
   };
+  const turns = $derived(turnsOf(snapshot));
+
+  /** The driver picked to trade places with the next one picked. */
+  let chosen = $state<number | null>(null);
+  const picked = $derived(
+    order && chosen !== null && entrantOf(meeting, chosen) !== undefined ? chosen : null,
+  );
+
+  function pick(driver: number) {
+    if (picked === null || picked === driver) {
+      chosen = picked === driver ? null : driver;
+      return;
+    }
+    send({ type: 'set_qualifying_order', drivers: swapped(meeting.entrants, picked, driver) });
+    chosen = null;
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || picked === null) return;
+    event.stopPropagation();
+    chosen = null;
+  }
+
   const title = (index: number) => {
+    // The driver stands below.
+    if (turns === 'drivers') return `${index + 1}.`;
     const { key, params } = heatTitle(meeting.heats, index);
     return t(key, params);
   };
@@ -76,7 +120,22 @@
               <div class="seat">
                 <span>
                   <span class="lane">{laneName(lanes, seat.lane, t)}</span>
-                  {name(seat.driver)}
+                  {#if order}
+                    <button
+                      type="button"
+                      class="small swap"
+                      aria-pressed={picked === seat.driver}
+                      title={t(picked === null ? 'qualifying.swap' : 'qualifying.swap_with', {
+                        name: name(picked ?? seat.driver),
+                      })}
+                      {onkeydown}
+                      onclick={() => pick(seat.driver)}
+                    >
+                      {name(seat.driver)}
+                    </button>
+                  {:else}
+                    {name(seat.driver)}
+                  {/if}
                 </span>
                 {#if asked !== null}
                   <ReadyToggle
@@ -114,9 +173,21 @@
     </details>
   {:else}
     <div class="panel-head">
-      <h2>{t('meeting.plan')}</h2>
+      <h2>{t(planTitle(turns))}</h2>
       <ReadyCount {ready} {t} />
+      {#if order}
+        <button onclick={() => send({ type: 'draw_qualifying_order' })}>
+          <Shuffle />{t('meeting.draw_again')}
+        </button>
+      {/if}
     </div>
+    {#if order}
+      <p class="hint" aria-live="polite">
+        {picked === null
+          ? t('qualifying.swap_hint')
+          : t('qualifying.swap_with', { name: name(picked) })}
+      </p>
+    {/if}
     {@render heats()}
   {/if}
 </section>
@@ -192,6 +263,24 @@
   .lane {
     color: var(--muted);
     margin-right: 6px;
+  }
+
+  .swap {
+    font-weight: inherit;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  @media (pointer: coarse) {
+    .swap {
+      min-height: 40px;
+    }
+  }
+
+  .swap[aria-pressed='true'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-fg);
   }
 
   .start {

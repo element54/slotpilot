@@ -68,6 +68,23 @@ export function entryOn(
   );
 }
 
+/** How the lines of the lap time chart are dashed: enough for the drivers
+ * of a qualifying who had the same lane, and so its colour, one after the
+ * other; each short enough to show in the legend. */
+const DASHES = ['', '10 6', '2 5', '14 5 3 5', '2 10', '10 3 2 3 2 3', '5 3', '18 6'];
+
+/** The dashes of each line, by the `lanes` (and so colours) of the lines in
+ * order: every line its own while they last, then no two of a lane alike. */
+export function lineDashes(lanes: readonly number[]): string[] {
+  const used = new Set<string>();
+  return lanes.map((lane, index) => {
+    const own = DASHES.map((_, step) => DASHES[(index + step) % DASHES.length]);
+    const dash = own.find((dash) => !used.has(`${lane} ${dash}`)) ?? own[0];
+    used.add(`${lane} ${dash}`);
+    return dash;
+  });
+}
+
 /** A driver's figures, in seconds. */
 interface LapStats {
   best: number | null;

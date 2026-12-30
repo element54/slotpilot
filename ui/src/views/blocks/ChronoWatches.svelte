@@ -30,7 +30,7 @@
   import { gridColumns } from '../../lib/views/layout';
   import { anyLastName, laneViewName } from '../../lib/views/names';
   import { formatSpeed, lapSpeeds } from '../../lib/views/speed';
-  import { fastestLap, viewRows } from '../../lib/views/standings';
+  import { fastestTime, viewRows } from '../../lib/views/standings';
   import TireType from '../../TireType.svelte';
   import { tireWeather, typeShown } from '../../lib/tires';
   import DriverName from '../DriverName.svelte';
@@ -42,7 +42,9 @@
   let { snapshot, lanes, speed, t }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 't'> =
     $props();
 
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const row = (lane: number) => rows.find((entry) => entry.lane === lane);
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
@@ -71,7 +73,7 @@
   const C = 320;
   const LAPS_X = 205;
   const FUEL_X = 435;
-  const turn = $derived(dialSeconds(fastestLap(snapshot.standings)?.ms ?? null));
+  const turn = $derived(dialSeconds(fastestTime(snapshot.standings, snapshot.qualifying?.plan)));
   const labels = $derived(
     dialLabels(turn).map((text, index) => {
       const [x, y] = dialPoint(C, C, 226, (index * 360) / DIAL_STEPS);

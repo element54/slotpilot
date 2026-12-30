@@ -41,7 +41,7 @@ The standings show what a driver has:
 - a stop and go to serve;
 - or **DSQ**.
 
-The list **Penalties and corrections** beside the standings (**Penalties and corrections · heat …** in a race in heats) shows every penalty of the run, the latest first, with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**. The lap corrections follow below the penalties.
+The list **Penalties and corrections** beside the standings (**Penalties and corrections · heat …** in a race in heats, **· group …** in a qualifying in groups) shows every penalty of the run, the latest first, with the lap it was given in, where it came from if automatic, and its status: **in force**, **to serve**, **served**, **not served, time added** or **taken back**. The lap corrections follow below the penalties.
 
 ![The standings with the row of Mia Lindqvist marked, and beside them the form for a penalty for this driver, with a button per catalog penalty and the fields for a free one, above the list of penalties and corrections, each with its button to take it back.](../images/race-control/penalties-panel.png)
 
@@ -143,4 +143,5 @@ In a saved result:
 
 - you choose the **Driver** in the form;
 - a stop and go is turned into a time penalty at once, of the seconds under **Stop and go afterwards: time instead**;
+- of a qualifying in groups, a driver who drove in several has a choice of the **Group** the penalty or correction is for;
 - the overall result of a race in heats takes only a disqualification; give time and laps on its heats.

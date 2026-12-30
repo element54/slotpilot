@@ -103,6 +103,17 @@ describe('announcementText', () => {
     );
     expect(say({ kind: 'meeting_over', winner: null })).toBe('Qualifying beendet');
     expect(say({ kind: 'heat_discarded', heat: 2 })).toBe('Durchgang 2 verworfen');
+    const event = { kind: 'heat_discarded', heat: 2 } as const;
+    const inGroups = announcementText(
+      event,
+      String,
+      (key, params) => translate('de', key, params),
+      'de',
+      undefined,
+      'qualifying',
+      true,
+    );
+    expect(inGroups).toBe('Gruppe 2 verworfen');
     // Practice keeps the words of a race for best laps.
     expect(
       announcementText(

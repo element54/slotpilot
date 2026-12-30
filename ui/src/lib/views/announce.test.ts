@@ -38,6 +38,7 @@ const speech: SpeechSettings = {
 };
 
 const setup = (more: Partial<ViewSoundSetup> = {}): ViewSoundSetup => ({
+  groups: false,
   on: true,
   speech,
   say: ['fastest_lap', 'race_over'],

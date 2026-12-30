@@ -21,6 +21,7 @@
   let {
     targets,
     recent = () => null,
+    runsOf = () => [],
     single = false,
     oncancel,
     t,
@@ -30,12 +31,15 @@
     targets: readonly { id: number; label: string }[];
     /** The last laps of `target` as a text, to find the lap; `null`: none. */
     recent?: (target: number) => string | null;
+    /** In a saved qualifying: the runs of `target` to choose from, where
+     * they drove more than once. */
+    runsOf?: (target: number) => readonly { run: number; label: string }[];
     /** For the one of `targets`, whom the heading names: no choice. */
     single?: boolean;
     /** Shows a button to cancel. */
     oncancel?: () => void;
     t: (key: MessageKey, params?: Params) => string;
-    oncorrect: (target: number, correction: Correction) => void;
+    oncorrect: (target: number, correction: Correction, run?: number) => void;
   } = $props();
 
   const id = $props.id();
@@ -44,6 +48,13 @@
   let kind = $state<CorrectionKind>('split_lap');
   let lap = $state(1);
   let value = $state(1);
+
+  const runs = $derived(target === null ? [] : runsOf(target));
+  let chosenRun = $state<number | null>(null);
+  /** The run it is for; `undefined` where there is nothing to choose. */
+  const run = $derived(
+    runs.some((each) => each.run === chosenRun) ? chosenRun! : runs[runs.length - 1]?.run,
+  );
 
   const driverEntries = $derived(
     idEntries(targets.map((each) => ({ id: each.id, name: each.label }))),
@@ -63,7 +74,7 @@
   function correct(event: SubmitEvent) {
     event.preventDefault();
     if (target === null || correction === null) return;
-    oncorrect(target, correction);
+    oncorrect(target, correction, run);
   }
 </script>
 
@@ -80,6 +91,14 @@
         {t}
       />
     </div>
+  {/if}
+  {#if run !== undefined}
+    <label>
+      <span>{t('results.run_of')}</span>
+      <select bind:value={() => run, (value) => (chosenRun = value ?? null)}>
+        {#each runs as each (each.run)}<option value={each.run}>{each.label}</option>{/each}
+      </select>
+    </label>
   {/if}
   <label class:full={single}>
     <span>{t('corrections.kind')}</span>

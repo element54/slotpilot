@@ -80,7 +80,7 @@ The race views count to the changed length, e.g. "3 / 15" laps or the time left 
 The **Name of the race** names the next run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race evenings, records and the race control log. Without a name, a result is titled by the kind of run.
 
 - While the run is under way, the command bar shows its name beside the race clock, also after you renamed it on its result. A name changed in another browser shows there once the run is paused, resumed or ends.
-- **Next run** and **Next heat** do not change the name: the run goes on.
+- **Next run**, **Next group** and **Next heat** do not change the name: the run goes on.
 - The name belongs to the setup and is kept by SlotPilot, also over a restart of the service: every browser of race control shows the same name, and a change shows on the others once you leave the field, press **Enter** or stop typing for a moment.
 - It stays after **Start**, so after **Restart** or **Discard** the next **Start** names the run again. **Set up next** empties it for the next run.
 - The field is on the **Race** page only, but a start from the buttons over a race view names the run with it too.
@@ -107,12 +107,30 @@ A qualifying decides the pole position and can set the start order of a race in 
 
 SlotPilot draws who drives in which group and on which lane. If everyone has a lane and drives only once, nothing is drawn: they keep the lanes they were put on, and one at a time they go in the order of their lanes.
 
-With several runs, the **Race** page shows the drivers of one run at a time, and one at a time also who drives now and who is next.
+#### The groups
 
-1. When a run is over, the state is **Between runs**. After a group its number is announced with who leads the qualifying so far.
-2. Click **Next run** to start the next group or driver.
+Below the drivers, setup shows what was drawn: **Groups** with the drivers of each group on their lanes, or one at a time **Order** with the drivers one after the other. The drivers above then have no lane to choose. To change the draw:
 
-**End run** ends the current run early; the laps driven count.
+- **Draw again** draws everyone anew.
+- To swap two drivers, click one of them in the plan, then the other. They trade places in every group they drive in. **Esc**, or a second click on the first, calls it off. With the keyboard, go to a driver with the Tab key and press **Enter** or the space bar.
+
+Once the qualifying has started, the groups stay as they are.
+
+#### Running the groups
+
+1. Click **Start** for the first group or driver.
+2. When they are done, the state is **Between runs**. A group's end is announced with its number and who leads the qualifying so far.
+3. Click **Next group**, or one at a time **Next run**, to go on.
+
+The **Race** page shows who drives now or next, the standings of the group on the track, the groups with **running**, **next** or **driven**, and beside them the **Overall standings** by best lap.
+
+- **End group** or **End run** ends the group or driver under way early; the laps driven count.
+- **Discard group** or **Discard run** drops what they have driven since their start. The same drivers drive it again next.
+- **End with result** ends the whole qualifying with the laps driven so far.
+
+Race views name the group or driver in their title. The fastest lap they show and highlight is that of everyone so far, also if its driver is not on the track any more. The places are those within the group; one at a time, the driver's place among all so far. Between the groups the views show a finish screen like that [of a heat](heats.md#the-finish-screen-of-a-heat): the group just driven, the next one and the overall standings; one at a time the standings of all so far and who is next.
+
+Penalties and lap corrections go to the group on show, those on the saved result to the group you choose (see [Penalties in races in heats](penalties-and-corrections.md#penalties-in-races-in-heats)).
 
 The qualifying has one result: everyone by their best lap over all groups. It gives the pole position and the start order.
 
@@ -194,15 +212,15 @@ The buttons in the command bar change with the state of the run:
 | **Call off start** | While the start lights count down | Stops the countdown. Nothing has started. |
 | **Pause** | While the run runs | Pauses the run. The track power goes off. |
 | **Resume** | While the run is paused | Resumes the run, after the start lights if the race profile says so. |
-| **Next run**, **Next heat** | Between the runs of a qualifying, or between heats | Starts the run of the next group or driver, or the next heat. |
-| **End run**, **End heat** | During a qualifying or a heat | Ends the current qualifying run or heat early, with a result. |
-| **Discard heat** | During a heat | Drops the heat without a result. It is driven again next. |
+| **Next run**, **Next group**, **Next heat** | Between the runs of a qualifying, or between heats | Starts the run of the next group or driver, or the next heat. |
+| **End run**, **End group**, **End heat** | During a qualifying or a heat | Ends the current run, group or heat early; what was driven counts. |
+| **Discard run**, **Discard group**, **Discard heat** | During a qualifying of several runs, or a heat | Drops the run, group or heat without a result. It is driven again next. |
 | **End with result** | While the run runs, is paused or between runs | Ends the whole run now. Drivers not at the finish are placed by the laps they have. |
 | **Restart** | Once the run has started | Throws the run away and goes back to setup with the same choices. The run begins again when you click **Start** and is announced as a restart. A run that was already over keeps its result. |
 | **Discard** | Once the run has started | Throws the run away without a result. A result saved already is deleted. |
 | **Set up next** | Once the run is over | Goes back to setup for the next run. |
 
-**End with result**, **Discard**, **Discard heat** and **Restart** ask first, since they cannot be undone.
+**End with result**, **Discard**, **Discard run**, **Discard group**, **Discard heat** and **Restart** ask first, since they cannot be undone.
 
 ![The command bar while a race runs: the race clock with the name of the race beside it, the buttons Pause, End with result, Restart and Discard, and below them the line with the newest race events.](../images/race-control/practice-qualifying-race-commands.png)
 
@@ -210,7 +228,7 @@ While a race or practice with rain runs or is paused, the bar also has a **Rain*
 
 ### Show a race view after the start
 
-Beside **Start** (between runs and heats beside **Next run** or **Next heat**), **Show after the start** chooses what this browser shows once the start is given:
+Beside **Start** (between runs and heats beside **Next run**, **Next group** or **Next heat**), **Show after the start** chooses what this browser shows once the start is given:
 
 - **Stay here**: the **Race** page stays (the default).
 - **Race views**: one of the [race views](race-views.md), with its settings at their defaults.
@@ -249,7 +267,7 @@ Start buttons wired to the track's devices (see [Start buttons](track-profiles.m
 | When | What a press does |
 |---|---|
 | In setup | Starts the run as you set it up, as **Start** does: with the start lights of the race profile and the name of the next run. |
-| Between heats, or between the runs of a qualifying | Starts the next heat or run, as **Next heat** or **Next run** does. |
+| Between heats, or between the runs of a qualifying | Starts the next heat or run, as **Next heat**, **Next group** or **Next run** does. |
 | While the run is paused | Resumes, as **Resume** does. |
 | While the run runs, or the start lights count down | Nothing. |
 | Once the run is over | Nothing: a button never restarts. Click **Set up next** or **Restart**. |

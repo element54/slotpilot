@@ -13,6 +13,7 @@ import {
   nextGauges,
   nextSeats,
   ownDrivers,
+  qualifyingSoFar,
   resultScreen,
   roundSoFar,
   rowsShown,
@@ -139,6 +140,55 @@ describe('resultScreen', () => {
   it('shows nothing while something is driven or counted down to', () => {
     expect(resultScreen(snapshot({}))).toBeNull();
     expect(resultScreen(null)).toBeNull();
+  });
+});
+
+describe('between the groups of a qualifying', () => {
+  const plan = {
+    entrants: [entrant(1), entrant(2, 'Racers'), entrant(3)],
+    runs: [
+      {
+        seats: [
+          { lane: 1, driver: 1 },
+          { lane: 0, driver: 2 },
+        ],
+        driven: true,
+      },
+      { seats: [{ lane: 0, driver: 3 }], driven: false },
+    ],
+    current_run: 1,
+    shown_run: 0,
+    standings: [2, 1, 3].map((driver) => ({
+      driver,
+      laps: driver === 3 ? 0 : 4,
+      best_lap_ms: driver === 3 ? null : 4_000 + driver,
+      lane: driver === 3 ? null : 0,
+      finished: driver !== 3,
+      laps_deducted: 0,
+      disqualified: false,
+    })),
+  };
+
+  it('shows the finish screen, not the bracket of the race to come', () => {
+    const bracket = { rounds: 1, duels: [], unused_lane: null, unused_lane_off: false };
+    const between = {
+      podium: null,
+      heat_podium: empty,
+      state: 'between_runs',
+      meeting: { ...meeting([], null, []), bracket },
+      qualifying: { plan, lane: null },
+    } as unknown as Snapshot;
+    expect(resultScreen(between)).toBe('heat');
+    expect(resultScreen({ ...between, meeting: null })).toBe('heat');
+  });
+
+  it('has the standings of those who drove, by best lap', () => {
+    const { ranking, entries } = qualifyingSoFar(plan);
+    expect(ranking).toBe('qualifying');
+    expect(entries.map((e) => [e.position, e.team ?? e.driver?.name, e.best_lap_ms])).toEqual([
+      [1, 'Racers', 4_002],
+      [2, 'Driver 1', 4_001],
+    ]);
   });
 });
 

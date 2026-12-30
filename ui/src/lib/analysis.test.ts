@@ -11,6 +11,7 @@ import {
   eventLane,
   eventText,
   lapStats,
+  lineDashes,
   lapTicks,
   pauseLaps,
   refreshKey,
@@ -62,6 +63,20 @@ describe('entryOn', () => {
     const alone = entry(2, [5]);
     expect(entryOn([alone], 1)).toBe(alone);
     expect(entryOn([alone], 1, 1)).toBe(alone);
+  });
+});
+
+describe('lineDashes', () => {
+  it('tells apart the lines of a lane, and all of them while the dashes last', () => {
+    expect(new Set(lineDashes([0, 1, 2, 3, 4, 5]))).toHaveProperty('size', 6);
+    // Three drivers each on two of three lanes, two on the third.
+    const lanes = [0, 0, 0, 1, 1, 1, 2, 2];
+    const looks = [...lanes, ...lanes].sort().map((lane, index, all) => {
+      return `${lane} ${lineDashes(all)[index]}`;
+    });
+    expect(new Set(looks)).toHaveProperty('size', 16);
+    // Everyone drove their best lap on the same lane.
+    expect(new Set(lineDashes(Array(8).fill(0)))).toHaveProperty('size', 8);
   });
 });
 

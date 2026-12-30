@@ -19,7 +19,7 @@
     trackState,
   } from '../../lib/views/cockpit';
   import { anyLastName, laneViewName, oneLine } from '../../lib/views/names';
-  import { fastestLap, viewRows } from '../../lib/views/standings';
+  import { fastestTime, viewRows } from '../../lib/views/standings';
   import { runMetreLapDigits } from '../../lib/metreLaps';
   import LapsCount from '../../LapsCount.svelte';
   import DriverCards from '../DriverCards.svelte';
@@ -43,10 +43,12 @@
   }: Pick<ViewProps, 'snapshot' | 'lanes' | 'speed' | 'ghost' | 't'> = $props();
 
   const hold = $derived(anyLastName(snapshot, lanes));
-  const rows = $derived(viewRows(snapshot.standings, lanes, snapshot.kind));
+  const rows = $derived(
+    viewRows(snapshot.standings, lanes, snapshot.kind, snapshot.qualifying?.plan),
+  );
   const metreDigits = $derived(runMetreLapDigits(snapshot));
   const standing = (lane: number) => snapshot.standings.find((entry) => entry.lane === lane);
-  const fastest = $derived(fastestLap(snapshot.standings));
+  const fastest = $derived(fastestTime(snapshot.standings, snapshot.qualifying?.plan));
   const target = $derived(
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
@@ -92,7 +94,7 @@
     {@const own = standing(lane)}
     {@const info = snapshot.track.lanes[lane]}
     {@const delta = own ? lapDelta(own) : null}
-    {@const laps = own ? recentLaps(own, fastest?.ms ?? null) : []}
+    {@const laps = own ? recentLaps(own, fastest) : []}
     <div class="slot">
       <section class="seat" style:--lane-color={info?.color}>
         <header>

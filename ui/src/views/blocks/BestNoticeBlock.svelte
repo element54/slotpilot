@@ -16,9 +16,9 @@
   } from '../../lib/blocks/bestNotice';
   import { isOn } from '../../lib/blocks/settings';
   import type { ViewAnnouncement } from '../../lib/views/viewApi';
-  import { laneViewName } from '../../lib/views/names';
+  import { laneViewName, oneLine } from '../../lib/views/names';
   import type { ViewProps } from '../../lib/views/props';
-  import { fastestLap } from '../../lib/views/standings';
+  import { fastestOfRun } from '../../lib/views/standings';
   import DriverName from '../DriverName.svelte';
   import BlockBox from './BlockBox.svelte';
 
@@ -58,13 +58,17 @@
     return () => clearTimeout(timer);
   });
 
+  /** What a driver is called here; one of an earlier group of a qualifying
+   * is no longer on the lane. */
+  const called = (lane: number, name: string) =>
+    snapshot.qualifying?.plan ? oneLine(name) : laneViewName(snapshot, lane, t);
   const shown = $derived(noticeShows(notice, now) ? notice : null);
-  const fastest = $derived(isOn(options, 'fastest') ? fastestLap(snapshot.standings) : null);
+  const fastest = $derived(isOn(options, 'fastest') ? fastestOfRun(snapshot, t) : null);
   const line = $derived(
     shown
-      ? { kind: shown.kind, lane: shown.lane, ms: shown.ms }
+      ? { kind: shown.kind, name: laneViewName(snapshot, shown.lane, t), ms: shown.ms }
       : fastest
-        ? { kind: null, lane: fastest.lane, ms: fastest.ms }
+        ? { kind: null, name: called(fastest.lane, fastest.name), ms: fastest.ms }
         : null,
   );
 </script>
@@ -74,7 +78,7 @@
     <div class="notice" class:quiet={line.kind === null} data-kind={line.kind}>
       <div class="caption">{t(line.kind ? noticeCaption[line.kind] : 'view.fastest_lap')}</div>
       <div class="name">
-        <DriverName name={laneViewName(snapshot, line.lane, t)} lines={1} />
+        <DriverName name={line.name} lines={1} />
       </div>
       <div class="time mono">{formatLapTime(line.ms)}</div>
     </div>
