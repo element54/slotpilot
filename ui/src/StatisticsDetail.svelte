@@ -75,6 +75,9 @@
 
   $effect(() => {
     const asked = { kind, id, range };
+    // Whether the page still asks this: a newer question may come before
+    // the answer, or the page be left.
+    let current = true;
     error = null;
     const request: Promise<Loaded> =
       asked.kind === 'driver'
@@ -84,13 +87,15 @@
           : api.teamStatistics(asked.id, asked.range).then((stats) => ({ kind: 'team', stats }));
     request.then(
       (reply) => {
-        // A newer question may have been asked meanwhile.
-        if (asked.kind === kind && asked.id === id && asked.range === range) loaded = reply;
+        if (current) loaded = reply;
       },
       (reason: unknown) => {
-        error = apiErrorText(reason, t);
+        if (current) error = apiErrorText(reason, t);
       },
     );
+    return () => {
+      current = false;
+    };
   });
 
   const shown = $derived(loaded?.kind === kind ? loaded : null);
