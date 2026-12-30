@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The page of a race day: planned, who drives and by which plan; begun,
+  // The page of a race day: planned, who drives and by which plan; done only
+  // by results put there by hand, those and the table of its series; begun,
   // its overview (a row per driver: the place in the final race, pole, best
   // lap, a column per section linking to its result) and the plan with
   // what is missing; print, exports and certificates.
@@ -87,11 +88,23 @@
   );
   const resultHref = (id: number) => pageUrl('results', { kind: 'view', id: String(id) });
 
+  /** The results put there by hand, of a day that never began. */
+  const given = $derived.by(() => {
+    if (begun) return [];
+    const own = series?.series.rounds.find((each) => each.id === round?.round);
+    return (['qualifying', 'race'] as const).flatMap((kind) => {
+      const result = own?.[kind] ?? null;
+      return result === null ? [] : [{ kind, result }];
+    });
+  });
+  /** It is still to drive: later nothing planned for it is of interest. */
+  const ahead = $derived(!begun && shown.status !== 'done');
+
   /** Who is planned; only race control reads the drivers. */
   let names = $state<string[]>([]);
   $effect(() => {
     const entrants = shown.day.entrants;
-    if (!mayEdit || begun) return;
+    if (!mayEdit || !ahead) return;
     Promise.all([api.drivers(), api.teams()]).then(
       ([drivers, teams]) => {
         names = entrants.flatMap(({ driver, team }) => {
@@ -103,6 +116,13 @@
     );
   });
 </script>
+
+{#snippet standings()}
+  {#if series !== null && round !== null && series.table.rows.length > 0}
+    <h3>{round.series_name}: {t('series.standings')}</h3>
+    <SeriesStandings detail={series} round={round.round} {t} />
+  {/if}
+{/snippet}
 
 <section class="evening">
   <div class="actions no-print">
@@ -184,7 +204,7 @@
         <dt>{t('evening.finished')}</dt>
         <dd>{formatWhen(shown.finished_at, language)}</dd>
       {/if}
-      {#if !begun && names.length > 0}
+      {#if ahead && names.length > 0}
         <dt>{t('race_day.place.drivers')}</dt>
         <dd>{names.join(', ')}</dd>
       {/if}
@@ -253,10 +273,7 @@
         <p class="hint">{t('evening.legend')}</p>
       {/if}
 
-      {#if series !== null && round !== null && series.table.rows.length > 0}
-        <h3>{round.series_name}: {t('series.standings')}</h3>
-        <SeriesStandings detail={series} round={round.round} {t} />
-      {/if}
+      {@render standings()}
 
       <h3>{t('evening.plan')}</h3>
       <ol class="plan">
@@ -286,11 +303,24 @@
         {/each}
       </ol>
     {:else}
-      <h3>{t('evening.plan')}</h3>
-      {#if shown.day.plan.length === 0}
-        <p class="muted">{t('series.no_plan')}</p>
+      {#if given.length > 0}
+        <h3>{t('race_day.results')}</h3>
+        <p>
+          {#each given as { kind, result }, index (kind)}
+            {#if index > 0}·{/if}
+            <a class="title" href={resultHref(result)}>{t(`kind.${kind}`)}</a>
+          {/each}
+        </p>
+      {/if}
+      {#if ahead}
+        <h3>{t('evening.plan')}</h3>
+        {#if shown.day.plan.length === 0}
+          <p class="muted">{t('series.no_plan')}</p>
+        {:else}
+          <p>{planText(shown.day.plan, raceName, t)}</p>
+        {/if}
       {:else}
-        <p>{planText(shown.day.plan, raceName, t)}</p>
+        {@render standings()}
       {/if}
     {/if}
   </article>
