@@ -5,12 +5,7 @@
 # Known vulnerabilities and unsound code fail, and so do crates marked
 # unmaintained. An advisory that does not affect us is ignored here, by
 # its id and with the reason.
-ignore = [
-    # The service takes keepawake for Windows and macOS only, where it does
-    # not use zbus, so this zbus is in Cargo.lock but in no program. What is
-    # built for Linux has zbus 6. cargo-deny says so once it is not needed.
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5 is never built; until keepawake uses zbus 6" },
-]
+ignore = []
 
 [licenses]
 # What the crates linked into the programs may be licensed under: all of
