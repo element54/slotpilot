@@ -288,7 +288,7 @@ impl Session {
                 .collect(),
             podium: self.podium(),
             heat_podium: self.heat_podium(heat),
-            series_choice: self.series_choice,
+            series_choice: None,
             next_run_name: self.next_run_name.clone(),
             evening: None,
         }

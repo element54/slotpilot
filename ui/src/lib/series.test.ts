@@ -23,6 +23,8 @@ const round = (id: number, more: Partial<SeriesRound> = {}): SeriesRound => ({
   track: null,
   race: null,
   qualifying: null,
+  evening: null,
+  cancelled: false,
   ...more,
 });
 
@@ -35,6 +37,8 @@ const series = (id: number, more: Partial<Series> = {}): Series => ({
   tie_break: 'places',
   closed: false,
   rounds: [],
+  entrants: [],
+  plan: [],
   ...more,
 });
 

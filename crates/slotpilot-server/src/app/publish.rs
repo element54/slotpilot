@@ -83,7 +83,7 @@ impl App {
         if let Some(podium) = snapshot.podium.as_mut() {
             podium.series = self.podium_series();
         }
-        snapshot.evening = self.evening_dto();
+        self.show_evening(&mut snapshot);
         snapshot.track_record_ms = self.shown_track_record(&snapshot);
         to_json(&ServerMessage::Snapshot(Box::new(snapshot)))
     }
@@ -225,30 +225,18 @@ impl App {
         self.switch_drive(&devices, wanted_drive(&snapshot, counting_down));
         self.switch_lights();
         self.store_journal(journal, clock);
-        let series_choice = choices.series;
+        let entrants = choices.entrants.clone();
         self.store_choices(choices);
         self.keep_laps(&results, laps, free);
         let results = self.missing_results(results);
-        let followed = self.follow_evening(run.as_deref(), snapshot.kind, &results);
-        let mut next_choice = self.store_results(results, series_choice, &followed.runs);
-        if followed.done
-            && let Some(choice) = self.assign_evening_series()
-        {
-            next_choice = Some(choice);
-        }
-        if let Some(choice) = next_choice {
-            // The round chosen has its race: the next goes to the next.
-            let choices = {
-                let mut session = self.session();
-                session.set_series_choice(choice);
-                session.setup_choices()
-            };
-            snapshot.series_choice = choice;
-            self.store_choices(choices);
-        }
+        self.follow_evening(run.as_deref(), snapshot.kind, &results, entrants);
+        self.store_results(results);
+        // After its results, which it assigns to its series.
+        self.settle_evening();
         if let Some(podium) = snapshot.podium.as_mut() {
             podium.series = self.podium_series();
         }
+        self.close_evening_driven();
         if self.apply_evening_section() {
             // The next section is set up: the snapshot shows it.
             let choices = {
@@ -258,7 +246,7 @@ impl App {
             };
             self.store_choices(choices);
         }
-        snapshot.evening = self.evening_dto();
+        self.show_evening(&mut snapshot);
         snapshot.track_record_ms = self.shown_track_record(&snapshot);
         self.look_up_track_record();
         self.publish_status();

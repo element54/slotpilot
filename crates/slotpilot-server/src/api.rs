@@ -473,6 +473,13 @@ error_codes! {
     EveningRunUnderWay = (CONFLICT, "Evening run under way"),
     /// An evening has 1 to 40 sections, each with a race profile.
     InvalidEvening = (BAD_REQUEST, "Invalid race evening"),
+    /// The race evening is not planned any more: it began, its race was
+    /// driven or it was cancelled.
+    EveningNotPlanned = (CONFLICT, "Race evening not planned"),
+    /// The track profile the race evening is planned on does not exist.
+    UnknownTrack = (NOT_FOUND, "Unknown track profile"),
+    /// A race profile of the race evening's plan does not exist.
+    UnknownRaceProfile = (NOT_FOUND, "Unknown race profile"),
     /// Not a valid `slotpilot.result` file.
     InvalidResultFile = (BAD_REQUEST, "Invalid result file"),
     /// Nothing runs: no live result.

@@ -118,6 +118,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **409 Conflict.** The race evening is finished.
 
+### evening_not_planned
+
+**409 Conflict.** The race evening is not planned any more: it began, its race was driven or it was cancelled.
+
 ### evening_open
 
 **409 Conflict.** Another race evening is open: finish it first.
@@ -628,6 +632,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **404 Not Found.** No track or race profile with that id.
 
+### unknown_race_profile
+
+**404 Not Found.** A race profile of the race evening's plan does not exist: change the plan or put the profile back.
+
 ### unknown_result
 
 **404 Not Found.** No saved result with that id.
@@ -675,6 +683,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### unknown_token
 
 **404 Not Found.** No API token with that id.
+
+### unknown_track
+
+**404 Not Found.** The track profile of the race evening does not exist: choose another or put it back.
 
 ### unknown_upload
 

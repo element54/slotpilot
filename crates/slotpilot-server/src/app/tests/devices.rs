@@ -788,6 +788,28 @@ fn start_waits_for_the_main_and_pausing_devices_but_not_for_one_that_warns() {
     app.links().stop();
 }
 
+/// A start right after another track was chosen: its devices are not
+/// connected yet, and those of the track before do not count for it.
+#[test]
+fn a_start_right_after_a_track_was_chosen_is_refused_until_it_is_connected() {
+    let (app, _events, folder) = app();
+    let boards = spawn_fake_dues(&app);
+    fs::write(folder.path().join("tracks/three.json"), THREE_DUES_TRACK).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    wait_for_status(&app, |s| s["devices"][0]["state"] == "connected");
+    // Another browser's choice, before anybody was told of it.
+    app.session().select_track("three").unwrap();
+    assert_eq!(
+        app.handle(r#"{"type":"start"}"#, STAFF),
+        Err(ErrorCode::NotConnected)
+    );
+    assert_eq!(snapshot(&app)["state"], "setup");
+    boards_by_port(&boards, 3);
+    wait_for_status(&app, all_connected);
+    assert_eq!(app.handle(r#"{"type":"start"}"#, STAFF), Ok(()));
+    app.links().stop();
+}
+
 #[test]
 fn start_waits_for_a_device_refused_for_its_wiring() {
     let (app, _events, folder) = app();

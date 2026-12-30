@@ -32,14 +32,15 @@ The header also shows **Track power on** or **Track power off** when the track h
 2. Under **Kind**, choose **Practice**, **Qualifying**, **Race** or **Mini race**.
 3. Choose the **Track profile** (see [Track profiles](track-profiles.md)).
 4. Choose the **Race profile** (see [Race profiles](race-profiles.md)). A mini race has a few fields of its own instead (see [Mini races](#mini-races)). Below it, change how long the run lasts if you like (see [Changing the length](#changing-the-length)).
-5. For a qualifying or a race, choose the **Series** and **Round** the result should count for, or **No series** (see [Race series](series.md)).
-6. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
-7. Under **Drivers and cars**, choose a driver and a car for each lane, or [type the name](drivers-cars-teams.md#typing-a-name) of a guest (see [Drivers, cars and teams](drivers-cars-teams.md)). More drivers than lanes: see [Choosing the drivers](#choosing-the-drivers).
-8. Click **Start**.
+5. Optionally, give the run a name under **Name of the race**, e.g. "Club race December" (at most 60 characters).
+6. Under **Drivers and cars**, choose a driver and a car for each lane, or [type the name](drivers-cars-teams.md#typing-a-name) of a guest (see [Drivers, cars and teams](drivers-cars-teams.md)). More drivers than lanes: see [Choosing the drivers](#choosing-the-drivers).
+7. Click **Start**.
+
+To count a single race for a race series, assign its result once it is saved (see [Assigning a result to a series](results-and-analysis.md#assigning-a-result-to-a-series)).
 
 If you changed a profile file by hand, click **Reload profiles**, the button beside the race profile, to read the profiles again.
 
-SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, the length set there, what runs, the drivers and cars, the start order, the series and the name of the race.
+SlotPilot keeps what you chose in setup, also over a restart of the service: the profiles, the length set there, what runs, the drivers and cars, the start order and the name of the race.
 
 > **Note:** A lane without a driver is not waited for. Its car may still drive, but the race ends once every lane with a driver has finished. It comes after the lanes with a driver, whatever its laps, so it never leads, wins or, with **After the leader: finish at the next pass**, ends the race of the others. A qualifying likewise only qualifies the lanes with a driver. With no driver on any lane, every lane counts.
 

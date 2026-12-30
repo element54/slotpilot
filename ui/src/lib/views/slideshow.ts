@@ -17,6 +17,7 @@ import type {
   Slideshow,
   SlideshowSettings,
 } from '../api';
+import { openEvening } from '../evening';
 import { formatMonth } from '../format';
 import { limits } from '../limits';
 import type { Snapshot } from '../protocol';
@@ -58,7 +59,7 @@ export function isIdle(snapshot: Snapshot | null, recovery: boolean): boolean {
     !snapshot.start_lights &&
     !snapshot.podium &&
     !snapshot.heat_podium &&
-    !snapshot.evening &&
+    !openEvening(snapshot) &&
     !recovery
   );
 }

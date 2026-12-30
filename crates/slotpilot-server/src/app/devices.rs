@@ -48,9 +48,15 @@ impl App {
     /// test), and no device connected with timing inputs still has its
     /// clock matched to the main device's. A device that only warns may be
     /// missing.
+    ///
+    /// The links are asked for the chosen track first: one just chosen by
+    /// another browser may not have been published yet, and its devices
+    /// would be taken for connected while those of the track before still
+    /// are.
     pub(super) fn devices_ready(&self) -> bool {
         let (track, group) = {
             let session = self.session();
+            self.links.want(session.track());
             (session.track().clone(), session.devices().clone())
         };
         track.devices.iter().all(|device| {

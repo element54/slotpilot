@@ -146,7 +146,7 @@
       id: 'started',
       label: t('evening.started'),
       sort: (row) => row.started_at,
-      text: (row) => formatWhen(row.started_at, language),
+      text: (row) => (row.started_at === null ? '–' : formatWhen(row.started_at, language)),
     },
     {
       id: 'sections',
@@ -496,8 +496,10 @@
         </span>
       </h2>
       <dl class="facts">
-        <dt>{t('evening.started')}</dt>
-        <dd>{formatWhen(shown.started_at, language)}</dd>
+        {#if shown.started_at !== null}
+          <dt>{t('evening.started')}</dt>
+          <dd>{formatWhen(shown.started_at, language)}</dd>
+        {/if}
         {#if shown.finished_at !== null}
           <dt>{t('evening.finished')}</dt>
           <dd>{formatWhen(shown.finished_at, language)}</dd>

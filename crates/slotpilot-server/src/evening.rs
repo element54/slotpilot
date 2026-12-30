@@ -1,34 +1,102 @@
 //! Running a race evening: the open evening (at most one, kept in the
-//! database until race control finishes it, also over days) follows the
-//! session. A run that begins while a section is next and of the same
+//! database until it is driven, also over days) follows the session.
+//!
+//! Beginning it sets up its track, its drivers and its first section, all
+//! or nothing. A run that begins while a section is next and of the same
 //! kind becomes that section's run; its result saved makes the section
 //! done and the next one next; a run thrown away leaves the section to
 //! drive again. Whenever the session waits in setup and the next section
 //! was not set up yet, its kind and race profile are chosen (and, for a
 //! race after a qualifying of the evening, the start order by that
-//! qualifying), so race control only starts. The final race and the
-//! qualifying before it go to the series chosen in setup, other runs of
-//! the evening to none. Since the evening's state is in the database, a
+//! qualifying), so race control only starts. The drivers stay as race
+//! control has them: the field in setup is who drives at the evening, and
+//! nobody else's. Once nothing is left to drive and the last run was left,
+//! the evening closes by itself; opened again, a section can be repeated.
+//!
+//! An evening of a series is a round of it from its beginning: its final
+//! race and the qualifying before it go there, and why one does not is
+//! told in the snapshot. Since the evening's state is in the database, a
 //! crash changes nothing: the interrupted run is offered as always, and
 //! continued it is the section's run again.
 
 use slotpilot_core::LockExt;
 use slotpilot_store::{
-    Evening, EveningError, EveningId, EveningSection, EveningTemplateId, ResultKind, RoundId,
-    SectionKind, SectionStatus, SeriesId, utc_timestamp,
+    Database, DbError, Evening, EveningError, EveningId, EveningInput, EveningSection,
+    EveningStart, EveningStatus, EveningTemplateId, PlanError, ResultKind, RoundId, SectionKind,
+    SectionStatus, SeriesError, SeriesId, TemplateSection, entrants_fit, utc_timestamp,
 };
 
 use crate::app::App;
-use crate::protocol::{EveningDto, EveningSectionDto, SessionKind, StartOrder};
-use crate::session::ResultChange;
+use crate::protocol::{
+    EntrantInput, EveningDto, EveningProblem, EveningSectionDto, EveningSeriesDto, SeriesChoice,
+    SessionKind, Snapshot, StartOrder,
+};
+use crate::roster::EntrantError;
+use crate::session::{DaySetup, ResultChange, SessionError};
 
 /// The open evening as the service holds it.
 #[derive(Debug, Default)]
 pub struct EveningRuntime {
-    pub open: Option<Evening>,
+    open: Option<Evening>,
+    /// The evening closed last, shown until another run or evening begins.
+    closed: Option<Evening>,
     /// The section last set up in the session; set up again only once
     /// the next section is another.
     applied: Option<usize>,
+    /// The race profile of the section set up last does not exist.
+    profile_missing: bool,
+    /// Its results may have to go to its series still.
+    unsettled: bool,
+    /// Why the last of them did not.
+    refused: Option<EveningProblem>,
+    /// Opened again with nothing left to drive: it does not close by
+    /// itself before race control chose what to repeat.
+    kept_open: bool,
+}
+
+impl EveningRuntime {
+    /// `open` as it is taken up: its results may not have been assigned
+    /// before a crash, and its next section is to be set up.
+    fn of(open: Option<Evening>) -> Self {
+        Self {
+            open,
+            unsettled: true,
+            ..Self::default()
+        }
+    }
+
+    /// The evening shown: the open one, else the one closed last.
+    fn shown(&self) -> Option<&Evening> {
+        self.open.as_ref().or(self.closed.as_ref())
+    }
+
+    /// What race control has to know of `evening`, the one shown.
+    fn problems(&self, evening: &Evening) -> Vec<EveningProblem> {
+        let mut problems = Vec::new();
+        if self.profile_missing && self.open.is_some() {
+            problems.push(EveningProblem::UnknownRaceProfile);
+        }
+        let Some(round) = &evening.day.round else {
+            return problems;
+        };
+        let race = evening.final_race();
+        let race = race.and_then(|index| evening.sections[index].run.as_ref());
+        // The race that counts is still to come, or did not get there.
+        let missing = if evening.is_open() && race.is_none() {
+            true
+        } else {
+            let counted = evening.series.as_ref().and_then(|held| held.race.as_ref());
+            race.is_some() && race != counted
+        };
+        if missing && round.closed {
+            problems.push(EveningProblem::SeriesClosed);
+        }
+        if missing && evening.is_open() && !entrants_fit(round.kind, &evening.day.entrants) {
+            problems.push(EveningProblem::WrongEntrants);
+        }
+        problems.extend(self.refused.filter(|refused| !problems.contains(refused)));
+        problems
+    }
 }
 
 /// The kind of section a run of `kind` may be.
@@ -49,14 +117,8 @@ fn session_kind(kind: SectionKind) -> SessionKind {
     }
 }
 
-/// What following the session did to the evening.
-#[derive(Debug, Default)]
-pub struct Followed {
-    /// The runs of the evening: no result of them goes to the series
-    /// chosen on its own.
-    pub runs: Vec<String>,
-    /// A section was done.
-    pub done: bool,
+fn now() -> String {
+    utc_timestamp(std::time::SystemTime::now())
 }
 
 /// What race control does to an evening.
@@ -67,6 +129,48 @@ pub enum EveningAction {
     Finish,
 }
 
+/// Who is there, where and what is driven, as race control checked it when
+/// the evening begins; `None`: as planned.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Attendance {
+    pub track: Option<String>,
+    pub entrants: Option<Vec<EntrantInput>>,
+    pub plan: Option<Vec<TemplateSection>>,
+}
+
+/// Why an evening did not begin or was not opened again.
+#[derive(Debug)]
+pub enum BeginError {
+    /// Something runs, or a run is offered for recovery.
+    NotInSetup,
+    /// Its track profile is missing.
+    UnknownTrack,
+    /// A race profile of its plan is missing.
+    UnknownRaceProfile,
+    Entrants(EntrantError),
+    /// A driver is there twice.
+    DriverTwice,
+    Plan(PlanError),
+}
+
+impl From<PlanError> for BeginError {
+    fn from(error: PlanError) -> Self {
+        BeginError::Plan(error)
+    }
+}
+
+impl From<EveningError> for BeginError {
+    fn from(error: EveningError) -> Self {
+        BeginError::Plan(error.into())
+    }
+}
+
+impl From<DbError> for BeginError {
+    fn from(error: DbError) -> Self {
+        BeginError::Plan(error.into())
+    }
+}
+
 impl App {
     /// Reads the open evening from the database, e.g. at the start or
     /// after a restore.
@@ -75,10 +179,39 @@ impl App {
             tracing::error!("cannot read the open evening: {error}");
             None
         });
-        *self.evening.lock_or_recover() = EveningRuntime {
-            open,
-            applied: None,
-        };
+        *self.evening.lock_or_recover() = EveningRuntime::of(open);
+    }
+
+    /// Makes the open evening a round of the series that an installation of
+    /// 0.3.0 or before chose in setup for its results.
+    pub(crate) fn keep_series_chosen(&self, choice: SeriesChoice) {
+        let db = self.roster().db();
+        let kept = (|| -> Result<(), PlanError> {
+            let Some(evening) = db.open_evening()? else {
+                return Ok(());
+            };
+            let series = db.series(SeriesId(choice.series))?;
+            let Some(series) = series.filter(|_| evening.day.round.is_none()) else {
+                return Ok(());
+            };
+            // Without a round, the first that would have got the race.
+            let chosen = choice.round.or_else(|| {
+                let mut rounds = series.rounds.iter();
+                let open = rounds.find(|round| round.race.is_none() && !round.cancelled);
+                open.map(|round| round.id)
+            });
+            db.put_in_series(
+                EveningId(evening.id),
+                SeriesId(series.id),
+                chosen.map(RoundId),
+            )?;
+            Ok(())
+        })();
+        if let Err(error) = kept {
+            tracing::warn!(
+                "the open evening is of no series, as the one chosen refused it: {error}"
+            );
+        }
     }
 
     /// The open evening, if there is one.
@@ -94,19 +227,30 @@ impl App {
     }
 
     /// Follows the session: the run under way or just over (`run`, of
-    /// `kind`) and the results saved or thrown away (`changes`).
+    /// `kind`), the results saved or thrown away (`changes`) and who is in
+    /// the field (`entrants`).
     pub(crate) fn follow_evening(
         &self,
         run: Option<&str>,
         kind: SessionKind,
         changes: &[ResultChange],
-    ) -> Followed {
+        entrants: Vec<EntrantInput>,
+    ) {
         let mut runtime = self.evening.lock_or_recover();
+        let runtime = &mut *runtime;
+        if run.is_some() {
+            runtime.closed = None;
+        }
         let Some(evening) = runtime.open.as_mut() else {
-            return Followed::default();
+            return;
         };
+        if evening.day.entrants != entrants {
+            evening.day.entrants = entrants;
+            if let Err(error) = self.roster().db().save_evening_entrants(evening) {
+                tracing::error!("cannot write who drives at the evening: {error}");
+            }
+        }
         let mut changed = false;
-        let mut done = false;
         if let Some(run) = run {
             changed |= evening.run_began(run, section_kind(kind));
         }
@@ -115,11 +259,18 @@ impl App {
                 ResultChange::Save { run, result, .. } if result.kind != ResultKind::Heat => {
                     if evening.run_saved(run).is_some() {
                         changed = true;
-                        done = true;
+                        runtime.kept_open = false;
                     }
+                    // Also one a crash kept from being saved with its run.
+                    runtime.unsettled |= evening.section_of_run(run).is_some();
                 }
                 ResultChange::Save { .. } | ResultChange::ForgetHeat { .. } => {}
-                ResultChange::Forget { run, .. } => changed |= evening.run_forgotten(run),
+                ResultChange::Forget { run, .. } => {
+                    let forgotten = evening.run_forgotten(run);
+                    changed |= forgotten;
+                    // Nothing is refused any more.
+                    runtime.unsettled |= forgotten;
+                }
                 // Resolved before by `App::missing_results`.
                 ResultChange::SaveIfMissing { .. } | ResultChange::Name { .. } => {}
             }
@@ -127,51 +278,83 @@ impl App {
         if run.is_none() {
             changed |= evening.run_gone();
         }
-        let runs = evening
-            .sections
-            .iter()
-            .filter_map(|section| section.run.clone())
-            .chain(evening.running.as_ref().map(|running| running.run.clone()))
-            .collect();
         if changed {
             runtime.applied = None;
-            let evening = runtime.open.clone().expect("open");
-            drop(runtime);
-            self.save_evening(&evening);
+            self.save_evening(evening);
         }
-        Followed { runs, done }
     }
 
-    /// Assigns the evening's final race and the qualifying before it to
-    /// the series chosen in setup, once the final race is driven, and
-    /// again after one of them was repeated. Answers the setup's next
-    /// series choice if it changed: the round got its race, so the next
-    /// results go to the next round, as for a race alone.
-    pub(crate) fn assign_evening_series(&self) -> Option<Option<crate::protocol::SeriesChoice>> {
-        let choice = self.series_choice();
+    /// Assigns the evening's final race and the qualifying before it to the
+    /// series it is a round of, if that may still have to be done: once the
+    /// final race is driven, again after one of them was repeated, and after
+    /// the series changed.
+    pub(crate) fn settle_evening(&self) {
         let mut runtime = self.evening.lock_or_recover();
-        let evening = runtime.open.as_mut()?;
-        let before = evening.series.is_some();
-        let assigned = self.roster().db().assign_evening_series(
-            evening,
-            choice.map(|choice| (SeriesId(choice.series), choice.round.map(RoundId))),
-        );
-        match assigned {
-            Ok(true) => {
-                let evening = evening.clone();
-                drop(runtime);
-                self.save_evening(&evening);
-                (!before && evening.series.is_some()).then(|| {
-                    choice.map(|choice| crate::protocol::SeriesChoice {
-                        round: None,
-                        ..choice
-                    })
-                })
+        let runtime = &mut *runtime;
+        if !std::mem::take(&mut runtime.unsettled) {
+            return;
+        }
+        let Some(evening) = runtime.open.as_mut().or(runtime.closed.as_mut()) else {
+            return;
+        };
+        let before = evening.clone();
+        let assigned = self.roster().db().assign_evening_series(evening);
+        if *evening != before {
+            self.save_evening(evening);
+        }
+        runtime.refused = assigned.err().map(|error| {
+            tracing::warn!("the evening's final race was not assigned to the series: {error}");
+            match error {
+                SeriesError::WrongEntrants => EveningProblem::WrongEntrants,
+                SeriesError::Closed => EveningProblem::SeriesClosed,
+                _ => EveningProblem::NotAssigned,
             }
-            Ok(false) => None,
+        });
+    }
+
+    /// Reads the evening shown again after its series, its round or what is
+    /// planned of it changed, tries again to assign its results, and sends
+    /// it to every browser.
+    pub(crate) fn evening_changed(&self) {
+        {
+            let mut runtime = self.evening.lock_or_recover();
+            let runtime = &mut *runtime;
+            let db = self.roster().db();
+            for held in [&mut runtime.open, &mut runtime.closed] {
+                let there = held.as_mut().map(|evening| db.refresh_evening(evening));
+                match there {
+                    Some(Ok(false)) => *held = None,
+                    Some(Err(error)) => tracing::error!("cannot read the evening: {error}"),
+                    Some(Ok(true)) | None => {}
+                }
+            }
+            runtime.unsettled = true;
+        }
+        self.publish();
+    }
+
+    /// Closes the evening once nothing of it is left to drive and its last
+    /// run was left.
+    pub(crate) fn close_evening_driven(&self) {
+        if !self.waits_in_setup() {
+            return;
+        }
+        let mut runtime = self.evening.lock_or_recover();
+        let driven = |evening: &&mut Evening| evening.current.is_none();
+        let kept_open = runtime.kept_open;
+        let Some(evening) = runtime.open.as_mut().filter(driven).filter(|_| !kept_open) else {
+            return;
+        };
+        let before = evening.clone();
+        let closed = evening.finish(now()).and_then(|()| {
+            let db = self.roster().db();
+            db.save_evening(evening)
+        });
+        match closed {
+            Ok(()) => runtime.closed = runtime.open.take(),
             Err(error) => {
-                tracing::warn!("the evening's final race was not assigned to the series: {error}");
-                None
+                *evening = before;
+                tracing::error!("cannot close the evening: {error}");
             }
         }
     }
@@ -179,7 +362,7 @@ impl App {
     /// Sets the next section up in the session if it waits in setup and
     /// the section is not set up yet. Answers whether it did.
     pub(crate) fn apply_evening_section(&self) -> bool {
-        let (index, section, after_qualifying) = {
+        let (index, section, after_qualifying, again) = {
             let runtime = self.evening.lock_or_recover();
             let Some(evening) = runtime.open.as_ref() else {
                 return false;
@@ -187,18 +370,24 @@ impl App {
             let Some(index) = evening.current else {
                 return false;
             };
-            if runtime.applied == Some(index) || evening.running.is_some() {
+            let applied = runtime.applied == Some(index);
+            if (applied && !runtime.profile_missing) || evening.running.is_some() {
                 return false;
             }
             (
                 index,
                 evening.sections[index].clone(),
                 evening.qualifying_before(index).is_some(),
+                applied,
             )
         };
-        {
+        let profile_missing = {
             let mut session = self.session();
             if !session.waits_in_setup() {
+                return false;
+            }
+            let missing = session.race_profile_name(&section.race_profile).is_none();
+            if again && missing {
                 return false;
             }
             if let Err(error) = session.select_kind(session_kind(section.kind)) {
@@ -217,18 +406,38 @@ impl App {
             {
                 tracing::warn!("cannot set the start order by the qualifying: {error:?}");
             }
-        }
-        self.evening.lock_or_recover().applied = Some(index);
+            missing
+        };
+        let mut runtime = self.evening.lock_or_recover();
+        runtime.applied = Some(index);
+        runtime.profile_missing = profile_missing;
         true
     }
 
-    /// The open evening as the snapshot shows it.
-    pub(crate) fn evening_dto(&self) -> Option<EveningDto> {
+    /// Puts the evening shown into `snapshot`.
+    pub(crate) fn show_evening(&self, snapshot: &mut Snapshot) {
         let runtime = self.evening.lock_or_recover();
-        let evening = runtime.open.as_ref()?;
-        Some(EveningDto {
+        let Some(evening) = runtime.shown() else {
+            return;
+        };
+        let round = evening.day.round.as_ref();
+        snapshot.series_choice = round.map(|round| SeriesChoice {
+            series: round.series,
+            round: Some(round.round),
+        });
+        snapshot.evening = Some(EveningDto {
             id: evening.id,
             name: evening.name.clone(),
+            status: evening.status(),
+            date: evening.day.date.clone(),
+            series: round.map(|round| EveningSeriesDto {
+                series: round.series,
+                name: round.series_name.clone(),
+                kind: round.kind,
+                round: round.round,
+                round_number: round.number,
+            }),
+            problems: runtime.problems(evening),
             sections: evening
                 .sections
                 .iter()
@@ -241,64 +450,179 @@ impl App {
                 .collect(),
             current: evening.current,
             running: evening.running.as_ref().map(|running| running.section),
-        })
+        });
     }
 
-    /// Begins an evening from template `template` (named after it unless
-    /// `name` says otherwise); only in setup and while no other evening
-    /// is open. Every race profile of the template must exist.
+    /// Begins an evening of no series from template `template` (named after
+    /// it unless `name` says otherwise), on the track and with the drivers
+    /// chosen in setup.
     pub fn start_evening(
         &self,
         template: EveningTemplateId,
         name: Option<String>,
-    ) -> Result<Evening, StartError> {
+    ) -> Result<Evening, BeginError> {
         let template = self
             .roster()
             .db()
-            .evening_template(template)
-            .map_err(|error| StartError::Evening(error.into()))?
-            .ok_or(StartError::Evening(EveningError::UnknownTemplate))?;
+            .evening_template(template)?
+            .ok_or(EveningError::UnknownTemplate)?;
+        let name = name.filter(|name| !name.trim().is_empty());
+        let input = EveningInput {
+            name: name.unwrap_or(template.name),
+            plan: Some(template.sections.clone()),
+            ..EveningInput::default()
+        };
+        let there = Attendance {
+            plan: Some(template.sections),
+            ..Attendance::default()
+        };
+        self.begin(there, |db| Ok(db.plan_evenings(None, &[input])?[0]))
+    }
+
+    /// Begins evening `id`, planned, with who is `there`: its track, its
+    /// drivers and its first section are set up and it is under way, or it
+    /// is refused and nothing changed. Only in setup, while no other
+    /// evening is open. Nobody planned leaves the drivers as they are.
+    pub fn begin_evening(&self, id: i64, there: Attendance) -> Result<Evening, BeginError> {
+        let planned = self.roster().db().evening(EveningId(id))?;
+        let day = planned.ok_or(EveningError::UnknownEvening)?;
+        if day.status() != EveningStatus::Planned {
+            return Err(PlanError::NotPlanned.into());
+        }
+        let day = day.day;
+        let named = day.own_entrants || !day.entrants.is_empty();
+        let there = Attendance {
+            track: there.track.or(day.track),
+            entrants: there.entrants.or(named.then_some(day.entrants)),
+            plan: there.plan.or(Some(day.plan)),
+        };
+        self.begin(there, |_| Ok(EveningId(id)))
+    }
+
+    /// Begins the evening `planned` answers, or makes, with who is `there`.
+    fn begin(
+        &self,
+        there: Attendance,
+        planned: impl FnOnce(&Database) -> Result<EveningId, PlanError>,
+    ) -> Result<Evening, BeginError> {
+        let plan = there.plan.unwrap_or_default();
         let sections = {
             let session = self.session();
-            if !session.waits_in_setup() {
-                return Err(StartError::NotInSetup);
-            }
-            template
-                .sections
-                .iter()
-                .map(|section| {
-                    let profile_name = session
-                        .race_profile_name(&section.race_profile)
-                        .ok_or(StartError::UnknownProfile)?;
-                    Ok(EveningSection {
-                        kind: section.kind,
-                        race_profile: section.race_profile.clone(),
-                        profile_name,
-                        status: SectionStatus::Pending,
-                        run: None,
-                    })
+            let named = |section: &TemplateSection| {
+                Some(EveningSection {
+                    kind: section.kind,
+                    race_profile: section.race_profile.clone(),
+                    profile_name: session.race_profile_name(&section.race_profile)?,
+                    status: SectionStatus::Pending,
+                    run: None,
                 })
-                .collect::<Result<Vec<_>, _>>()?
-        };
-        let name = name
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or(template.name);
-        let mut evening =
-            Evening::new(&name, utc_timestamp(std::time::SystemTime::now()), sections);
-        {
-            let mut runtime = self.evening.lock_or_recover();
-            if runtime.open.is_some() {
-                return Err(StartError::Evening(EveningError::AlreadyOpen));
-            }
-            self.roster()
-                .db()
-                .create_evening(&mut evening)
-                .map_err(StartError::Evening)?;
-            *runtime = EveningRuntime {
-                open: Some(evening.clone()),
-                applied: None,
             };
+            let sections: Option<Vec<_>> = plan.iter().map(named).collect();
+            sections.ok_or(BeginError::UnknownRaceProfile)?
+        };
+        let first = plan.first().ok_or(EveningError::InvalidSections)?;
+        let first = (session_kind(first.kind), first.race_profile.clone());
+        let entrants = there
+            .entrants
+            .map(|wanted| self.roster().entrants(&wanted, false));
+        let setup = DaySetup {
+            track: there.track,
+            entrants: entrants.transpose().map_err(BeginError::Entrants)?,
+            section: Some(first),
+        };
+        self.take_up(setup, |db, track, entrants| {
+            let evening = db.evening(planned(db)?)?;
+            let mut evening = evening.ok_or(EveningError::UnknownEvening)?;
+            let start = EveningStart {
+                at: now(),
+                sections,
+                track: Some(track),
+                entrants: Some(entrants),
+            };
+            db.begin_evening(&mut evening, start)?;
+            Ok(evening)
+        })
+    }
+
+    /// Opens evening `id`, closed, again, with its track and its drivers;
+    /// `section` is the one to repeat next, without it the first still to
+    /// drive, if any. Only in setup and while no other evening is open. A
+    /// track or a driver deleted since is left out.
+    pub fn reopen_evening(&self, id: i64, section: Option<usize>) -> Result<Evening, BeginError> {
+        let closed = self.roster().db().evening(EveningId(id))?;
+        let mut evening = closed.ok_or(EveningError::UnknownEvening)?;
+        let entrants = &evening.day.entrants;
+        let entrants = (!entrants.is_empty()).then(|| self.roster().entrants(entrants, true));
+        let track = evening.day.track.clone();
+        let setup = DaySetup {
+            track: track.filter(|track| self.session().has_track(track)),
+            entrants: entrants.transpose().map_err(BeginError::Entrants)?,
+            // Set up with the next publish, as after a restart.
+            section: None,
+        };
+        self.take_up(setup, move |db, _, _| {
+            db.reopen_evening(&mut evening)?;
+            if let Some(section) = section {
+                evening.repeat(section)?;
+                db.save_evening(&evening)?;
+            }
+            Ok(evening)
+        })
+    }
+
+    /// Sets up `setup` and makes the evening `work` answers the open one:
+    /// both or neither. `work` gets the track and the drivers set up, and
+    /// what it writes is written together with the setup choices, so that a
+    /// crash in between cannot leave an evening with the drivers of another.
+    fn take_up(
+        &self,
+        setup: DaySetup,
+        work: impl FnOnce(&Database, String, Vec<EntrantInput>) -> Result<Evening, BeginError>,
+    ) -> Result<Evening, BeginError> {
+        // Nobody sees a half of it, and one evening begins at a time.
+        let turn = self.publishing.lock_or_recover();
+        if self.evening.lock_or_recover().open.is_some() {
+            return Err(EveningError::AlreadyOpen.into());
         }
+        let applied = setup.section.is_some();
+        let (before, choices, track) = {
+            let mut session = self.session();
+            if !session.waits_in_setup() {
+                return Err(BeginError::NotInSetup);
+            }
+            if (setup.track.as_ref()).is_some_and(|track| !session.has_track(track)) {
+                return Err(BeginError::UnknownTrack);
+            }
+            let before = session.setup_choices();
+            session.set_up_day(setup).map_err(|error| match error {
+                SessionError::UnknownProfile => BeginError::UnknownRaceProfile,
+                SessionError::DriverTwice => BeginError::DriverTwice,
+                _ => BeginError::NotInSetup,
+            })?;
+            (before, session.setup_choices(), session.track().id.clone())
+        };
+        let begun = {
+            let json = serde_json::to_string(&choices).expect("choices serialize");
+            let db = self.roster().db();
+            db.atomically(|db| {
+                let evening = work(db, track, choices.entrants)?;
+                db.set_setup_choices(&json)?;
+                Ok::<_, BeginError>(evening)
+            })
+        };
+        let evening = match begun {
+            Ok(evening) => evening,
+            Err(error) => {
+                self.take_choices(&before);
+                return Err(error);
+            }
+        };
+        *self.evening.lock_or_recover() = EveningRuntime {
+            applied: evening.current.filter(|_| applied),
+            kept_open: evening.current.is_none(),
+            ..EveningRuntime::of(Some(evening.clone()))
+        };
+        drop(turn);
         self.publish();
         Ok(evening)
     }
@@ -306,8 +630,9 @@ impl App {
     /// Skips or repeats a section of the open evening `id`, or finishes
     /// it.
     pub fn change_evening(&self, id: i64, action: EveningAction) -> Result<Evening, EveningError> {
-        let evening = {
+        {
             let mut runtime = self.evening.lock_or_recover();
+            let runtime = &mut *runtime;
             let evening = match runtime.open.as_mut() {
                 Some(evening) if evening.id == id => evening,
                 _ => {
@@ -318,310 +643,54 @@ impl App {
                     });
                 }
             };
+            let mut changed = evening.clone();
             match action {
-                EveningAction::Skip(index) => evening.skip(index)?,
-                EveningAction::Repeat(index) => evening.repeat(index)?,
-                EveningAction::Finish => {
-                    evening.finish(utc_timestamp(std::time::SystemTime::now()))?
-                }
+                EveningAction::Skip(index) => changed.skip(index)?,
+                EveningAction::Repeat(index) => changed.repeat(index)?,
+                EveningAction::Finish => changed.finish(now())?,
             }
-            let evening = evening.clone();
+            self.roster().db().save_evening(&changed)?;
+            *evening = changed;
             runtime.applied = None;
-            evening
-        };
-        self.roster().db().save_evening(&evening)?;
-        if action == EveningAction::Finish {
-            // Finished early, its last race driven is the final.
-            if let Some(Some(choice)) = self.assign_evening_series() {
-                self.set_series_choice(Some(choice));
-            }
-            let finished = self.evening.lock_or_recover().open.take();
-            let finished = finished.unwrap_or(evening);
-            self.publish();
-            return Ok(finished);
+            runtime.kept_open = false;
+            // Without the race left out, the last one driven is the final.
+            runtime.unsettled = true;
         }
+        self.settle_evening();
+        let evening = {
+            let mut runtime = self.evening.lock_or_recover();
+            if action == EveningAction::Finish {
+                runtime.closed = runtime.open.take();
+            }
+            runtime.shown().cloned()
+        };
         self.publish();
-        Ok(evening)
+        evening.ok_or(EveningError::UnknownEvening)
     }
 
     /// Deletes evening `id`; the results of its runs stay.
     pub fn delete_evening(&self, id: i64) -> Result<(), EveningError> {
         {
             let mut runtime = self.evening.lock_or_recover();
-            if runtime.open.as_ref().is_some_and(|open| open.id == id) {
-                if runtime
-                    .open
-                    .as_ref()
-                    .is_some_and(|open| open.running.is_some())
-                {
-                    return Err(EveningError::RunUnderWay);
-                }
-                *runtime = EveningRuntime::default();
+            let shown = runtime.shown().filter(|shown| shown.id == id);
+            if shown.is_some_and(|shown| shown.running.is_some()) {
+                return Err(EveningError::RunUnderWay);
             }
-        }
-        {
+            let shown = shown.is_some();
             let db = self.roster().db();
             // Of one planned the API does not tell yet.
             if !db.evening(EveningId(id))?.is_some_and(|it| it.has_begun()) {
                 return Err(EveningError::UnknownEvening);
             }
             db.delete_evening(EveningId(id))?;
+            if shown {
+                *runtime = EveningRuntime::default();
+            }
         }
         self.publish();
         Ok(())
     }
 }
 
-/// Why an evening did not begin.
-#[derive(Debug)]
-pub enum StartError {
-    /// Something runs, or a run is offered for recovery.
-    NotInSetup,
-    /// A race profile of the template is missing.
-    UnknownProfile,
-    Evening(EveningError),
-}
-
 #[cfg(test)]
-mod tests {
-    use std::sync::mpsc::Receiver;
-    use std::sync::{Arc, Mutex};
-
-    use serde_json::{Value, json};
-    use slotpilot_cc::TrackEvent;
-    use slotpilot_store::{
-        Database, DriverInput, EveningTemplateInput, PointsScheme, Role, RoundInput, SeriesInput,
-        TemplateSection,
-    };
-
-    use super::*;
-    use crate::app::tests::{app, app_on, snapshot};
-
-    const STAFF: Option<Role> = Some(Role::RaceControl);
-
-    fn send(app: &App, message: Value) {
-        let text = message.to_string();
-        app.handle(&text, STAFF)
-            .unwrap_or_else(|error| panic!("{text}: {error:?}"));
-    }
-
-    /// A template of practice, qualifying and two races.
-    fn template(app: &App) -> EveningTemplateId {
-        let section = |kind, profile: &str| TemplateSection {
-            kind,
-            race_profile: profile.to_owned(),
-        };
-        let template = app
-            .roster()
-            .db()
-            .create_evening_template(&EveningTemplateInput {
-                name: "Club night".to_owned(),
-                sections: vec![
-                    section(SectionKind::Practice, "laps-10"),
-                    section(SectionKind::Qualifying, "time-5min"),
-                    section(SectionKind::Race, "laps-10"),
-                    section(SectionKind::Race, "laps-50"),
-                ],
-            })
-            .unwrap();
-        EveningTemplateId(template.id)
-    }
-
-    /// Anna on lane 0.
-    fn anna(app: &App) {
-        let id = app
-            .roster()
-            .db()
-            .create_driver(&DriverInput::named("Anna", "ANN"))
-            .unwrap()
-            .id
-            .0;
-        send(
-            app,
-            json!({"type": "assign_lane", "lane": 0, "driver": id, "car": null}),
-        );
-    }
-
-    /// Starts what is set up, drives two passes and ends it.
-    fn drive(app: &App, events: &Receiver<TrackEvent>) {
-        send(app, json!({"type": "start"}));
-        for _ in 0..2 {
-            send(app, json!({"type": "sim_pass", "lane": 0}));
-            app.main_event(events.try_recv().unwrap());
-        }
-        if snapshot(app)["state"] != "over" {
-            send(app, json!({"type": "pause"}));
-            send(app, json!({"type": "end"}));
-        }
-    }
-
-    fn statuses(app: &App) -> Vec<Value> {
-        snapshot(app)["evening"]["sections"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|section| section["status"].clone())
-            .collect()
-    }
-
-    #[test]
-    fn an_evening_sets_up_its_sections_one_after_the_other() {
-        let (app, events, _folder) = app();
-        anna(&app);
-        let template = template(&app);
-        let evening = app.start_evening(template, None).unwrap();
-        assert_eq!(evening.name, "Club night");
-        assert_eq!(evening.sections[1].profile_name, "5 minutes");
-        // Only one at a time.
-        assert!(matches!(
-            app.start_evening(template, None),
-            Err(StartError::Evening(EveningError::AlreadyOpen))
-        ));
-        let shown = snapshot(&app);
-        assert_eq!(shown["kind"], "practice");
-        assert_eq!(shown["race_profile"]["id"], "laps-10");
-        assert_eq!(shown["evening"]["current"], 0);
-        assert_eq!(shown["evening"]["running"], Value::Null);
-
-        drive(&app, &events);
-        assert_eq!(snapshot(&app)["evening"]["running"], Value::Null);
-        assert_eq!(statuses(&app)[0], "done");
-        assert_eq!(snapshot(&app)["evening"]["current"], 1);
-        // Set up only back in setup.
-        send(&app, json!({"type": "back_to_setup"}));
-        let shown = snapshot(&app);
-        assert_eq!(shown["kind"], "qualifying");
-        assert_eq!(shown["race_profile"]["id"], "time-5min");
-        assert_eq!(shown["evening"]["running"], Value::Null);
-
-        // Skipped: the race comes next, with the start order of the
-        // qualifying only after one.
-        app.change_evening(evening.id, EveningAction::Skip(1))
-            .unwrap();
-        let shown = snapshot(&app);
-        assert_eq!(shown["kind"], "race");
-        assert_eq!(app.session().setup_choices().order, StartOrder::Random);
-        // Race control may choose otherwise for once: it stays chosen.
-        send(&app, json!({"type": "select_kind", "kind": "mini"}));
-        assert_eq!(snapshot(&app)["kind"], "mini");
-        assert_eq!(statuses(&app), ["done", "skipped", "pending", "pending"]);
-        send(&app, json!({"type": "select_kind", "kind": "race"}));
-        drive(&app, &events);
-        send(&app, json!({"type": "back_to_setup"}));
-        assert_eq!(snapshot(&app)["race_profile"]["id"], "laps-50");
-
-        // The qualifying after all.
-        app.change_evening(evening.id, EveningAction::Repeat(1))
-            .unwrap();
-        assert_eq!(snapshot(&app)["kind"], "qualifying");
-        drive(&app, &events);
-        send(&app, json!({"type": "back_to_setup"}));
-        assert_eq!(statuses(&app), ["done", "done", "done", "pending"]);
-        assert_eq!(app.session().setup_choices().order, StartOrder::Qualifying);
-        drive(&app, &events);
-        send(&app, json!({"type": "back_to_setup"}));
-        assert_eq!(snapshot(&app)["evening"]["current"], Value::Null);
-
-        let finished = app
-            .change_evening(evening.id, EveningAction::Finish)
-            .unwrap();
-        assert!(finished.finished_at.is_some());
-        assert_eq!(snapshot(&app).get("evening"), None);
-        assert!(app.open_evening().is_none());
-        let overview = app.roster().db().evening_overview(&finished).unwrap();
-        assert_eq!(overview.final_race, Some(3));
-        assert_eq!(overview.rows.len(), 1);
-        assert_eq!(overview.rows[0].place, Some(1));
-        assert!(overview.rows[0].pole);
-        assert!(matches!(
-            app.change_evening(evening.id, EveningAction::Skip(3)),
-            Err(EveningError::Finished)
-        ));
-    }
-
-    #[test]
-    fn the_final_race_and_its_qualifying_go_to_the_series_chosen() {
-        let (app, events, _folder) = app();
-        anna(&app);
-        let (series, round) = {
-            let db = app.roster().db();
-            let series = db
-                .create_series(&SeriesInput {
-                    name: "Cup".to_owned(),
-                    scheme: PointsScheme::f1(),
-                    ..SeriesInput::default()
-                })
-                .unwrap();
-            let round = db
-                .add_round(SeriesId(series.id), &RoundInput::default())
-                .unwrap();
-            (series.id, round.0)
-        };
-        app.set_series_choice(Some(crate::protocol::SeriesChoice {
-            series,
-            round: Some(round),
-        }));
-        let evening = app.start_evening(template(&app), None).unwrap();
-        for _ in 0..3 {
-            drive(&app, &events);
-            send(&app, json!({"type": "back_to_setup"}));
-        }
-        // Nothing assigned before the final race.
-        let rounds = || {
-            app.roster()
-                .db()
-                .series(SeriesId(series))
-                .unwrap()
-                .unwrap()
-                .rounds
-        };
-        assert_eq!(rounds()[0].race, None);
-        assert_eq!(rounds()[0].qualifying, None);
-        drive(&app, &events);
-        let shown = snapshot(&app);
-        assert_eq!(shown["podium"]["series"]["name"], "Cup");
-        let held = rounds();
-        assert_eq!(held.len(), 1);
-        assert!(held[0].race.is_some());
-        assert!(held[0].qualifying.is_some());
-        // The next results go to the next round.
-        assert_eq!(app.series_choice().unwrap().round, None);
-        let assigned = app.open_evening().unwrap().series.unwrap();
-        assert_eq!(assigned.round, round);
-        assert_eq!(assigned.race, app.open_evening().unwrap().sections[3].run);
-        app.change_evening(evening.id, EveningAction::Finish)
-            .unwrap();
-    }
-
-    #[test]
-    fn an_evening_goes_on_after_a_restart_of_the_service() {
-        let folder = tempfile::tempdir().unwrap();
-        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
-        let (app, events) = app_on(&folder, db.clone());
-        anna(&app);
-        app.start_evening(template(&app), None).unwrap();
-        send(&app, json!({"type": "start"}));
-        send(&app, json!({"type": "sim_pass", "lane": 0}));
-        app.main_event(events.try_recv().unwrap());
-        app.tick();
-        drop(app);
-
-        let (app, events) = app_on(&folder, db.clone());
-        assert_eq!(snapshot(&app)["evening"]["current"], 0);
-        send(&app, json!({"type": "recover_run"}));
-        assert_eq!(snapshot(&app)["evening"]["running"], 0);
-        send(&app, json!({"type": "resume"}));
-        send(&app, json!({"type": "sim_pass", "lane": 0}));
-        app.main_event(events.try_recv().unwrap());
-        send(&app, json!({"type": "end"}));
-        assert_eq!(statuses(&app)[0], "done");
-        send(&app, json!({"type": "back_to_setup"}));
-        assert_eq!(snapshot(&app)["kind"], "qualifying");
-        drop(app);
-
-        // Kept until finished, also without a run.
-        let (app, _events) = app_on(&folder, db);
-        assert_eq!(snapshot(&app)["kind"], "qualifying");
-        assert_eq!(statuses(&app)[0], "done");
-    }
-}
+mod tests;

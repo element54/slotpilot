@@ -464,7 +464,7 @@ impl Session {
             qualifying_result: self.qualifying_result.clone(),
             qualifying_best: self.qualifying_best.clone(),
             qualifying_draw: self.qualifying_draw.clone(),
-            series: self.series_choice,
+            series: None,
             next_run_name: self.next_run_name.clone(),
             lengths: self.lengths,
         }
@@ -476,18 +476,6 @@ impl Session {
             .iter()
             .find(|profile| profile.id == id)
             .map(|profile| profile.name.clone())
-    }
-
-    /// The series and round the results saved go to, if race control
-    /// chose one.
-    pub fn series_choice(&self) -> Option<SeriesChoice> {
-        self.series_choice
-    }
-
-    /// Chooses the series and round the results saved go to, or none. It
-    /// changes nothing of the run, so it may change at any time.
-    pub fn set_series_choice(&mut self, choice: Option<SeriesChoice>) {
-        self.series_choice = choice;
     }
 
     /// Takes the choices kept from before a restart, with `entrants` as
@@ -520,7 +508,6 @@ impl Session {
         self.qualifying_result = choices.qualifying_result.clone();
         self.qualifying_best = choices.qualifying_best.clone();
         self.qualifying_draw = choices.qualifying_draw.clone();
-        self.series_choice = choices.series;
         // A name no start would take, e.g. edited by hand, is dropped.
         self.next_run_name = checked_run_name(choices.next_run_name.as_deref())
             .ok()

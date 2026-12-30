@@ -17,7 +17,6 @@ export type SeriesTable = Schemas['SeriesTable'];
 export type SeriesRow = Schemas['SeriesRow'];
 export type SeriesCell = Schemas['SeriesCell'];
 export type SeriesResult = Schemas['SeriesResult'];
-export type SeriesChoice = Schemas['SeriesChoice'];
 export type PointsScheme = Schemas['PointsScheme'];
 export type PointsSchemes = Schemas['PointsSchemes'];
 export type SchemeTemplate = Schemas['SchemeTemplate'];

@@ -985,10 +985,23 @@ export type Entrant = {
 };
 
 /**
+ * @description Why a race evening may not count as planned.
+ * @enum {string}
+ */
+export type EveningProblem =
+  'unknown_race_profile' | 'wrong_entrants' | 'series_closed' | 'not_assigned';
+
+/**
  * @description Where a section of an evening stands.
  * @enum {string}
  */
 export type EveningSectionStatus = 'pending' | 'done' | 'skipped';
+
+/**
+ * @description Where an evening stands as a whole.
+ * @enum {string}
+ */
+export type EveningStatus = 'planned' | 'cancelled' | 'under_way' | 'done';
 
 /**
  * @description Someone in the field, the one list of drivers for every kind of run,
@@ -1961,10 +1974,7 @@ export type SectionKind = 'practice' | 'qualifying' | 'race';
  */
 export type Seeding = 'consecutive' | 'spread';
 
-/**
- * @description Which series and round the results saved go to, as race control chose
- *     in setup.
- */
+/** @description A series and one of its rounds. */
 export type SeriesChoice = {
   /**
    * Format: int64
@@ -2055,9 +2065,10 @@ export type Snapshot = {
    */
   elapsed_ms: number;
   /**
-   * @description The race evening under way, if one is open: its plan and where it
-   *     stands, for race control and the race views between sections.
-   *     Left out without one.
+   * @description The race evening under way, or the one closed last until another run
+   *     or evening begins (`status`: `done`), so that it can be opened
+   *     again: its plan and where it stands, for race control and the race
+   *     views between sections. Left out without one.
    */
   evening?: SnapshotEvening;
   /** @description Whether races and practice under the race profile use fuel. */
@@ -2143,9 +2154,9 @@ export type Snapshot = {
    */
   sensor_bounce: number[];
   /**
-   * @description The series and round race control chose in setup: a race, the
-   *     overall result of a race in heats or a qualifying saved goes there.
-   *     Left out without one.
+   * @description The series and round the race evening shown in `evening` is, as
+   *     short as programs read it before evenings knew their series; the
+   *     same as `evening.series`. Left out without one.
    */
   series_choice?: SeriesChoice;
   /** @description Leader first. Before the start, every lane in lane order. */
@@ -2182,22 +2193,34 @@ export type Snapshot = {
   weather?: Weather;
 };
 
-/** @description The race evening under way. */
+/** @description The race evening under way or just closed. */
 export type SnapshotEvening = {
   /**
    * @description The section to drive next, counting from 0; `null` once every
    *     section is done or skipped.
    */
   current: number | null;
+  /** @description The day planned, else the one it began, `YYYY-MM-DD`. */
+  date: string | null;
   /** Format: int64 */
   id: number;
+  /** @description Empty for one of a series that is called by the round's number. */
   name: string;
+  /**
+   * @description What race control has to know, as its results would not count as
+   *     planned; left out without any.
+   */
+  problems?: EveningProblem[];
   /**
    * @description The section whose run is under way, if any; none once its result
    *     is saved.
    */
   running: number | null;
   sections: SnapshotEveningSection[];
+  /** @description The series and round it is; left out for an evening of its own. */
+  series?: SnapshotEveningSeries;
+  /** @description `under_way`, or `done` once closed. */
+  status: EveningStatus;
 };
 
 /** @description A section of the race evening under way. */
@@ -2208,6 +2231,24 @@ export type SnapshotEveningSection = {
   /** @description The race profile's id. */
   race_profile: string;
   status: EveningSectionStatus;
+};
+
+/** @description The round of a series a race evening is. */
+export type SnapshotEveningSeries = {
+  kind: SeriesKind;
+  name: string;
+  /**
+   * Format: int64
+   * @description The round's id.
+   */
+  round: number;
+  /** @description Counting from 1, by date. */
+  round_number: number;
+  /**
+   * Format: int64
+   * @description The series' id.
+   */
+  series: number;
 };
 
 /**

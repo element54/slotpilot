@@ -22,24 +22,11 @@ impl App {
                 return;
             }
         };
+        if let Some(choice) = choices.as_ref().and_then(|choices| choices.series) {
+            self.keep_series_chosen(choice);
+        }
         if let Some(choices) = &choices {
-            let entrants = match self.roster.entrants(&choices.entrants, true) {
-                Ok(entrants) => entrants,
-                Err(error) => {
-                    tracing::error!("cannot read the chosen drivers: {error:?}");
-                    Vec::new()
-                }
-            };
-            let cars = choices.lanes.as_ref().map(|lanes| &lanes.cars);
-            let cars = cars.map_or(Ok(Vec::new()), |cars| self.lane_cars(cars));
-            let mut session = self.session();
-            if let Err(error) = session.restore_choices(choices, entrants.clone()) {
-                tracing::error!("cannot restore the setup choices: {error:?}");
-            }
-            match cars {
-                Ok(cars) => session.refresh_field(entrants, cars),
-                Err(error) => tracing::error!("cannot read the cars on the lanes: {error:?}"),
-            }
+            self.take_choices(choices);
         }
         if choices.is_some_and(|choices| choices.lanes.is_some()) || self.session().heats_next() {
             return;
@@ -47,6 +34,28 @@ impl App {
         match self.roster.lane_entries() {
             Ok(entries) => self.session().set_lane_entries(entries),
             Err(error) => tracing::error!("cannot read the lane assignments: {error}"),
+        }
+    }
+
+    /// Takes `choices` in setup, with those of the drivers and cars that are
+    /// still there.
+    pub(crate) fn take_choices(&self, choices: &SetupChoices) {
+        let entrants = match self.roster.entrants(&choices.entrants, true) {
+            Ok(entrants) => entrants,
+            Err(error) => {
+                tracing::error!("cannot read the chosen drivers: {error:?}");
+                Vec::new()
+            }
+        };
+        let cars = choices.lanes.as_ref().map(|lanes| &lanes.cars);
+        let cars = cars.map_or(Ok(Vec::new()), |cars| self.lane_cars(cars));
+        let mut session = self.session();
+        if let Err(error) = session.restore_choices(choices, entrants.clone()) {
+            tracing::error!("cannot restore the setup choices: {error:?}");
+        }
+        match cars {
+            Ok(cars) => session.refresh_field(entrants, cars),
+            Err(error) => tracing::error!("cannot read the cars on the lanes: {error:?}"),
         }
     }
 

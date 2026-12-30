@@ -39,7 +39,7 @@ use crate::profile_api::track_logo_url;
 use crate::protocol::{
     AppearanceNotice, CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState,
     EntrantInput, ErrorCode, LampDto, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope,
-    SeriesChoice, ServerMessage, SignupNotice, Snapshot, SpeechDto, Status,
+    ServerMessage, SignupNotice, Snapshot, SpeechDto, Status,
 };
 use crate::replay::{Known, KnownLane, Replay, ReplayChange, ReplayPlayer, people_of};
 use crate::roster::{EntrantError, Roster};
@@ -88,7 +88,7 @@ pub struct App {
     /// results and the messages to the browsers follow the session's
     /// changes in the order they happened. Taken before every other lock,
     /// never while holding one.
-    publishing: Arc<Mutex<()>>,
+    pub(crate) publishing: Arc<Mutex<()>>,
     sim: Simulator,
     /// Which devices of the track are wanted and how their connections
     /// stand.

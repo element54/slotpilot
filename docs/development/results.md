@@ -591,7 +591,6 @@ The server's `series_api.rs` (tag `series`, experimental):
   - rounds (`…/rounds`, `…/rounds/{round}`);
   - `POST …/assign` (`{result, round}`, through `App::assign_to_series`, which publishes) and `…/unassign`;
   - templates;
-  - `PUT /api/series/choice` (`{choice: {series, round} | null}`, open series only);
   - the import: `POST …/import/preview` and `…/import` (see below).
 
 `GET /api/results/{id}` says where a result is assigned (`series`, `Assignment`) and whether it was `imported`.
@@ -609,13 +608,10 @@ The import takes a `slotpilot.result` file of another installation, at most 16 M
 3. It is saved with `save_imported_result` under a run id `import-<random>`, its track never a round's track.
 4. The new drivers are checked before anything is made; then they are made, the result saved and assigned in one `Database::atomically`, so a refusal on the way leaves no driver behind.
 
-### Setup's choice
+### How a result gets there
 
-Setup's choice is kept in the session and in the setup choices, never journaled, and shown in the snapshot's `series_choice`.
-
-- A race, overall result or qualifying saved goes there (`series_api::assign_chosen` from `App::store_results`, unless already in that series).
-- Once a race is assigned the choice moves on to the next round without a race (`round: null`).
-- A series closed or deleted clears it.
+- The final race of a [race evening](#series) of the series and the qualifying before it go to the evening's round by themselves.
+- Any other result only when race control assigns it, or imports it. Setup knows no series; up to 0.3.0 it had one chosen, see [Updating from 0.3.0](#updating-from-030).
 
 ### Series page
 
@@ -623,8 +619,7 @@ Setup's choice is kept in the session and in the setup choices, never journaled,
   - the list with closed series apart;
   - the form with templates;
   - the page with the table, calendar, exports, print, import.
-- `ui/src/SeriesSetup.svelte` in setup (not for practice or mini races).
-- The block `series` of a layout shows the table of the series of setup's choice, read from `GET /api/series/{id}` without a login whenever the choice or the race's state changes ([views.md](views.md#the-blocks-of-times-and-of-the-kinds-of-race)).
+- The block `series` of a layout shows the table of the series of the race evening (`Snapshot.series_choice`), read from `GET /api/series/{id}` without a login whenever the series, its round or the race's state changes ([views.md](views.md#the-blocks-of-times-and-of-the-kinds-of-race)).
 - Assigning on the results page.
 - Logic in `ui/src/lib/series.ts`; certificates of places 1–3 from `seriesCertificatesOf` in `ui/src/lib/certificates.ts`; `manage_series` in `permissions.ts`.
 
@@ -656,12 +651,12 @@ At most one evening is open (`AlreadyOpen`).
 
 ### Planned evenings
 
-`evening_plan.rs` plans evenings, alone or as rounds of a series. None of it is in the API yet: `Evening::day`, `Series::entrants` and `plan`, `SeriesRound::evening` and `cancelled` are left out of the JSON, and the API lists and shows only evenings begun.
+`evening_plan.rs` plans evenings, alone or as rounds of a series. Planning is not in the API yet, and the API lists and shows only evenings begun; what it shows has all of it (`Evening::day`, `Series::entrants` and `plan`, `SeriesRound::evening` and `cancelled`).
 
 - **Status** (`Evening::status`): planned (no `started_at`), cancelled, under way, done. An evening that never began is done while its round has a race, one assigned by hand or imported. `reopen_evening` opens a finished one again.
 - **One evening per round, one round per evening** (`evenings.round_id`, unique):
   - `add_round` makes both. A round's name, date and track are kept with the round only, since its date orders the table; `EveningDay` reads the evening's own values first, then the round's. An evening driven before there was planning keeps its own name.
-  - An evening that drove for a round without being it takes the place of the one there (`assign_evening_series`): one planned is deleted, one begun stands alone.
+  - `put_in_series` makes an evening of its own a round of a series, a new one or one there, whose evening it takes the place of: one planned is deleted, one begun stands alone. What it drove goes along.
   - A date nobody planned is the local day the evening began, or the round's race was driven.
 - **Entrants and plan** (JSON; `EntrantInput` is the shape of the one list of drivers) are the series' until the evening has its own or begins; `begin_evening` copies them.
   - The series' plan is a copy of a template's sections, as its points scheme is, so changing or deleting the template changes no series.
@@ -706,9 +701,24 @@ Its state machine is pure and tested on its own:
 
 It exports the `slotpilot.evening` file (`schemas/slotpilot.evening.v1.schema.json`, held to the code by `tests/schema.rs`; sections and the final race counted from 1) and a CSV.
 
+### Beginning an evening
+
+`App::begin_evening` and `reopen_evening` (`take_up`) set up the track, the drivers and the first section, all or nothing:
+
+1. Everything named is looked up first: the drivers, their cars and teams, the race profile of every section, the track.
+2. `Session::set_up_day` (`session/race_day.rs`) checks what the session knows and then changes it in one go: the track, the one [list of drivers](drivers-cars-teams.md#the-field), what runs and its race profile, the lengths set for another run taken back. The same drivers as before keep their lanes.
+3. One transaction writes the evening (`begin_evening`) and the setup choices, so that a crash leaves either both or neither. If it fails, the session gets its choices back.
+
+- All of it holds the lock of `publish`, so no browser sees a half of it.
+- Without a track of its own the evening takes the one chosen in setup, without anybody planned the drivers in setup; both are then the evening's.
+- `reopen_evening` leaves out a track or a driver deleted since, `begin_evening` refuses them (`unknown_track`, `unknown_driver`).
+- A start right after another track was set up is refused with `not_connected` until its devices are connected (`App::devices_ready` asks the links for the track chosen itself, since another browser's choice may not have been published yet).
+
 ### Following the session
 
-The server's `evening.rs` follows the session in `App::publish` (`follow_evening`: run begun, results saved, forgotten). It is persisted at once, so after a crash the run recovered still counts for its section.
+The server's `evening.rs` follows the session in `App::publish` (`follow_evening`: run begun, results saved, forgotten, who drives). It is persisted at once, so after a crash the run recovered still counts for its section.
+
+The drivers in setup are who drives at the evening: whoever is added or taken out while it is open is, or is not, at this evening (`EveningDay::entrants`), never in the series' list or at another evening.
 
 Back in setup with no run offered for recovery, it sets up the next section (`apply_evening_section`):
 
@@ -716,21 +726,33 @@ Back in setup with no run offered for recovery, it sets up the next section (`ap
 - `select_race`;
 - the start order `qualifying` for a race after a qualifying of the evening done.
 
-This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise.
+This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise. A race profile deleted meanwhile is a problem in the snapshot, and is set up once it is back.
+
+Back in setup with nothing left to drive, the evening closes by itself (`close_evening_driven`), not before: the last result may still get penalties or be thrown away. Opened again with nothing left to drive, it stays open until a section is repeated or race control finishes it. The evening closed last stays in the snapshot, `done`, until another run or evening begins or the service restarts.
 
 ### Series
 
-The evening's runs are left out of the generic assignment of setup's series choice (`store_results`).
+Once the final race is decided (its result saved, or the evening finished early) `App::settle_evening` lets `Database::assign_evening_series` assign it and the qualifying before it to the round the evening is; after a repeat they replace the earlier results there. It is tried again after a restart and whenever a series changes (`App::evening_changed`), so a crash in between loses nothing and a series opened again gets its race.
 
-Once the final race is decided (its result saved, or the evening finished early) `Database::assign_evening_series`:
+The snapshot's `evening.problems` (`EveningProblem`) says why a race will not count, or did not, before and after it is driven:
 
-- assigns it and the qualifying before it to the round the evening is, or else to the chosen round, which it then is, the choice moving on (`round: null`);
-- after a repeat replaces the earlier results in that round.
+| Problem | Meaning |
+|---|---|
+| `unknown_race_profile` | the race profile of the next section is gone, another one is set up |
+| `wrong_entrants` | drivers in a series of teams, or a team in one of drivers |
+| `series_closed` | the series was closed meanwhile |
+| `not_assigned` | the database refused it; the log says why |
+
+A series or round deleted meanwhile leaves the evening standing alone, without a problem.
+
+### Updating from 0.3.0
+
+Setup had a series and round chosen, which every result saved went to (`series` in the setup choices, still read, never written). An evening open at the update becomes a round of that series (`App::keep_series_chosen`): the round chosen, or the next without a race. Without an open evening the choice is dropped.
 
 ### Locks and snapshot
 
-- Lock order: the evening, then the database; never the session with the evening.
-- The snapshot's `evening` (`EveningDto`: id, name, sections with kind, profile, its name and status, `current`, `running`; left out without an open evening).
+- Lock order: `publishing`, the evening, the database; never the session with the evening.
+- The snapshot's `evening` (`EveningDto`: id, name, `status`, `date`, `series` with its round, `problems`, sections with kind, profile, its name and status, `current`, `running`; left out without one open or just closed) and `series_choice`, the series and round of that evening.
 
 ### API
 
@@ -740,6 +762,8 @@ Once the final race is decided (its result saved, or the evening finished early)
 - **For race control**:
   - templates (`POST`, `PUT`/`DELETE /api/evenings/templates/{id}`);
   - `POST /api/evenings` (`{template, name}`, only in setup; `not_in_setup`, `unknown_profile`, `evening_open`);
+  - `POST …/{id}/begin` (`{track?, entrants?, plan?}`: who is there, else as planned; `unknown_track`, `unknown_race_profile`, `unknown_driver`, `unknown_car`, `unknown_team`, `driver_twice`, `wrong_entrants`, `series_closed`, `evening_not_planned`, `evening_open`, `not_in_setup`);
+  - `POST …/{id}/reopen` (`{section?}`, the one to repeat);
   - `POST …/{id}/skip` and `…/repeat` (`{section}`), `…/finish`;
   - `DELETE …/{id}` (the results stay).
 
@@ -749,6 +773,7 @@ Once the final race is decided (its result saved, or the evening finished early)
 
 - `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
 - Race control's `ui/src/EveningPanel.svelte`, in setup below the choices of the race, else beside the standings (begin from a template; the plan with skip and repeat, finish).
+- `openEvening` in `ui/src/lib/evening.ts` tells the evening open from the one just closed, which only the block `evening` shows.
 - `ui/src/views/EveningScreen.svelte` covers every race view in setup while an evening is open:
   - `resultScreen` gives `evening`, governed by the display's `winner` setting;
   - the slide show stays away while an evening is open, also on a display without it.

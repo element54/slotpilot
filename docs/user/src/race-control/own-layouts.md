@@ -184,7 +184,7 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `heat-plan` | The heats of a race in heats with their drivers on their lanes and where each stands; the heat under way or next stands out. | `driven` (the heats driven, on) |
 | `bracket` | The tournament bracket, as on the display **Tournament bracket**. It needs a large block to be read. | none |
 | `evening` | Where the race evening stands: what comes next, then every section and whether it is driven. | `next` (what comes next, on), `done` (the sections driven, on) |
-| `series` | The table of the race series chosen for the race in setup: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line. | `title` (the series' name and round above the table, on) |
+| `series` | The table of the race series the race evening belongs to: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line. | `title` (the series' name and round above the table, on) |
 
 Blocks that have nothing to show now, such as the tank in a race without fuel or the series when the race counts for none, say so in their field.
 

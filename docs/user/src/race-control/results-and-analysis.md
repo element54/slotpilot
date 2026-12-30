@@ -97,7 +97,7 @@ Race control assigns a race, the overall result of a race in heats or a qualifyi
 
 The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again.
 
-Results go there by themselves when a series was chosen in setup. See [Assigning results](series.md#assigning-results).
+The final race of a race evening of the series goes there by itself. See [Assigning results](series.md#assigning-results).
 
 ## Imported results
 

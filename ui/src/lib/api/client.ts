@@ -129,7 +129,6 @@ import type {
   PointsSchemes,
   SchemeTemplate,
   Series,
-  SeriesChoice,
   SeriesDetail,
   SeriesImported,
   SeriesInput,
@@ -967,13 +966,6 @@ export class Api {
 
   deletePointsScheme(id: number): Promise<void> {
     return this.#request('DELETE', `/api/series/schemes/${id}`);
-  }
-
-  /** The series and round results saved from now on go to (`null`: none). */
-  chooseSeries(choice: SeriesChoice | null): Promise<void> {
-    return this.#request('PUT', '/api/series/choice', {
-      choice,
-    } satisfies Schemas['SeriesChoiceBody']);
   }
 
   /** What a result file of another installation holds, and who its

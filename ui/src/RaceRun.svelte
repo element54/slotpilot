@@ -11,6 +11,7 @@
   import HeatPlan from './HeatPlan.svelte';
   import MeetingStandings from './MeetingStandings.svelte';
   import MetreLapPanel from './MetreLapPanel.svelte';
+  import { openEvening } from './lib/evening';
   import { runMetreLapDigits } from './lib/metreLaps';
   import PositionsPanel from './PositionsPanel.svelte';
   import RaceEntries from './RaceEntries.svelte';
@@ -97,13 +98,14 @@
     opener = null;
   }
 
+  const evening = $derived(openEvening(snapshot));
   /** Whether anything stands right of the standings. */
   const beside = $derived(
     may.penalties ||
       may.corrections ||
       enteringMetreLaps ||
       positions.length > 0 ||
-      Boolean(snapshot.evening) ||
+      evening !== null ||
       (meeting?.standings.length ?? 0) > 0,
   );
 </script>
@@ -169,7 +171,7 @@
             {api}
             {t}
             {role}
-            evening={snapshot.evening ?? null}
+            {evening}
             raceState={snapshot.state}
             inSetup={false}
             {onloginchange}

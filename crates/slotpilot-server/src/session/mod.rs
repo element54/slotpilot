@@ -86,6 +86,7 @@ mod penalties;
 mod pits;
 mod power;
 mod qualifying;
+mod race_day;
 mod ready;
 mod recovery;
 mod result;
@@ -102,6 +103,7 @@ pub use self::lap_notes::UnsavedLaps;
 use self::lap_notes::{LapNoter, Passed, thrown_away};
 pub(crate) use self::lap_notes::{heat_index, lane_lengths_mm};
 use self::qualifying::*;
+pub use self::race_day::DaySetup;
 use self::result::*;
 
 /// A race control command.
@@ -382,8 +384,6 @@ pub struct Session {
     /// In a pursuit race, the track lanes whose false start before their
     /// own green was reported.
     early_lanes: Vec<usize>,
-    /// The series and round the results saved go to.
-    series_choice: Option<SeriesChoice>,
     /// Race events not yet sent to the browsers.
     announcements: Vec<AnnouncementDto>,
     /// The race events of the run under way, for the analysis.
@@ -609,8 +609,9 @@ pub struct SetupChoices {
     /// with more drivers than lanes; empty before one was set up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub qualifying_draw: Vec<i64>,
-    /// Missing in choices kept before there were series.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Which series the next results went to, in choices kept by versions
+    /// up to 0.3.0: only an evening under way then still asks for it.
+    #[serde(default, skip_serializing)]
     pub series: Option<SeriesChoice>,
     /// The name of the next run ([`Session::name_next_run`]); missing
     /// without one and in choices kept before it was part of setup.
@@ -829,7 +830,6 @@ impl Session {
             start_gaps: Vec::new(),
             greens_given: Vec::new(),
             early_lanes: Vec::new(),
-            series_choice: None,
             announcements: Vec::new(),
             log: RunLog::default(),
             timing: LapTiming::default(),

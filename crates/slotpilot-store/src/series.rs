@@ -68,7 +68,7 @@ impl SeriesKind {
         }
     }
 
-    fn parse(text: &str) -> Self {
+    pub(crate) fn parse(text: &str) -> Self {
         match text {
             "teams" => SeriesKind::Teams,
             _ => SeriesKind::Drivers,
@@ -216,14 +216,11 @@ pub struct SeriesRound {
     /// The qualifying's id, for the pole.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub qualifying: Option<i64>,
-    /// The evening the round is; not in the API yet.
-    #[serde(skip)]
-    #[cfg_attr(feature = "openapi", schema(ignore))]
+    /// The id of the evening the round is.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub evening: Option<i64>,
     /// The evening does not take place: no result is assigned to the round
-    /// unless it is chosen; not in the API yet.
-    #[serde(skip)]
-    #[cfg_attr(feature = "openapi", schema(ignore))]
+    /// unless it is chosen.
     pub cancelled: bool,
 }
 
@@ -243,16 +240,10 @@ pub struct Series {
     pub closed: bool,
     pub rounds: Vec<SeriesRound>,
     /// The regular drivers with their cars, whom its evenings begin with
-    /// unless they have their own; without anybody deleted since. Not in
-    /// the API yet.
-    #[serde(skip)]
-    #[cfg_attr(feature = "openapi", schema(ignore))]
+    /// unless they have their own; without anybody deleted since.
     pub entrants: Vec<EntrantInput>,
     /// What its evenings drive unless they have their own plan; a copy, so
-    /// changing or deleting the template it came from changes nothing. Not
-    /// in the API yet.
-    #[serde(skip)]
-    #[cfg_attr(feature = "openapi", schema(ignore))]
+    /// changing or deleting the template it came from changes nothing.
     pub plan: Vec<TemplateSection>,
 }
 
@@ -467,6 +458,15 @@ pub fn fits(kind: SeriesKind, result: &RaceResult) -> bool {
                     .all(|entry| entry.team.as_ref().is_some_and(|team| team.id.is_some()))
         }
     }
+}
+
+/// Whether results of `entrants` could count in a series of `kind`, as
+/// [`fits`] will ask of them: a team is a saved one or several drivers.
+pub fn entrants_fit(kind: SeriesKind, entrants: &[EntrantInput]) -> bool {
+    entrants.iter().all(|entrant| match kind {
+        SeriesKind::Drivers => entrant.team.is_none() && entrant.co_drivers.is_empty(),
+        SeriesKind::Teams => entrant.team.is_some(),
+    })
 }
 
 const SERIES_COLUMNS: &str =

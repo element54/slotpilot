@@ -136,9 +136,9 @@ pub struct Snapshot {
     /// the last heat and outside a race in heats.
     #[schema(required = true)]
     pub heat_podium: Option<PodiumDto>,
-    /// The series and round race control chose in setup: a race, the
-    /// overall result of a race in heats or a qualifying saved goes there.
-    /// Left out without one.
+    /// The series and round the race evening shown in `evening` is, as
+    /// short as programs read it before evenings knew their series; the
+    /// same as `evening.series`. Left out without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub series_choice: Option<SeriesChoice>,
@@ -149,9 +149,10 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub next_run_name: Option<String>,
-    /// The race evening under way, if one is open: its plan and where it
-    /// stands, for race control and the race views between sections.
-    /// Left out without one.
+    /// The race evening under way, or the one closed last until another run
+    /// or evening begins (`status`: `done`), so that it can be opened
+    /// again: its plan and where it stands, for race control and the race
+    /// views between sections. Left out without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub evening: Option<EveningDto>,
@@ -171,12 +172,27 @@ pub struct ReadyDto {
     pub required: bool,
 }
 
-/// The race evening under way.
+/// The race evening under way or just closed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[schema(as = SnapshotEvening)]
 pub struct EveningDto {
     pub id: i64,
+    /// Empty for one of a series that is called by the round's number.
     pub name: String,
+    /// `under_way`, or `done` once closed.
+    pub status: slotpilot_store::EveningStatus,
+    /// The day planned, else the one it began, `YYYY-MM-DD`.
+    #[schema(required = true)]
+    pub date: Option<String>,
+    /// The series and round it is; left out for an evening of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub series: Option<EveningSeriesDto>,
+    /// What race control has to know, as its results would not count as
+    /// planned; left out without any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub problems: Vec<EveningProblem>,
     pub sections: Vec<EveningSectionDto>,
     /// The section to drive next, counting from 0; `null` once every
     /// section is done or skipped.
@@ -186,6 +202,38 @@ pub struct EveningDto {
     /// is saved.
     #[schema(required = true)]
     pub running: Option<usize>,
+}
+
+/// The round of a series a race evening is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = SnapshotEveningSeries)]
+pub struct EveningSeriesDto {
+    /// The series' id.
+    pub series: i64,
+    pub name: String,
+    pub kind: slotpilot_store::SeriesKind,
+    /// The round's id.
+    pub round: i64,
+    /// Counting from 1, by date.
+    pub round_number: usize,
+}
+
+/// Why a race evening may not count as planned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EveningProblem {
+    /// The race profile of the section next does not exist any more: the
+    /// one chosen before stays chosen.
+    UnknownRaceProfile,
+    /// Teams drive in a series of drivers, or somebody without a saved
+    /// team in one of teams: the race does not count for the series.
+    WrongEntrants,
+    /// The series is closed: the race does not count for it until it is
+    /// opened again.
+    SeriesClosed,
+    /// The race was not assigned to the series for another reason, which
+    /// the log has.
+    NotAssigned,
 }
 
 /// A section of the race evening under way.
@@ -200,8 +248,7 @@ pub struct EveningSectionDto {
     pub status: slotpilot_store::SectionStatus,
 }
 
-/// Which series and round the results saved go to, as race control chose
-/// in setup.
+/// A series and one of its rounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct SeriesChoice {
     /// The series' id.

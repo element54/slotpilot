@@ -24,6 +24,16 @@ import { formatDate, formatSeconds, localDecimal } from './format';
 /** The evening under way as the snapshot carries it. */
 export type SnapshotEvening = NonNullable<Snapshot['evening']>;
 
+/** The evening open in `snapshot`; one closed stays in it, `done`, until
+ * something else runs. */
+export function openEvening(snapshot: Pick<Snapshot, 'evening'> | null): SnapshotEvening | null {
+  const evening = snapshot?.evening ?? null;
+  return evening?.status === 'done' ? null : evening;
+}
+
+/** An evening's sections and where it stands among them. */
+type EveningPlan = Pick<SnapshotEvening, 'sections' | 'current' | 'running'>;
+
 /** The most sections an evening may have, as the service allows. */
 export const MAX_SECTIONS = limits.evening_sections;
 
@@ -42,7 +52,7 @@ export function sectionTitle(
 }
 
 /** The line about what comes next, for race control and the race views. */
-export function nextSectionText(evening: SnapshotEvening, t: Translate): string {
+export function nextSectionText(evening: EveningPlan, t: Translate): string {
   const next = evening.current === null ? undefined : evening.sections[evening.current];
   if (next === undefined || evening.current === null) return t('evening.all_driven');
   return t('evening.next', { section: sectionTitle(next, evening.current, t) });
@@ -61,7 +71,7 @@ export interface PlanStep {
 }
 
 /** The evening's sections in order, each with whether it is next. */
-export function planOf(evening: SnapshotEvening, t?: Translate): PlanStep[] {
+export function planOf(evening: EveningPlan, t?: Translate): PlanStep[] {
   return evening.sections.map((section, index) => ({
     index,
     kind: section.kind,
@@ -195,16 +205,17 @@ export function eveningPodiumIndices(detail: Pick<EveningDetail, 'overview'>): S
 }
 
 /** The texts filled in for an evening's certificates: its name as the
- * event, the day it began, and race control under the signature. */
+ * event, the day planned, else the one it began, and race control under the signature. */
 export function eveningTexts(
   detail: Pick<EveningDetail, 'evening'>,
   language: Language,
   t: Translate,
 ): CertificateTexts {
+  const day = detail.evening.day.date ?? detail.evening.started_at;
   return {
     event: detail.evening.name,
     location: '',
-    date: formatDate(detail.evening.started_at, language, 'long'),
+    date: day === null ? '' : formatDate(day, language, 'long'),
     signature: t('certificate.signature'),
   };
 }

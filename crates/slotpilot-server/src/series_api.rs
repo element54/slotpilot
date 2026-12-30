@@ -3,9 +3,9 @@
 //! asked) and their exports; race control and administrators create,
 //! change, close and delete series, plan rounds, assign results to them,
 //! keep points schemes as templates and import results of another
-//! installation into a series. Setup's choice of series and round, which
-//! results saved go to, is set here too and shown in the snapshot.
-//! `Api` in `ui/src/lib/api/client.ts` calls it (types in
+//! installation into a series. What changes the series of the race evening
+//! under way shows in the snapshot. `Api` in `ui/src/lib/api/client.ts`
+//! calls it (types in
 //! `ui/src/lib/api/series.ts`).
 
 use std::collections::HashMap;
@@ -38,7 +38,7 @@ use crate::app::App;
 use crate::auth::Auth;
 use crate::bytes::{hex, random_bytes};
 use crate::openapi::{NeedsLogin, ResultFormat};
-use crate::protocol::{PodiumSeriesDto, PodiumSeriesRowDto, SeriesChoice};
+use crate::protocol::{PodiumSeriesDto, PodiumSeriesRowDto};
 
 /// The largest result file taken for an import.
 pub const MAX_IMPORT_BYTES: usize = 16 * 1024 * 1024;
@@ -62,7 +62,6 @@ pub(crate) fn routes() -> OpenApiRouter<SeriesState> {
         .routes(routes!(list, create))
         .routes(routes!(schemes, create_scheme))
         .routes(routes!(update_scheme, delete_scheme))
-        .routes(routes!(choice))
         .routes(routes!(detail, update, delete))
         .routes(routes!(close))
         .routes(routes!(add_round))
@@ -88,7 +87,7 @@ fn internal(error: impl std::fmt::Display) -> ApiError {
     ApiError::Code(ErrorCode::Internal)
 }
 
-fn series_error(error: SeriesError) -> ApiError {
+pub(crate) fn series_error(error: SeriesError) -> ApiError {
     ApiError::Code(match error {
         SeriesError::UnknownSeries => ErrorCode::UnknownSeries,
         SeriesError::UnknownRound => ErrorCode::UnknownRound,
@@ -107,7 +106,7 @@ fn series_error(error: SeriesError) -> ApiError {
 
 /// Runs `work` where it may block, after checking the login if
 /// `staff_only` (race control and administrators); a change is shown to
-/// every browser (the winner screen's table, setup's series).
+/// every browser (the winner screen's table, the evening under way).
 async fn with_app<T: Send + 'static>(
     state: &SeriesState,
     headers: &HeaderMap,
@@ -123,7 +122,7 @@ async fn with_app<T: Send + 'static>(
         }
         let result = work(&app)?;
         if staff_only {
-            app.publish();
+            app.evening_changed();
         }
         Ok(result)
     })
@@ -349,12 +348,6 @@ async fn delete(
             .db()
             .delete_series(SeriesId(id))
             .map_err(series_error)?;
-        if app
-            .series_choice()
-            .is_some_and(|choice| choice.series == id)
-        {
-            app.set_series_choice(None);
-        }
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -401,13 +394,6 @@ async fn close(
             .db()
             .set_series_closed(SeriesId(id), body.closed)
             .map_err(series_error)?;
-        if body.closed
-            && app
-                .series_choice()
-                .is_some_and(|choice| choice.series == id)
-        {
-            app.set_series_choice(None);
-        }
         Ok(Json(series))
     })
     .await
@@ -535,14 +521,6 @@ async fn delete_round(
             db.delete_round(RoundId(round)).map_err(series_error)?;
             find(&db, id)?
         };
-        if let Some(choice) = app.series_choice()
-            && choice.round == Some(round)
-        {
-            app.set_series_choice(Some(SeriesChoice {
-                round: None,
-                ..choice
-            }));
-        }
         Ok(Json(series))
     })
     .await
@@ -891,64 +869,6 @@ async fn delete_scheme(
             .db()
             .delete_scheme_template(SchemeId(id))
             .map_err(series_error)?;
-        Ok(StatusCode::NO_CONTENT)
-    })
-    .await
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-#[schema(as = SeriesChoiceBody)]
-struct ChoiceBody {
-    /// `null`: results go to no series.
-    #[serde(default)]
-    choice: Option<SeriesChoice>,
-}
-
-/// Choose the series for the results saved
-///
-/// A race, the overall result of a race in heats or a qualifying saved
-/// from now on goes to this series and round (without a round: the first
-/// round without a race, else a new one); once the chosen round has its
-/// race, the choice moves on to the next round without one. The choice is
-/// kept with the setup choices and shown in the snapshot's
-/// `series_choice`.
-///
-/// Role: race control.
-#[utoipa::path(
-    put,
-    path = "/api/series/choice",
-    tag = "series",
-    operation_id = "chooseSeries",
-    extensions(("x-stability" = json!("experimental"))),
-    request_body = ChoiceBody,
-    responses(
-        (status = NO_CONTENT, description = "Chosen"),
-        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
-        (status = NOT_FOUND, description = "No such series (`unknown_series`) or round \
-                                            (`unknown_round`)"),
-        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
-        NeedsLogin,
-    )
-)]
-async fn choice(
-    State(state): State<SeriesState>,
-    headers: HeaderMap,
-    body: Result<Json<ChoiceBody>, JsonRejection>,
-) -> ApiResult<StatusCode> {
-    let Json(body) = body?;
-    with_app(&state, &headers, true, move |app| {
-        if let Some(choice) = body.choice {
-            let series = find(&app.roster().db(), choice.series)?;
-            if series.closed {
-                return Err(ApiError::Code(ErrorCode::SeriesClosed));
-            }
-            if let Some(round) = choice.round
-                && !series.rounds.iter().any(|r| r.id == round)
-            {
-                return Err(ApiError::Code(ErrorCode::UnknownRound));
-            }
-        }
-        app.set_series_choice(body.choice);
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1377,47 +1297,6 @@ async fn import(
     Ok(reply)
 }
 
-/// Assigns result `id` (`result`, just saved) to the series and round of
-/// `choice`, unless it counts for no series or is in the series already;
-/// answers the choice that follows: the next round once the chosen one
-/// has its race, none once the series is gone.
-pub(crate) fn assign_chosen(
-    db: &Database,
-    choice: SeriesChoice,
-    id: ResultId,
-    result: &RaceResult,
-) -> Option<SeriesChoice> {
-    let slot = RoundSlot::of(result)?;
-    match db.assignments(id) {
-        Ok(found) if found.iter().any(|held| held.series == choice.series) => {
-            return Some(choice);
-        }
-        Ok(_) => {}
-        Err(error) => {
-            tracing::error!("cannot read where a result is assigned: {error}");
-            return Some(choice);
-        }
-    }
-    let series = SeriesId(choice.series);
-    let assigned = match db.assign_result(series, choice.round.map(RoundId), id) {
-        // A round deleted since: the next round without a race.
-        Err(SeriesError::UnknownRound) => db.assign_result(series, None, id),
-        other => other,
-    };
-    match assigned {
-        Ok(_) if slot == RoundSlot::Race => Some(SeriesChoice {
-            round: None,
-            ..choice
-        }),
-        Ok(_) => Some(choice),
-        Err(SeriesError::UnknownSeries) => None,
-        Err(error) => {
-            tracing::warn!("a result was not assigned to the series chosen: {error}");
-            Some(choice)
-        }
-    }
-}
-
 /// The table of the series the race of `run` counts for, after it, for
 /// the winner screen; `None` unless it was assigned to a series.
 pub(crate) fn podium_series(db: &Database, run: &str) -> Option<PodiumSeriesDto> {
@@ -1762,45 +1641,6 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, test_support::problem_named("unknown_scheme"));
-    }
-
-    #[tokio::test]
-    async fn setup_chooses_the_series_for_the_results_saved() {
-        let f = fixture();
-        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
-        let id = series["id"].as_i64().unwrap();
-        let choice = json!({"choice": {"series": id, "round": null}});
-        assert_matches(schema("SeriesChoiceBody"), &choice);
-        let (status, _) = f
-            .call(Method::PUT, "/api/series/choice", Some(choice))
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
-        assert_eq!(f.app.series_choice().unwrap().series, id);
-        let (status, body) = f
-            .call(
-                Method::PUT,
-                "/api/series/choice",
-                Some(json!({"choice": {"series": id, "round": 999}})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::NOT_FOUND);
-        assert_eq!(body, test_support::problem_named("unknown_round"));
-        // Closing the series takes the choice back.
-        f.call(
-            Method::PUT,
-            &format!("/api/series/{id}/closed"),
-            Some(json!({"closed": true})),
-        )
-        .await;
-        assert_eq!(f.app.series_choice(), None);
-        let (status, _) = f
-            .call(
-                Method::PUT,
-                "/api/series/choice",
-                Some(json!({"choice": null})),
-            )
-            .await;
-        assert_eq!(status, StatusCode::NO_CONTENT);
     }
 
     #[tokio::test]

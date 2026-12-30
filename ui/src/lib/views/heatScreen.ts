@@ -3,6 +3,7 @@
 // heat just driven, who drives next and the standings of its round so far.
 
 import { shownTeam } from '../driverNames';
+import { openEvening } from '../evening';
 import { entrantOf } from '../meeting';
 import type { DriverRef, Heat, Meeting, Podium, PodiumEntry, Snapshot } from '../protocol';
 import { entrantViewName, oneLine, type ViewName } from './names';
@@ -15,7 +16,8 @@ export function resultScreen(
   snapshot: Snapshot | null,
 ): 'winner' | 'heat' | 'bracket' | 'evening' | null {
   if (snapshot?.podium) return snapshot.podium.entries.length > 0 ? 'winner' : null;
-  if (snapshot?.evening && snapshot.state === 'setup' && !snapshot.start_lights) return 'evening';
+  if (openEvening(snapshot) && snapshot?.state === 'setup' && !snapshot.start_lights)
+    return 'evening';
   if (snapshot?.meeting?.bracket && snapshot.state === 'between_runs') return 'bracket';
   return snapshot?.heat_podium && snapshot.meeting ? 'heat' : null;
 }

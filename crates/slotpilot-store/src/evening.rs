@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{Database, DbError};
 use crate::entrants::EntrantInput;
 use crate::results::{RaceResult, ResultId, ResultKind};
-use crate::series::{RoundId, SeriesError, SeriesId};
+use crate::series::{RoundId, SeriesError, SeriesId, SeriesKind};
 
 /// The most sections an evening may have.
 pub const MAX_EVENING_SECTIONS: usize = 40;
@@ -146,9 +146,8 @@ pub struct EveningSeries {
 pub struct Evening {
     pub id: i64,
     pub name: String,
-    /// When it began, in UTC.
-    // `None` while planned; the API gives no planned evenings yet.
-    #[cfg_attr(feature = "openapi", schema(value_type = String))]
+    /// When it began, in UTC; `None` while planned.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub started_at: Option<String>,
     /// When race control finished it, in UTC; `None` while open.
     #[cfg_attr(feature = "openapi", schema(required = true))]
@@ -164,22 +163,22 @@ pub struct Evening {
     /// What it assigned to a series, if anything.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub series: Option<EveningSeries>,
-    /// When, where and who, and the series it belongs to; not in the API
-    /// yet.
-    #[serde(skip)]
-    #[cfg_attr(feature = "openapi", schema(ignore))]
+    /// When, where and who, and the series it belongs to.
     pub day: EveningDay,
 }
 
 /// What is planned of an evening: when, where, who and what. It is written
 /// by the planning ([`crate::evening_plan`]) and when the evening begins,
 /// never by [`Database::save_evening`].
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EveningDay {
     /// `YYYY-MM-DD`: the day planned, or without one the day it began or
     /// its round's race was driven.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub date: Option<String>,
     /// The track profile's id; there may be no such profile any more.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub track: Option<String>,
     /// Who drives: until the evening begins those of the series unless it
     /// has its own, then those it began with. Without anybody deleted
@@ -193,18 +192,22 @@ pub struct EveningDay {
     /// Whether `plan` is its own, not that of the series.
     pub own_plan: bool,
     /// The round of a series it is; `None` for an evening of its own.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub round: Option<EveningRound>,
     /// It does not take place.
     pub cancelled: bool,
 }
 
 /// The round of a series an evening is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EveningRound {
     /// The round's id.
     pub round: i64,
     pub series: i64,
     pub series_name: String,
+    /// Whether drivers or teams collect points in the series.
+    pub kind: SeriesKind,
     /// The series is closed: nothing of the evening's plan changes.
     pub closed: bool,
     /// The round's number in the series, counting from 1; what a round
@@ -212,11 +215,14 @@ pub struct EveningRound {
     pub number: usize,
     /// The race result that counts, driven at the evening or assigned by
     /// hand.
+    #[cfg_attr(feature = "openapi", schema(required = true))]
     pub race: Option<i64>,
 }
 
 /// Where an evening stands as a whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum EveningStatus {
     /// Still to begin.
     Planned,
@@ -680,7 +686,7 @@ const SELECT_EVENINGS: &str = "
          WHERE other.series_id = round.series_id
              AND (other.date IS NULL, coalesce(other.date, ''), other.id)
                  <= (round.date IS NULL, coalesce(round.date, ''), round.id)),
-        round.race_result, series.entrants, series.plan
+        round.race_result, series.entrants, series.plan, series.kind
     FROM evenings
     LEFT JOIN series_rounds AS round ON round.id = evenings.round_id
     LEFT JOIN series ON series.id = round.series_id";
@@ -710,6 +716,7 @@ fn evening_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Evening> {
             round,
             series: row.get(11)?,
             series_name: row.get(12)?,
+            kind: SeriesKind::parse(&row.get::<_, String>(18)?),
             closed: row.get(13)?,
             number: row.get(14)?,
             race: row.get(15)?,
@@ -1020,105 +1027,103 @@ impl Database {
     }
 
     /// Assigns the final race of `evening` and the qualifying before it to
-    /// a round of a series: the first time to the round it is or, if it is
-    /// none, to the series and round chosen (`choice`; without a round the
-    /// next without a race), which it then is; afterwards to
-    /// the round it went to, replacing what the evening assigned before
-    /// when a section was repeated. Answers whether the evening changed;
-    /// it is to be saved then.
-    pub fn assign_evening_series(
-        &self,
-        evening: &mut Evening,
-        choice: Option<(SeriesId, Option<RoundId>)>,
-    ) -> Result<bool, SeriesError> {
-        let Some(final_race) = evening.final_race() else {
-            return Ok(false);
+    /// the round of a series it is, replacing what it assigned before when a
+    /// section was repeated; nothing for an evening of no series, or before
+    /// the final race is driven. What it assigned to a round it is no more
+    /// is forgotten. `evening` changes as far as it worked, also if the rest
+    /// is refused; it is to be saved then.
+    pub fn assign_evening_series(&self, evening: &mut Evening) -> Result<(), SeriesError> {
+        let own = evening.day.round.as_ref();
+        let own = own.map(|own| (SeriesId(own.series), RoundId(own.round)));
+        if (evening.series.as_ref()).is_some_and(|held| own.is_none_or(|own| own.1.0 != held.round))
+        {
+            evening.series = None;
+        }
+        let (Some((series, round)), Some(final_race)) = (own, evening.final_race()) else {
+            return Ok(());
         };
-        let race_run = evening.sections[final_race].run.clone();
-        let qualifying_run = evening
+        let race = evening.sections[final_race].run.clone();
+        let qualifying = evening
             .qualifying_before(final_race)
             .and_then(|index| evening.sections[index].run.clone());
-        let mut changed = false;
-        let (series, round) = match &evening.series {
-            Some(held) => (SeriesId(held.series), RoundId(held.round)),
-            None => {
-                let own = evening.day.round.as_ref();
-                let own = own.map(|own| (SeriesId(own.series), Some(RoundId(own.round))));
-                let Some((series, round)) = own.or(choice) else {
-                    return Ok(false);
-                };
-                let Some(run) = race_run.as_deref() else {
-                    return Ok(false);
-                };
-                let Some((id, _)) = self.whole_run_result(run)? else {
-                    return Ok(false);
-                };
-                let round = self.atomically(|_| {
-                    let round = self.assign_result(series, round, id)?;
-                    self.make_evening_of_round(EveningId(evening.id), round)?;
-                    Ok::<_, SeriesError>(round)
-                })?;
-                self.read_day(evening)?;
-                evening.series = Some(EveningSeries {
-                    series: series.0,
-                    round: round.0,
-                    race: race_run.clone(),
-                    qualifying: None,
-                });
-                changed = true;
-                (series, round)
-            }
+        let mut held = evening.series.clone().unwrap_or(EveningSeries {
+            series: series.0,
+            round: round.0,
+            race: None,
+            qualifying: None,
+        });
+        if self.replace_in_round(series, round, held.race.as_deref(), race.as_deref())? {
+            held.race = race;
+            evening.series = Some(held.clone());
+            self.read_day(evening)?;
+        }
+        // Nothing without the race: its result may be saved only later.
+        if held.race.is_some()
+            && self.replace_in_round(
+                series,
+                round,
+                held.qualifying.as_deref(),
+                qualifying.as_deref(),
+            )?
+        {
+            held.qualifying = qualifying;
+            evening.series = Some(held);
+        }
+        Ok(())
+    }
+
+    /// Puts the result of run `new` into `round` of `series` in place of
+    /// that of run `old`; the old one stays if the new one is refused.
+    /// Answers whether there was anything to do and the new one is saved.
+    fn replace_in_round(
+        &self,
+        series: SeriesId,
+        round: RoundId,
+        old: Option<&str>,
+        new: Option<&str>,
+    ) -> Result<bool, SeriesError> {
+        if old == new {
+            return Ok(false);
+        }
+        let result = |run: Option<&str>| -> Result<Option<ResultId>, DbError> {
+            let found = run.map(|run| self.whole_run_result(run)).transpose()?;
+            Ok(found.flatten().map(|(id, _)| id))
         };
-        let held = evening.series.clone().expect("assigned above");
-        if held.race != race_run {
-            if let Some((old, _)) = held
-                .race
-                .as_deref()
-                .map(|run| self.whole_run_result(run))
-                .transpose()?
-                .flatten()
-            {
+        let (old, saved) = (result(old)?, result(new)?);
+        if new.is_some() && saved.is_none() {
+            return Ok(false);
+        }
+        self.atomically(|_| {
+            if let Some(old) = old {
                 self.unassign_result(series, old)?;
             }
-            if let Some((new, _)) = race_run
-                .as_deref()
-                .map(|run| self.whole_run_result(run))
-                .transpose()?
-                .flatten()
-            {
-                self.assign_result(series, Some(round), new)?;
+            if let Some(saved) = saved {
+                self.assign_result(series, Some(round), saved)?;
             }
-            changed = true;
-        }
-        if held.qualifying != qualifying_run {
-            if let Some((old, _)) = held
-                .qualifying
-                .as_deref()
-                .map(|run| self.whole_run_result(run))
-                .transpose()?
-                .flatten()
-            {
-                self.unassign_result(series, old)?;
-            }
-            if let Some((new, _)) = qualifying_run
-                .as_deref()
-                .map(|run| self.whole_run_result(run))
-                .transpose()?
-                .flatten()
-            {
-                self.assign_result(series, Some(round), new)?;
-            }
-            changed = true;
-        }
-        if changed {
-            evening.series = Some(EveningSeries {
-                series: series.0,
-                round: round.0,
-                race: race_run,
-                qualifying: qualifying_run,
-            });
-        }
-        Ok(changed)
+            Ok(true)
+        })
+    }
+
+    /// Reads again what `evening`, begun, is called, its day and the series
+    /// it belongs to, e.g. after the series changed; where it stands stays as
+    /// `evening` has it. `false` if it was deleted.
+    pub fn refresh_evening(&self, evening: &mut Evening) -> Result<bool, DbError> {
+        let Some(saved) = self.evening(EveningId(evening.id))? else {
+            return Ok(false);
+        };
+        evening.name = saved.name;
+        evening.day = saved.day;
+        Ok(true)
+    }
+
+    /// Writes who drives at `evening`, begun: whoever is in the field now.
+    pub fn save_evening_entrants(&self, evening: &Evening) -> Result<(), EveningError> {
+        let entrants = serde_json::to_string(&evening.day.entrants).expect("entrants serialize");
+        self.conn().execute(
+            "UPDATE evenings SET entrants = ?2 WHERE id = ?1 AND started_at IS NOT NULL",
+            params![evening.id, entrants],
+        )?;
+        Ok(())
     }
 }
 
@@ -1460,9 +1465,11 @@ mod tests {
             result.kind = kind;
             db.save_result(run, &result).unwrap()
         };
-        let choice = Some((series, Some(round)));
         let mut evening = evening();
         db.create_evening(&mut evening).unwrap();
+        // It takes the place of the evening planned for the round.
+        let id = EveningId(evening.id);
+        evening = db.put_in_series(id, series, Some(round)).unwrap();
         drive(&mut evening, "p");
         save("p", ResultKind::Practice);
         drive(&mut evening, "q");
@@ -1470,26 +1477,28 @@ mod tests {
         drive(&mut evening, "r1");
         let r1 = save("r1", ResultKind::Race);
         // Not the final race yet: nothing assigned.
-        assert!(!db.assign_evening_series(&mut evening, choice).unwrap());
+        db.assign_evening_series(&mut evening).unwrap();
+        assert_eq!(evening.series, None);
         drive(&mut evening, "r2");
         let r2 = save("r2", ResultKind::Race);
-        assert!(db.assign_evening_series(&mut evening, choice).unwrap());
+        db.assign_evening_series(&mut evening).unwrap();
         let held = db.series(series).unwrap().unwrap().rounds;
         assert_eq!(held.len(), 1);
         assert_eq!(held[0].race, Some(r2.0));
         assert_eq!(held[0].qualifying, Some(q.0));
         assert!(db.assignments(r1).unwrap().is_empty());
-        // It took the place of the evening planned for the round.
         let day = evening.day.round.clone().unwrap();
         assert_eq!((day.round, day.race), (round.0, Some(r2.0)));
         assert_eq!(db.all_evenings().unwrap().len(), 1);
-        // Nothing new: nothing to do, also if the choice changed since.
-        assert!(!db.assign_evening_series(&mut evening, None).unwrap());
+        // Nothing new: nothing to do.
+        let before = evening.clone();
+        db.assign_evening_series(&mut evening).unwrap();
+        assert_eq!(evening, before);
         // The final repeated: the new race replaces the old in its round.
         evening.repeat(3).unwrap();
         drive(&mut evening, "r3");
         let r3 = save("r3", ResultKind::Race);
-        assert!(db.assign_evening_series(&mut evening, None).unwrap());
+        db.assign_evening_series(&mut evening).unwrap();
         let held = db.series(series).unwrap().unwrap().rounds;
         assert_eq!(held.len(), 1);
         assert_eq!(held[0].race, Some(r3.0));
@@ -1506,13 +1515,13 @@ mod tests {
     }
 
     #[test]
-    fn without_a_series_chosen_nothing_is_assigned() {
+    fn an_evening_of_no_series_assigns_nothing() {
         let db = Database::open_in_memory().unwrap();
         let mut evening = evening();
         for run in ["p", "q", "r1", "r2"] {
             drive(&mut evening, run);
         }
-        assert!(!db.assign_evening_series(&mut evening, None).unwrap());
+        db.assign_evening_series(&mut evening).unwrap();
         assert_eq!(evening.series, None);
     }
 

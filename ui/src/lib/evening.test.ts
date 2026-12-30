@@ -56,6 +56,17 @@ const detail: EveningDetail = {
     name: 'Club night',
     started_at: '2026-12-11T17:30:00Z',
     finished_at: null,
+    status: 'under_way',
+    day: {
+      date: null,
+      track: null,
+      cancelled: false,
+      entrants: [],
+      own_entrants: false,
+      plan: [],
+      own_plan: false,
+      round: null,
+    },
     sections: [],
     current: 3,
     running: null,
@@ -119,9 +130,7 @@ describe('the plan of an evening', () => {
       running: null,
     };
     expect(nextSectionText(evening, t)).toBe('Next up: 4. Race · race profile');
-    expect(nextSectionText({ ...evening, current: null }, t)).toBe(
-      'Every section is driven. Race control finishes the evening.',
-    );
+    expect(nextSectionText({ ...evening, current: null }, t)).toBe('Every section is driven.');
     const plan = planOf(evening);
     expect(plan.map((step) => [step.status, step.next])).toEqual([
       ['done', false],

@@ -65,20 +65,11 @@ impl App {
             .collect()
     }
 
-    /// Saves finished results and deletes those of runs thrown away. A
-    /// result that counts for a series goes to the series and round race
-    /// control chose (`series`); the choice that follows, if it changed,
-    /// is answered.
-    pub(super) fn store_results(
-        &self,
-        changes: Vec<ResultChange>,
-        mut series: Option<SeriesChoice>,
-        evening_runs: &[String],
-    ) -> Option<Option<SeriesChoice>> {
+    /// Saves finished results and deletes those of runs thrown away.
+    pub(super) fn store_results(&self, changes: Vec<ResultChange>) {
         if changes.is_empty() {
-            return None;
+            return;
         }
-        let before = series;
         let db = self.roster.db();
         let mut failed = Vec::new();
         // Whether the lap log got the laps of them all.
@@ -92,14 +83,6 @@ impl App {
                     let saved = db.save_run_result(run, result, laps.as_deref());
                     saved.map(|saved| {
                         logged = saved.laps.and(std::mem::replace(&mut logged, Ok(())));
-                        let id = saved.id;
-                        // A run of an evening goes to a series only as its
-                        // final race or the qualifying before it.
-                        if let Some(choice) = series
-                            && !evening_runs.contains(run)
-                        {
-                            series = crate::series_api::assign_chosen(&db, choice, id, result);
-                        }
                     })
                 }
                 ResultChange::Forget {
@@ -159,7 +142,6 @@ impl App {
                 session.result_not_saved(&run, heat);
             }
         }
-        (series != before).then_some(series)
     }
 
     /// Assigns saved result `result` to a round of `series`, as
@@ -174,17 +156,6 @@ impl App {
         let round = self.roster.db().assign_result(series, round, result)?;
         self.publish();
         Ok(round)
-    }
-
-    /// The series and round the results saved go to, if chosen.
-    pub fn series_choice(&self) -> Option<SeriesChoice> {
-        self.session().series_choice()
-    }
-
-    /// Chooses the series and round the results saved go to, or none.
-    pub fn set_series_choice(&self, choice: Option<SeriesChoice>) {
-        self.session().set_series_choice(choice);
-        self.publish();
     }
 
     /// The table of the series the run on the winner screen counts for,

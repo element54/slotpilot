@@ -298,8 +298,8 @@ impl Database {
         self.setting(SETUP_CHOICES_KEY)
     }
 
-    pub fn set_setup_choices(&mut self, json: &str) -> Result<(), DbError> {
-        self.set_setting(SETUP_CHOICES_KEY, json)
+    pub fn set_setup_choices(&self, json: &str) -> Result<(), DbError> {
+        self.write_setting(SETUP_CHOICES_KEY, json)
     }
 
     /// Whether everyone without a login has race control's rights; off
@@ -485,6 +485,11 @@ impl Database {
     }
 
     pub(crate) fn set_setting(&mut self, key: &str, value: &str) -> Result<(), DbError> {
+        self.write_setting(key, value)
+    }
+
+    /// Writes a setting, also as a part of [`Database::atomically`].
+    fn write_setting(&self, key: &str, value: &str) -> Result<(), DbError> {
         self.conn().execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET value = excluded.value",
@@ -657,7 +662,7 @@ mod tests {
 
     #[test]
     fn setup_choices_are_kept_as_written() {
-        let mut db = Database::open_in_memory().unwrap();
+        let db = Database::open_in_memory().unwrap();
         assert_eq!(db.setup_choices().unwrap(), None);
         db.set_setup_choices(r#"{"kind":"race"}"#).unwrap();
         db.set_setup_choices(r#"{"kind":"practice"}"#).unwrap();

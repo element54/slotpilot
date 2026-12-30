@@ -110,6 +110,12 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 > **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows".
 
+### From 0.3.0 or before
+
+- **The series in setup** is gone: a result no longer goes to a series because it was chosen in setup. The final race of a race evening goes to the evening's own round; assign a single race on its result page (see [Assigning results](../race-control/series.md#assigning-results)). A race evening open during the update stays with the series that was chosen.
+- **A race evening closes by itself** after its last section.
+- **Programs of your own** that call `PUT /api/series/choice` get an error: that call is gone.
+
 ## The backup before an update
 
 When the new version starts for the first time and its database needs changes, it first backs up everything, as an automatic backup would: the database as the old version left it, the track and race profiles, photos, melodies and extensions, and the speech voices if the automatic backups hold them (see [Automatic backups](backup-and-restore.md#automatic-backups)). Only then does it change the database.

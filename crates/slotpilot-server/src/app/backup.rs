@@ -131,6 +131,8 @@ impl App {
                 }
             }
             drop(db);
+            // What it held is of the database before.
+            *self.evening.lock_or_recover() = crate::evening::EveningRuntime::default();
             // Spoken texts may come from voices that are gone now.
             let cache = data_dir.join(crate::speech::CACHE_FOLDER);
             if let Err(error) = fs::remove_dir_all(&cache)

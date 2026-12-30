@@ -165,7 +165,6 @@ export type {
   SchemeTemplate,
   Series,
   SeriesCell,
-  SeriesChoice,
   SeriesDetail,
   SeriesImported,
   SeriesInput,

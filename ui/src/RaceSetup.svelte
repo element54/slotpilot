@@ -13,12 +13,12 @@
   import LaneSetup from './LaneSetup.svelte';
   import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
-  import SeriesSetup from './SeriesSetup.svelte';
   import SetupLength from './SetupLength.svelte';
   import { failureText, type Api, type Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
   import { askNamesake } from './lib/confirm';
   import { onControlUnit } from './lib/controller';
+  import { openEvening } from './lib/evening';
   import type { Roster } from './lib/field';
   import { enterGuest, namesakesOf } from './lib/guests';
   import type { MessageKey, Params } from './lib/i18n';
@@ -41,23 +41,11 @@
     status: Status | null;
     /** The name of the next run. */
     runName: RunNameField;
-    /** Why the series could not be chosen, until chosen again. */
-    seriesNotice: string | null;
     onloginchange: () => void;
   }
 
-  let {
-    api,
-    connection,
-    t,
-    role,
-    choosing,
-    snapshot,
-    status,
-    runName,
-    seriesNotice = $bindable(),
-    onloginchange,
-  }: Props = $props();
+  let { api, connection, t, role, choosing, snapshot, status, runName, onloginchange }: Props =
+    $props();
 
   const send = (message: ClientMessage) => connection.send(message);
 
@@ -134,8 +122,9 @@
   const field = $derived(status?.field ?? []);
   const canMark = $derived(can(role, 'control_race'));
   const mayChoose = $derived(can(role, 'choose_profiles'));
+  const evening = $derived(openEvening(snapshot));
   /** Whether anything stands left of the drivers. */
-  const beside = $derived(mayChoose || Boolean(snapshot.evening) || can(role, 'manage_evenings'));
+  const beside = $derived(mayChoose || evening !== null || can(role, 'manage_evenings'));
 </script>
 
 <div class="race-setup">
@@ -199,15 +188,6 @@
               <SetupLength setup={status.setup_length} {send} {t} refusals={connection.refusals} />
             {/if}
           {/if}
-          {#if snapshot.kind !== 'practice' && !mini}
-            <SeriesSetup
-              {api}
-              {t}
-              choice={snapshot.series_choice ?? null}
-              onfailed={(text) => (seriesNotice = text)}
-              {onloginchange}
-            />
-          {/if}
           {#if can(role, 'name_runs')}
             <label class="full">
               <span>{t('setup.run_name')}</span>
@@ -256,7 +236,7 @@
         {api}
         {t}
         {role}
-        evening={snapshot.evening ?? null}
+        {evening}
         raceState={snapshot.state}
         inSetup={!status?.recovery}
         {onloginchange}

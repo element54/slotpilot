@@ -41,8 +41,6 @@
     runName: RunNameField;
     /** The list of keyboard shortcuts, opened with `?`. */
     helpOpen: boolean;
-    /** Why the series could not be chosen in setup, until chosen again. */
-    seriesNotice: string | null;
     onloginchange: () => void;
   }
 
@@ -60,7 +58,6 @@
     lane,
     runName,
     helpOpen = $bindable(),
-    seriesNotice = $bindable(),
     onloginchange,
   }: Props = $props();
 
@@ -94,7 +91,6 @@
     {snapshot}
     {status}
     {runName}
-    bind:seriesNotice
     {onloginchange}
   />
 {:else if snapshot}

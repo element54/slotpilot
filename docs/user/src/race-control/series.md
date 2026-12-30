@@ -54,9 +54,8 @@ The **Calendar** lists the rounds with their race and qualifying results. A roun
 
 Each round counts one race and may count one qualifying for the pole bonus. A race in heats counts with its overall result. Practice and mini races never count.
 
-- **Before the race**: in setup, choose the **Series** and the **Round** (**Next open one** by default). Every race, race in heats and qualifying saved then goes to that round. After a race, the choice moves on to the next open round.
-- **Afterwards**: on the result's page under **Results**, choose the series under **Assign to series** and click **Assign** (see [Results and analysis](results-and-analysis.md)).
-- **In a race evening**: the final race and its qualifying go to the series chosen in setup (see [Race evenings and tournaments](race-evenings.md)).
+- **A single race**: once it is saved, on the result's page under **Results**, choose the series under **Assign to series** and click **Assign** (see [Results and analysis](results-and-analysis.md)).
+- **A race evening of the series**: the final race and its qualifying go to the evening's round by themselves (see [Race evenings and tournaments](race-evenings.md)).
 
 **Take out of the series** in the calendar removes a result from its round; the result stays saved.
 

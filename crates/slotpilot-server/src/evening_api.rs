@@ -2,7 +2,7 @@
 //! the templates, the evenings with their overview (worked out from the
 //! results of their runs whenever asked) and the exports; race control and
 //! administrators keep templates, begin an evening in setup, skip and
-//! repeat its sections, finish and delete it. The evening under way is
+//! repeat its sections, finish, open again and delete it. The evening under way is
 //! shown in the snapshot's `evening`. `Api` in `ui/src/lib/api/client.ts` calls
 //! it (types in `ui/src/lib/api/evenings.ts`).
 
@@ -16,8 +16,9 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Database, Evening, EveningError, EveningFile, EveningId, EveningOverview, EveningTemplate,
-    EveningTemplateId, EveningTemplateInput, evening_csv, utc_timestamp,
+    Database, Evening, EveningError, EveningFile, EveningId, EveningOverview, EveningStatus,
+    EveningTemplate, EveningTemplateId, EveningTemplateInput, PlanError, TemplateSection,
+    evening_csv, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -26,8 +27,11 @@ use utoipa_axum::routes;
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
 use crate::app::App;
 use crate::auth::Auth;
-use crate::evening::{EveningAction, StartError};
+use crate::evening::{Attendance, BeginError, EveningAction};
 use crate::openapi::NeedsLogin;
+use crate::protocol::EntrantInput;
+use crate::roster::EntrantError;
+use crate::series_api::series_error;
 
 #[derive(Clone)]
 pub struct EveningState {
@@ -48,6 +52,8 @@ pub(crate) fn routes() -> OpenApiRouter<EveningState> {
         .routes(routes!(templates, create_template))
         .routes(routes!(update_template, delete_template))
         .routes(routes!(detail, delete))
+        .routes(routes!(begin))
+        .routes(routes!(reopen))
         .routes(routes!(skip))
         .routes(routes!(repeat))
         .routes(routes!(finish))
@@ -73,6 +79,36 @@ fn evening_error(error: EveningError) -> ApiError {
         EveningError::RunUnderWay => ErrorCode::EveningRunUnderWay,
         EveningError::NotAllowed => ErrorCode::NotAllowed,
         EveningError::Db(error) => return internal(error),
+    })
+}
+
+fn plan_error(error: PlanError) -> ApiError {
+    match error {
+        PlanError::Evening(error) => evening_error(error),
+        PlanError::Series(error) => series_error(error),
+        // Who does not exist was found before.
+        PlanError::InvalidEntrants => ApiError::Code(ErrorCode::DriverTwice),
+        PlanError::NotPlanned => ApiError::Code(ErrorCode::EveningNotPlanned),
+    }
+}
+
+fn entrant_error(error: EntrantError) -> ApiError {
+    ApiError::Code(match error {
+        EntrantError::UnknownDriver => ErrorCode::UnknownDriver,
+        EntrantError::UnknownCar => ErrorCode::UnknownCar,
+        EntrantError::UnknownTeam => ErrorCode::UnknownTeam,
+        EntrantError::Db(error) => return internal(error),
+    })
+}
+
+fn begin_error(error: BeginError) -> ApiError {
+    ApiError::Code(match error {
+        BeginError::NotInSetup => ErrorCode::NotInSetup,
+        BeginError::UnknownTrack => ErrorCode::UnknownTrack,
+        BeginError::UnknownRaceProfile => ErrorCode::UnknownRaceProfile,
+        BeginError::DriverTwice => ErrorCode::DriverTwice,
+        BeginError::Entrants(error) => return entrant_error(error),
+        BeginError::Plan(error) => return plan_error(error),
     })
 }
 
@@ -105,11 +141,31 @@ fn find(db: &Database, id: i64) -> Result<Evening, ApiError> {
         .ok_or(ApiError::Code(ErrorCode::UnknownEvening))
 }
 
+/// A race evening: a race day with its plan, of its own or a round of a
+/// series.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = RaceDay)]
+struct DayDto {
+    #[serde(flatten)]
+    evening: Evening,
+    /// Where it stands as a whole.
+    status: EveningStatus,
+}
+
+impl From<Evening> for DayDto {
+    fn from(evening: Evening) -> Self {
+        DayDto {
+            status: evening.status(),
+            evening,
+        }
+    }
+}
+
 /// An evening with its overview.
 #[derive(Debug, Serialize, ToSchema)]
 #[schema(as = EveningDetail)]
 struct EveningDetailDto {
-    evening: Evening,
+    evening: DayDto,
     overview: EveningOverview,
 }
 
@@ -124,14 +180,15 @@ struct EveningDetailDto {
     tag = "evenings",
     operation_id = "listEvenings",
     extensions(("x-stability" = json!("experimental"))),
-    responses((status = OK, description = "Every evening", body = Vec<Evening>))
+    responses((status = OK, description = "Every evening", body = Vec<DayDto>))
 )]
 async fn list(
     State(state): State<EveningState>,
     headers: HeaderMap,
-) -> ApiResult<Json<Vec<Evening>>> {
+) -> ApiResult<Json<Vec<DayDto>>> {
     with_app(&state, &headers, false, |app| {
-        app.roster().db().evenings().map(Json).map_err(internal)
+        let evenings = app.roster().db().evenings().map_err(internal)?;
+        Ok(Json(evenings.into_iter().map(DayDto::from).collect()))
     })
     .await
 }
@@ -149,8 +206,10 @@ struct StartBody {
 
 /// Begin a race evening
 ///
-/// From a template, whose sections the evening copies; its first section
-/// is set up at once. Only in setup and while no other evening is open.
+/// One of no series, from a template, whose sections the evening copies, on
+/// the track and with the drivers chosen in setup; its first section is set
+/// up at once. Only in setup and while no other evening is open. An evening
+/// planned before begins with `POST /api/evenings/{id}/begin`.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -161,7 +220,7 @@ struct StartBody {
     extensions(("x-stability" = json!("experimental"))),
     request_body = StartBody,
     responses(
-        (status = CREATED, description = "The evening begun", body = Evening),
+        (status = CREATED, description = "The evening begun", body = DayDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), a name too \
                                               long (`name_too_long`)"),
         (status = NOT_FOUND, description = "No such template (`unknown_evening_template`), or a \
@@ -175,17 +234,144 @@ async fn start(
     State(state): State<EveningState>,
     headers: HeaderMap,
     body: Result<Json<StartBody>, JsonRejection>,
-) -> ApiResult<(StatusCode, Json<Evening>)> {
+) -> ApiResult<(StatusCode, Json<DayDto>)> {
     let Json(body) = body?;
     with_app(&state, &headers, true, move |app| {
         let evening = app
             .start_evening(EveningTemplateId(body.template), body.name)
             .map_err(|error| match error {
-                StartError::NotInSetup => ApiError::Code(ErrorCode::NotInSetup),
-                StartError::UnknownProfile => ApiError::Code(ErrorCode::UnknownProfile),
-                StartError::Evening(error) => evening_error(error),
+                // The code this call always had for it.
+                BeginError::UnknownRaceProfile => ApiError::Code(ErrorCode::UnknownProfile),
+                error => begin_error(error),
             })?;
-        Ok((StatusCode::CREATED, Json(evening)))
+        Ok((StatusCode::CREATED, Json(evening.into())))
+    })
+    .await
+}
+
+/// Who is there, where and what is driven, as checked when a race evening
+/// begins.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[schema(as = EveningBegin)]
+struct BeginBody {
+    /// The track profile's id; missing or `null`: as planned, or the one
+    /// chosen in setup if none is.
+    #[serde(default)]
+    track: Option<String>,
+    /// Who is there, regular drivers and guests, with their cars; missing
+    /// or `null`: as planned, or who is chosen in setup if nobody is.
+    #[serde(default)]
+    entrants: Option<Vec<EntrantInput>>,
+    /// What to drive; missing or `null`: as planned.
+    #[serde(default)]
+    plan: Option<Vec<TemplateSection>>,
+}
+
+/// Begin a planned race evening
+///
+/// Sets up its track, who is there and its first section, and nothing
+/// starts by itself. All or nothing: refused, neither the evening nor what
+/// is chosen in setup changes. Who is there and where is of this evening
+/// only, not of its series. Who is added to or taken out of the field later
+/// is, or is not, at this evening from then on. Only in setup and while no
+/// other evening is open.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/evenings/{id}/begin",
+    tag = "evenings",
+    operation_id = "beginEvening",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The evening's id")),
+    request_body = BeginBody,
+    responses(
+        (status = OK, description = "The evening begun", body = DayDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), a driver \
+                                              or a team twice (`driver_twice`), nothing to \
+                                              drive or more than 40 sections \
+                                              (`invalid_evening`)"),
+        (status = NOT_FOUND, description = "No such evening (`unknown_evening`), track profile \
+                                            (`unknown_track`), race profile \
+                                            (`unknown_race_profile`), driver \
+                                            (`unknown_driver`), car (`unknown_car`) or team \
+                                            (`unknown_team`)"),
+        (status = CONFLICT, description = "Another evening is open (`evening_open`); a run is \
+                                           under way or offered for recovery (`not_in_setup`); \
+                                           this evening began, was driven or was cancelled \
+                                           (`evening_not_planned`); its series is closed \
+                                           (`series_closed`), or one of drivers and a team is \
+                                           there, or the other way round (`wrong_entrants`)"),
+        NeedsLogin,
+    )
+)]
+async fn begin(
+    State(state): State<EveningState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<BeginBody>, JsonRejection>,
+) -> ApiResult<Json<DayDto>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let there = Attendance {
+            track: body.track,
+            entrants: body.entrants,
+            plan: body.plan,
+        };
+        let evening = app.begin_evening(id, there).map_err(begin_error)?;
+        Ok(Json(evening.into()))
+    })
+    .await
+}
+
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[schema(as = EveningReopen)]
+struct ReopenBody {
+    /// The section to repeat next, counting from 0; missing or `null`: the
+    /// first still to drive, if any.
+    #[serde(default)]
+    section: Option<usize>,
+}
+
+/// Open a race evening again
+///
+/// One that closed, to repeat a section (the new result then counts in
+/// place of the old one, also in its series) or to drive those left. Its
+/// track and its drivers are set up again. With nothing left to drive it
+/// stays open until a section is repeated or it is finished. Only in setup
+/// and while no other evening is open.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/evenings/{id}/reopen",
+    tag = "evenings",
+    operation_id = "reopenEvening",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The evening's id")),
+    request_body = ReopenBody,
+    responses(
+        (status = OK, description = "The evening as it stands now", body = DayDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such evening (`unknown_evening`) or section \
+                                            (`unknown_section`)"),
+        (status = CONFLICT, description = "An evening is open (`evening_open`); a run is under \
+                                           way or offered for recovery (`not_in_setup`); its \
+                                           series is closed (`series_closed`); it never began, \
+                                           or the section is still to drive (`not_allowed`)"),
+        NeedsLogin,
+    )
+)]
+async fn reopen(
+    State(state): State<EveningState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<ReopenBody>, JsonRejection>,
+) -> ApiResult<Json<DayDto>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let evening = app.reopen_evening(id, body.section).map_err(begin_error)?;
+        Ok(Json(evening.into()))
     })
     .await
 }
@@ -358,7 +544,10 @@ async fn detail(
         let db = app.roster().db();
         let evening = find(&db, id)?;
         let overview = db.evening_overview(&evening).map_err(internal)?;
-        Ok(Json(EveningDetailDto { evening, overview }))
+        Ok(Json(EveningDetailDto {
+            evening: evening.into(),
+            overview,
+        }))
     })
     .await
 }
@@ -419,7 +608,7 @@ struct SectionBody {
     params(("id" = i64, Path, description = "The evening's id")),
     request_body = SectionBody,
     responses(
-        (status = OK, description = "The evening as it stands now", body = Evening),
+        (status = OK, description = "The evening as it stands now", body = DayDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`) or section \
                                             (`unknown_section`)"),
@@ -435,11 +624,11 @@ async fn skip(
     headers: HeaderMap,
     Path(id): Path<i64>,
     body: Result<Json<SectionBody>, JsonRejection>,
-) -> ApiResult<Json<Evening>> {
+) -> ApiResult<Json<DayDto>> {
     let Json(body) = body?;
     with_app(&state, &headers, true, move |app| {
         app.change_evening(id, EveningAction::Skip(body.section))
-            .map(Json)
+            .map(|evening| Json(evening.into()))
             .map_err(evening_error)
     })
     .await
@@ -461,7 +650,7 @@ async fn skip(
     params(("id" = i64, Path, description = "The evening's id")),
     request_body = SectionBody,
     responses(
-        (status = OK, description = "The evening as it stands now", body = Evening),
+        (status = OK, description = "The evening as it stands now", body = DayDto),
         (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`) or section \
                                             (`unknown_section`)"),
@@ -476,11 +665,11 @@ async fn repeat(
     headers: HeaderMap,
     Path(id): Path<i64>,
     body: Result<Json<SectionBody>, JsonRejection>,
-) -> ApiResult<Json<Evening>> {
+) -> ApiResult<Json<DayDto>> {
     let Json(body) = body?;
     with_app(&state, &headers, true, move |app| {
         app.change_evening(id, EveningAction::Repeat(body.section))
-            .map(Json)
+            .map(|evening| Json(evening.into()))
             .map_err(evening_error)
     })
     .await
@@ -500,7 +689,7 @@ async fn repeat(
     extensions(("x-stability" = json!("experimental"))),
     params(("id" = i64, Path, description = "The evening's id")),
     responses(
-        (status = OK, description = "The evening finished", body = Evening),
+        (status = OK, description = "The evening finished", body = DayDto),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`)"),
         (status = CONFLICT, description = "The evening is finished already \
                                            (`evening_finished`), or a run of it is under way \
@@ -512,10 +701,10 @@ async fn finish(
     State(state): State<EveningState>,
     headers: HeaderMap,
     Path(id): Path<i64>,
-) -> ApiResult<Json<Evening>> {
+) -> ApiResult<Json<DayDto>> {
     with_app(&state, &headers, true, move |app| {
         app.change_evening(id, EveningAction::Finish)
-            .map(Json)
+            .map(|evening| Json(evening.into()))
             .map_err(evening_error)
     })
     .await
@@ -696,6 +885,90 @@ mod tests {
         assert!(db.evening(id).unwrap().is_some());
     }
 
+    /// Beginning, closing and opening again over the API, with the codes of
+    /// what is refused.
+    #[tokio::test]
+    async fn a_planned_evening_begins_with_who_is_there() {
+        let f = fixture();
+        let (anna, id, other) = {
+            let db = f.app.roster().db();
+            let anna = slotpilot_store::DriverInput::named("Anna", "ANN");
+            let anna = db.create_driver(&anna).unwrap().id.0;
+            let race = |profile: &str| TemplateSection {
+                kind: slotpilot_store::SectionKind::Race,
+                race_profile: profile.to_owned(),
+            };
+            let day = |name: &str, profile: &str| slotpilot_store::EveningInput {
+                name: name.to_owned(),
+                track: Some("standard".to_owned()),
+                plan: Some(vec![race(profile)]),
+                ..Default::default()
+            };
+            let days = [day("Friday", "laps-10"), day("Saturday", "gone")];
+            let days = db.plan_evenings(None, &days).unwrap();
+            (anna, days[0].0, days[1].0)
+        };
+        let post = async |id: i64, what: &str, body: Value| {
+            let path = format!("/api/evenings/{id}/{what}");
+            f.call(Method::POST, &path, true, Some(body)).await
+        };
+        let there = json!([{"driver": anna, "car": null}]);
+        assert_matches(
+            schema("EveningBegin"),
+            &json!({"track": "standard", "entrants": there, "plan": null}),
+        );
+        let path = format!("/api/evenings/{id}/begin");
+        let (status, _) = f.call(Method::POST, &path, false, Some(json!({}))).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        for (id, body, status, code) in [
+            (999, json!({}), 404, "unknown_evening"),
+            (other, json!({}), 404, "unknown_race_profile"),
+            (id, json!({"track": "gone"}), 404, "unknown_track"),
+            (
+                id,
+                json!({"entrants": [{"driver": 999, "car": null}]}),
+                404,
+                "unknown_driver",
+            ),
+            (
+                id,
+                json!({"entrants": [there[0], there[0]]}),
+                400,
+                "driver_twice",
+            ),
+            (id, json!({"plan": []}), 400, "invalid_evening"),
+        ] {
+            let (refused, error) = post(id, "begin", body).await;
+            assert_eq!(test_support::code_of(&error), code);
+            assert_eq!(refused.as_u16(), status, "{code}");
+        }
+        let (status, begun) = post(id, "begin", json!({"entrants": there})).await;
+        assert_eq!(status, StatusCode::OK, "{begun}");
+        assert_matches(schema("RaceDay"), &begun);
+        assert_eq!(begun["status"], "under_way");
+        assert_eq!(begun["day"]["entrants"][0]["driver"], anna);
+        let (status, error) = post(id, "begin", json!({})).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&error), "evening_not_planned");
+        let (status, error) = post(id, "reopen", json!({})).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&error), "evening_open");
+
+        let (_, finished) = post(id, "finish", Value::Null).await;
+        assert_eq!(finished["status"], "done");
+        let (status, error) = post(id, "reopen", json!({"section": 4})).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(test_support::code_of(&error), "unknown_section");
+        let (status, again) = post(id, "reopen", json!({})).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(again["status"], "under_way");
+        let (_, detail) = f
+            .call(Method::GET, &format!("/api/evenings/{id}"), false, None)
+            .await;
+        assert_matches(schema("EveningDetail"), &detail);
+        assert_eq!(detail["evening"]["status"], "under_way");
+    }
+
     #[tokio::test]
     async fn evenings_are_kept_begun_driven_and_read() {
         let f = fixture();
@@ -759,7 +1032,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, StatusCode::CREATED);
-        assert_matches(schema("Evening"), &evening);
+        assert_matches(schema("RaceDay"), &evening);
         assert_eq!(evening["name"], "Friday");
         let id = evening["id"].as_i64().unwrap();
         let (status, error) = f
@@ -844,7 +1117,7 @@ mod tests {
         assert_eq!(file["format"], "slotpilot.evening");
         let (status, list) = f.call(Method::GET, "/api/evenings", false, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_matches(json!({"type": "array", "items": schema("Evening")}), &list);
+        assert_matches(json!({"type": "array", "items": schema("RaceDay")}), &list);
 
         let (status, _) = f
             .call(Method::DELETE, &format!("/api/evenings/{id}"), true, None)

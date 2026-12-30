@@ -26,7 +26,7 @@ use crate::evening::{
     MAX_EVENING_SECTIONS, TemplateSection, checked_name,
 };
 use crate::results::results_touched;
-use crate::series::{RoundId, RoundInput, SeriesError, SeriesId};
+use crate::series::{RoundId, RoundInput, SeriesError, SeriesId, entrants_fit};
 
 /// Evenings may be planned: one not begun has no `started_at`. What is
 /// planned of it is in columns of its own, JSON in `entrants` and `plan`
@@ -109,6 +109,19 @@ pub struct EveningInput {
     pub entrants: Option<Vec<EntrantInput>>,
     /// What to drive; `None`: the plan of the series.
     pub plan: Option<Vec<TemplateSection>>,
+}
+
+/// How an evening begins.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EveningStart {
+    /// When, in UTC.
+    pub at: String,
+    /// What it drives.
+    pub sections: Vec<EveningSection>,
+    /// The track profile's id; `None`: as planned.
+    pub track: Option<String>,
+    /// Who is there; `None`: as planned.
+    pub entrants: Option<Vec<EntrantInput>>,
 }
 
 /// Why an evening was not planned, changed or begun.
@@ -435,38 +448,107 @@ impl Database {
         })
     }
 
-    /// Begins `evening`, planned, at `at` (UTC) with `sections`, those of
-    /// its plan; only while no other is open. Who drives and what stay as
-    /// they are now, whatever becomes of the series.
+    /// Puts evening `id` into `series`, open, with all it has: as a new
+    /// round or, with `round`, in place of the evening planned there. One
+    /// that drove brings its results, which must fit the series. An evening
+    /// of another series leaves that one.
+    pub fn put_in_series(
+        &self,
+        id: EveningId,
+        series: SeriesId,
+        round: Option<RoundId>,
+    ) -> Result<Evening, PlanError> {
+        self.atomically(|_| {
+            let mut evening = self.evening_to_change(id)?;
+            if let Some(own) = &evening.day.round {
+                if own.series == series.0 && round.is_none_or(|round| round.0 == own.round) {
+                    return Ok(evening);
+                }
+                evening = self.take_out_of_series(id)?;
+            }
+            let held = self.series_to_change(series, true)?;
+            if !entrants_fit(held.kind, &evening.day.entrants) {
+                return Err(SeriesError::WrongEntrants.into());
+            }
+            match round {
+                Some(round) if held.rounds.iter().any(|held| held.id == round.0) => {
+                    self.make_evening_of_round(id, round)?;
+                }
+                Some(_) => return Err(SeriesError::UnknownRound.into()),
+                None => {
+                    let round = self.add_round(
+                        series,
+                        &RoundInput {
+                            name: evening.name,
+                            date: evening.day.date,
+                            track: evening.day.track,
+                        },
+                    )?;
+                    self.make_evening_of_round(id, round)?;
+                    // Kept with the round only; nobody and nothing planned
+                    // means those of the series.
+                    self.conn().execute(
+                        "UPDATE evenings SET name = '', date = NULL, track_id = NULL,
+                             entrants = nullif(entrants, '[]'), plan = nullif(plan, '[]')
+                         WHERE id = ?1",
+                        [id.0],
+                    )?;
+                }
+            }
+            let mut evening = self.evening(id)?.ok_or(EveningError::UnknownEvening)?;
+            self.assign_evening_series(&mut evening)?;
+            self.save_evening(&evening)?;
+            results_touched();
+            Ok(evening)
+        })
+    }
+
+    /// Begins `evening`, planned, as `start` says; only while no other is
+    /// open. Who drives where and what stay as they are now, whatever
+    /// becomes of the series; the series and its other evenings do not
+    /// change.
     pub fn begin_evening(
         &self,
         evening: &mut Evening,
-        at: String,
-        sections: Vec<EveningSection>,
+        start: EveningStart,
     ) -> Result<(), PlanError> {
-        let id = EveningId(evening.id);
-        let saved = self.evening_to_change(id)?;
-        if saved.status() != EveningStatus::Planned {
-            return Err(PlanError::NotPlanned);
-        }
-        if sections.is_empty() || sections.len() > MAX_EVENING_SECTIONS {
-            return Err(EveningError::InvalidSections.into());
-        }
-        if self.open_evening()?.is_some() {
-            return Err(EveningError::AlreadyOpen.into());
-        }
-        let begun = Evening::new(&saved.name, at, sections);
-        self.conn().execute(
-            "UPDATE evenings SET started_at = ?2, state = ?3, entrants = ?4 WHERE id = ?1",
-            params![
-                id.0,
-                begun.started_at,
-                begun.state_json(),
-                json(&saved.day.entrants)
-            ],
-        )?;
-        *evening = self.evening(id)?.ok_or(EveningError::UnknownEvening)?;
-        Ok(())
+        self.atomically(|_| {
+            let id = EveningId(evening.id);
+            let saved = self.evening_to_change(id)?;
+            if saved.status() != EveningStatus::Planned {
+                return Err(PlanError::NotPlanned);
+            }
+            let sections = start.sections;
+            if sections.is_empty() || sections.len() > MAX_EVENING_SECTIONS {
+                return Err(EveningError::InvalidSections.into());
+            }
+            if self.open_evening()?.is_some() {
+                return Err(EveningError::AlreadyOpen.into());
+            }
+            let entrants = start.entrants.unwrap_or(saved.day.entrants);
+            self.check_entrants(&entrants)?;
+            if let Some(round) = &saved.day.round {
+                if !entrants_fit(round.kind, &entrants) {
+                    return Err(SeriesError::WrongEntrants.into());
+                }
+                self.conn().execute(
+                    "UPDATE series_rounds SET track_id = coalesce(?2, track_id) WHERE id = ?1",
+                    params![round.round, start.track],
+                )?;
+            } else {
+                self.conn().execute(
+                    "UPDATE evenings SET track_id = coalesce(?2, track_id) WHERE id = ?1",
+                    params![id.0, start.track],
+                )?;
+            }
+            let begun = Evening::new(&saved.name, start.at, sections);
+            self.conn().execute(
+                "UPDATE evenings SET started_at = ?2, state = ?3, entrants = ?4 WHERE id = ?1",
+                params![id.0, begun.started_at, begun.state_json(), json(&entrants)],
+            )?;
+            *evening = self.evening(id)?.ok_or(EveningError::UnknownEvening)?;
+            Ok(())
+        })
     }
 
     /// Opens `evening`, finished, again; only while no other is open.
@@ -583,6 +665,14 @@ mod tests {
             .collect()
     }
 
+    fn start(at: &str, sections: Vec<EveningSection>) -> EveningStart {
+        EveningStart {
+            at: at.to_owned(),
+            sections,
+            ..EveningStart::default()
+        }
+    }
+
     fn on(date: &str) -> EveningInput {
         EveningInput {
             date: Some(date.to_owned()),
@@ -626,7 +716,7 @@ mod tests {
                 })
                 .collect();
             self.db
-                .begin_evening(&mut evening, "2026-12-30T18:00:00Z".to_owned(), sections)
+                .begin_evening(&mut evening, start("2026-12-30T18:00:00Z", sections))
                 .unwrap();
             evening
         }
@@ -637,7 +727,7 @@ mod tests {
             assert!(evening.run_began(run, Some(SectionKind::Race)));
             let result = self.race(run);
             evening.run_saved(run);
-            self.db.assign_evening_series(&mut evening, None).unwrap();
+            self.db.assign_evening_series(&mut evening).unwrap();
             evening.finish("2026-12-30T21:00:00Z".to_owned()).unwrap();
             self.db.save_evening(&evening).unwrap();
             (evening, result)
@@ -938,11 +1028,8 @@ mod tests {
         assert_eq!(club.order(), [ids[0].0, ids[1].0]);
         let mut cancelled = club.evening(ids[0]);
         assert!(matches!(
-            club.db.begin_evening(
-                &mut cancelled,
-                "2027-01-08T18:00:00Z".to_owned(),
-                Vec::new()
-            ),
+            club.db
+                .begin_evening(&mut cancelled, start("2027-01-08T18:00:00Z", Vec::new())),
             Err(PlanError::NotPlanned)
         ));
         // A race for the next round goes to the one after it.
@@ -1024,14 +1111,14 @@ mod tests {
         let sections = evening.sections.clone();
         assert!(matches!(
             club.db
-                .begin_evening(&mut other, "2027-01-08T18:00:00Z".to_owned(), sections),
+                .begin_evening(&mut other, start("2027-01-08T18:00:00Z", sections)),
             Err(PlanError::Evening(EveningError::AlreadyOpen))
         ));
         evening.repeat(0).unwrap();
         assert!(evening.run_began("r2", Some(SectionKind::Race)));
         let again = club.race("r2");
         evening.run_saved("r2");
-        club.db.assign_evening_series(&mut evening, None).unwrap();
+        club.db.assign_evening_series(&mut evening).unwrap();
         club.db.save_evening(&evening).unwrap();
         let held = club.evening(ids[1]);
         assert_eq!(held.day.round.unwrap().race, Some(again.0));
@@ -1145,17 +1232,168 @@ mod tests {
             ..named("Once more")
         };
         let other = club.db.plan_evenings(None, &[input]).unwrap()[0];
-        let mut evening = club.begin(other);
+        club.begin(other);
+        let mut evening = club
+            .db
+            .put_in_series(other, club.series, Some(round))
+            .unwrap();
         assert!(evening.run_began("r2", Some(SectionKind::Race)));
         let race = club.race("r2");
         evening.run_saved("r2");
-        club.db
-            .assign_evening_series(&mut evening, Some((club.series, Some(round))))
-            .unwrap();
+        club.db.assign_evening_series(&mut evening).unwrap();
         assert_eq!(club.order(), [other.0]);
         assert_eq!(evening.day.round.as_ref().unwrap().race, Some(race.0));
         let first = club.evening(ids[0]);
         assert_eq!((first.name.as_str(), &first.day.round), ("Cup 1", &None));
+    }
+
+    #[test]
+    fn who_is_there_and_where_is_of_that_evening_only() {
+        let club = club();
+        let [anna, bert, cleo] = club.drivers;
+        club.db
+            .set_series_entrants(club.series, &[alone(anna), alone(bert)])
+            .unwrap();
+        club.db
+            .set_series_plan(club.series, &plan(&[SectionKind::Race]))
+            .unwrap();
+        let ids = club
+            .db
+            .plan_evenings(Some(club.series), &[on("2027-01-08"), on("2027-02-05")])
+            .unwrap();
+        let section = EveningSection {
+            kind: SectionKind::Race,
+            race_profile: "laps-10".to_owned(),
+            profile_name: "10 laps".to_owned(),
+            status: SectionStatus::Pending,
+            run: None,
+        };
+        let there = |entrants: Vec<EntrantInput>| EveningStart {
+            track: Some("away".to_owned()),
+            entrants: Some(entrants),
+            ..start("2027-01-08T18:00:00Z", vec![section.clone()])
+        };
+        let mut evening = club.evening(ids[0]);
+        // A team has no place in a driver series, nor has anybody twice.
+        let team = EntrantInput {
+            team: Some(club.team),
+            co_drivers: vec![cleo],
+            ..alone(bert)
+        };
+        assert!(matches!(
+            club.db.begin_evening(&mut evening, there(vec![team])),
+            Err(PlanError::Series(SeriesError::WrongEntrants))
+        ));
+        assert!(matches!(
+            club.db
+                .begin_evening(&mut evening, there(vec![alone(anna), alone(anna)])),
+            Err(PlanError::InvalidEntrants)
+        ));
+        assert_eq!(
+            club.evening(ids[0]),
+            evening,
+            "refused: nothing of it is kept"
+        );
+        assert_eq!(evening.day.track, None);
+
+        club.db
+            .begin_evening(&mut evening, there(vec![alone(anna), alone(cleo)]))
+            .unwrap();
+        assert_eq!(evening.day.entrants, [alone(anna), alone(cleo)]);
+        assert_eq!(evening.day.track.as_deref(), Some("away"));
+        // A guest comes later.
+        evening.day.entrants.push(alone(bert));
+        club.db.save_evening_entrants(&evening).unwrap();
+        assert_eq!(club.evening(ids[0]), evening);
+        let series = club.db.series(club.series).unwrap().unwrap();
+        assert_eq!(series.entrants, [alone(anna), alone(bert)]);
+        let next = club.evening(ids[1]);
+        assert_eq!(next.day.entrants, series.entrants);
+        assert_eq!(next.day.track, None);
+    }
+
+    #[test]
+    fn an_evening_of_its_own_goes_into_a_series_with_its_results() {
+        let club = club();
+        let input = EveningInput {
+            plan: Some(plan(&[SectionKind::Race])),
+            track: Some("home".to_owned()),
+            ..named("Opening")
+        };
+        let ids = club
+            .db
+            .plan_evenings(None, &[input.clone(), named("Later")])
+            .unwrap();
+        let (_, race) = club.drive(ids[0], "r1");
+        let evening = club.db.put_in_series(ids[0], club.series, None).unwrap();
+        assert_eq!(evening.name, "Opening");
+        assert_eq!(evening.day.track.as_deref(), Some("home"));
+        assert_eq!(evening.day.round.as_ref().unwrap().race, Some(race.0));
+        assert_eq!(evening.series.as_ref().unwrap().race.as_deref(), Some("r1"));
+        // Once more changes nothing.
+        let again = club.db.put_in_series(ids[0], club.series, None).unwrap();
+        assert_eq!(again, evening);
+
+        // One planned without anybody and anything follows the series then.
+        let bert = alone(club.drivers[1]);
+        club.db
+            .set_series_entrants(club.series, std::slice::from_ref(&bert))
+            .unwrap();
+        let later = club.db.put_in_series(ids[1], club.series, None).unwrap();
+        assert_eq!(later.day.entrants, [bert]);
+        assert!(!later.day.own_entrants && !later.day.own_plan);
+
+        // A closed series and one of teams do not take it.
+        let teams = club
+            .db
+            .create_series(&SeriesInput {
+                name: "Teams".to_owned(),
+                kind: crate::SeriesKind::Teams,
+                scheme: PointsScheme::club(),
+                ..SeriesInput::default()
+            })
+            .unwrap();
+        let refused = club.db.put_in_series(ids[0], SeriesId(teams.id), None);
+        assert!(matches!(
+            refused,
+            Err(PlanError::Series(SeriesError::WrongEntrants))
+        ));
+        assert_eq!(club.evening(ids[0]), evening, "it stays where it was");
+        club.db.set_series_closed(club.series, true).unwrap();
+        assert!(matches!(
+            club.db.put_in_series(ids[0], SeriesId(teams.id), None),
+            Err(PlanError::Series(SeriesError::Closed))
+        ));
+    }
+
+    #[test]
+    fn an_evening_whose_series_went_away_assigns_nothing_more() {
+        let club = club();
+        let id = club
+            .db
+            .plan_evenings(Some(club.series), &[on("2027-01-08")])
+            .unwrap()[0];
+        club.db
+            .update_day(
+                id,
+                &EveningInput {
+                    plan: Some(plan(&[SectionKind::Race])),
+                    ..EveningInput::default()
+                },
+            )
+            .unwrap();
+        let (mut evening, _) = club.drive(id, "r1");
+        club.db.delete_series(club.series).unwrap();
+        assert!(club.db.refresh_evening(&mut evening).unwrap());
+        assert_eq!(
+            (evening.name.as_str(), &evening.day.round),
+            ("Cup 1", &None)
+        );
+        assert!(evening.series.is_some());
+        club.db.assign_evening_series(&mut evening).unwrap();
+        assert_eq!(evening.series, None);
+        club.db.delete_day(id).unwrap();
+        assert!(!club.db.refresh_evening(&mut evening).unwrap());
     }
 
     /// Every schema version since 0.1.0, also those only made between

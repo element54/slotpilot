@@ -156,7 +156,7 @@ pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
     OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
 };
-pub use evening_plan::{EveningInput, PlanError};
+pub use evening_plan::{EveningInput, EveningStart, PlanError};
 pub use extension_state::{ApprovedPlugins, ExtensionState, ExtensionStates, PackageState};
 pub use extensions::{
     ApprovalOnReplace, BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT,
@@ -226,8 +226,8 @@ pub use scale::{SCALES, valid_scale};
 pub use series::{
     Assignment, BUILTIN_SCHEMES, MAX_DROP_RESULTS, MAX_POINTS, MAX_SCHEME_PLACES,
     MAX_SERIES_NAME_CHARS, PointsScheme, RoundId, RoundInput, RoundSlot, SchemeId, SchemeTemplate,
-    Series, SeriesError, SeriesId, SeriesInput, SeriesKind, SeriesRound, TieBreak, fits,
-    valid_date,
+    Series, SeriesError, SeriesId, SeriesInput, SeriesKind, SeriesRound, TieBreak, entrants_fit,
+    fits, valid_date,
 };
 pub use series_file::{SERIES_FORMAT, SERIES_VERSION, SeriesFile, series_csv};
 pub use series_table::{

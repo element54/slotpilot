@@ -15,31 +15,6 @@ fn two_of_each() -> Setup {
 }
 
 #[test]
-fn the_series_choice_is_kept_with_the_setup_choices() {
-    let mut before = two_of_each();
-    let choice = SeriesChoice {
-        series: 4,
-        round: Some(9),
-    };
-    before.session.set_series_choice(Some(choice));
-    let choices = before.session.setup_choices();
-    assert_eq!(choices.series, Some(choice));
-    assert_eq!(before.session.snapshot().series_choice, Some(choice));
-    let json = serde_json::to_string(&choices).unwrap();
-    let mut after = two_of_each();
-    after
-        .session
-        .restore_choices(&serde_json::from_str(&json).unwrap(), Vec::new())
-        .unwrap();
-    assert_eq!(after.session.series_choice(), Some(choice));
-    // Choices kept before there were series have none.
-    let mut old: serde_json::Value = serde_json::from_str(&json).unwrap();
-    old.as_object_mut().unwrap().remove("series");
-    let old: SetupChoices = serde_json::from_value(old).unwrap();
-    assert_eq!(old.series, None);
-}
-
-#[test]
 fn the_name_of_the_next_run_is_kept_with_the_setup_choices() {
     let mut before = two_of_each();
     before.session.name_next_run(Some("Club race".to_owned()));

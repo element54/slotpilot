@@ -382,8 +382,6 @@
   /** The devices whose times are not closely on the main device's clock. */
   const deviceClockNotices = $derived(clockNotices(devices, running, t));
   /** What race control is told while chaos switches are on. */
-  /** Why the series could not be chosen in setup, until chosen again. */
-  let seriesNotice = $state<string | null>(null);
   const switchNotice = $derived(chaosSwitchNotice(snapshot?.chaos_switches ?? [], lane, t));
   const withoutLaneNotice = $derived(snapshot && leftOutNotice(snapshot, t));
   /** The next start race control is told of before it: a race or heat, a
@@ -726,9 +724,6 @@
       {#if withoutLaneNotice}
         <p class="notice failed" role="status">{withoutLaneNotice}</p>
       {/if}
-      {#if seriesNotice}
-        <p class="notice failed" role="alert">{seriesNotice}</p>
-      {/if}
       {#each bounceNotices as bounceNotice (bounceNotice)}
         <p class="notice" role="status">{bounceNotice}</p>
       {/each}
@@ -1047,7 +1042,6 @@
         {lane}
         {runName}
         bind:helpOpen
-        bind:seriesNotice
         onloginchange={recheckLogin}
       />
     {/if}

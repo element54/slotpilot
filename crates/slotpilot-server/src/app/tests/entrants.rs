@@ -298,7 +298,7 @@ fn installed(folder: &TempDir, heats: bool) -> Arc<Mutex<Database>> {
         command(&app, json!({"type": "select_kind", "kind": "practice"})).unwrap();
     }
     drop(app);
-    let mut held = db.lock().unwrap();
+    let held = db.lock().unwrap();
     for (lane, driver) in [(0, anna), (2, bert), (lanes, emil)] {
         let assignment = slotpilot_store::LaneAssignment::single(Some(DriverId(driver)), None);
         held.set_lane_assignment(lane, &assignment).unwrap();

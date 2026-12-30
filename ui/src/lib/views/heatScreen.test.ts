@@ -103,10 +103,20 @@ describe('resultScreen', () => {
   });
 
   it('shows the plan of a race evening between its sections', () => {
-    const evening = { id: 1, name: 'Club night', sections: [], current: 0, running: null };
+    const evening = {
+      id: 1,
+      name: 'Club night',
+      status: 'under_way' as const,
+      date: null,
+      sections: [],
+      current: 0,
+      running: null,
+    };
     const setup = { meeting: null, state: 'setup', evening } as const;
     expect(resultScreen(snapshot(setup))).toBe('evening');
     expect(resultScreen(snapshot({ ...setup, evening: undefined }))).toBeNull();
+    const closed = { ...evening, status: 'done' as const, current: null };
+    expect(resultScreen(snapshot({ ...setup, evening: closed }))).toBeNull();
     const lights: StartLights = {
       mode: 'f1',
       counting: true,

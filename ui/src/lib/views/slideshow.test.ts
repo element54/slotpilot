@@ -181,8 +181,17 @@ describe('isIdle', () => {
   });
 
   it('leaves a race evening its plan and a run to recover its question', () => {
-    const evening = { id: 1, name: 'Club night', sections: [], current: 0, running: null };
+    const evening = {
+      id: 1,
+      name: 'Club night',
+      status: 'under_way' as const,
+      date: null,
+      sections: [],
+      current: 0,
+      running: null,
+    };
     expect(isIdle(snapshot({ evening }), false)).toBe(false);
+    expect(isIdle(snapshot({ evening: { ...evening, status: 'done' } }), false)).toBe(true);
     expect(isIdle(snapshot({}), true)).toBe(false);
   });
 });

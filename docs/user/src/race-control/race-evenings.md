@@ -8,7 +8,7 @@ Race evenings are on the **Race evenings** page (**Public** → **Competitions**
 
 1. [Make a template](#making-a-template) once: the plan of the evening.
 2. [Begin an evening](#beginning-an-evening) from it on the **Race** page.
-3. [Run it section by section](#during-the-evening), then finish it.
+3. [Run it section by section](#during-the-evening). After the last one it closes by itself.
 4. Look at [the overview](#the-overview) per driver, print it or export it.
 
 ## Making a template
@@ -73,17 +73,16 @@ Beside each section of the plan:
 - **Skip**: leaves out a section still to drive, or a driven section you began to repeat.
 - **Repeat**: drives a driven or skipped section again. The old result counts until the new one is saved.
 
-Click **Finish evening** when the evening is over. SlotPilot asks first and names the sections still missing.
+When every section is driven and you leave the last result with **Set up next**, the evening closes by itself.
 
-- You can finish early, with sections left, but not while a run of the evening is under way.
-- When every section is driven, the evening does not finish by itself: race control finishes it.
+To end it earlier, click **Finish evening**. SlotPilot asks first and names the sections still missing. This does not work while a run of the evening is under way.
 
 ## After a crash or on another day
 
 An evening is kept in the database.
 
 - After a crash of the service, the run recovered still counts for its section (see [After a crash](practice-qualifying-race.md#after-a-crash)), and the next section is set up again.
-- An evening also goes on another day, until you finish it.
+- An evening also goes on after midnight or on another day, until its last section is driven or you finish it.
 
 ## The overview
 
@@ -110,8 +109,8 @@ The other way round, a result that counts for a section names the evening at its
 
 ## Evenings and series
 
-Choose the series and round in setup before the evening's races (see [Race series](series.md#assigning-results)).
+A race evening of a [race series](series.md) is one of its rounds.
 
 - The evening's runs do not go to the series one by one.
-- Once the final race is decided (its result saved, or the evening finished early), the final race and the qualifying before it go to the chosen round together.
+- Once the final race is decided (its result saved, or the evening finished early), the final race and the qualifying before it go to the evening's round together.
 - After a repeat, the new results replace the earlier ones in that round.
