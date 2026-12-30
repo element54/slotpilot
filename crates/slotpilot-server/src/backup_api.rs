@@ -503,7 +503,6 @@ async fn restore_file_named(
     .map(Json)
 }
 
-/// A ZIP file to download as `name`.
 /// The answer with the ZIP file `file` of `length` bytes, to be saved as
 /// `name`.
 pub(crate) fn zip_response(file: File, length: u64, name: &str) -> Response {
