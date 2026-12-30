@@ -354,7 +354,7 @@ SQLite and ring compile C code for the target, which Linux's own compiler cannot
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
 | Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. The licences of the UI's packages are checked by `pnpm build` in Checks. |
 | Unused dependencies (`unused`) | `ci.yml` | Linux | cargo-machete 0.10.1 with the latest stable Rust: `cargo machete --with-metadata`. |
-| Handbook (`handbook`) | `ci.yml` | Linux | mdBook 0.5.4, `packaging/check-mdbook.sh`, `mdbook build docs/user`, then lychee 0.24.2 on the docs. |
+| Handbook (`handbook`) | `ci.yml` | Linux | mdBook 0.5.4, `packaging/check-mdbook.sh`, `mdbook build docs/user`, then lychee 0.25.0 on the docs. |
 
 The runners are named by their image version, never `-latest`, so a new image comes with a change to the workflows ([releasing.md](releasing.md#raising-the-pinned-tools)).
 

@@ -25,7 +25,7 @@ The versions below are the ones the repository pins or CI uses. Newer versions o
 | Node.js | 24.24.0 | `NODE_VERSION` in `.github/workflows/checks.yml` and `packages.yml` | the browser UI |
 | pnpm | 12.31.0 | `packageManager` in `ui/package.json` | the browser UI |
 | mdBook | 0.5.4 | the workflows, `packaging/check-mdbook.sh` | the handbook |
-| lychee | 0.24.2 | `ci.yml` and `pages.yml` | the link check of the docs |
+| lychee | 0.25.0 | `ci.yml` and `pages.yml` | the link check of the docs |
 | cargo-deny | 0.22.3 | `ci.yml` | the check of advisories and licences |
 | cargo-machete | 0.10.1 | `ci.yml` | the check for unused dependencies |
 | Git | any | | the clone and its submodule |
@@ -82,7 +82,7 @@ cargo install mdbook --version 0.5.4 --locked
 packaging/check-mdbook.sh   # from the repository root; silent when the version is right
 ```
 
-[lychee](https://lychee.cli.rs) 0.24.2 checks the links and anchors between the docs. Install a prebuilt binary from its releases page or your package manager. [testing.md](testing.md) says how to run it.
+[lychee](https://lychee.cli.rs) 0.25.0 checks the links and anchors between the docs. Install a prebuilt binary from its releases page or your package manager. [testing.md](testing.md) says how to run it.
 
 `packaging/check-mdbook.sh` and the packaging scripts need `jq` as well.
 

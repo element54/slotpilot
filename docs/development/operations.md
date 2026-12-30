@@ -592,7 +592,7 @@ python3 -m http.server -d /tmp/pages/site   # http://localhost:8000/slotpilot/
 
 ### Link check
 
-CI checks the links and anchors between the docs with [lychee](https://lychee.cli.rs) 0.24, offline, in the handbook job of `ci.yml` after `mdbook build docs/user`. Links to other sites are not followed, since they break without a change here. From the repository root, after building the handbook:
+CI checks the links and anchors between the docs with [lychee](https://lychee.cli.rs) 0.25, offline, in the handbook job of `ci.yml` after `mdbook build docs/user`. Links to other sites are not followed, since they break without a change here. From the repository root, after building the handbook:
 
 ```sh
 lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'

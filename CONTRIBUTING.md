@@ -18,7 +18,7 @@ SlotPilot is an open-source race management system for slot-car tracks, running 
 
 ## Building and running
 
-[Getting started](docs/development/getting-started.md) walks from a fresh machine to a running development setup (Rust, Node and pnpm, mdBook 0.5.4, lychee 0.24.2, a clone with `--recurse-submodules`, a scratch `SLOTPILOT_DATA_DIR`). [Building](docs/development/building.md) covers release builds and the packages.
+[Getting started](docs/development/getting-started.md) walks from a fresh machine to a running development setup (Rust, Node and pnpm, mdBook 0.5.4, lychee 0.25.0, a clone with `--recurse-submodules`, a scratch `SLOTPILOT_DATA_DIR`). [Building](docs/development/building.md) covers release builds and the packages.
 
 ## Before you open a pull request
 
@@ -36,7 +36,7 @@ mdbook build docs/user
 lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'
 ```
 
-The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.24.2 and the options in `lychee.toml`; it needs the handbook built first with mdBook 0.5.4. CI runs `cargo deny`, `cargo machete`, the handbook build and lychee on Linux only; everything else on Linux and Windows. Nothing runs on macOS: CI only compiles and lints the code for macOS on Linux ([What CI runs](docs/development/testing.md#what-ci-runs)).
+The last one checks the links and anchors between the docs, offline, with [lychee](https://lychee.cli.rs) 0.25.0 and the options in `lychee.toml`; it needs the handbook built first with mdBook 0.5.4. CI runs `cargo deny`, `cargo machete`, the handbook build and lychee on Linux only; everything else on Linux and Windows. Nothing runs on macOS: CI only compiles and lints the code for macOS on Linux ([What CI runs](docs/development/testing.md#what-ci-runs)).
 
 From `ui/`:
 

@@ -157,7 +157,7 @@ Step 3: the handbook (docs/user/src, its SUMMARY.md and introduction), docs/deve
 - Correct: commands, paths, file names, settings, defaults and limits named in the docs exist as written (grep the code and schemas; \`schemas/slotpilot.limits.json\` for limits).
 - Complete: what changed since the previous release (\`git diff --stat <previous>..HEAD -- crates ui/src\`, the commits) is described where CLAUDE.md says every change must be: docs/development, the handbook, docs/API.md.
 - Consistent: the README's highlights and the handbook's introduction match the topic pages; the same thing is named the same everywhere (the handbook's glossary, docs/user/src/reference/glossary.md); English throughout.
-- Links: \`mdbook build docs/user\` then \`lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'\` (offline, lychee.toml; mdBook 0.5.4 and lychee 0.24.2). If a tool is missing, say so.
+- Links: \`mdbook build docs/user\` then \`lychee '*.md' 'docs/**/*.md' 'docs/user/book/**/*.html'\` (offline, lychee.toml; mdBook 0.5.4 and lychee 0.25.0). If a tool is missing, say so.
 - Pictures: \`<!-- screenshot: … -->\` markers without a picture, and pictures of pages whose UI changed since the release while the picture did not (\`git log <previous>..HEAD -- docs/user/src/images\` against the UI changes): list them as candidates for \`pnpm screenshots\`, which the maintainer runs after the check.
 
 Step 9: rules of CLAUDE.md, with the script made for it:

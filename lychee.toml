@@ -1,4 +1,4 @@
-# The link check of the docs with lychee (0.24), the same in CI (the
+# The link check of the docs with lychee (0.25), the same in CI (the
 # handbook job in .github/workflows/ci.yml) and by hand, from the repository
 # root, after `mdbook build docs/user`:
 #

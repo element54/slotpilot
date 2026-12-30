@@ -89,7 +89,7 @@ pnpm rule-check              # the check before a release: requirement IDs, priv
 pnpm soak <folder>           # the check before a release: a long simulated race with a restart, measured
 ```
 
-Handbook, from the repo root (mdBook 0.5.4 and lychee 0.24.2, as in CI):
+Handbook, from the repo root (mdBook 0.5.4 and lychee 0.25.0, as in CI):
 
 ```sh
 mdbook build docs/user   # into docs/user/book/, served at /docs
