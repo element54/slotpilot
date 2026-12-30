@@ -376,6 +376,38 @@ fn beginning_sets_up_the_track_the_drivers_and_the_first_section() {
     assert_eq!(field(&app), [cup.anna, cup.bert]);
 }
 
+/// More drivers than lanes qualify in groups: one section, one run, one
+/// result.
+#[test]
+fn a_qualifying_in_groups_is_one_section() {
+    let (app, events, folder) = app();
+    let cup = cup(&app, &folder);
+    let guests = ["Cleo", "Dora", "Emil"].map(|name| driver(&app, name));
+    let everyone = [&[cup.anna, cup.bert], &guests[..]].concat();
+    let there = Attendance {
+        entrants: Some(everyone.iter().map(|&driver| alone(driver)).collect()),
+        ..Attendance::default()
+    };
+    app.begin_evening(cup.days[0], there).unwrap();
+    let lanes = snapshot(&app)["track"]["lanes"].as_array().unwrap().len();
+    assert!(everyone.len() > lanes);
+    send(&app, json!({"type": "start"}));
+    pass(&app, &events);
+    send(&app, json!({"type": "pause"}));
+    send(&app, json!({"type": "end_run"}));
+    assert_eq!(snapshot(&app)["state"], "between_runs");
+    assert_eq!(snapshot(&app)["evening"]["running"], 0);
+    assert_eq!(statuses(&app), ["pending", "pending"]);
+    send(&app, json!({"type": "start"}));
+    pass(&app, &events);
+    send(&app, json!({"type": "pause"}));
+    send(&app, json!({"type": "end"}));
+    assert_eq!(statuses(&app), ["done", "pending"]);
+    send(&app, json!({"type": "back_to_setup"}));
+    assert_eq!(snapshot(&app)["kind"], "race");
+    assert_eq!(field(&app), everyone);
+}
+
 #[test]
 fn an_evening_begins_with_everything_or_not_at_all() {
     let (app, events, folder) = app();
@@ -692,6 +724,37 @@ fn an_evening_goes_on_when_its_series_is_deleted() {
     assert_eq!(shown["evening"]["status"], "done");
     assert_eq!(shown["evening"].get("problems"), None);
     assert_eq!(stored(&app, cup.days[0]).runs().len(), 2);
+}
+
+/// One of its own, under way or closed, becomes a round of a series, and
+/// one of a series leaves it: with what it drove.
+#[test]
+fn an_evening_changes_its_series_under_way_and_closed() {
+    let (app, events, folder) = app();
+    let cup = cup(&app, &folder);
+    anna(&app);
+    let evening = app.start_evening(template(&app), None).unwrap();
+    let id = EveningId(evening.id);
+    drive_on(&app, &events);
+    app.change_days(|db| db.put_in_series(id, cup.series, None))
+        .unwrap();
+    // Dated the day it began, before those planned.
+    assert_eq!(snapshot(&app)["evening"]["series"]["round_number"], 1);
+    for _ in 1..4 {
+        drive_on(&app, &events);
+    }
+    assert_eq!(snapshot(&app)["evening"]["status"], "done");
+    assert_eq!(cup.counted(&app)[0], (true, true));
+
+    app.change_days(|db| db.take_out_of_series(id)).unwrap();
+    assert_eq!(snapshot(&app)["evening"].get("series"), None);
+    assert_eq!(cup.counted(&app).len(), 2);
+    app.change_days(|db| db.put_in_series(id, cup.series, None))
+        .unwrap();
+    assert_eq!(cup.counted(&app)[0], (true, true));
+    app.change_days(|db| db.delete_day(id)).unwrap();
+    assert_eq!(snapshot(&app).get("evening"), None);
+    assert_eq!(cup.counted(&app).len(), 2);
 }
 
 #[test]

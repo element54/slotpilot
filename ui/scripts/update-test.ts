@@ -393,7 +393,15 @@ async function seedRuns(api: APIRequestContext, watch: RaceWatch, seeded: Seeded
   const results = await call<{ id: number; kind: string }[]>(api, 'GET', '/api/results');
   const race = results.find((result) => result.kind === 'race');
   if (race === undefined) fail('The race of the evening saved no result.');
-  await call(api, 'POST', `/api/evenings/${evening.id}/finish`);
+  // Up to 0.3.0 it did not close by itself.
+  const { evening: driven } = await call<{ evening: { finished_at: string | null } }>(
+    api,
+    'GET',
+    `/api/evenings/${evening.id}`,
+  );
+  if (driven.finished_at === null) {
+    await call(api, 'POST', `/api/evenings/${evening.id}/finish`);
+  }
   const series = await call<{ id: number }>(api, 'POST', '/api/series', {
     name: 'Update Cup',
     kind: 'drivers',

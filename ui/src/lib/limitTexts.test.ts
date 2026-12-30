@@ -64,7 +64,7 @@ describe('texts with limits', () => {
     ['invalid_expiry', [limits.token_days]],
     ['invalid_origin', [limits.cors_origins]],
     ['invalid_name', [limits.user_name_chars]],
-    ['invalid_evening', [limits.evening_sections]],
+    ['invalid_evening', [limits.evening_sections, limits.evenings_at_once]],
     ['invalid_scheme', [limits.series_scheme_places, limits.series_points]],
     ['invalid_series', [limits.series_drop_results]],
     ['invalid_device_name', [limits.device_name_bytes]],

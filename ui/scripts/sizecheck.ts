@@ -300,6 +300,7 @@ async function seedClub(api: APIRequestContext, watch: RaceWatch) {
   });
   await command(api, { type: 'select_race', id: eveningRace });
   await takeLanes(club, null);
+  // It closes by itself once its last section was driven.
   const evening = await call<{ id: number }>(api, 'POST', '/api/evenings', {
     template: template.id,
     name: 'Donnerstagabend im Clubheim Oberbergheim',
@@ -312,7 +313,6 @@ async function seedClub(api: APIRequestContext, watch: RaceWatch) {
     await backToSetup(club);
   }
   const eveningResult = await newestResult(api, 'race');
-  await call(api, 'POST', `/api/evenings/${evening.id}/finish`);
 
   // A series of the two races without a team and rounds still ahead, so
   // that its table has many columns.

@@ -17,7 +17,7 @@
 use std::fmt;
 
 use rusqlite::params;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 use crate::entrants::EntrantInput;
@@ -95,19 +95,28 @@ INSERT INTO evenings (name, state, round_id)
     ORDER BY id;
 ";
 
+/// The most evenings planned in one step.
+pub const MAX_EVENINGS_AT_ONCE: usize = 100;
+
 /// What the user enters to plan or change an evening.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EveningInput {
-    /// May be empty in a series: then the evening is called by the round's
-    /// number.
+    /// At most 60 characters. Missing or empty only in a series: then the
+    /// evening is called by the round's number.
+    #[serde(default)]
     pub name: String,
-    /// `YYYY-MM-DD`.
+    /// `YYYY-MM-DD`; missing or `null`: none yet.
+    #[serde(default)]
     pub date: Option<String>,
-    /// The track profile's id.
+    /// The track profile's id; missing or `null`: any.
+    #[serde(default)]
     pub track: Option<String>,
-    /// Who drives; `None`: those of the series.
+    /// Who drives, with their cars; missing or `null`: those of the series.
+    #[serde(default)]
     pub entrants: Option<Vec<EntrantInput>>,
-    /// What to drive; `None`: the plan of the series.
+    /// What to drive; missing or `null`: the plan of the series.
+    #[serde(default)]
     pub plan: Option<Vec<TemplateSection>>,
 }
 
@@ -189,17 +198,19 @@ fn check_plan(plan: &[TemplateSection]) -> Result<(), PlanError> {
     Ok(())
 }
 
-/// The name of `evening` once it is of no series: its own, or that of the
-/// series with the round's number.
-fn name_alone(evening: &Evening) -> String {
-    match &evening.day.round {
-        Some(round) if evening.name.is_empty() => {
-            let number = round.number.to_string();
-            let room = MAX_EVENING_NAME_CHARS - number.len() - 1;
-            let series: String = round.series_name.chars().take(room).collect();
-            format!("{} {number}", series.trim_end())
+impl Evening {
+    /// What it is called where nobody sees its series: its name, else that
+    /// of the series with the round's number.
+    pub fn title(&self) -> String {
+        match &self.day.round {
+            Some(round) if self.name.is_empty() => {
+                let number = round.number.to_string();
+                let room = MAX_EVENING_NAME_CHARS - number.len() - 1;
+                let series: String = round.series_name.chars().take(room).collect();
+                format!("{} {number}", series.trim_end())
+            }
+            _ => self.name.clone(),
         }
-        _ => evening.name.clone(),
     }
 }
 
@@ -279,7 +290,7 @@ impl Database {
              WHERE id = ?1",
             params![
                 evening.id,
-                name_alone(evening),
+                evening.title(),
                 day.date,
                 day.track,
                 planned.then(|| json(&day.entrants)),
@@ -307,12 +318,16 @@ impl Database {
 
     /// Plans `evenings` at once, all or none: as rounds of `series`, which
     /// must be open, or each of its own, then with a name. Answers their
-    /// ids in the same order.
+    /// ids in the same order. At least one and at most
+    /// [`MAX_EVENINGS_AT_ONCE`].
     pub fn plan_evenings(
         &self,
         series: Option<SeriesId>,
         evenings: &[EveningInput],
     ) -> Result<Vec<EveningId>, PlanError> {
+        if evenings.is_empty() || evenings.len() > MAX_EVENINGS_AT_ONCE {
+            return Err(EveningError::InvalidSections.into());
+        }
         self.atomically(|_| {
             let mut ids = Vec::with_capacity(evenings.len());
             for input in evenings {
@@ -337,13 +352,13 @@ impl Database {
 
     /// Changes what is planned of evening `id`. Its name, date and track
     /// may change at any time (a series puts its rounds in the order of
-    /// their dates), its entrants until it is finished and its plan until
-    /// it begins; later both must be left out, which keeps them.
+    /// their dates), its entrants and its plan until it begins; later both
+    /// must be left out, which keeps them.
     pub fn update_day(&self, id: EveningId, input: &EveningInput) -> Result<Evening, PlanError> {
         self.atomically(|_| {
             let evening = self.evening_to_change(id)?;
             let begun = evening.has_begun();
-            if begun && (input.plan.is_some() || (input.entrants.is_some() && !evening.is_open())) {
+            if begun && (input.plan.is_some() || input.entrants.is_some()) {
                 return Err(PlanError::NotPlanned);
             }
             let checked = RoundInput {
@@ -354,6 +369,11 @@ impl Database {
             .checked()?;
             if let Some(entrants) = &input.entrants {
                 self.check_entrants(entrants)?;
+                if let Some(round) = &evening.day.round
+                    && !entrants_fit(round.kind, entrants)
+                {
+                    return Err(SeriesError::WrongEntrants.into());
+                }
             }
             check_plan(input.plan.as_deref().unwrap_or_default())?;
             let RoundInput { name, date, track } = checked;
@@ -373,16 +393,14 @@ impl Database {
                 "UPDATE evenings SET name = ?2, date = ?3, track_id = ?4 WHERE id = ?1",
                 params![id.0, name, date, track],
             )?;
-            if !begun || input.entrants.is_some() {
-                self.conn().execute(
-                    "UPDATE evenings SET entrants = ?2 WHERE id = ?1",
-                    params![id.0, input.entrants.as_ref().map(json)],
-                )?;
-            }
             if !begun {
                 self.conn().execute(
-                    "UPDATE evenings SET plan = ?2 WHERE id = ?1",
-                    params![id.0, input.plan.as_ref().map(json)],
+                    "UPDATE evenings SET entrants = ?2, plan = ?3 WHERE id = ?1",
+                    params![
+                        id.0,
+                        input.entrants.as_ref().map(json),
+                        input.plan.as_ref().map(json)
+                    ],
                 )?;
             }
             Ok(self.evening(id)?.ok_or(EveningError::UnknownEvening)?)
@@ -564,14 +582,18 @@ impl Database {
     }
 
     /// Keeps the regular drivers of an open series, whom its evenings not
-    /// begun follow unless they have their own.
+    /// begun follow unless they have their own; only saved teams in a series
+    /// of teams, and only single drivers in one of drivers.
     pub fn set_series_entrants(
         &self,
         id: SeriesId,
         entrants: &[EntrantInput],
     ) -> Result<(), PlanError> {
-        self.series_to_change(id, true)?;
+        let series = self.series_to_change(id, true)?;
         self.check_entrants(entrants)?;
+        if !entrants_fit(series.kind, entrants) {
+            return Err(SeriesError::WrongEntrants.into());
+        }
         self.conn().execute(
             "UPDATE series SET entrants = ?2 WHERE id = ?1",
             params![id.0, json(entrants)],
@@ -599,7 +621,7 @@ mod tests {
     use crate::evening::{EveningTemplateId, EveningTemplateInput, SectionKind, SectionStatus};
     use crate::results::tests::sample;
     use crate::results::{ResultId, ResultKind};
-    use crate::series::{PointsScheme, SeriesInput};
+    use crate::series::{PointsScheme, SeriesInput, SeriesKind};
     use crate::{CarId, CarInput, DriverId, DriverInput, Photos, TeamInput};
 
     /// A database with a series, three drivers, a car and a team of the
@@ -932,25 +954,99 @@ mod tests {
         club.db.update_day(ids[1], &on("2027-02-05")).unwrap();
         assert_eq!(club.evening(ids[1]).day.entrants, [alone(bert)]);
 
-        // Under way a guest may come, but the plan is fixed.
+        // Under way both are fixed: who comes and goes, setup says.
         let guest = EveningInput {
             entrants: Some(vec![alone(anna), alone(cleo)]),
             ..on("2027-01-08")
         };
-        let changed = club.db.update_day(ids[0], &guest).unwrap();
-        assert_eq!(changed.day.entrants, [alone(anna), alone(cleo)]);
         let fixed = EveningInput {
             plan: Some(plan(&[SectionKind::Race])),
             ..on("2027-01-08")
         };
-        assert!(matches!(
-            club.db.update_day(ids[0], &fixed),
-            Err(PlanError::NotPlanned)
-        ));
+        for input in [guest, fixed] {
+            assert!(matches!(
+                club.db.update_day(ids[0], &input),
+                Err(PlanError::NotPlanned)
+            ));
+        }
         // Left out, they stay as they are.
         let moved = club.db.update_day(ids[0], &on("2027-01-09")).unwrap();
-        assert_eq!(moved.day.entrants, [alone(anna), alone(cleo)]);
+        assert_eq!(moved.day.entrants, [alone(anna), alone(bert)]);
         assert_eq!(moved.day.date.as_deref(), Some("2027-01-09"));
+    }
+
+    #[test]
+    fn only_who_can_count_in_a_series_is_in_its_field() {
+        let club = club();
+        let [anna, bert, cleo] = club.drivers;
+        let red = EntrantInput {
+            team: Some(club.team),
+            co_drivers: vec![cleo],
+            ..alone(bert)
+        };
+        let shared = EntrantInput {
+            co_drivers: vec![cleo],
+            ..alone(bert)
+        };
+        let day = |entrants: Vec<EntrantInput>| EveningInput {
+            entrants: Some(entrants),
+            ..on("2027-01-08")
+        };
+        let wrong = |result: Result<(), PlanError>| {
+            matches!(result, Err(PlanError::Series(SeriesError::WrongEntrants)))
+        };
+        let id = club
+            .db
+            .plan_evenings(Some(club.series), &[on("2027-01-08")]);
+        let id = id.unwrap()[0];
+        for team in [&red, &shared] {
+            let entrants = [team.clone()];
+            assert!(wrong(club.db.set_series_entrants(club.series, &entrants)));
+            assert!(wrong(
+                club.db.update_day(id, &day(entrants.to_vec())).map(drop)
+            ));
+            let planned = club
+                .db
+                .plan_evenings(Some(club.series), &[day(entrants.to_vec())]);
+            assert!(wrong(planned.map(drop)));
+        }
+        assert_eq!(club.db.all_evenings().unwrap().len(), 1);
+
+        // The kind stays while anybody in the field is of the other: of the
+        // series, or of one of its evenings.
+        let of = |kind: SeriesKind| {
+            let series = club.db.series(club.series).unwrap().unwrap();
+            let input = SeriesInput {
+                name: series.name,
+                kind,
+                scheme: series.scheme,
+                drop_results: series.drop_results,
+                tie_break: series.tie_break,
+            };
+            club.db.update_series(club.series, &input)
+        };
+        club.db
+            .set_series_entrants(club.series, &[alone(anna)])
+            .unwrap();
+        assert!(matches!(
+            of(SeriesKind::Teams),
+            Err(SeriesError::WrongEntrants)
+        ));
+        club.db.set_series_entrants(club.series, &[]).unwrap();
+        club.db.update_day(id, &day(vec![alone(anna)])).unwrap();
+        assert!(matches!(
+            of(SeriesKind::Teams),
+            Err(SeriesError::WrongEntrants)
+        ));
+        club.db.update_day(id, &on("2027-01-08")).unwrap();
+        of(SeriesKind::Teams).unwrap();
+        assert!(wrong(
+            club.db.set_series_entrants(club.series, &[alone(anna)])
+        ));
+        club.db
+            .set_series_entrants(club.series, std::slice::from_ref(&red))
+            .unwrap();
+        assert_eq!(club.evening(id).day.entrants, [red]);
     }
 
     #[test]
@@ -968,15 +1064,23 @@ mod tests {
         let id = club
             .db
             .plan_evenings(
-                Some(club.series),
+                None,
                 &[EveningInput {
+                    name: "Club night".to_owned(),
                     entrants: Some(vec![red.clone(), alone(anna)]),
                     ..on("2027-01-08")
                 }],
             )
             .unwrap()[0];
+        let teams = SeriesInput {
+            name: "Teams".to_owned(),
+            kind: SeriesKind::Teams,
+            ..SeriesInput::default()
+        };
+        let teams = SeriesId(club.db.create_series(&teams).unwrap().id);
+        club.db.set_series_entrants(teams, &[red]).unwrap();
         club.db
-            .set_series_entrants(club.series, &[alone(anna), red])
+            .set_series_entrants(club.series, &[alone(anna)])
             .unwrap();
         for twice in [
             vec![alone(anna), alone(anna)],
@@ -1003,14 +1107,15 @@ mod tests {
             co_drivers: Vec::new(),
         };
         assert_eq!(club.evening(id).day.entrants, [left.clone(), alone(anna)]);
-        let series = || club.db.series(club.series).unwrap().unwrap();
-        assert_eq!(series().entrants, [alone(anna), left]);
+        let field = |series| club.db.series(series).unwrap().unwrap().entrants;
+        assert_eq!(field(teams), [left]);
         club.db.delete_team(crate::TeamId(club.team)).unwrap();
         club.db.delete_car(CarId(club.car), &photos.cars()).unwrap();
-        assert_eq!(series().entrants, [alone(anna), alone(cleo)]);
+        assert_eq!(field(teams), [alone(cleo)]);
+        assert_eq!(field(club.series), [alone(anna)]);
         club.db.delete_driver(DriverId(anna), &photos).unwrap();
         club.db.delete_driver(DriverId(cleo), &photos).unwrap();
-        assert!(series().entrants.is_empty());
+        assert!(field(teams).is_empty() && field(club.series).is_empty());
         assert!(club.evening(id).day.entrants.is_empty());
         // Its own list, now empty, not that of the series.
         assert!(club.evening(id).day.own_entrants);
@@ -1184,13 +1289,6 @@ mod tests {
         assert!(club.db.assignments(first).unwrap().is_empty());
         assert!(club.db.result(first).unwrap().is_some());
         assert_eq!(club.order(), [ids[1].0, ids[2].0, ids[3].0]);
-        // The evening alone: the round keeps the race, which makes it done.
-        let round = club.round_of(ids[1]);
-        club.db.delete_evening(ids[1]).unwrap();
-        let left = club.db.evening_of_round(round).unwrap().unwrap();
-        assert_ne!(left.id, ids[1].0);
-        assert_eq!(left.status(), EveningStatus::Done);
-        assert_eq!(left.day.round.unwrap().race, Some(second.0));
         // The round alone: an evening planned goes with it, one begun stays.
         club.db.delete_round(club.round_of(ids[2])).unwrap();
         assert_eq!(club.db.evening(ids[2]).unwrap(), None);
@@ -1211,7 +1309,7 @@ mod tests {
         club.db.delete_series(club.series).unwrap();
         let all = club.db.all_evenings().unwrap();
         let all: Vec<_> = all.iter().map(|evening| evening.id).collect();
-        assert_eq!(all, [ids[3].0]);
+        assert_eq!(all, [ids[3].0, ids[1].0]);
         assert!(club.db.result(second).unwrap().is_some());
     }
 

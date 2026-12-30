@@ -1506,8 +1506,8 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
   await command(api, { type: 'start' });
   await driveSeated(api, watch, driverIds, 6);
   await backToSetup(api, watch);
+  // Its last section driven, the evening closed by itself.
   const result = await newestResult(api, 'race');
-  await call(api, 'POST', `/api/evenings/${evening.id}/finish`);
   await open(page, `/evenings/${evening.id}/view`);
   await camera.shot(
     page,

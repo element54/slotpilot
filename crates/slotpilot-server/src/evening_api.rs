@@ -1,10 +1,12 @@
 //! The HTTP API for race evenings under `/api/evenings`: everyone may read
 //! the templates, the evenings with their overview (worked out from the
 //! results of their runs whenever asked) and the exports; race control and
-//! administrators keep templates, begin an evening in setup, skip and
-//! repeat its sections, finish, open again and delete it. The evening under way is
-//! shown in the snapshot's `evening`. `Api` in `ui/src/lib/api/client.ts` calls
-//! it (types in `ui/src/lib/api/evenings.ts`).
+//! administrators keep templates, plan evenings, alone or as rounds of a
+//! series, several at once, change, cancel and delete them, begin an evening
+//! in setup, skip and repeat its sections, finish it and open it again. The
+//! evening under way is shown in the snapshot's `evening`. `Api` in
+//! `ui/src/lib/api/client.ts` calls it (types in
+//! `ui/src/lib/api/evenings.ts`).
 
 use std::time::SystemTime;
 
@@ -16,9 +18,9 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
-    Database, Evening, EveningError, EveningFile, EveningId, EveningOverview, EveningStatus,
-    EveningTemplate, EveningTemplateId, EveningTemplateInput, PlanError, TemplateSection,
-    evening_csv, utc_timestamp,
+    Database, Evening, EveningError, EveningFile, EveningId, EveningInput, EveningOverview,
+    EveningStatus, EveningTemplate, EveningTemplateId, EveningTemplateInput, PlanError,
+    SeriesError, SeriesId, TemplateSection, evening_csv, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -51,7 +53,10 @@ pub(crate) fn routes() -> OpenApiRouter<EveningState> {
         .routes(routes!(list, start))
         .routes(routes!(templates, create_template))
         .routes(routes!(update_template, delete_template))
-        .routes(routes!(detail, delete))
+        .routes(routes!(plan))
+        .routes(routes!(detail, update, delete))
+        .routes(routes!(cancel))
+        .routes(routes!(assign_series))
         .routes(routes!(begin))
         .routes(routes!(reopen))
         .routes(routes!(skip))
@@ -82,9 +87,10 @@ fn evening_error(error: EveningError) -> ApiError {
     })
 }
 
-fn plan_error(error: PlanError) -> ApiError {
+pub(crate) fn plan_error(error: PlanError) -> ApiError {
     match error {
         PlanError::Evening(error) => evening_error(error),
+        PlanError::Series(SeriesError::InvalidDate) => ApiError::Code(ErrorCode::InvalidEvening),
         PlanError::Series(error) => series_error(error),
         // Who does not exist was found before.
         PlanError::InvalidEntrants => ApiError::Code(ErrorCode::DriverTwice),
@@ -133,12 +139,29 @@ async fn with_app<T: Send + 'static>(
     result.unwrap_or_else(|error| Err(internal(error)))
 }
 
-/// Evening `id`, begun: of those planned the API does not tell yet.
 fn find(db: &Database, id: i64) -> Result<Evening, ApiError> {
     db.evening(EveningId(id))
         .map_err(internal)?
-        .filter(Evening::has_begun)
         .ok_or(ApiError::Code(ErrorCode::UnknownEvening))
+}
+
+/// Evening `id`, begun: one that never did has nothing to download.
+fn find_begun(db: &Database, id: i64) -> Result<Evening, ApiError> {
+    let evening = find(db, id)?;
+    if evening.has_begun() {
+        Ok(evening)
+    } else {
+        Err(ApiError::Code(ErrorCode::NotAllowed))
+    }
+}
+
+/// Refuses drivers, cars and teams that do not exist, saying which it was;
+/// the store only knows whether all of it is valid.
+pub(crate) fn check_entrants(app: &App, entrants: &[EntrantInput]) -> Result<(), ApiError> {
+    app.roster()
+        .entrants(entrants, false)
+        .map(drop)
+        .map_err(entrant_error)
 }
 
 /// A race evening: a race day with its plan, of its own or a round of a
@@ -150,12 +173,16 @@ struct DayDto {
     evening: Evening,
     /// Where it stands as a whole.
     status: EveningStatus,
+    /// What it is called: its name, else that of its series with the
+    /// round's number.
+    title: String,
 }
 
 impl From<Evening> for DayDto {
     fn from(evening: Evening) -> Self {
         DayDto {
             status: evening.status(),
+            title: evening.title(),
             evening,
         }
     }
@@ -171,7 +198,9 @@ struct EveningDetailDto {
 
 /// List the evenings
 ///
-/// Every evening, the open one first, then the newest first.
+/// Every evening, also those planned: the one under way first, then those
+/// planned, the next first and those without a date last, then those done or
+/// cancelled, the newest first (`status`).
 ///
 /// Role: none.
 #[utoipa::path(
@@ -187,7 +216,7 @@ async fn list(
     headers: HeaderMap,
 ) -> ApiResult<Json<Vec<DayDto>>> {
     with_app(&state, &headers, false, |app| {
-        let evenings = app.roster().db().evenings().map_err(internal)?;
+        let evenings = app.roster().db().all_evenings().map_err(internal)?;
         Ok(Json(evenings.into_iter().map(DayDto::from).collect()))
     })
     .await
@@ -245,6 +274,228 @@ async fn start(
                 error => begin_error(error),
             })?;
         Ok((StatusCode::CREATED, Json(evening.into())))
+    })
+    .await
+}
+
+/// Evenings to plan at once.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = EveningPlanning)]
+struct PlanBody {
+    /// The series' id, whose rounds they become; missing or `null`: each
+    /// of its own, then with a name.
+    #[serde(default)]
+    series: Option<i64>,
+    /// 1 to 100 evenings.
+    evenings: Vec<EveningInput>,
+}
+
+/// Plan race evenings
+///
+/// One or several at once, all or none, each a race day of its own or a
+/// round of an open series. Whoever and whatever is not given is that of
+/// the series, also when it changes later, until the evening begins. A
+/// track or race profile is not looked up before the evening begins.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/evenings/plan",
+    tag = "evenings",
+    operation_id = "planEvenings",
+    extensions(("x-stability" = json!("experimental"))),
+    request_body = PlanBody,
+    responses(
+        (status = CREATED, description = "The evenings, in the same order", body = Vec<DayDto>),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), an evening \
+                                              of no series without a name (`empty_name`), a \
+                                              name too long (`name_too_long`), a driver or a \
+                                              team twice (`driver_twice`), none or more than \
+                                              100 evenings, more than 40 sections, or a date \
+                                              that is not `YYYY-MM-DD` (`invalid_evening`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`), driver \
+                                            (`unknown_driver`), car (`unknown_car`) or team \
+                                            (`unknown_team`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`), or a team is \
+                                           in the field of one of drivers, or the other way \
+                                           round (`wrong_entrants`)"),
+        NeedsLogin,
+    )
+)]
+async fn plan(
+    State(state): State<EveningState>,
+    headers: HeaderMap,
+    body: Result<Json<PlanBody>, JsonRejection>,
+) -> ApiResult<(StatusCode, Json<Vec<DayDto>>)> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        for input in &body.evenings {
+            check_entrants(app, input.entrants.as_deref().unwrap_or_default())?;
+        }
+        let planned = app.change_days(|db| {
+            let ids = db.plan_evenings(body.series.map(SeriesId), &body.evenings)?;
+            let read = |id| Ok(db.evening(id)?.ok_or(EveningError::UnknownEvening)?);
+            ids.into_iter().map(read).collect::<Result<Vec<_>, _>>()
+        });
+        let planned = planned.map_err(plan_error)?;
+        let planned = planned.into_iter().map(DayDto::from).collect();
+        Ok((StatusCode::CREATED, Json(planned)))
+    })
+    .await
+}
+
+/// Change a race evening
+///
+/// Its name, date and track at any time, whole (what is missing is taken
+/// away); who drives and the plan until it begins: missing or `null` they
+/// are those of the series. For one that began, both must be missing: who
+/// drives at the one under way is who is in the field in setup.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/evenings/{id}",
+    tag = "evenings",
+    operation_id = "updateEvening",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The evening's id")),
+    request_body = EveningInput,
+    responses(
+        (status = OK, description = "The evening as changed", body = DayDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), no name \
+                                              though it is of no series (`empty_name`), a name \
+                                              too long (`name_too_long`), a driver or a team \
+                                              twice (`driver_twice`), more than 40 sections, or \
+                                              a date that is not `YYYY-MM-DD` \
+                                              (`invalid_evening`)"),
+        (status = NOT_FOUND, description = "No such evening (`unknown_evening`), driver \
+                                            (`unknown_driver`), car (`unknown_car`) or team \
+                                            (`unknown_team`)"),
+        (status = CONFLICT, description = "It began, so who drives and the plan stay \
+                                           (`evening_not_planned`); its series is closed \
+                                           (`series_closed`), or a team is in the field of one \
+                                           of drivers, or the other way round \
+                                           (`wrong_entrants`)"),
+        NeedsLogin,
+    )
+)]
+async fn update(
+    State(state): State<EveningState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<EveningInput>, JsonRejection>,
+) -> ApiResult<Json<DayDto>> {
+    let Json(input) = body?;
+    with_app(&state, &headers, true, move |app| {
+        check_entrants(app, input.entrants.as_deref().unwrap_or_default())?;
+        let changed = app.change_days(|db| db.update_day(EveningId(id), &input));
+        Ok(Json(changed.map_err(plan_error)?.into()))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = EveningCancelled)]
+struct CancelBody {
+    cancelled: bool,
+}
+
+/// Cancel a planned race evening, or let it take place after all
+///
+/// It stays in the list and keeps its round in its series, which nobody
+/// gets points for. A race result assigned to that round by choice brings
+/// it back.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/evenings/{id}/cancelled",
+    tag = "evenings",
+    operation_id = "cancelEvening",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The evening's id")),
+    request_body = CancelBody,
+    responses(
+        (status = OK, description = "The evening as changed", body = DayDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such evening (`unknown_evening`)"),
+        (status = CONFLICT, description = "It began or its race was driven \
+                                           (`evening_not_planned`), or its series is closed \
+                                           (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn cancel(
+    State(state): State<EveningState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<CancelBody>, JsonRejection>,
+) -> ApiResult<Json<DayDto>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let changed = app.change_days(|db| {
+            db.set_evening_cancelled(EveningId(id), body.cancelled)?;
+            Ok(db
+                .evening(EveningId(id))?
+                .ok_or(EveningError::UnknownEvening)?)
+        });
+        Ok(Json(changed.map_err(plan_error)?.into()))
+    })
+    .await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = EveningSeriesBody)]
+struct SeriesBody {
+    /// The series' id; `null`: of no series any more.
+    #[schema(required = true)]
+    #[serde(deserialize_with = "Option::deserialize")]
+    series: Option<i64>,
+}
+
+/// Put a race evening into a series, or take it out
+///
+/// Into an open series as a new round, with its name, date, track, drivers
+/// and plan; one that was driven brings its final race and the qualifying
+/// before it. One of another series leaves that one. Taken out, it stays
+/// with all it had, of its own, and its round goes: the results stay saved,
+/// but count for the series no more.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/evenings/{id}/series",
+    tag = "evenings",
+    operation_id = "assignEveningSeries",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The evening's id")),
+    request_body = SeriesBody,
+    responses(
+        (status = OK, description = "The evening as changed", body = DayDto),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
+        (status = NOT_FOUND, description = "No such evening (`unknown_evening`) or series \
+                                            (`unknown_series`)"),
+        (status = CONFLICT, description = "The series, or the one it leaves, is closed \
+                                           (`series_closed`); its drivers or its race do not \
+                                           fit the series (`wrong_entrants`); it never began \
+                                           and only stands for a race assigned to its round \
+                                           (`evening_not_planned`)"),
+        NeedsLogin,
+    )
+)]
+async fn assign_series(
+    State(state): State<EveningState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<SeriesBody>, JsonRejection>,
+) -> ApiResult<Json<DayDto>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let changed = app.change_days(|db| match body.series {
+            Some(series) => db.put_in_series(EveningId(id), SeriesId(series), None),
+            None => db.take_out_of_series(EveningId(id)),
+        });
+        Ok(Json(changed.map_err(plan_error)?.into()))
     })
     .await
 }
@@ -552,10 +803,10 @@ async fn detail(
     .await
 }
 
-/// Delete an evening
+/// Delete a race evening
 ///
-/// The results of its runs stay. Not the open evening while a run of it
-/// is under way.
+/// Planned or driven, with its round in its series: its results stay saved,
+/// but count for the series no more.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -569,7 +820,8 @@ async fn detail(
         (status = NO_CONTENT, description = "Deleted"),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`)"),
         (status = CONFLICT, description = "A run of the evening is under way \
-                                           (`evening_run_under_way`)"),
+                                           (`evening_run_under_way`), or its series is closed \
+                                           (`series_closed`)"),
         NeedsLogin,
     )
 )]
@@ -579,7 +831,8 @@ async fn delete(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     with_app(&state, &headers, true, move |app| {
-        app.delete_evening(id).map_err(evening_error)?;
+        let deleted = app.change_days(|db| db.delete_day(EveningId(id)));
+        deleted.map_err(plan_error)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -740,6 +993,7 @@ fn download(id: i64, suffix: &str, content_type: &'static str, body: String) -> 
          body = String,
          headers(("Content-Disposition" = String, description = "The file name"))),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`)"),
+        (status = CONFLICT, description = "It has not begun (`not_allowed`)"),
     )
 )]
 async fn export_json(
@@ -749,7 +1003,7 @@ async fn export_json(
 ) -> ApiResult<Response> {
     with_app(&state, &headers, false, move |app| {
         let db = app.roster().db();
-        let evening = find(&db, id)?;
+        let evening = find_begun(&db, id)?;
         let overview = db.evening_overview(&evening).map_err(internal)?;
         let file = EveningFile::new(&evening, &overview, utc_timestamp(SystemTime::now()));
         Ok(download(id, ".json", "application/json", file.to_json()))
@@ -775,6 +1029,7 @@ async fn export_json(
          body = String,
          headers(("Content-Disposition" = String, description = "The file name"))),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`)"),
+        (status = CONFLICT, description = "It has not begun (`not_allowed`)"),
     )
 )]
 async fn export_csv(
@@ -784,7 +1039,7 @@ async fn export_csv(
 ) -> ApiResult<Response> {
     with_app(&state, &headers, false, move |app| {
         let db = app.roster().db();
-        let evening = find(&db, id)?;
+        let evening = find_begun(&db, id)?;
         let overview = db.evening_overview(&evening).map_err(internal)?;
         Ok(download(
             id,
@@ -857,32 +1112,245 @@ mod tests {
         json!({"$ref": format!("#/components/schemas/{name}")})
     }
 
+    /// Several evenings of a series planned at once, changed, cancelled,
+    /// taken out and deleted, with the codes of what is refused.
     #[tokio::test]
-    async fn an_evening_only_planned_is_not_told_of() {
+    async fn evenings_are_planned_and_changed() {
         let f = fixture();
-        let input = slotpilot_store::EveningInput {
-            name: "Next week".to_owned(),
-            ..Default::default()
-        };
-        let id = {
+        let (anna, bert, series, teams) = {
             let db = f.app.roster().db();
-            db.plan_evenings(None, &[input]).unwrap()[0]
+            let driver = |name: &str| {
+                let input = slotpilot_store::DriverInput::named(name, &name[..3]);
+                db.create_driver(&input).unwrap().id.0
+            };
+            let series = |name: &str, kind| {
+                let input = slotpilot_store::SeriesInput {
+                    name: name.to_owned(),
+                    kind,
+                    ..Default::default()
+                };
+                db.create_series(&input).unwrap().id
+            };
+            let cup = series("Cup", slotpilot_store::SeriesKind::Drivers);
+            let teams = series("Teams", slotpilot_store::SeriesKind::Teams);
+            (driver("Anna"), driver("Bert"), cup, teams)
         };
-        let (_, list) = f.call(Method::GET, "/api/evenings", false, None).await;
-        assert_eq!(list, json!([]));
-        let path = format!("/api/evenings/{}", id.0);
-        for (method, path) in [
-            (Method::GET, path.clone()),
-            (Method::GET, format!("{path}/export.json")),
-            (Method::POST, format!("{path}/finish")),
-            (Method::DELETE, path.clone()),
-        ] {
-            let (status, error) = f.call(method, &path, true, None).await;
-            assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
-            assert_eq!(test_support::code_of(&error), "unknown_evening");
+        let call = async |method: Method, path: &str, body: Value| {
+            let path = format!("/api/evenings/{path}");
+            f.call(method, &path, true, Some(body)).await
+        };
+        let alone = |driver: i64| json!({"driver": driver, "car": null});
+        let body = json!({"series": series, "evenings": [
+            {"date": "2027-02-05"},
+            {"name": "Opening", "date": "2027-01-08", "track": "standard",
+             "entrants": [alone(anna)],
+             "plan": [{"kind": "race", "race_profile": "laps-10"}]},
+            {},
+        ]});
+        assert_matches(schema("EveningPlanning"), &body);
+        let (status, _) = f
+            .call(
+                Method::POST,
+                "/api/evenings/plan",
+                false,
+                Some(body.clone()),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, planned) = call(Method::POST, "plan", body).await;
+        assert_eq!(status, StatusCode::CREATED, "{planned}");
+        let days = json!({"type": "array", "items": schema("RaceDay")});
+        assert_matches(days.clone(), &planned);
+        let id = |index: usize| planned[index]["id"].as_i64().unwrap();
+        assert_eq!(planned[1]["name"], "Opening");
+        assert_eq!(planned[1]["day"]["own_entrants"], true);
+        assert_eq!(planned[0]["title"], "Cup 2", "by date");
+
+        // Everyone sees them, the next first and one without a date last.
+        let (status, list) = f.call(Method::GET, "/api/evenings", false, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_matches(days, &list);
+        let shown: Vec<_> = list.as_array().unwrap().iter().collect();
+        let shown: Vec<_> = shown
+            .iter()
+            .map(|day| day["id"].as_i64().unwrap())
+            .collect();
+        assert_eq!(shown, [id(1), id(0), id(2)]);
+        assert_eq!(list[1]["title"], "Cup 2");
+        assert_eq!(list[0]["status"], "planned");
+        assert_eq!(list[0]["started_at"], Value::Null);
+        let path = format!("/api/evenings/{}", id(1));
+        let (status, detail) = f.call(Method::GET, &path, false, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_matches(schema("EveningDetail"), &detail);
+
+        // Changed whole: what is missing is that of the series again.
+        let one = id(1).to_string();
+        let body = json!({"date": "2027-01-09"});
+        assert_matches(schema("EveningInput"), &body);
+        let (status, changed) = call(Method::PUT, &one, body).await;
+        assert_eq!(status, StatusCode::OK, "{changed}");
+        assert_eq!(changed["day"]["date"], "2027-01-09");
+        assert_eq!(changed["day"]["own_entrants"], false);
+        assert_eq!(changed["title"], "Cup 1");
+
+        // Cancelled and not.
+        let cancelled = format!("{one}/cancelled");
+        for (cancel, status) in [(true, "cancelled"), (false, "planned")] {
+            let (_, day) = call(Method::PUT, &cancelled, json!({"cancelled": cancel})).await;
+            assert_eq!(day["status"], status);
         }
-        let db = f.app.roster().db();
-        assert!(db.evening(id).unwrap().is_some());
+
+        // Out of the series and into it again.
+        let of = format!("{one}/series");
+        let (status, day) = call(Method::PUT, &of, json!({"series": null})).await;
+        assert_eq!(status, StatusCode::OK, "{day}");
+        assert_eq!(
+            (&day["name"], &day["day"]["round"]),
+            (&json!("Cup 1"), &Value::Null)
+        );
+        let (status, _) = call(Method::PUT, &of, json!({})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "said, not left out");
+        let (_, own) = call(
+            Method::PUT,
+            &one,
+            json!({"name": "Ours", "entrants": [alone(bert)]}),
+        )
+        .await;
+        assert_eq!(own["name"], "Ours");
+        let (status, day) = call(Method::PUT, &of, json!({"series": series})).await;
+        assert_eq!(status, StatusCode::OK, "{day}");
+        assert_eq!(day["day"]["round"]["series"], series);
+        assert_eq!(day["day"]["entrants"][0]["driver"], bert);
+
+        let planning = |evening: Value| json!({"series": series, "evenings": [evening]});
+        for (method, path, body, status, code) in [
+            (
+                Method::PUT,
+                of.as_str(),
+                json!({"series": teams}),
+                409,
+                "wrong_entrants",
+            ),
+            (
+                Method::PUT,
+                of.as_str(),
+                json!({"series": 999}),
+                404,
+                "unknown_series",
+            ),
+            (
+                Method::PUT,
+                "999",
+                json!({"name": "x"}),
+                404,
+                "unknown_evening",
+            ),
+            (
+                Method::POST,
+                "plan",
+                json!({"evenings": [{"name": " "}]}),
+                400,
+                "empty_name",
+            ),
+            (
+                Method::POST,
+                "plan",
+                json!({"series": 999, "evenings": [{}]}),
+                404,
+                "unknown_series",
+            ),
+            (
+                Method::POST,
+                "plan",
+                json!({"evenings": []}),
+                400,
+                "invalid_evening",
+            ),
+            (
+                Method::POST,
+                "plan",
+                planning(json!({"date": "8.1.2027"})),
+                400,
+                "invalid_evening",
+            ),
+            (
+                Method::POST,
+                "plan",
+                planning(json!({"entrants": [alone(999)]})),
+                404,
+                "unknown_driver",
+            ),
+            (
+                Method::POST,
+                "plan",
+                planning(json!({"entrants": [alone(anna), alone(anna)]})),
+                400,
+                "driver_twice",
+            ),
+            (Method::POST, "999/begin", json!({}), 404, "unknown_evening"),
+            (
+                Method::POST,
+                &format!("{one}/finish"),
+                json!(null),
+                409,
+                "not_allowed",
+            ),
+            (
+                Method::POST,
+                &format!("{one}/reopen"),
+                json!({}),
+                409,
+                "not_allowed",
+            ),
+        ] {
+            let (refused, error) = call(method, path, body.clone()).await;
+            assert_eq!(test_support::code_of(&error), code, "{path} {body}");
+            assert_eq!(refused.as_u16(), status, "{path} {body}");
+        }
+        let path = format!("/api/evenings/{one}/export.json");
+        let (status, error) = f.call(Method::GET, &path, false, None).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&error), "not_allowed");
+        let (_, list) = f.call(Method::GET, "/api/evenings", false, None).await;
+        assert_eq!(list.as_array().unwrap().len(), 3, "nothing half planned");
+
+        // Begun, who drives and what stay as they are.
+        let own = json!({"name": "Ours", "track": "standard",
+                         "plan": [{"kind": "race", "race_profile": "laps-10"}]});
+        call(Method::PUT, &one, own.clone()).await;
+        let (status, begun) = call(
+            Method::POST,
+            &format!("{one}/begin"),
+            json!({"entrants": [alone(anna)]}),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{begun}");
+        let (status, error) = call(Method::PUT, &one, own).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&error), "evening_not_planned");
+        let (status, error) = call(Method::PUT, &cancelled, json!({"cancelled": true})).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&error), "evening_not_planned");
+        // Another name shows at once.
+        let (status, _) = call(Method::PUT, &one, json!({"name": "Finale"})).await;
+        assert_eq!(status, StatusCode::OK);
+        let shown = crate::app::tests::snapshot(&f.app);
+        assert_eq!(shown["evening"]["name"], "Finale");
+
+        // Deleted with its round, and gone from the screens.
+        let (status, _) = call(Method::DELETE, &one, json!(null)).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let shown = crate::app::tests::snapshot(&f.app);
+        assert_eq!(shown.get("evening"), None);
+        let held = f
+            .app
+            .roster()
+            .db()
+            .series(SeriesId(series))
+            .unwrap()
+            .unwrap();
+        assert_eq!(held.rounds.len(), 2);
     }
 
     /// Beginning, closing and opening again over the API, with the codes of

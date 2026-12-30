@@ -337,7 +337,7 @@ impl EveningFile {
             format: EVENING_FORMAT,
             version: EVENING_VERSION,
             exported_at,
-            name: evening.name.clone(),
+            name: evening.title(),
             // Only a begun one is exported.
             started_at: evening.started_at.clone().unwrap_or_default(),
             finished_at: evening.finished_at.clone(),

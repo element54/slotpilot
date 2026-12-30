@@ -967,21 +967,6 @@ impl Database {
         Ok(())
     }
 
-    /// Deletes an evening; the results of its runs stay, and so does the
-    /// round it was, with the results it counts: it has an evening not
-    /// begun again. [`Self::delete_day`] deletes both.
-    pub fn delete_evening(&self, id: EveningId) -> Result<(), EveningError> {
-        self.atomically(|_| {
-            let evening = self.evening(id)?.ok_or(EveningError::UnknownEvening)?;
-            self.conn()
-                .execute("DELETE FROM evenings WHERE id = ?1", [id.0])?;
-            if let Some(round) = evening.day.round {
-                self.add_evening_of_round(RoundId(round.round))?;
-            }
-            Ok(())
-        })
-    }
-
     /// The evening whose sections count run `run` now, if any: not one it
     /// is under way for, not one a repeat replaced, not of an evening
     /// deleted.
@@ -989,7 +974,7 @@ impl Database {
         Ok(self.evenings()?.into_iter().find_map(|evening| {
             evening.section_of_run(run).map(|section| RunEvening {
                 id: evening.id,
-                name: evening.name,
+                name: evening.title(),
                 section,
             })
         }))
@@ -1390,7 +1375,7 @@ mod tests {
             db.evening(EveningId(first.id)).unwrap(),
             Some(first.clone())
         );
-        db.delete_evening(EveningId(first.id)).unwrap();
+        db.delete_day(EveningId(first.id)).unwrap();
         assert_eq!(db.evening(EveningId(first.id)).unwrap(), None);
     }
 
@@ -1560,7 +1545,7 @@ mod tests {
         evening.finish("2026-12-17T01:00:00Z".to_owned()).unwrap();
         db.save_evening(&evening).unwrap();
         assert_eq!(of("p").map(|found| found.id), Some(evening.id));
-        db.delete_evening(EveningId(evening.id)).unwrap();
+        db.delete_day(EveningId(evening.id)).unwrap();
         assert_eq!(of("p"), None);
     }
 

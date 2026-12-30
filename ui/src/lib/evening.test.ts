@@ -54,6 +54,7 @@ const detail: EveningDetail = {
   evening: {
     id: 4,
     name: 'Club night',
+    title: 'Club night',
     started_at: '2026-12-11T17:30:00Z',
     finished_at: null,
     status: 'under_way',

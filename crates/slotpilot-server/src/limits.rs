@@ -41,6 +41,10 @@ fn limits() -> Vec<(&'static str, Value)> {
         ),
         ("run_name_chars", json!(run_names::MAX_RUN_NAME_CHARS)),
         ("evening_sections", json!(evening::MAX_EVENING_SECTIONS)),
+        (
+            "evenings_at_once",
+            json!(slotpilot_store::MAX_EVENINGS_AT_ONCE),
+        ),
         ("evening_name_chars", json!(evening::MAX_EVENING_NAME_CHARS)),
         ("preset_name_chars", json!(presets::MAX_PRESET_NAME_CHARS)),
         // Race series.

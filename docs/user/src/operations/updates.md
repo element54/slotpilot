@@ -114,7 +114,8 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 - **The series in setup** is gone: a result no longer goes to a series because it was chosen in setup. The final race of a race evening goes to the evening's own round; assign a single race on its result page (see [Assigning results](../race-control/series.md#assigning-results)). A race evening open during the update stays with the series that was chosen.
 - **A race evening closes by itself** after its last section.
-- **Programs of your own** that call `PUT /api/series/choice` get an error: that call is gone.
+- **Every round of a series is a race evening** from now on. Deleting a race evening of a series therefore takes its round out of the table too; its results stay saved.
+- **Programs of your own**: `PUT /api/series/choice` is gone, and `GET /api/evenings` also lists the evenings only planned, whose `started_at` is `null`.
 
 ## The backup before an update
 

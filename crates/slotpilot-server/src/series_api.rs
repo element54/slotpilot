@@ -1,7 +1,8 @@
 //! The HTTP API for race series under `/api/series`: everyone may read the
 //! series, their tables (worked out from the results assigned whenever
 //! asked) and their exports; race control and administrators create,
-//! change, close and delete series, plan rounds, assign results to them,
+//! change, close and delete series, keep who drives in them and what,
+//! plan rounds, assign results to them,
 //! keep points schemes as templates and import results of another
 //! installation into a series. What changes the series of the race evening
 //! under way shows in the snapshot. `Api` in `ui/src/lib/api/client.ts`
@@ -24,8 +25,8 @@ use slotpilot_store::{
     BUILTIN_SCHEMES, BirthDate, Database, Driver, DriverInput, DriverName, ForeignDriver,
     ImportMap, PointsScheme, RaceResult, ResultDriver, ResultId, ResultKind, ResultProfile, Role,
     RoundId, RoundInput, RoundSlot, SchemeId, SchemeTemplate, Series, SeriesError, SeriesFile,
-    SeriesId, SeriesInput, SeriesTable, fits, foreign_drivers, localize, places_fit, same_name,
-    series_csv, show_needed_years, utc_timestamp,
+    SeriesId, SeriesInput, SeriesTable, TemplateSection, fits, foreign_drivers, localize,
+    places_fit, same_name, series_csv, show_needed_years, utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -37,8 +38,9 @@ use crate::api::{
 use crate::app::App;
 use crate::auth::Auth;
 use crate::bytes::{hex, random_bytes};
+use crate::evening_api::{check_entrants, plan_error};
 use crate::openapi::{NeedsLogin, ResultFormat};
-use crate::protocol::{PodiumSeriesDto, PodiumSeriesRowDto};
+use crate::protocol::{EntrantInput, PodiumSeriesDto, PodiumSeriesRowDto};
 
 /// The largest result file taken for an import.
 pub const MAX_IMPORT_BYTES: usize = 16 * 1024 * 1024;
@@ -64,6 +66,8 @@ pub(crate) fn routes() -> OpenApiRouter<SeriesState> {
         .routes(routes!(update_scheme, delete_scheme))
         .routes(routes!(detail, update, delete))
         .routes(routes!(close))
+        .routes(routes!(set_entrants))
+        .routes(routes!(set_plan))
         .routes(routes!(add_round))
         .routes(routes!(update_round, delete_round))
         .routes(routes!(assign))
@@ -300,7 +304,10 @@ async fn detail(
                                               places or points (`invalid_scheme`), or too many \
                                               dropped results (`invalid_series`)"),
         (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
-        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`), or somebody in \
+                                           its field, or in that of a planned evening of it, \
+                                           could not count in one of that kind \
+                                           (`wrong_entrants`)"),
         NeedsLogin,
     )
 )]
@@ -395,6 +402,106 @@ async fn close(
             .set_series_closed(SeriesId(id), body.closed)
             .map_err(series_error)?;
         Ok(Json(series))
+    })
+    .await
+}
+
+/// Who drives in a series.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesEntrants)]
+struct EntrantsBody {
+    entrants: Vec<EntrantInput>,
+}
+
+/// Set the regular drivers of a series
+///
+/// With their cars, or the saved teams of a series of teams. Its evenings
+/// not begun have them too, unless they have their own.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/{id}/entrants",
+    tag = "series",
+    operation_id = "setSeriesEntrants",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = EntrantsBody,
+    responses(
+        (status = OK, description = "The series as changed", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or a \
+                                              driver or a team twice (`driver_twice`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`), driver \
+                                            (`unknown_driver`), car (`unknown_car`) or team \
+                                            (`unknown_team`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`); or a team in \
+                                           a series of drivers, or one not saved or a single \
+                                           driver in a series of teams (`wrong_entrants`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_entrants(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<EntrantsBody>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        check_entrants(app, &body.entrants)?;
+        let db = app.roster().db();
+        db.set_series_entrants(SeriesId(id), &body.entrants)
+            .map_err(plan_error)?;
+        Ok(Json(find(&db, id)?))
+    })
+    .await
+}
+
+/// What every evening of a series drives.
+#[derive(Debug, Deserialize, ToSchema)]
+#[schema(as = SeriesPlan)]
+struct PlanBody {
+    /// At most 40 sections; empty: no plan.
+    plan: Vec<TemplateSection>,
+}
+
+/// Set the plan of a series
+///
+/// The sections of a template, for example, as a copy: a template changed
+/// later changes no series. Its evenings not begun have it too, unless they
+/// have their own.
+///
+/// Role: race control.
+#[utoipa::path(
+    put,
+    path = "/api/series/{id}/plan",
+    tag = "series",
+    operation_id = "setSeriesPlan",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    request_body = PlanBody,
+    responses(
+        (status = OK, description = "The series as changed", body = Series),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or more \
+                                              than 40 sections or one without a race profile \
+                                              (`invalid_evening`)"),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        (status = CONFLICT, description = "The series is closed (`series_closed`)"),
+        NeedsLogin,
+    )
+)]
+async fn set_plan(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+    body: Result<Json<PlanBody>, JsonRejection>,
+) -> ApiResult<Json<Series>> {
+    let Json(body) = body?;
+    with_app(&state, &headers, true, move |app| {
+        let db = app.roster().db();
+        db.set_series_plan(SeriesId(id), &body.plan)
+            .map_err(plan_error)?;
+        Ok(Json(find(&db, id)?))
     })
     .await
 }
@@ -1603,6 +1710,87 @@ mod tests {
             .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body, test_support::problem_named("unknown_series"));
+    }
+
+    #[tokio::test]
+    async fn a_series_keeps_its_drivers_and_its_plan() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = series["id"].as_i64().unwrap();
+        assert_eq!(
+            (&series["entrants"], &series["plan"]),
+            (&json!([]), &json!([]))
+        );
+        let anna = {
+            let db = f.app.roster().db();
+            db.create_driver(&DriverInput::named("Anna", "ANN"))
+                .unwrap()
+                .id
+                .0
+        };
+        let put = async |what: &str, body: Value| {
+            let path = format!("/api/series/{id}/{what}");
+            f.call(Method::PUT, &path, Some(body)).await
+        };
+        let anna = json!({"driver": anna, "car": null});
+        let body = json!({"entrants": [anna]});
+        assert_matches(schema("SeriesEntrants"), &body);
+        let (status, series) = put("entrants", body).await;
+        assert_eq!(status, StatusCode::OK, "{series}");
+        assert_matches(schema("Series"), &series);
+        assert_eq!(series["entrants"][0]["driver"], anna["driver"]);
+        let body = json!({"plan": [{"kind": "race", "race_profile": "laps-10"}]});
+        assert_matches(schema("SeriesPlan"), &body);
+        let (status, series) = put("plan", body).await;
+        assert_eq!(status, StatusCode::OK, "{series}");
+        assert_eq!(series["plan"][0]["race_profile"], "laps-10");
+        for (what, body, status, code) in [
+            (
+                "entrants",
+                json!({"entrants": [anna, anna]}),
+                400,
+                "driver_twice",
+            ),
+            (
+                "entrants",
+                json!({"entrants": [{"driver": 999, "car": null}]}),
+                404,
+                "unknown_driver",
+            ),
+            (
+                "entrants",
+                json!({"entrants": [{"driver": anna["driver"], "car": null, "team": 999}]}),
+                404,
+                "unknown_team",
+            ),
+            (
+                "plan",
+                json!({"plan": [{"kind": "race", "race_profile": " "}]}),
+                400,
+                "invalid_evening",
+            ),
+        ] {
+            let (refused, error) = put(what, body).await;
+            assert_eq!(test_support::code_of(&error), code);
+            assert_eq!(refused.as_u16(), status, "{code}");
+        }
+        // A single driver cannot count in a series of teams.
+        let mut teams = cup();
+        teams["kind"] = json!("teams");
+        let path = format!("/api/series/{id}");
+        let (status, error) = f.call(Method::PUT, &path, Some(teams)).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(test_support::code_of(&error), "wrong_entrants");
+        let closed = json!({"closed": true});
+        put("closed", closed).await;
+        for (what, body) in [
+            ("entrants", json!({"entrants": []})),
+            ("plan", json!({"plan": []})),
+        ] {
+            let (status, error) = put(what, body).await;
+            assert_eq!(status, StatusCode::CONFLICT);
+            assert_eq!(test_support::code_of(&error), "series_closed");
+        }
     }
 
     #[tokio::test]

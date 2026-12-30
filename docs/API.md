@@ -289,6 +289,14 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 **A result's race evening.** `GET /api/results/{id}` gives `evening`, the race evening whose section counts the result's run, as `{"id": 3, "name": "Club night", "section": 2}` (the section counted from 0), or `null`. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. `GET /api/evenings/{id}` gives that evening.
 
+**Planning race evenings.** `GET /api/evenings` (experimental) lists every race evening, now also those planned (`started_at` is `null`), each with its `status` (`planned`, `cancelled`, `under_way`, `done`), its `title` and its `day` (date, track, who drives, plan and, for one of a series, the `round`). For race control:
+
+- `POST /api/evenings/plan` plans 1 to 100 at once, all or none: of their own, or with `series` as rounds of that series.
+- `PUT /api/evenings/{id}` changes one whole. Without `entrants` or `plan` it follows those of its series (`PUT /api/series/{id}/entrants` and `/plan`) until it begins; `own_entrants` and `own_plan` say whether it has its own.
+- `PUT /api/evenings/{id}/cancelled` cancels it, `PUT /api/evenings/{id}/series` puts it into a series or, with `null`, takes it out.
+- `DELETE /api/evenings/{id}` deletes it with its round in its series; up to 0.3.0 the round stayed. The results stay either way.
+- Every round of a series is one race evening, also one added with `POST /api/series/{id}/rounds`.
+
 **Beginning a race evening.** `POST /api/evenings/{id}/begin` (experimental, race control) sets up a planned evening: `track`, `entrants` (who is there, with their cars) and `plan` are each as planned when missing. It is all or nothing; refused, nothing in setup changed. `POST /api/evenings/{id}/reopen` opens one that closed again, with `section` to repeat that one.
 
 - The snapshot's `evening` has its `status` (`under_way`, or `done` once its last section was driven, until another run or evening begins), its `date`, the `series` with the round it is, and `problems`, a list of why its race does not count or its section could not be set up.

@@ -18,6 +18,7 @@
   "devices": 16,
   "evening_name_chars": 80,
   "evening_sections": 40,
+  "evenings_at_once": 100,
   "extension_files": 200,
   "extension_font_bytes": 5242880,
   "extension_id_chars": 40,

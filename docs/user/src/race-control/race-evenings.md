@@ -103,7 +103,7 @@ The other way round, a result that counts for a section names the evening at its
 - The JSON follows the schema `schemas/slotpilot.evening.v1.schema.json` in SlotPilot's source.
 - Certificates show the place and can name the pole and the fastest lap, places 1–3 ticked at first (see [Records, statistics and certificates](records-statistics-certificates.md)).
 
-**Delete evening** deletes the evening; the results of its runs stay.
+**Delete evening** deletes the evening; the results of its runs stay. If it is a round of a series, the round goes too, and its results no longer count for the series.
 
 ![The overview of a finished race evening: a row per driver with the place, the best lap and a column per section, the pole marked under the winner's name, and the plan below.](../images/race-control/race-evenings-overview.png)
 

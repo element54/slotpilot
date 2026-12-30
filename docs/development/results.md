@@ -651,7 +651,7 @@ At most one evening is open (`AlreadyOpen`).
 
 ### Planned evenings
 
-`evening_plan.rs` plans evenings, alone or as rounds of a series. Planning is not in the API yet, and the API lists and shows only evenings begun; what it shows has all of it (`Evening::day`, `Series::entrants` and `plan`, `SeriesRound::evening` and `cancelled`).
+`evening_plan.rs` plans evenings, alone or as rounds of a series, up to `MAX_EVENINGS_AT_ONCE` (100) in one step.
 
 - **Status** (`Evening::status`): planned (no `started_at`), cancelled, under way, done. An evening that never began is done while its round has a race, one assigned by hand or imported. `reopen_evening` opens a finished one again.
 - **One evening per round, one round per evening** (`evenings.round_id`, unique):
@@ -663,15 +663,17 @@ At most one evening is open (`AlreadyOpen`).
   - JSON has no foreign keys: who was deleted is left out on reading (`entrants_left`). A track or race profile deleted stays named by its id.
 - **Operations**, each all or nothing and refused in a closed series:
   - `plan_evenings`: several at once;
-  - `update_day`: name, date and track at any time, the entrants until it is finished, the plan until it begins;
+  - `set_series_entrants`, `set_series_plan`: what its evenings not begun follow;
+  - `update_day`: name, date and track at any time, the entrants and the plan until it begins (under way, who drives is who is in setup);
   - `set_evening_cancelled`: the round stays, without a race; a result assigned to it by choice brings it back;
   - `take_out_of_series`: the evening stays with all it had as its own, the round goes.
+- **Who fits a series** (`entrants_fit`): no team in a series of drivers, only saved teams in one of teams (`WrongEntrants`). It holds for the series' entrants and for those of its evenings, when they are set and when the kind of the series changes. A saved team deleted later may leave its driver there; the evening is then refused when it begins.
+- **Its name** may be empty in a series; `Evening::title` is then the series' name with the round's number (`title` in the API, `evening.name` in the snapshot).
 - **Deleting** never deletes a result:
 
   | Deleted by | The evening | The round |
   |---|---|---|
   | `delete_day` | goes | goes, its results count no more |
-  | `delete_evening` | goes | stays with its results and a new evening that never began |
   | `delete_round`, `delete_series` | stands alone if it began, else goes | goes |
 
 - **Migration** (`PLANNED_EVENINGS`, schema version 21): the table is made anew, since SQLite cannot make `started_at` optional; nothing refers to it, so foreign keys stay on. A round gets the evening whose `state.series.round` names it (of several the one whose race counts, else the last), any other round one that never began. The rounds themselves are not touched, so the tables stay the same.
@@ -758,14 +760,18 @@ Setup had a series and round chosen, which every result saved went to (`series` 
 
 `evening_api.rs` (tag `evenings`, experimental):
 
-- **For everyone** (in `PUBLIC_READS`): `GET /api/evenings`, `/api/evenings/templates`, `/api/evenings/{id}` (`EveningDetail`: evening and overview), `export.json`, `export.csv`.
+- **For everyone** (in `PUBLIC_READS`): `GET /api/evenings` (every one, also planned, `RaceDay`: the evening with its `status` and `title`), `/api/evenings/templates`, `/api/evenings/{id}` (`EveningDetail`: evening and overview), `export.json`, `export.csv` (begun ones, else `not_allowed`).
 - **For race control**:
   - templates (`POST`, `PUT`/`DELETE /api/evenings/templates/{id}`);
+  - planning, each through `App::change_days`, which reads the evening under way again and publishes:
+    - `POST /api/evenings/plan` (`{series?, evenings: [EveningInput]}`, all or none);
+    - `PUT …/{id}` (`EveningInput`, whole), `…/{id}/cancelled` (`{cancelled}`), `…/{id}/series` (`{series: id | null}`);
+    - `DELETE …/{id}`, with its round (the results stay);
+    - in the series' API `PUT /api/series/{id}/entrants` and `…/plan`;
   - `POST /api/evenings` (`{template, name}`, only in setup; `not_in_setup`, `unknown_profile`, `evening_open`);
   - `POST …/{id}/begin` (`{track?, entrants?, plan?}`: who is there, else as planned; `unknown_track`, `unknown_race_profile`, `unknown_driver`, `unknown_car`, `unknown_team`, `driver_twice`, `wrong_entrants`, `series_closed`, `evening_not_planned`, `evening_open`, `not_in_setup`);
   - `POST …/{id}/reopen` (`{section?}`, the one to repeat);
-  - `POST …/{id}/skip` and `…/repeat` (`{section}`), `…/finish`;
-  - `DELETE …/{id}` (the results stay).
+  - `POST …/{id}/skip` and `…/repeat` (`{section}`), `…/finish`.
 
 `GET /api/results/{id}` says which evening counts the result (`evening`, `RunEvening`, schema `ResultEvening`: id, name, section; `null` for none): `Database::evening_of_run` looks for the evening whose `runs()` hold the result's run (`Evening::section_of_run`), so every result of that run gets it, the heats of a race in heats as well as its overall result. A run under way, a run a repeat replaced and a run of a deleted evening belong to none. The evening is looked up when the result is read, never kept with it, so the evening's state stays the one source.
 

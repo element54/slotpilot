@@ -1191,6 +1191,7 @@ fn who_and_what_is_planned_for_a_series_or_an_evening_stays() {
         if of_series {
             let input = SeriesInput {
                 name: "Ours".to_owned(),
+                kind: crate::series::SeriesKind::Teams,
                 ..SeriesInput::default()
             };
             let series = SeriesId(club.db.create_series(&input).expect("a series").id);

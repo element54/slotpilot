@@ -3326,7 +3326,8 @@ const de = {
   'evening.finished': 'Abgeschlossen',
   'evening.started': 'Begonnen',
   'evening.delete': 'Abend löschen',
-  'evening.delete_consequence': 'Die Ergebnisse seiner Läufe bleiben.',
+  'evening.delete_consequence':
+    'Die Ergebnisse seiner Läufe bleiben, zählen aber nicht mehr für seine Serie.',
   'evening.overview': 'Übersicht',
   'evening.plan': 'Ablauf',
   'evening.column.place': 'Platz',
@@ -3660,17 +3661,18 @@ const de = {
   'api_error.unknown_evening_template': 'Diese Abend-Vorlage gibt es nicht.',
   'api_error.unknown_section': 'Diesen Abschnitt gibt es nicht.',
   'api_error.evening_not_planned': 'Dieser Renntag hat schon begonnen, ist gefahren oder abgesagt.',
-  'api_error.unknown_track': 'Die Strecke dieses Renntags gibt es nicht mehr. Wähle eine andere.',
+  'api_error.unknown_track':
+    'Das Bahnprofil dieses Renntags gibt es nicht mehr. Wähle ein anderes.',
   'api_error.unknown_race_profile':
     'Ein Rennprofil im Ablauf dieses Renntags gibt es nicht mehr. Ändere den Ablauf.',
   'api_error.evening_open': 'Ein anderer Rennabend ist noch offen. Schließe ihn zuerst ab.',
   'api_error.evening_finished': 'Der Rennabend ist abgeschlossen.',
   'api_error.evening_run_under_way': 'Ein Lauf des Rennabends ist im Gange.',
   'api_error.invalid_evening':
-    'Ein Rennabend hat 1 bis {evening_sections} Abschnitte, jeder mit einem Rennprofil.',
+    'Ein Rennabend hat 1 bis {evening_sections} Abschnitte, jeder mit einem Rennprofil, und ein Datum hat die Form JJJJ-MM-TT. Auf einmal lassen sich bis zu {evenings_at_once} planen.',
   'api_error.not_countable': 'Training, einzelne Läufe und Mini-Rennen zählen für keine Serie.',
   'api_error.wrong_entrants':
-    'Das Ergebnis passt nicht zur Serie: Eine Fahrerserie nimmt nur Rennen ohne Teams, eine Teamserie nur Rennen fester Teams.',
+    'Das passt nicht zur Serie: In einer Fahrerserie zählen nur einzelne Fahrer, in einer Teamserie nur feste Teams.',
   'api_error.invalid_scheme':
     'Ein Punkteschema vergibt Punkte für höchstens {series_scheme_places} Plätze, je höchstens {series_points} Punkte, auch für Boni.',
   'api_error.invalid_series':

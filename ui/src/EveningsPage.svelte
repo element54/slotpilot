@@ -96,7 +96,10 @@
   );
 
   async function reload() {
-    [evenings, templates] = await Promise.all([api.evenings(), api.eveningTemplates()]);
+    const [days, plans] = await Promise.all([api.evenings(), api.eveningTemplates()]);
+    // Those only planned are not shown here.
+    evenings = days.filter((evening) => evening.started_at !== null);
+    templates = plans;
     // An evening not in the list is unknown: its view closes (EditorFill).
     if (shownId !== null && evenings.some((evening) => evening.id === shownId)) {
       detail = await api.evening(shownId);
@@ -141,7 +144,7 @@
     evening.sections.filter((section) => section.status === 'done').length;
 
   const eveningColumns = $derived<Column<Evening>[]>([
-    { id: 'name', label: t('evening.name'), sort: (row) => row.name },
+    { id: 'name', label: t('evening.name'), sort: (row) => row.title },
     {
       id: 'started',
       label: t('evening.started'),
@@ -167,8 +170,8 @@
     { id: 'actions', label: '' },
   ]);
 
-  async function removeEvening(evening: Pick<Evening, 'id' | 'name'>) {
-    if (!(await confirmDelete(t, evening.name, t('evening.delete_consequence')))) return;
+  async function removeEvening(evening: Pick<Evening, 'id' | 'title'>) {
+    if (!(await confirmDelete(t, evening.title, t('evening.delete_consequence')))) return;
     if (await lists.change(() => api.deleteEvening(evening.id))) onclose();
   }
 
@@ -301,7 +304,7 @@
               onopen({ kind: 'view', id: String(evening.id) });
             }}
           >
-            {evening.name}
+            {evening.title}
           </a>
           {#if evening.finished_at === null}
             <span class="state-badge">{t('evening.open_badge')}</span>
@@ -438,7 +441,7 @@
     {t}
     {language}
     {role}
-    title={detail.evening.name}
+    title={detail.evening.title}
     {certificates}
     podium={() => eveningPodiumIndices(detail!)}
     key={detail.evening.id}
@@ -490,7 +493,7 @@
         )}
       />
       <h2>
-        {shown.name}
+        {shown.title}
         <span class="state-badge">
           {shown.finished_at === null ? t('evening.open_badge') : t('evening.finished')}
         </span>

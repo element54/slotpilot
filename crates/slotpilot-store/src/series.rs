@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 use crate::entrants::EntrantInput;
-use crate::evening::{TemplateSection, json_column};
+use crate::evening::{EveningId, TemplateSection, json_column};
 use crate::results::{RaceResult, ResultId, ResultKind, results_touched};
 use crate::series_table::{Table, series_table};
 
@@ -658,10 +658,24 @@ impl Database {
     }
 
     /// Changes name, kind, scheme, dropped results and tie-break of an open
-    /// series; the table follows at once.
+    /// series; the table follows at once. Another kind only while nobody
+    /// is in its field or in that of an evening still planned who could not
+    /// count in it.
     pub fn update_series(&self, id: SeriesId, input: &SeriesInput) -> Result<Series, SeriesError> {
-        self.series_to_change(id, true)?;
+        let series = self.series_to_change(id, true)?;
         let input = input.checked()?;
+        if input.kind != series.kind {
+            let fits = |entrants: &[EntrantInput]| entrants_fit(input.kind, entrants);
+            let planned = series.rounds.iter().filter_map(|round| round.evening);
+            let mut fit = fits(&series.entrants);
+            for id in planned {
+                let evening = self.evening(EveningId(id))?;
+                fit &= evening.is_none_or(|it| it.has_begun() || fits(&it.day.entrants));
+            }
+            if !fit {
+                return Err(SeriesError::WrongEntrants);
+            }
+        }
         let scheme = serde_json::to_string(&input.scheme).expect("a scheme serializes");
         self.conn().execute(
             "UPDATE series SET name = ?2, kind = ?3, scheme = ?4, drop_results = ?5,

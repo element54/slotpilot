@@ -215,7 +215,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### invalid_evening
 
-**400 Bad Request.** An evening has 1 to 40 sections, each with a race profile.
+**400 Bad Request.** An evening has 1 to 40 sections, each with a race profile, and its date is `YYYY-MM-DD`; 1 to 100 evenings are planned at once.
 
 ### invalid_expiry
 
@@ -750,7 +750,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### wrong_entrants
 
-**409 Conflict.** A race with teams in a driver series, or one not of saved teams in a team series.
+**409 Conflict.** A race or a driver of the field with a team in a driver series, or without a saved team in a team series.
 
 ## WebSocket
 

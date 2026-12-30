@@ -427,7 +427,7 @@ impl App {
         });
         snapshot.evening = Some(EveningDto {
             id: evening.id,
-            name: evening.name.clone(),
+            name: evening.title(),
             status: evening.status(),
             date: evening.day.date.clone(),
             series: round.map(|round| EveningSeriesDto {
@@ -638,8 +638,8 @@ impl App {
                 _ => {
                     return Err(match self.roster().db().evening(EveningId(id))? {
                         Some(evening) if evening.has_begun() => EveningError::Finished,
-                        // Of one planned the API does not tell yet.
-                        _ => EveningError::UnknownEvening,
+                        Some(_) => EveningError::NotAllowed,
+                        None => EveningError::UnknownEvening,
                     });
                 }
             };
@@ -668,27 +668,20 @@ impl App {
         evening.ok_or(EveningError::UnknownEvening)
     }
 
-    /// Deletes evening `id`; the results of its runs stay.
-    pub fn delete_evening(&self, id: i64) -> Result<(), EveningError> {
-        {
-            let mut runtime = self.evening.lock_or_recover();
-            let shown = runtime.shown().filter(|shown| shown.id == id);
-            if shown.is_some_and(|shown| shown.running.is_some()) {
-                return Err(EveningError::RunUnderWay);
-            }
-            let shown = shown.is_some();
+    /// Plans, changes or deletes evenings with `work`, all or nothing, and
+    /// shows every browser what became of the one under way.
+    pub fn change_days<T>(
+        &self,
+        work: impl FnOnce(&Database) -> Result<T, PlanError>,
+    ) -> Result<T, PlanError> {
+        let done = {
+            // Nothing of the evening is saved in between.
+            let _runtime = self.evening.lock_or_recover();
             let db = self.roster().db();
-            // Of one planned the API does not tell yet.
-            if !db.evening(EveningId(id))?.is_some_and(|it| it.has_begun()) {
-                return Err(EveningError::UnknownEvening);
-            }
-            db.delete_evening(EveningId(id))?;
-            if shown {
-                *runtime = EveningRuntime::default();
-            }
-        }
-        self.publish();
-        Ok(())
+            db.atomically(work)?
+        };
+        self.evening_changed();
+        Ok(done)
     }
 }
 

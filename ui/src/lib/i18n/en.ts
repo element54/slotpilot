@@ -3281,7 +3281,7 @@ const en: Record<keyof typeof de, Message> = {
   'evening.finished': 'Finished',
   'evening.started': 'Begun',
   'evening.delete': 'Delete evening',
-  'evening.delete_consequence': 'The results of its runs stay.',
+  'evening.delete_consequence': 'The results of its runs stay but no longer count for its series.',
   'evening.overview': 'Overview',
   'evening.plan': 'Plan',
   'evening.column.place': 'Place',
@@ -3619,10 +3619,10 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.evening_finished': 'The race evening is finished.',
   'api_error.evening_run_under_way': 'A run of the race evening is under way.',
   'api_error.invalid_evening':
-    'A race evening has 1 to {evening_sections} sections, each with a race profile.',
+    'A race evening has 1 to {evening_sections} sections, each with a race profile, and a date is YYYY-MM-DD. Up to {evenings_at_once} are planned at once.',
   'api_error.not_countable': 'Practice, single heats and mini races count for no series.',
   'api_error.wrong_entrants':
-    'The result does not fit the series: a driver series takes only races without teams, a team series only races of saved teams.',
+    'This does not fit the series: only single drivers count in a driver series, only saved teams in a team series.',
   'api_error.invalid_scheme':
     'A points scheme gives points for at most {series_scheme_places} places, at most {series_points} points each, bonuses too.',
   'api_error.invalid_series':

@@ -156,7 +156,7 @@ pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,
     OverviewCompetitor, OverviewRow, OverviewSection, evening_csv, evening_overview,
 };
-pub use evening_plan::{EveningInput, EveningStart, PlanError};
+pub use evening_plan::{EveningInput, EveningStart, MAX_EVENINGS_AT_ONCE, PlanError};
 pub use extension_state::{ApprovedPlugins, ExtensionState, ExtensionStates, PackageState};
 pub use extensions::{
     ApprovalOnReplace, BUILTIN_PREFIX, CheckedPackage, EXTENSION_API, EXTENSION_FORMAT,

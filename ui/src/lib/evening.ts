@@ -213,7 +213,7 @@ export function eveningTexts(
 ): CertificateTexts {
   const day = detail.evening.day.date ?? detail.evening.started_at;
   return {
-    event: detail.evening.name,
+    event: detail.evening.title,
     location: '',
     date: day === null ? '' : formatDate(day, language, 'long'),
     signature: t('certificate.signature'),

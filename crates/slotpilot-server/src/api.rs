@@ -450,8 +450,8 @@ error_codes! {
     SeriesClosed = (CONFLICT, "Series closed"),
     /// Practice, a heat or a mini race counts for no series.
     NotCountable = (CONFLICT, "Not countable"),
-    /// A race with teams in a driver series, or one not of saved teams in
-    /// a team series.
+    /// A race or a driver of the field with a team in a driver series, or
+    /// without a saved team in a team series.
     WrongEntrants = (CONFLICT, "Wrong entrants"),
     /// A points scheme gives points for at most 100 places, at most 10000
     /// points each, bonuses too.
@@ -471,7 +471,8 @@ error_codes! {
     EveningFinished = (CONFLICT, "Race evening finished"),
     /// A run of the race evening is under way.
     EveningRunUnderWay = (CONFLICT, "Evening run under way"),
-    /// An evening has 1 to 40 sections, each with a race profile.
+    /// An evening has 1 to 40 sections, each with a race profile, and its
+    /// date is `YYYY-MM-DD`; 1 to 100 evenings are planned at once.
     InvalidEvening = (BAD_REQUEST, "Invalid race evening"),
     /// The race evening is not planned any more: it began, its race was
     /// driven or it was cancelled.
