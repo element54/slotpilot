@@ -46,13 +46,23 @@ function whoDrives({ qualifying: { plan, run }, track }: Run, t: Translate): str
 /** The heat, group or driver's run under way, or the next one between
  * them, as in "End heat 2"; only where there are several (`partsOf`). */
 export function partName(snapshot: Run, t: Translate): string {
+  return partOf(snapshot, t, partKeys);
+}
+
+/** The same in a question, a whole sentence: the only final has its article
+ * there. */
+export function partInQuestion(snapshot: Run, t: Translate): string {
+  return partOf(snapshot, t, { ...partKeys, 'meeting.final': 'part.the_final' });
+}
+
+function partOf(snapshot: Run, t: Translate, keys: typeof partKeys): string {
   const parts = partsOf(snapshot);
   if (parts === 'drivers' || parts === 'lanes') {
     return t('part.driver', { name: whoDrives(snapshot, t) });
   }
   const plan = heatsOf(snapshot);
   const { key, params } = heatTitle(plan?.heats ?? [], plan?.current_heat ?? 0);
-  return t(partKeys[key] ?? key, params);
+  return t(keys[key] ?? key, params);
 }
 
 /** The race, qualifying or practice, said to be the whole where it has

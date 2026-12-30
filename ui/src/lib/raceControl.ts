@@ -2,7 +2,7 @@
 // on the race page and over the race views.
 
 import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
-import { commandText, partName, wholeName } from './commandText';
+import { commandText, partInQuestion, wholeName } from './commandText';
 import { askMetreLaps, confirmDialog } from './confirm';
 import { missingDevicesNotices, updatingNotice } from './deviceStatus';
 import { leftOutNotice } from './field';
@@ -99,7 +99,9 @@ export function commandQuestion(
   const question = confirmations[command];
   if (question === undefined) return null;
   const about: Params =
-    command === 'discard_heat' ? { part: partName(snapshot, t) } : { kind: wholeName(snapshot, t) };
+    command === 'discard_heat'
+      ? { part: partInQuestion(snapshot, t) }
+      : { kind: wholeName(snapshot, t) };
   return { text: t(question, about), confirm: commandText(command, snapshot, t) };
 }
 

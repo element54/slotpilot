@@ -232,6 +232,23 @@ describe('the question before a command', () => {
     });
   });
 
+  it('asks about the only final with its article, and about one of several by its number', () => {
+    const asked = (rounds: string[], translator = t) => {
+      const heats = rounds.map((round) => ({ round, seats: [], driven: false }));
+      const meeting = { heats, current_heat: rounds.length - 1 } as unknown as Snapshot['meeting'];
+      return commandQuestion('discard_heat', snapshot({ state: 'running', meeting }), translator);
+    };
+    expect(asked(['heats', 'final'])).toEqual({
+      text: 'Discard the final? It will be driven again.',
+      confirm: 'Discard final',
+    });
+    expect(asked(['heats', 'final', 'final'])?.text).toBe(
+      'Discard final 2? It will be driven again.',
+    );
+    const de: typeof t = (key, params) => translate('de', key, params);
+    expect(asked(['heats', 'final'], de)?.text).toBe('Finale verwerfen? Danach wird neu gefahren.');
+  });
+
   it('names the metre laps lost when the race ends without them', () => {
     expect(commandQuestion('end', snapshot({ state: 'metre_laps' }), t)).toEqual({
       text: 'End the race without the metre laps?',

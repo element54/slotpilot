@@ -2964,6 +2964,7 @@ const de = {
   'confirm.discard_part': '{part} verwerfen? Danach wird neu gefahren.',
   'part.heat': 'Lauf {number}',
   'part.final': 'Finale',
+  'part.the_final': 'Finale',
   'part.final_number': 'Finale {number}',
   'part.group': 'Gruppe {number}',
   'part.driver': 'Lauf von {name}',

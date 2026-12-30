@@ -2922,6 +2922,7 @@ const en: Record<keyof typeof de, Message> = {
   'confirm.discard_part': 'Discard {part}? It will be driven again.',
   'part.heat': 'heat {number}',
   'part.final': 'final',
+  'part.the_final': 'the final',
   'part.final_number': 'final {number}',
   'part.group': 'group {number}',
   'part.driver': "{name}'s run",
