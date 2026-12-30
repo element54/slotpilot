@@ -1,13 +1,14 @@
 // Race control's commands as the buttons and shortcuts give them, the same
 // on the race page and over the race views.
 
-import { chaosSwitchNotice, commandBlockedBy, commandLabel, commandsFor } from './commands';
+import { chaosSwitchNotice, commandBlockedBy, commandsFor } from './commands';
+import { commandText, partName, wholeName } from './commandText';
 import { askMetreLaps, confirmDialog } from './confirm';
 import { missingDevicesNotices, updatingNotice } from './deviceStatus';
 import { leftOutNotice } from './field';
-import type { MessageKey, Translate } from './i18n';
+import type { MessageKey, Params, Translate } from './i18n';
 import { laneLabel, laneName } from './lanes';
-import { turnsOf, type Turns } from './meeting';
+import { partsOf } from './meeting';
 import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './protocol';
 import { holdingStart } from './ready';
 import { isCountingDown } from './startLights';
@@ -19,12 +20,11 @@ export function inHeats(snapshot: Pick<Snapshot, 'kind' | 'meeting'>): boolean {
 
 /** The commands race control can give now, in button order. */
 export function offeredCommands(
-  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying' | 'start_lights'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying' | 'start_lights' | 'track'>,
 ): RaceCommand[] {
   return commandsFor(
-    snapshot.kind,
     snapshot.state,
-    turnsOf(snapshot),
+    partsOf(snapshot),
     isCountingDown(snapshot.start_lights ?? null),
   );
 }
@@ -71,18 +71,12 @@ export function isHeldBack(
 }
 
 /** What is asked before commands that lose the current standings or close
- * the race. */
+ * the race, or drop a heat, group or single run. */
 const confirmations: Partial<Record<RaceCommand, MessageKey>> = {
   end: 'confirm.end',
   discard: 'confirm.discard',
+  discard_heat: 'confirm.discard_part',
   restart: 'confirm.restart',
-};
-
-/** What is asked before a heat, group or single run is dropped. */
-const discarding: Record<NonNullable<Turns>, MessageKey> = {
-  heats: 'confirm.discard_heat',
-  groups: 'confirm.discard_group',
-  drivers: 'confirm.discard_run',
 };
 
 /** What is asked before `command`, with what is lost below it (`detail`)
@@ -92,7 +86,7 @@ const discarding: Record<NonNullable<Turns>, MessageKey> = {
  * `giveCommand` asks for those the snapshot names as missing instead. */
 export function commandQuestion(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying'>,
+  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying' | 'track'>,
   t: Translate,
 ): { text: string; confirm: string; detail?: string } | null {
   if (command === 'end' && snapshot.state === 'metre_laps' && !inHeats(snapshot)) {
@@ -102,14 +96,11 @@ export function commandQuestion(
       confirm: t('action.end_without_metre_laps'),
     };
   }
-  const turns = turnsOf(snapshot);
-  const question =
-    command === 'discard_heat' ? discarding[turns ?? 'heats'] : confirmations[command];
+  const question = confirmations[command];
   if (question === undefined) return null;
-  return {
-    text: t(question, { kind: t(`kind.noun.${snapshot.kind}`) }),
-    confirm: t(commandLabel(command, snapshot.state, turns)),
-  };
+  const about: Params =
+    command === 'discard_heat' ? { part: partName(snapshot, t) } : { kind: wholeName(snapshot, t) };
+  return { text: t(question, about), confirm: commandText(command, snapshot, t) };
 }
 
 /** The message of `command`. A start carries no name: the service names

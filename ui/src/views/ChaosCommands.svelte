@@ -46,6 +46,15 @@
     font-size: 24px;
   }
 
+  .chaos-commands :global(.view-commands .command-label > svg) {
+    display: block;
+  }
+
+  /* Each has a row of its own. */
+  .chaos-commands :global(.view-commands .apart) {
+    display: none;
+  }
+
   .chaos-commands.locked :global(.command) {
     filter: grayscale(1);
     opacity: 0.4;

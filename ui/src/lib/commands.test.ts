@@ -3,7 +3,6 @@ import {
   chaosSwitchNotice,
   commandBlockedBy,
   stateBadge,
-  commandLabel,
   commandsFor,
   needsController,
 } from './commands';
@@ -11,50 +10,32 @@ import { translate } from './i18n';
 
 describe('commandsFor', () => {
   it('has the start first wherever there is one, as what shows after it stands beside it', () => {
-    for (const kind of ['practice', 'qualifying', 'race', 'mini'] as const) {
-      for (const state of ['setup', 'between_runs'] as const) {
-        expect(commandsFor(kind, state, 'heats')[0], `${kind} ${state}`).toBe('start');
-      }
+    for (const state of ['setup', 'between_runs'] as const) {
+      expect(commandsFor(state, 'heats')[0], state).toBe('start');
     }
   });
 
   it('offers the race commands that fit the state', () => {
-    expect(commandsFor('race', 'setup')).toEqual(['start']);
-    expect(commandsFor('race', 'running')).toEqual(['pause', 'end', 'restart', 'discard']);
-    expect(commandsFor('race', 'paused')).toEqual(['resume', 'end', 'restart', 'discard']);
-    expect(commandsFor('race', 'over')).toEqual(['back_to_setup', 'restart', 'discard']);
+    expect(commandsFor('setup')).toEqual(['start']);
+    expect(commandsFor('running')).toEqual(['pause', 'end', 'restart', 'discard']);
+    expect(commandsFor('paused')).toEqual(['resume', 'end', 'restart', 'discard']);
+    expect(commandsFor('over')).toEqual(['back_to_setup', 'restart', 'discard']);
   });
 
-  it('lets practice run like a race', () => {
-    expect(commandsFor('practice', 'running')).toEqual(['pause', 'end', 'restart', 'discard']);
-  });
-
-  it('adds ending a run and starting the next one in qualifying', () => {
-    expect(commandsFor('qualifying', 'running')).toEqual([
+  it('ends the run of a driver who qualifies alone on the lane of all', () => {
+    expect(commandsFor('running', 'lanes')).toEqual([
       'pause',
       'end_run',
       'end',
       'restart',
       'discard',
     ]);
-    expect(commandsFor('qualifying', 'paused')).toEqual([
-      'resume',
-      'end_run',
-      'end',
-      'restart',
-      'discard',
-    ]);
-    expect(commandsFor('qualifying', 'between_runs')).toEqual([
-      'start',
-      'end',
-      'restart',
-      'discard',
-    ]);
+    expect(commandsFor('between_runs', 'lanes')).toEqual(['start', 'end', 'restart', 'discard']);
   });
 
   it('ends or discards a heat and starts the next in a race in heats', () => {
-    expect(commandsFor('race', 'setup', 'heats')).toEqual(['start']);
-    expect(commandsFor('race', 'running', 'heats')).toEqual([
+    expect(commandsFor('setup', 'heats')).toEqual(['start']);
+    expect(commandsFor('running', 'heats')).toEqual([
       'pause',
       'end_run',
       'discard_heat',
@@ -62,7 +43,7 @@ describe('commandsFor', () => {
       'restart',
       'discard',
     ]);
-    expect(commandsFor('race', 'paused', 'heats')).toEqual([
+    expect(commandsFor('paused', 'heats')).toEqual([
       'resume',
       'end_run',
       'discard_heat',
@@ -70,18 +51,13 @@ describe('commandsFor', () => {
       'restart',
       'discard',
     ]);
-    expect(commandsFor('race', 'between_runs', 'heats')).toEqual([
-      'start',
-      'end',
-      'restart',
-      'discard',
-    ]);
-    expect(commandsFor('race', 'over', 'heats')).toEqual(['back_to_setup', 'restart', 'discard']);
+    expect(commandsFor('between_runs', 'heats')).toEqual(['start', 'end', 'restart', 'discard']);
+    expect(commandsFor('over', 'heats')).toEqual(['back_to_setup', 'restart', 'discard']);
   });
 
   it('leaves the metre laps to their entry, but for ending without them', () => {
-    expect(commandsFor('race', 'metre_laps')).toEqual(['end', 'restart', 'discard']);
-    expect(commandsFor('race', 'metre_laps', 'heats')).toEqual([
+    expect(commandsFor('metre_laps')).toEqual(['end', 'restart', 'discard']);
+    expect(commandsFor('metre_laps', 'heats')).toEqual([
       'discard_heat',
       'end',
       'restart',
@@ -91,7 +67,7 @@ describe('commandsFor', () => {
 
   it('discards a group or driver of a qualifying whose drivers take turns', () => {
     for (const turns of ['groups', 'drivers'] as const) {
-      expect(commandsFor('qualifying', 'running', turns)).toEqual([
+      expect(commandsFor('running', turns)).toEqual([
         'pause',
         'end_run',
         'discard_heat',
@@ -99,57 +75,16 @@ describe('commandsFor', () => {
         'restart',
         'discard',
       ]);
-      expect(commandsFor('qualifying', 'between_runs', turns)).toEqual([
-        'start',
-        'end',
-        'restart',
-        'discard',
-      ]);
+      expect(commandsFor('between_runs', turns)).toEqual(['start', 'end', 'restart', 'discard']);
     }
-  });
-});
-
-describe('commandLabel', () => {
-  it('names the commands', () => {
-    expect(commandLabel('pause', 'running', null)).toBe('action.pause');
-    expect(commandLabel('start', 'setup', 'heats')).toBe('action.start');
-    expect(commandLabel('end', 'running', null)).toBe('action.end');
-  });
-
-  it('names the next run or heat and ending a heat', () => {
-    expect(commandLabel('start', 'between_runs', null)).toBe('action.next_run');
-    expect(commandLabel('end_run', 'running', null)).toBe('action.end_run');
-    expect(commandLabel('start', 'between_runs', 'heats')).toBe('action.next_heat');
-    expect(commandLabel('end_run', 'running', 'heats')).toBe('action.end_heat');
-    expect(commandLabel('discard_heat', 'running', 'heats')).toBe('action.discard_heat');
-    expect(commandLabel('start', 'between_runs', 'groups')).toBe('action.next_group');
-    expect(commandLabel('end_run', 'running', 'groups')).toBe('action.end_group');
-    expect(commandLabel('discard_heat', 'paused', 'groups')).toBe('action.discard_group');
-    expect(commandLabel('start', 'between_runs', 'drivers')).toBe('action.next_run');
-    expect(commandLabel('discard_heat', 'running', 'drivers')).toBe('action.discard_run');
   });
 });
 
 describe('while the start lights count down', () => {
   it('offer calling the start off instead of starting or resuming', () => {
-    expect(commandsFor('race', 'setup', null, true)).toEqual(['pause']);
-    expect(commandsFor('race', 'paused', null, true)).toEqual([
-      'pause',
-      'end',
-      'restart',
-      'discard',
-    ]);
-    expect(commandsFor('qualifying', 'between_runs', null, true)).toEqual([
-      'pause',
-      'end',
-      'restart',
-      'discard',
-    ]);
-  });
-
-  it('call the pause button calling the start off', () => {
-    expect(commandLabel('pause', 'setup', null, true)).toBe('action.cancel_start');
-    expect(commandLabel('pause', 'running', null)).toBe('action.pause');
+    expect(commandsFor('setup', null, true)).toEqual(['pause']);
+    expect(commandsFor('paused', null, true)).toEqual(['pause', 'end', 'restart', 'discard']);
+    expect(commandsFor('between_runs', null, true)).toEqual(['pause', 'end', 'restart', 'discard']);
   });
 });
 

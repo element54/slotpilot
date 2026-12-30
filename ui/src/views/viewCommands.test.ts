@@ -84,6 +84,37 @@ describe("race control's buttons over a view", () => {
     ]);
   });
 
+  it('stand apart where some act on the heat under way and others on the whole race', () => {
+    const heat = { round: 'heats', seats: [], driven: false };
+    const meeting = { heats: [heat, heat], current_heat: 1 };
+    const order = (body: string) =>
+      [...body.matchAll(/class="(?:command command-([a-z_]+)|(apart))/g)].map((m) => m[1] ?? m[2]);
+    expect(order(commands(null, { meeting }))).toEqual([
+      'pause',
+      'end_run',
+      'discard_heat',
+      'apart',
+      'end',
+      'restart',
+      'discard',
+      'weather',
+    ]);
+    expect(order(commands(null, { meeting, state: 'between_runs' }))).toEqual([
+      'start',
+      'apart',
+      'end',
+      'restart',
+      'discard',
+    ]);
+    expect(order(commands({ open: false }, { meeting }))).not.toContain('apart');
+    expect(order(commands(null, { meeting, state: 'over' }))).not.toContain('apart');
+    expect(order(commands(null))).not.toContain('apart');
+  });
+
+  it('say that ending keeps the result', () => {
+    expect(commands(null)).toContain(t('action.end_note'));
+  });
+
   it('name the step after a section of a race day, also on the race page', () => {
     const sections = ['practice', 'qualifying'].map((kind) => ({ kind }));
     const evening = { id: 4, status: 'under_way', running: null, sections };

@@ -4,29 +4,29 @@ import { isField, keysOf, releaseFocus, shortcutFor, usesKey } from './shortcuts
 
 describe('shortcutFor', () => {
   it('starts with Enter, also the next run or heat', () => {
-    expect(shortcutFor('Enter', commandsFor('race', 'setup'))).toBe('start');
-    expect(shortcutFor('Enter', commandsFor('qualifying', 'between_runs'))).toBe('start');
-    expect(shortcutFor('Enter', commandsFor('race', 'running'))).toBeNull();
-    expect(shortcutFor('Enter', commandsFor('race', 'over'))).toBeNull();
+    expect(shortcutFor('Enter', commandsFor('setup'))).toBe('start');
+    expect(shortcutFor('Enter', commandsFor('between_runs'))).toBe('start');
+    expect(shortcutFor('Enter', commandsFor('running'))).toBeNull();
+    expect(shortcutFor('Enter', commandsFor('over'))).toBeNull();
   });
 
   it('pauses with Escape, also calling a countdown off', () => {
-    expect(shortcutFor('Escape', commandsFor('race', 'running'))).toBe('pause');
-    expect(shortcutFor('Escape', commandsFor('race', 'setup', null, true))).toBe('pause');
-    expect(shortcutFor('Escape', commandsFor('race', 'paused'))).toBeNull();
-    expect(shortcutFor('Escape', commandsFor('race', 'setup'))).toBeNull();
+    expect(shortcutFor('Escape', commandsFor('running'))).toBe('pause');
+    expect(shortcutFor('Escape', commandsFor('setup', null, true))).toBe('pause');
+    expect(shortcutFor('Escape', commandsFor('paused'))).toBeNull();
+    expect(shortcutFor('Escape', commandsFor('setup'))).toBeNull();
   });
 
   it('pauses and resumes with the space bar', () => {
-    expect(shortcutFor(' ', commandsFor('race', 'running'))).toBe('pause');
-    expect(shortcutFor(' ', commandsFor('race', 'paused'))).toBe('resume');
-    expect(shortcutFor(' ', commandsFor('race', 'paused', null, true))).toBe('pause');
-    expect(shortcutFor(' ', commandsFor('race', 'setup'))).toBeNull();
+    expect(shortcutFor(' ', commandsFor('running'))).toBe('pause');
+    expect(shortcutFor(' ', commandsFor('paused'))).toBe('resume');
+    expect(shortcutFor(' ', commandsFor('paused', null, true))).toBe('pause');
+    expect(shortcutFor(' ', commandsFor('setup'))).toBeNull();
   });
 
   it('never ends, discards or restarts', () => {
     for (const key of ['e', 'd', 'r', 'Delete', 'Backspace']) {
-      expect(shortcutFor(key, commandsFor('race', 'running'))).toBeNull();
+      expect(shortcutFor(key, commandsFor('running'))).toBeNull();
     }
   });
 

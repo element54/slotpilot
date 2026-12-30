@@ -73,6 +73,23 @@ export function turnsOf({
   return qualifying.lane === null ? 'groups' : 'drivers';
 }
 
+/** What a run has several of, each with an end of its own: as `Turns`, or
+ * the drivers of a qualifying one after another who each have a lane of
+ * their own (`lanes`), whose runs the snapshot does not list; `null` if it
+ * is one, which its end ends. */
+export type Parts = NonNullable<Turns> | 'lanes' | null;
+
+export function partsOf(
+  snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'qualifying' | 'track'>,
+): Parts {
+  const turns = turnsOf(snapshot);
+  if (snapshot.kind !== 'qualifying') return turns;
+  if (turns !== null) return snapshot.qualifying.plan?.runs.length === 1 ? null : turns;
+  // Without any driver each lane has its turn.
+  const alone = snapshot.track.lanes.filter((lane) => lane.driver).length === 1;
+  return (snapshot.qualifying?.lane ?? null) === null || alone ? null : 'lanes';
+}
+
 /** The run's state in words, by what drives in turn. */
 export function stateText(state: RaceStatus, turns: Turns): MessageKey {
   return state === 'between_runs' && turns === 'groups'

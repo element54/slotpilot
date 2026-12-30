@@ -92,7 +92,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   login: LogIn,
 };
 
-/** The icon of a race command's button, as `commandLabel` names it: the
+/** The icon of a race command's button, as `commandText` names it: the
  * next run or heat goes on rather than plays, and a pause while the start
  * lights count down calls the start off. */
 export function commandIcon(

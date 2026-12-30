@@ -753,7 +753,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
       await camera.shot(
         page,
         'race-control/practice-qualifying-race-commands.png',
-        'Race page command bar while a race runs, with Pause, End with result, Restart and Discard',
+        'Race page command bar while a race runs, with Pause, End race, Restart race and Discard race',
         { element: 'nav.controls' },
       );
       // The forms opened at the driver's row, the list of both below them.

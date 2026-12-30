@@ -150,7 +150,10 @@ export function askNamesake(
  * goes on. */
 export function askMetreLaps(
   t: (key: MessageKey, params?: Params) => string,
-  snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'open_metre_lap_lanes' | 'state' | 'track'>,
+  snapshot: Pick<
+    Snapshot,
+    'kind' | 'meeting' | 'open_metre_lap_lanes' | 'qualifying' | 'state' | 'track'
+  >,
 ): Promise<DriverMetreLap[] | null> {
   return new Promise((resolve) => {
     const dialog = mount(EndRaceDialog, {

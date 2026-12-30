@@ -7,7 +7,7 @@
   // that brings out the others stay, and with `drivers` the button that opens
   // the list of drivers and says who waits for a lane.
   import type { Snippet } from 'svelte';
-  import { commandLabel } from './lib/commands';
+  import { commandLines, verbLine } from './lib/commandText';
   import { dayStep, stepText } from './lib/evening';
   import type { MessageKey, Translate } from './lib/i18n';
   import { commandIcon } from './lib/icons';
@@ -24,7 +24,7 @@
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
   import Users from '@lucide/svelte/icons/users';
-  import { turnsOf } from './lib/meeting';
+  import { partsOf } from './lib/meeting';
   import { blockedBy, giveCommand, offeredCommands, weatherCall } from './lib/raceControl';
   import { keysOf, releaseFocus, type ShortcutKey } from './lib/shortcuts';
   import { isCountingDown } from './lib/startLights';
@@ -76,7 +76,6 @@
   const commands = $derived(
     offeredCommands(snapshot).filter((command) => !fold?.elsewhere.includes(command)),
   );
-  const turns = $derived(turnsOf(snapshot));
   const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
   const weather = $derived(weatherCall(snapshot));
   /** Where leaving the result leads while a race day is open. */
@@ -97,12 +96,24 @@
       : [...commands.slice(lead.length), ...(weather ? (['weather'] as const) : [])],
   );
 
+  /** The end of the whole race stands apart from the commands before it,
+   * which act on the heat, group or driver under way or next. */
+  const apart = $derived(partsOf(snapshot) !== null && rest.includes('end'));
+
   const keyNames: Record<ShortcutKey, MessageKey> = {
     enter: 'key.enter',
     escape: 'key.escape',
     space: 'key.space',
   };
 </script>
+
+{#snippet keys(command: RaceCommand)}
+  {#if keysOf(command).length > 0}
+    <span class="keys" aria-hidden="true">
+      {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
+    </span>
+  {/if}
+{/snippet}
 
 {#snippet button(command: RaceCommand)}
   {@const leads = command === 'back_to_setup' ? step : null}
@@ -113,6 +124,7 @@
         ? Flag
         : ChevronsRight}
   {@const reason = blockedBy(command, snapshot, devices, t)}
+  {@const lines = leads === null ? commandLines(command, snapshot, t) : [stepText(leads, t)]}
   <button
     class="command command-{command}"
     class:goes-on={leads !== null}
@@ -120,20 +132,25 @@
     title={reason ?? undefined}
     onclick={() => void give(command)}
   >
-    <span class="command-label">
-      <Icon />{leads === null
-        ? t(commandLabel(command, snapshot.state, turns, countingDown))
-        : stepText(leads, t)}
-    </span>
-    {#if keysOf(command).length > 0}
-      <span class="keys" aria-hidden="true">
-        {#each keysOf(command) as key (key)}<kbd>{t(keyNames[key])}</kbd>{/each}
+    <span class="command-label" class:broken={lines.length > 1}>
+      <Icon /><span class="lines">
+        {#each lines as line, i (i)}
+          <span>
+            {line}
+            {#if command === 'end' && i === verbLine(lines, snapshot, t)}
+              <span class="note">{t('action.end_note')}</span>
+            {/if}
+            {#if i > 0 && i === lines.length - 1}{@render keys(command)}{/if}
+          </span>
+        {/each}
       </span>
-    {/if}
+    </span>
+    {#if lines.length === 1}{@render keys(command)}{/if}
   </button>
 {/snippet}
 
 {#snippet either(command: RaceCommand | 'weather')}
+  {#if apart && command === 'end'}<span class="apart"></span>{/if}
   {#if command !== 'weather'}
     {@render button(command)}
   {:else if weather}
@@ -244,7 +261,7 @@
     min-width: 120px;
     font-size: var(--text-2xl);
     font-weight: 700;
-    padding: 12px 20px;
+    padding: 12px 16px;
     border-radius: 14px;
   }
 
@@ -255,10 +272,28 @@
   }
 
   .keys {
-    display: flex;
+    display: inline-flex;
     gap: 4px;
     font-size: var(--text-sm);
     font-weight: 500;
+  }
+
+  /* What it does and what to, one below the other. */
+  .lines {
+    display: grid;
+    justify-items: start;
+    text-align: start;
+    line-height: 1.15;
+  }
+
+  .note {
+    font-size: var(--text-sm);
+    font-weight: 500;
+  }
+
+  /* A wider gap, which leaves no trace where the row ends. */
+  .apart {
+    width: 8px;
   }
 
   /* Who waits, as far as there is room. */
@@ -330,6 +365,24 @@
 
     .waiting {
       max-width: 10em;
+    }
+  }
+
+  /* Upright those of the whole begin a row of their own after those of the
+     part under way. The icons beside two lines and the note go for room; the
+     question before the end says that it keeps the result, too. */
+  @media (max-width: 640px) {
+    .command + .apart:not(.command-start + .apart) {
+      flex-basis: 100%;
+    }
+
+    .note,
+    .broken > :global(svg) {
+      display: none;
+    }
+
+    .command:has(> .broken) {
+      padding-inline: 6px;
     }
   }
 </style>

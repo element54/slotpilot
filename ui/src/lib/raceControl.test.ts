@@ -78,6 +78,27 @@ describe('offeredCommands', () => {
     expect(offeredCommands(snapshot(heats))).toContain('discard_heat');
   });
 
+  it('has no end of a run in a qualifying of one run, where it would end the whole', () => {
+    const lanes = ['Anna', 'Ben'].map((name, i) => ({ driver: driverRef(i + 1, name) }));
+    const offered = (lane: number | null, on: object[]) =>
+      offeredCommands(
+        snapshot({
+          kind: 'qualifying',
+          state: 'running',
+          qualifying: { lane, run: [0] } as unknown as Snapshot['qualifying'],
+          track: { lanes: on } as unknown as Snapshot['track'],
+        }),
+      );
+    expect(offered(null, lanes)).toEqual(['pause', 'end', 'restart', 'discard']);
+    expect(offered(0, lanes)).toContain('end_run');
+    expect(offered(0, [...lanes.slice(0, 1), { driver: null }])).not.toContain('end_run');
+    const one = { lane: null, run: [], plan: { runs: [{}] } };
+    const group = { kind: 'qualifying', state: 'running', qualifying: one } as object;
+    expect(offeredCommands(snapshot(group))).toEqual(['pause', 'end', 'restart', 'discard']);
+    // Without any driver every lane drives in its turn.
+    expect(offered(0, [{ driver: null }, { driver: null }])).toContain('end_run');
+  });
+
   it('only calls the start off while the lights count down', () => {
     const lights: StartLights = {
       mode: 'f1',
@@ -163,27 +184,51 @@ describe('the question before a command', () => {
     const running = snapshot({ state: 'running' });
     expect(commandQuestion('end', running, t)).toEqual({
       text: 'End the race now with a result?',
-      confirm: 'End with result',
+      confirm: 'End race',
     });
-    expect(commandQuestion('discard', running, t)?.confirm).toBe('Discard');
-    expect(commandQuestion('restart', running, t)?.confirm).toBe('Restart');
-    expect(commandQuestion('discard_heat', running, t)?.confirm).toBe('Discard heat');
+    expect(commandQuestion('discard', running, t)?.confirm).toBe('Discard race');
+    expect(commandQuestion('restart', running, t)).toEqual({
+      text: 'Restart the race? The current standings are lost; it begins when you press Start.',
+      confirm: 'Restart race',
+    });
     expect(commandQuestion('pause', running, t)).toBeNull();
     expect(commandQuestion('end_run', running, t)).toBeNull();
   });
 
+  it('speaks of the heat by its number and of the race as the whole', () => {
+    const heats = [1, 2].map(() => ({ round: 'heats', seats: [], driven: false }));
+    const meeting = { heats, current_heat: 1 } as unknown as Snapshot['meeting'];
+    const second = snapshot({ state: 'running', meeting });
+    expect(commandQuestion('discard_heat', second, t)).toEqual({
+      text: 'Discard heat 2? It will be driven again.',
+      confirm: 'Discard heat 2',
+    });
+    expect(commandQuestion('end', second, t)).toEqual({
+      text: 'End the whole race now with a result?',
+      confirm: 'End whole race',
+    });
+    expect(commandQuestion('discard', second, t)?.text).toBe(
+      'Discard the whole race? There will be no result.',
+    );
+  });
+
   it('speaks of the group in a qualifying in groups', () => {
-    const qualifying = { lane: null, plan: {} } as unknown as Snapshot['qualifying'];
+    const plan = {
+      entrants: [{ driver: driverRef(1, 'Anna Berg'), team: null }],
+      runs: [1, 1].map((driver) => ({ seats: [{ lane: 0, driver }], driven: false })),
+      current_run: 0,
+    };
+    const qualifying = { lane: null, plan } as unknown as Snapshot['qualifying'];
     const group = snapshot({ kind: 'qualifying', state: 'running', qualifying });
     expect(offeredCommands(group)).toContain('discard_heat');
     expect(commandQuestion('discard_heat', group, t)).toEqual({
-      text: 'Discard the group? It will be driven again.',
-      confirm: 'Discard group',
+      text: 'Discard group 1? It will be driven again.',
+      confirm: 'Discard group 1',
     });
     const alone = { ...group, qualifying: { ...qualifying, lane: 0 } };
     expect(commandQuestion('discard_heat', alone, t)).toEqual({
-      text: 'Discard the run? It will be driven again.',
-      confirm: 'Discard run',
+      text: "Discard Anna's run? It will be driven again.",
+      confirm: "Discard Anna's run",
     });
   });
 
@@ -192,17 +237,21 @@ describe('the question before a command', () => {
       text: 'End the race without the metre laps?',
       detail:
         'The metre laps are not counted, not even those typed in, and cannot be added afterwards. On the same laps, whoever completed the last lap first wins.',
-      confirm: 'End without metre laps',
+      confirm: 'End race without metre laps',
     });
   });
 
   it('says nothing of metre laps in a heat in which nobody owes one', () => {
-    const meeting = { open_metre_laps: [] } as unknown as Snapshot['meeting'];
+    const meeting = {
+      open_metre_laps: [],
+      heats: [{ round: 'heats', seats: [], driven: false }],
+      current_heat: 0,
+    } as unknown as Snapshot['meeting'];
     const heats = snapshot({ state: 'metre_laps', meeting });
-    expect(commandQuestion('end', heats, t)?.text).toBe('End the race now with a result?');
+    expect(commandQuestion('end', heats, t)?.text).toBe('End the whole race now with a result?');
     // Discarding the heat asks as ever.
     expect(commandQuestion('discard_heat', heats, t)?.text).toBe(
-      'Discard the heat? It will be driven again.',
+      'Discard heat 1? It will be driven again.',
     );
   });
 
@@ -256,7 +305,7 @@ describe('the question before a command', () => {
     expect(confirmDialog).toHaveBeenLastCalledWith(
       t,
       'End the race without the metre laps?',
-      expect.objectContaining({ danger: true, confirm: 'End without metre laps' }),
+      expect.objectContaining({ danger: true, confirm: 'End race without metre laps' }),
     );
   });
 });

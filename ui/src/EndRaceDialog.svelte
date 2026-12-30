@@ -6,6 +6,7 @@
   // Opened by `askMetreLaps` in lib/confirm.ts.
   import MarksForm from './MarksForm.svelte';
   import Modal from './Modal.svelte';
+  import { commandText, wholeName } from './lib/commandText';
   import type { DriverMetreLap, Snapshot } from './lib/protocol';
   import type { Translate } from './lib/i18n';
   import { openMetreLapFields } from './lib/markEntry';
@@ -17,7 +18,10 @@
     t,
   }: {
     /** The run as race control asked to end it. */
-    snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'open_metre_lap_lanes' | 'state' | 'track'>;
+    snapshot: Pick<
+      Snapshot,
+      'kind' | 'meeting' | 'open_metre_lap_lanes' | 'qualifying' | 'state' | 'track'
+    >;
     /** The metre laps to end it with; `null`: it goes on. */
     onanswer: (metreLaps: DriverMetreLap[] | null) => void;
     t: Translate;
@@ -29,7 +33,7 @@
 </script>
 
 <Modal
-  title={t('end_metre_laps.title')}
+  title={t('end_metre_laps.title', { kind: wholeName(snapshot, t) })}
   describedby="{id}-text"
   onclose={() => onanswer(null)}
   initialFocus={() => content?.querySelector('input')}
@@ -46,7 +50,7 @@
     <MarksForm
       {fields}
       perLap={snapshot.track.marks_per_lap ?? null}
-      confirmLabel={t('action.end')}
+      confirmLabel={commandText('end', snapshot, t)}
       danger
       oncancel={() => onanswer(null)}
       onconfirm={(marks) =>
