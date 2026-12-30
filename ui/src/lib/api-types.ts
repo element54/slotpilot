@@ -5662,6 +5662,12 @@ export interface components {
            *     or of none.
            */
           lanes?: number[];
+          /**
+           * @description The standings rows of who drives on the lanes, in the same
+           *     order; missing where each is the lane, which is always so but
+           *     in a qualifying one at a time.
+           */
+          rows?: number[];
         }
       | {
           /** @enum {string} */
@@ -5882,6 +5888,12 @@ export interface components {
           kind: 'qualifying_run_over';
           lane: number;
           position: number;
+        }
+      | {
+          group: number;
+          /** @enum {string} */
+          kind: 'qualifying_group_over';
+          leader: components['schemas']['DriverRef'] | null;
         }
       | {
           /** @enum {string} */
@@ -7209,6 +7221,15 @@ export interface components {
           type: 'draw_start_order';
         }
       | {
+          /** @enum {string} */
+          type: 'draw_qualifying_order';
+        }
+      | {
+          drivers: number[];
+          /** @enum {string} */
+          type: 'set_qualifying_order';
+        }
+      | {
           heat?: number | null;
           lane: number;
           name?: string | null;
@@ -7715,7 +7736,10 @@ export interface components {
     /** @description A correction made in the run under way or just over. */
     CorrectionEntry: {
       correction: components['schemas']['Correction'];
-      /** @description The heat, counting from 0, in a race in heats. */
+      /**
+       * @description The heat, counting from 0, in a race in heats, or the run in a
+       *     qualifying whose drivers take turns (`qualifying.plan`).
+       */
       heat: number | null;
       id: number;
       /**
@@ -11558,7 +11582,10 @@ export interface components {
         };
     /** @description A penalty given in the run under way or just over. */
     PenaltyEntry: {
-      /** @description The heat, counting from 0, in a race in heats. */
+      /**
+       * @description The heat, counting from 0, in a race in heats, or the run in a
+       *     qualifying whose drivers take turns (`qualifying.plan`).
+       */
       heat: number | null;
       id: number;
       /**
@@ -12307,10 +12334,84 @@ export interface components {
       /** @description How long each participant drives. */
       length: components['schemas']['Mode'];
       /**
+       * @description Who drives when, if the drivers take turns: with more drivers than
+       *     lanes, or when everyone drives on every lane. The track lanes and
+       *     `standings` are then those of one run, as of one heat of a race in
+       *     heats. Missing while everyone drives once and has a lane.
+       */
+      plan?: components['schemas']['QualifyingPlan'];
+      /**
        * @description The participants of the current run, or of the next one between
        *     runs, by the lane whose driver they are. Empty outside qualifying.
+       *     With a `plan` the lanes they drive on, and empty while the lanes
+       *     still show the run before.
        */
       run: number[];
+    };
+    /** @description A qualifying whose drivers take turns. */
+    QualifyingPlan: {
+      /**
+       * @description The run under way, else the next (from 0); `None` in setup and once
+       *     the qualifying is over.
+       */
+      current_run: number | null;
+      /**
+       * @description Everyone who qualifies, in the order drawn or set by hand
+       *     (`draw_qualifying_order`, `set_qualifying_order`), from which the
+       *     runs follow.
+       */
+      entrants: components['schemas']['Entrant'][];
+      /**
+       * @description The runs in driving order: the groups, or one driver each when they
+       *     go one after another.
+       */
+      runs: components['schemas']['QualifyingRun'][];
+      /**
+       * @description The run the track lanes and `standings` show (from 0): the current
+       *     one once its start lights counted down, before that the one driven
+       *     last. `None` in setup, where the lanes show the first.
+       */
+      shown_run: number | null;
+      /**
+       * @description Where everyone stands over all runs, best lap first; empty in
+       *     setup.
+       */
+      standings: components['schemas']['QualifyingStanding'][];
+    };
+    /** @description One run of a qualifying whose drivers take turns. */
+    QualifyingRun: {
+      /** @description Whether the run has been driven. */
+      driven: boolean;
+      /** @description Who drives on which lane; lanes left empty have no seat. */
+      seats: components['schemas']['QualifyingSeat'][];
+    };
+    /** @description Who drives on a lane in a run of a qualifying. */
+    QualifyingSeat: {
+      /**
+       * Format: int64
+       * @description The driver's id, as in `entrants`.
+       */
+      driver: number;
+      lane: number;
+    };
+    /** @description Where a driver stands in a qualifying whose drivers take turns. */
+    QualifyingStanding: {
+      /** Format: int64 */
+      best_lap_ms: number | null;
+      disqualified: boolean;
+      /**
+       * Format: int64
+       * @description The driver's id, as in `entrants`.
+       */
+      driver: number;
+      /** @description The driver has driven every run of theirs to its end. */
+      finished: boolean;
+      /** @description The lane of the best lap; `None` without one. */
+      lane: number | null;
+      /** @description In all their runs. */
+      laps: number;
+      /** @description Best laps struck by penalties. */
+      laps_deducted: number;
     };
     /**
      * @description A question with its answers; `fact` says what is asked and explains the
@@ -14501,9 +14602,9 @@ export interface components {
        * @description In setup, who of the field (the status's `field`) keeps the next
        *     start from beginning, as they have no lane and would be left out: a
        *     start is refused with `drivers_without_lane`. Only for a race
-       *     without heats, a mini race and qualifying: practice starts without
-       *     those who wait, and a race in heats seats everyone. Missing when
-       *     nobody does.
+       *     without heats and a mini race: practice starts without those who
+       *     wait, in qualifying they take turns, and a race in heats seats
+       *     everyone. Missing when nobody does.
        */
       drivers_without_lane?: components['schemas']['Entrant'][];
       /**
@@ -14985,6 +15086,12 @@ export interface components {
       ambers: number;
       /** @description Whether the lights count down to a start or resume. */
       counting: boolean;
+      /**
+       * @description The standings rows of who drives on the lanes `false_starts`, in the
+       *     same order; missing where each is the lane, which is always so but
+       *     in a qualifying one at a time.
+       */
+      false_start_rows?: number[];
       /**
        * @description The track lanes (from 0) whose false start shows red: during the
        *     countdown, until 3 s after the start it went ahead with, or 3 s
@@ -18200,7 +18307,7 @@ export interface operations {
           };
         };
       };
-      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); a race without heats, a mini race and qualifying start only once everyone in the field has a lane (`drivers_without_lane`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
+      /** @description The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); a race without heats and a mini race start only once everyone in the field has a lane (`drivers_without_lane`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`) */
       409: {
         headers: {
           [name: string]: unknown;

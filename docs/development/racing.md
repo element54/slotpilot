@@ -78,7 +78,7 @@ A race or mini race ends once every lane with a driver has finished or is disqua
   - `Race::let_lanes_left_out_lead` keeps the earlier rule, placed by its laps, for a run begun before rules version 6.
 - With no driver on any lane every lane counts (`Race::left_out`).
 
-Qualifying likewise: only the lanes with a driver qualify, at once or one after another, every lane if none has a driver.
+Qualifying likewise: only the lanes with a driver qualify, every lane if none has a driver. Drivers without a lane qualify too, by turns ([Qualifying by turns](#qualifying-by-turns)).
 
 ### Who qualifies
 
@@ -90,6 +90,34 @@ A qualifying has three numbers that must not be taken for each other:
 
 `Heat::Qualifying` keeps a `Qualifiers` (`qualifiers.rs`) beside the core's `Qualifying`: who each participant is (the lane's entry when the qualifying began) and their row. `Session::plan_qualifying` makes both. Only what asks the core sees participants; everything else in the session takes rows, and gets the row of a track lane from `row_of_lane` (who drives there now or next), `row_logged` (who drove there last) or `row_named` (for race events, in setup too), all in `session/qualifying.rs`.
 
+### Qualifying by turns
+
+The race profile's `qualifying.format` says how the drivers take turns (core's `QualifyingStyle`):
+
+- `simultaneous`: everyone once. As many groups as the lanes need, as even as they go (9 drivers on 4 lanes: three of 3), as the heats of a race are formed (`group_heats`).
+- `every_lane`: everyone on every lane once, in groups by the rotation of a race in heats, with sitting out if there are more drivers than lanes. The best lap over all runs counts, whatever lane it was on.
+- `one_at_a_time`: all one after another on `lane`.
+
+A `Qualifiers` comes in two kinds:
+
+- **`of_lanes`**: everybody in the [field](drivers-cars-teams.md#the-field) has a lane and drives once. Rows are the drivers' lanes, in lane order, and nothing is drawn: snapshot, journal and result are as in 0.3.0.
+- **`in_turn`** (`Qualifiers::by_run`): somebody has no lane, or the format is `every_lane`. Then a run is kept as a heat of a race in heats is: the place of measured times, pit stops, reactions, penalties, corrections and log entries is the run with the track lane, and `heat` in the protocol and the journal is the run, from 0. The snapshot's lanes and standings are those of the run on show (between runs the one driven last), and `qualifying.plan` (`QualifyingPlanDto`) has the whole: the entrants, the runs with their seats, the run under way and on show, and the standings over all runs by driver id.
+
+`Session::qualifies_by_run` decides which; a replay goes by whether the journal's `Begin` has a draw (`qualifying_draw`).
+
+**The draw** (`qualifying_draw`, driver ids in the order they drive) is a setup choice, as the start order of a race in heats is. Groups and lanes follow from it alone.
+
+- It is made the first time it is needed; whoever joins the field later gets a random place in it (`keep_qualifying_draw`), and who leaves drops out, so the others keep theirs.
+- `draw_qualifying_order` draws again, `set_qualifying_order` takes the whole order by hand; both only in setup and only by turns (`not_allowed` otherwise). An order that does not have exactly the field's drivers is `invalid`.
+
+**Runs:**
+
+- The end of each run announces `qualifying_group_over` with the group (from 1) and who leads over all runs so far; one at a time it is `qualifying_run_over`. After the last the end of the qualifying follows as `meeting_over` with the driver on pole, who may not be on the track any more.
+- `end_run` ends the run under way, which counts as far as it got.
+- `discard_heat` drops the run under way: its laps, penalties, corrections, times and log entries go (`drop_run`), the other runs stay, and the same drivers drive it again.
+- A penalty or correction names its run in `heat`; without one the driver's latest is meant. One for an earlier run works as long as the qualifying is under way, and stands in the log on the clock of that run.
+- There is one result, by the best lap over all runs ([A qualifying of several runs](results.md)). The start order, a race evening and pole go by it as by any other.
+
 ### Race events
 
 After each change the server sends the snapshot and then, if any, an `announcements` message with the race events; `ui/src/lib/announcements.ts` turns them into text.
@@ -100,10 +128,10 @@ After each change the server sends the snapshot and then, if any, an `announceme
   - `PracticeAnnouncer`: personal and fastest laps, time up, the end with whoever tops the standings.
   - `QualifyingAnnouncer`:
     - a new best time of the qualifying, said as provisional pole;
-    - the end of each run when drivers go one at a time as `qualifying_run_over`;
-    - the end with pole as `race_over`.
+    - the end of each run when drivers go one at a time as `qualifying_run_over`, of each group as `qualifying_group_over`;
+    - the end with pole as `race_over`, by turns as `meeting_over`.
 - The very first lap only sets the mark.
-- Qualifying events name participants by the lane whose driver they are, as the qualifying standings do; so do penalties, pit stops and false starts (`Session::row_named`). Only `chaos_called` says the lane of the button.
+- Qualifying events name participants by the lane whose driver they are, as the qualifying standings do; so do penalties, pit stops and false starts (`Session::row_named`). `chaos_called` says the lane of the button and the start lights' `false_starts` the track lanes; where somebody else's row drives there, `rows` and `false_start_rows` name those who drive (`Session::rows_named`).
 - The session itself announces the best start of each start through a start mode, `best_start` (see [Reaction times](#best-start)), and in a pursuit race each lane's own green, `lane_go` (see [Pursuit races](#the-pursuit-start-in-the-session)).
 
 ### Fuel events
@@ -218,7 +246,7 @@ The server's `lap_timing.rs` (`LapTiming`, in the session, reset per run) times:
 - each sector from the timing points and start/finish;
 - each speed trap per lap;
 
-by driver (lane, the qualifying participant, or heat and lane). A sector across a pause or a state change does not count.
+by driver (lane, the qualifying participant, or heat and lane, also of a [qualifying by turns](#qualifying-by-turns)). A sector across a pause or a state change does not count.
 
 ### Events and results
 
@@ -846,7 +874,7 @@ What happens before a start (a countdown, a run thrown away just before, a false
 
 Cars reaching and leaving a refuel point apart from start/finish are logged (`refuel_enter`, `refuel_exit`); an exit only if the car had reached the refuel point (`RunLog::departed`), or every lap would log one where start/finish is the exit of the refuel zone. Refuelling stops, those too, carry where they happened (`place`: `start_finish`, `sensor`, `zone`).
 
-`RunLog::events` gives them by the race clock, those of a qualifying one at a time run by run, as each run has a race clock of its own: the replay of the saved result tells the runs apart by their `start` entries. Results of up to 0.3.0 have the runs of such a qualifying mixed, so their replay shows them mixed too.
+`RunLog::events` gives them by the race clock, those of a qualifying of several runs run by run, as each run has a race clock of its own. Each has its `run` (`Moment::run`, saved from 1): the drivers of a run cannot be told by the lane, and a run driven again has two starts. The replay of the saved result still tells the runs apart by their `start` entries. Results of up to 0.3.0 have the runs of such a qualifying mixed, so their replay shows them mixed too.
 
 ### Feeding and replay
 
@@ -1223,7 +1251,7 @@ It applies to:
 
 - races;
 - heats (by track lane, not seat);
-- a qualifying with everyone at once;
+- a qualifying with everyone at once or in groups;
 - practice with a time limit.
 
 Not to mini races, which have no race profile.
@@ -1358,7 +1386,7 @@ Race control gives penalties (time, laps, stop-and-go, disqualification) and tak
 
 `slotpilot-core/src/penalty.rs` keeps a run's `PenaltyBook` (`Penalty`: `Time`, `Laps`, `StopAndGo`, `Disqualified`).
 
-- Ids count from 0 per run, per heat in a race in heats.
+- Ids count from 0 per run, per heat in a race in heats, over all runs of a qualifying.
 - A revoked penalty keeps its id.
 - One `Laps` takes off at most `MAX_PENALTY_LAPS` (10000): the session refuses more as `invalid`, the API of saved results as `bad_request`. Laps taken off add up saturating, in the book and in saved results.
 
@@ -1436,7 +1464,7 @@ Race control corrects laps in races, heats and qualifying, during and after a ru
 
 ### Kinds and the book
 
-`slotpilot-core/src/correction.rs` keeps a run's `CorrectionBook` (`Correction`: `SplitLap`, `RemoveLap`, `SetLapTime`, `AdjustLaps`). Ids count from 0 per run, per heat in a race in heats.
+`slotpilot-core/src/correction.rs` keeps a run's `CorrectionBook` (`Correction`: `SplitLap`, `RemoveLap`, `SetLapTime`, `AdjustLaps`). Ids count from 0 per run, per heat in a race in heats, over all runs of a qualifying.
 
 Corrections are an overlay on the laps as timed (`TimedLap`: time and end), applied in order. A lap number means the lap as the corrected laps stood when the correction was made.
 

@@ -992,6 +992,7 @@ fn f1_lights(green: bool, yellow: bool) -> StartLightsDto {
         yellow,
         ambers: 0,
         false_starts: Vec::new(),
+        false_start_rows: Vec::new(),
     }
 }
 
@@ -1639,6 +1640,7 @@ impl Part {
                 } else {
                     Vec::new()
                 },
+                plan: None,
             },
             meeting,
             start_lights: self.lights_at(time, state),

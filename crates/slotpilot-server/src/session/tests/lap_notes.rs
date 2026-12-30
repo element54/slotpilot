@@ -160,6 +160,10 @@ impl Log {
                 if saved.result.kind == ResultKind::Meeting {
                     continue;
                 }
+                if !entry.runs.is_empty() {
+                    expected.extend(laps_of_runs(saved.id.0, &saved.result, entry));
+                    continue;
+                }
                 let timed = entry.laps.min(entry.lap_times_s.len());
                 for lap in 0..timed {
                     let time = (entry.lap_times_s[lap] * 1_000.0).round() as i64;
@@ -195,13 +199,57 @@ impl Log {
     }
 }
 
+/// A row of the lap log: result, lane, time, laps and driver.
+type Counted = (i64, Option<usize>, Option<i64>, i64, Option<i64>);
+
+/// The counted laps of `entry` in a qualifying of several runs, whose laps
+/// count run by run.
+fn laps_of_runs(
+    id: i64,
+    result: &RaceResult,
+    entry: &slotpilot_store::ResultEntry,
+) -> Vec<Counted> {
+    let driver = entry.driver.as_ref().map(|driver| driver.id);
+    let mut rows = Vec::new();
+    let mut before = 0;
+    for run in &entry.runs {
+        let by_hand: i64 = result
+            .corrections
+            .iter()
+            .filter(|c| !c.revoked && c.run == Some(run.run))
+            .filter(|c| c.driver.as_ref().map(|driver| driver.id) == driver)
+            .map(|c| match c.correction {
+                ResultCorrectionKind::AdjustLaps { laps } => laps,
+                _ => 0,
+            })
+            .sum();
+        let laps = (run.laps as i64 + by_hand).max(0);
+        for time in entry.lap_times_s[before..before + run.laps]
+            .iter()
+            .take(laps as usize)
+        {
+            let time = (time * 1_000.0).round() as i64;
+            rows.push((id, Some(run.lane), Some(time), 1, driver));
+        }
+        if laps > run.laps as i64 {
+            rows.push((id, Some(run.lane), None, laps - run.laps as i64, driver));
+        }
+        before += run.laps;
+    }
+    let counted: i64 = rows.iter().map(|row| row.3).sum();
+    assert_eq!(counted, entry.laps as i64);
+    rows
+}
+
 /// The session may refuse what does not fit just now.
 fn ignored(_: Result<(), SessionError>) {}
 
 /// What the random runs are of.
-const KINDS: [&str; 7] = [
+const KINDS: [&str; 9] = [
     "practice",
     "qualifying",
+    "groups",
+    "every lane",
     "one at a time",
     "race",
     "teams",
@@ -217,6 +265,15 @@ fn setup_of(kind: &str) -> Setup {
             style: QualifyingStyle::OneAtATime { lane: 1 },
         };
     }
+    if kind == "groups" || kind == "every lane" {
+        profile.qualifying = QualifyingSettings {
+            length: QualifyingLength::Laps(3),
+            style: match kind {
+                "groups" => QualifyingStyle::Simultaneous,
+                _ => QualifyingStyle::EveryLane,
+            },
+        };
+    }
     if kind == "heats" {
         profile.meeting = Some(rotation());
     }
@@ -230,13 +287,19 @@ fn setup_of(kind: &str) -> Setup {
                 .set_entrants((1..=4).map(entrant).collect())
                 .unwrap();
         }
+        "groups" | "every lane" => {
+            let drivers = if kind == "groups" { 5 } else { 3 };
+            session
+                .set_entrants((1..=drivers).map(entrant).collect())
+                .unwrap();
+        }
         "teams" => session.set_lane_entries(vec![team(0), driver(1), team(2)]),
         _ => session.set_lane_entries(vec![driver(0), driver(1), driver(2)]),
     }
     session
         .select_kind(match kind {
             "practice" => SessionKind::Practice,
-            "qualifying" | "one at a time" => SessionKind::Qualifying,
+            "qualifying" | "groups" | "every lane" | "one at a time" => SessionKind::Qualifying,
             "mini" => SessionKind::Mini,
             _ => SessionKind::Race,
         })
@@ -261,7 +324,7 @@ fn passes_counted(session: &Session, heat: Option<usize>) -> i64 {
 fn the_counted_laps_are_those_of_the_results_whatever_happens_in_a_run() {
     let mut dice = Dice(0x5107_0002);
     let mut seen = std::collections::BTreeSet::new();
-    for round in 0..70 {
+    for round in 0..90 {
         let kind = KINDS[round % KINDS.len()];
         let mut log = Log::new();
         let mut setup = setup_of(kind);
@@ -275,6 +338,8 @@ fn the_counted_laps_are_those_of_the_results_whatever_happens_in_a_run() {
                 ignored(setup.session.command(Command::Start));
             }
             let heat = setup.session.heat_logged();
+            // A qualifying has one log for all its runs.
+            let logged = heat.filter(|_| kind == "heats");
             match dice.below(60) {
                 0 => ignored(setup.session.command(Command::Pause)),
                 1..=4 => ignored(setup.session.command(Command::Resume)),
@@ -335,9 +400,9 @@ fn the_counted_laps_are_those_of_the_results_whatever_happens_in_a_run() {
                     }
                 }
                 _ => {
-                    let before = passes_counted(&setup.session, heat);
+                    let before = passes_counted(&setup.session, logged);
                     setup.pass(lane, now);
-                    counted += passes_counted(&setup.session, heat) - before;
+                    counted += passes_counted(&setup.session, logged) - before;
                 }
             }
             if log.follow(&mut setup) {

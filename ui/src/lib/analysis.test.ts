@@ -5,6 +5,7 @@ import type { Snapshot } from './protocol';
 import {
   analysisUrl,
   analysisEntries,
+  entryOn,
   chartPath,
   eventLabel,
   eventLane,
@@ -46,6 +47,21 @@ describe('analysisEntries', () => {
 
   it('leaves out entries without a lane', () => {
     expect(analysisEntries([entry(null, [])], null)).toEqual([]);
+  });
+});
+
+describe('entryOn', () => {
+  it('is who drove on the lane, in the run of a qualifying of several', () => {
+    const drive = (run: number, lane: number) => ({ run, lane, laps: 1, timed_laps: 1 });
+    const anna = { ...entry(1, [5]), runs: [drive(1, 1), drive(2, 2)] };
+    const bert = { ...entry(1, [6]), runs: [drive(1, 2), drive(2, 1)] };
+    expect(entryOn([anna, bert], 0, 1)).toBe(anna);
+    expect(entryOn([anna, bert], 0, 2)).toBe(bert);
+    expect(entryOn([anna, bert], 1, 2)).toBe(anna);
+    expect(entryOn([anna, bert], 1, 3)).toBeUndefined();
+    const alone = entry(2, [5]);
+    expect(entryOn([alone], 1)).toBe(alone);
+    expect(entryOn([alone], 1, 1)).toBe(alone);
   });
 });
 

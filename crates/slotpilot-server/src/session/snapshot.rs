@@ -16,9 +16,10 @@ impl Session {
         self.snapshot_of(self.heat_logged(), now)
     }
 
-    /// The race at `now` on the race clock, a race in heats with the lanes
-    /// and standings of heat `heat`.
-    fn snapshot_of(&self, heat: Option<usize>, now: Timestamp) -> Snapshot {
+    /// The race at `now` on the race clock, a race in heats (or a
+    /// qualifying by run) with the lanes and standings of heat (run)
+    /// `heat`.
+    pub(super) fn snapshot_of(&self, heat: Option<usize>, now: Timestamp) -> Snapshot {
         let state = self.heat.as_ref().map_or(RaceStatus::Setup, Heat::status);
         let features = self.devices.features();
         let (elapsed_ms, standings) = match &self.heat {
@@ -58,33 +59,45 @@ impl Session {
                 ..
             }) => (
                 saturating_millis(qualifying.run_elapsed(now)),
-                qualifying
-                    .standings()
-                    .iter()
-                    .map(|s| {
-                        let row = qualifiers.row(s.participant);
-                        let standing = StandingDto {
-                            laps: s.laps,
-                            last_lap_ms: s.last_lap.map(saturating_millis),
-                            best_lap_ms: s.best_lap.map(saturating_millis),
-                            finished: s.finished,
-                            laps_deducted: s.struck_laps,
-                            disqualified: s.disqualified,
-                            ..empty_standing(row)
-                        };
-                        let standing =
-                            with_laps(standing, &qualifying.lap_times(s.participant), &[]);
-                        let raw: Vec<Duration> = qualifying
-                            .raw_laps(s.participant)
-                            .iter()
-                            .map(|lap| lap.time)
-                            .collect();
-                        let on = (0..self.track.lanes.len())
-                            .find(|&on| qualifying.participant_on(on) == Some(s.participant));
-                        let running = (now, state == RaceStatus::Running);
-                        with_ghost(standing, &self.timing, (None, row), &raw, on, running)
-                    })
-                    .collect(),
+                match heat {
+                    Some(run) => qualifying.run_standings(run),
+                    None => qualifying.standings(),
+                }
+                .iter()
+                .map(|s| {
+                    let row = match heat {
+                        Some(_) => s.lane,
+                        None => qualifiers
+                            .row_now(qualifying, s.participant)
+                            .unwrap_or(s.lane),
+                    };
+                    let standing = StandingDto {
+                        laps: s.laps,
+                        last_lap_ms: s.last_lap.map(saturating_millis),
+                        best_lap_ms: s.best_lap.map(saturating_millis),
+                        finished: s.finished,
+                        laps_deducted: s.struck_laps,
+                        disqualified: s.disqualified,
+                        ..empty_standing(row)
+                    };
+                    let (laps, raw) = match heat {
+                        Some(run) => (
+                            qualifying.lap_times_in(s.participant, run),
+                            qualifying.raw_laps_in(s.participant, run),
+                        ),
+                        None => (
+                            qualifying.lap_times(s.participant),
+                            qualifying.raw_laps(s.participant),
+                        ),
+                    };
+                    let standing = with_laps(standing, &laps, &[]);
+                    let raw: Vec<Duration> = raw.iter().map(|lap| lap.time).collect();
+                    let on = (0..self.track.lanes.len())
+                        .find(|&on| qualifying.participant_on(on) == Some(s.participant));
+                    let running = (now, state == RaceStatus::Running);
+                    with_ghost(standing, &self.timing, (heat, row), &raw, on, running)
+                })
+                .collect(),
             ),
             Some(Heat::Race { race, .. }) => (
                 saturating_millis(race.elapsed(now)),
@@ -205,18 +218,23 @@ impl Session {
                     QualifyingStyle::Simultaneous | QualifyingStyle::EveryLane => None,
                     QualifyingStyle::OneAtATime { lane } => Some(lane),
                 },
-                run: match &self.heat {
-                    Some(Heat::Qualifying {
-                        qualifying,
-                        qualifiers,
-                        ..
-                    }) => qualifying
+                run: match self.heat.as_ref().and_then(Heat::qualifying) {
+                    // By run the rows are those on show.
+                    Some((qualifying, _)) if heat.is_some() => qualifying
+                        .current_run()
+                        .filter(|_| qualifying.current_run() == heat)
+                        .map_or_else(Vec::new, |run| qualifying.seats(run))
+                        .into_iter()
+                        .map(|seat| seat.lane)
+                        .collect(),
+                    Some((qualifying, qualifiers)) => qualifying
                         .run_participants()
                         .into_iter()
-                        .map(|participant| qualifiers.row(participant))
+                        .filter_map(|participant| qualifiers.row_now(qualifying, participant))
                         .collect(),
-                    _ => Vec::new(),
+                    None => Vec::new(),
                 },
+                plan: self.qualifying_plan_dto(heat),
             },
             meeting: self.meeting_dto(heat),
             start_lights: self.start_lights_dto(state, now),
@@ -369,6 +387,7 @@ impl Session {
                         &run.info,
                         qualifying,
                         qualifiers,
+                        None,
                         run.length?,
                         self.measurements(),
                     ),
@@ -407,13 +426,19 @@ impl Session {
         Some(podium::podium(ranking, &result, known, record))
     }
 
-    /// The teams among the entrants of a race in heats, if one is set up.
+    /// The teams among the entrants of a race in heats or a qualifying, if
+    /// one is under way.
     fn entrant_teams(&self) -> impl Iterator<Item = TeamRef> + '_ {
         let entrants = match &self.heat {
             Some(Heat::Meeting { entrants, .. }) => entrants.as_slice(),
             _ => &[],
         };
-        entrants.iter().filter_map(|entrant| entrant.team.clone())
+        let qualifying = self.heat.as_ref().and_then(Heat::qualifying);
+        let qualifiers = qualifying.into_iter().flat_map(|(_, of)| of.entries());
+        entrants
+            .iter()
+            .filter_map(|entrant| entrant.team.clone())
+            .chain(qualifiers.filter_map(|entry| entry.team.clone()))
     }
 
     /// The classification of heat `shown`, just driven, for the finish
@@ -477,7 +502,8 @@ impl Session {
     }
 
     /// Who the track lanes show: the drivers of heat `heat` in a race in
-    /// heats (in setup, of the first heat), else the lane assignments.
+    /// heats or of run `heat` in a qualifying by run (in setup, of the
+    /// first), else the lane assignments.
     pub(super) fn shown_lane_entries(&self, heat: Option<usize>) -> Vec<LaneEntry> {
         match &self.heat {
             Some(Heat::Meeting {
@@ -493,6 +519,17 @@ impl Session {
                     entries
                 }
             }
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) if qualifiers.by_run() => run_lane_entries(qualifying, qualifiers, heat),
+            None if self.kind == SessionKind::Qualifying && self.qualifies_by_run() => self
+                .plan_qualifying()
+                .map(|(qualifying, qualifiers)| {
+                    run_lane_entries(&qualifying, &qualifiers, qualifying.current_run())
+                })
+                .unwrap_or_default(),
             None if self.heats_next() => {
                 let entrants = self.start_order();
                 self.plan_meeting(entrants.len())

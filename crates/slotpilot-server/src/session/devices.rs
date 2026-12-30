@@ -229,7 +229,7 @@ impl Session {
             at_ms: now.as_millis(),
             device: Some(device),
         });
-        self.say_by(AnnouncementDto::chaos_called(lanes), now, Some(device));
+        self.say_by(self.chaos_called(lanes), now, Some(device));
         if let Some(penalty) = self.profile().penalties.chaos {
             self.penalize_chaos(lanes, penalty, !counting, now);
         }

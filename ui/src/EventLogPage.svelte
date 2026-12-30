@@ -24,7 +24,14 @@
   import type { Column } from './lib/table';
   import { formatWhen } from './lib/format';
   import { raceProfileName, resultTitle } from './lib/results';
-  import { analysisUrl, eventLabel, eventLane, laneNumbers, refreshKey } from './lib/analysis';
+  import {
+    analysisUrl,
+    entryOn,
+    eventLabel,
+    eventLane,
+    laneNumbers,
+    refreshKey,
+  } from './lib/analysis';
   import { poll } from './lib/poll';
 
   interface Props {
@@ -119,11 +126,13 @@
   const trackLanes = $derived(
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
   );
-  const nameOf = (index: number) => {
-    const entry = result?.entries.find((entry) => entry.lane === index + 1);
+  const nameOf = (index: number, run?: number) => {
+    const entry = entryOn(result?.entries ?? [], index, run);
     const lane = laneName(trackLanes, index, t);
     return entry ? entryOrLane(entry, lane, imported, t) : lane;
   };
+  /** Whether several drivers drove on a lane, in the runs of a qualifying. */
+  const turns = $derived(result?.entries.some((entry) => entry.runs) ?? false);
   const colorOf = (index: number) => trackLanes[index]?.color ?? 'var(--faint)';
 
   type LogEvent = NonNullable<RaceResult['events']>[number];
@@ -164,7 +173,7 @@
       text: (row) => {
         const numbers = laneNumbers(row.event);
         if (eventLane(row.event) === null) return numbers.join(', ');
-        return numbers.map((number) => `${number} ${nameOf(number - 1)}`).join(', ');
+        return numbers.map((number) => `${number} ${nameOf(number - 1, row.event.run)}`).join(', ');
       },
     },
     { id: 'event', label: t('log.column.event'), sort: (row) => label(row.event) },
@@ -244,7 +253,9 @@
         >
           <option value="">{t('log.filter.all_lanes')}</option>
           {#each lanes as index (index)}
-            <option value={String(index)}>{index + 1} · {nameOf(index)}</option>
+            <option value={String(index)}>
+              {index + 1} · {turns ? laneName(trackLanes, index, t) : nameOf(index)}
+            </option>
           {/each}
         </select>
       </label>

@@ -491,13 +491,21 @@
             {/if}
           </div>
           <div class="pair">
-            <label>
-              <span>{t('profiles.qualifying_format')}</span>
-              <select bind:value={race.qualifyingFormat}>
+            <div class="labelled">
+              <span class="with-help">
+                <label for="race-qualifying-format">{t('profiles.qualifying_format')}</label>
+                <HelpTip
+                  {t}
+                  topic={t('profiles.qualifying_format')}
+                  text={t(`profiles.format.${race.qualifyingFormat}_hint`)}
+                />
+              </span>
+              <select id="race-qualifying-format" bind:value={race.qualifyingFormat}>
                 <option value="simultaneous">{t('profiles.format.simultaneous')}</option>
+                <option value="every_lane">{t('profiles.format.every_lane')}</option>
                 <option value="one_at_a_time">{t('profiles.format.one_at_a_time')}</option>
               </select>
-            </label>
+            </div>
             {#if race.qualifyingFormat === 'one_at_a_time'}
               <label>
                 <span>{t('profiles.qualifying_lane')}</span>

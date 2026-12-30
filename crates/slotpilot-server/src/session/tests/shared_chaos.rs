@@ -53,6 +53,7 @@ fn a_shared_button_is_one_chaos_that_costs_each_of_its_lanes() {
         assert_eq!(
             called(&mut setup),
             [AnnouncementDto::ChaosCalled {
+                rows: Vec::new(),
                 lane: Some(0),
                 lanes: lanes.clone()
             }]

@@ -66,6 +66,7 @@ function events(
     ...START_REFUSALS.map((reason): Announcement => ({ kind: 'start_refused', reason })),
     { kind: 'heat_over', heat: 1 },
     { kind: 'heat_discarded', heat: 1 },
+    { kind: 'qualifying_group_over', group: 1, leader: null },
     ...(simulation.sharedChaos ?? []).map((lanes): Announcement => ({
       kind: 'chaos_called',
       lane: lanes[0],
@@ -126,7 +127,11 @@ function fixed(event: Announcement, short: boolean): boolean {
   if (hasShortForm(event.kind)) {
     if (short) {
       // One short text for every position or heat.
-      return !('position' in event && event.position > 1) && !('heat' in event && event.heat > 1);
+      return !(
+        ('position' in event && event.position > 1) ||
+        ('heat' in event && event.heat > 1) ||
+        ('group' in event && event.group > 1)
+      );
     }
     return ['finished', 'qualifying_run_over', 'fuel_low', 'tires_low'].includes(event.kind);
   }

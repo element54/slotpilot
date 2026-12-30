@@ -38,6 +38,8 @@ pub struct Moment {
     pub elapsed_ms: u64,
     /// The heat of a race in heats it belongs to, by index.
     pub heat: Option<usize>,
+    /// The run of a qualifying of several it belongs to, by index.
+    pub run: Option<usize>,
     /// Laps so far of who drives on each track lane counting from 0, or
     /// drove there last while nobody does.
     pub laps: Vec<usize>,
@@ -62,6 +64,7 @@ impl Moment {
             at,
             elapsed_ms: 0,
             heat: None,
+            run: None,
             laps: Vec::new(),
             row_laps: Vec::new(),
             fuel: Vec::new(),
@@ -101,6 +104,7 @@ struct Stop {
 #[derive(Debug, Clone)]
 struct Entry {
     heat: Option<usize>,
+    run: Option<usize>,
     /// The start it came after, by [`RunLog::starts`].
     start: usize,
     at: Timestamp,
@@ -172,6 +176,7 @@ impl RunLog {
     fn push(&mut self, moment: &Moment, open: bool, event: ResultEvent) {
         self.entries.push(Entry {
             heat: moment.heat,
+            run: moment.run,
             start: self.starts,
             at: moment.at,
             open,
@@ -235,6 +240,7 @@ impl RunLog {
             entry.pending = false;
             entry.start = self.starts;
             entry.heat = moment.heat;
+            entry.run = moment.run;
             entry.event.at_s = millis_to_seconds(moment.elapsed_ms) - seconds(before);
         }
     }
@@ -250,6 +256,13 @@ impl RunLog {
     pub fn drop_heat(&mut self, heat: usize) {
         self.entries
             .retain(|entry| entry.pending || entry.heat != Some(heat));
+    }
+
+    /// Forgets the run `run` of a qualifying of several, which race control
+    /// threw away to drive it again.
+    pub fn drop_run(&mut self, run: usize) {
+        self.entries
+            .retain(|entry| entry.pending || entry.run != Some(run));
     }
 
     /// `kind` happened at `moment`, on `lane` or the whole race. A lane's
@@ -384,7 +397,9 @@ impl RunLog {
             ..Self::event(kind, moment, lap)
         };
         let event = match *event {
-            AnnouncementDto::ChaosCalled { lane, ref lanes } => {
+            AnnouncementDto::ChaosCalled {
+                lane, ref lanes, ..
+            } => {
                 // The pause it made, if it made one, becomes the chaos.
                 let lane = lane.map(|lane| lane + 1);
                 let lanes = lanes.iter().map(|lane| lane + 1).collect();
@@ -689,7 +704,7 @@ impl RunLog {
 
     /// The events so far: all of them, or those of heat `heat` of a race in
     /// heats. In the order of the race clock, those of a qualifying run by
-    /// run, as each has a clock of its own.
+    /// run, as each has a clock of its own, and each with its run.
     pub fn events(&self, heat: Option<usize>) -> Vec<ResultEvent> {
         let mut entries: Vec<&Entry> = self
             .entries
@@ -697,14 +712,17 @@ impl RunLog {
             .filter(|entry| !entry.pending && (heat.is_none() || entry.heat == heat))
             .collect();
         // What happens to a heat after the next began is still the heat's.
-        let run = |entry: &Entry| entry.heat.is_none().then_some(entry.start);
+        let run = |entry: &Entry| entry.heat.is_none().then_some((entry.run, entry.start));
         entries.sort_by(|a, b| {
             let clock = a.event.at_s.total_cmp(&b.event.at_s);
             run(a).cmp(&run(b)).then(clock)
         });
         entries
             .into_iter()
-            .map(|entry| entry.event.clone())
+            .map(|entry| ResultEvent {
+                run: entry.run.map(|run| run + 1),
+                ..entry.event.clone()
+            })
             .collect()
     }
 }
@@ -718,6 +736,7 @@ mod tests {
             at: Timestamp::from_millis(at_ms + 500),
             elapsed_ms: at_ms,
             heat: None,
+            run: None,
             laps: laps.to_vec(),
             row_laps: laps.to_vec(),
             fuel: Vec::new(),
@@ -1024,6 +1043,7 @@ mod tests {
         assert_eq!(log.events(None).len(), 1);
         let mut log = log.next_run();
         let start = Moment {
+            run: None,
             at: Timestamp::from_millis(106_250),
             elapsed_ms: 0,
             heat: Some(2),

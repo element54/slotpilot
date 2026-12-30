@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from './i18n';
 import type { Snapshot } from './protocol';
-import { gapLabel, sessionLabel, sessionTitle } from './session';
+import { driverRef } from './testDrivers';
+import { gapLabel, qualifyingNow, sessionLabel, sessionTitle } from './session';
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
   translate('en', key, params);
@@ -77,6 +78,31 @@ describe('sessionLabel', () => {
     expect(sessionLabel({ ...base, kind: 'qualifying', qualifying: oneAtATime }, t)).toBe(
       'Qualifying · 2 min · one at a time on lane 1',
     );
+  });
+});
+
+describe('qualifyingNow', () => {
+  const name = (row: number) => ['Anna', 'Bert'][row];
+
+  it('names the standings rows of the run', () => {
+    expect(qualifyingNow({ qualifying: { ...base.qualifying, run: [1] } }, name)).toEqual(['Bert']);
+  });
+
+  it('names who drives next by the plan while the lanes show the run before', () => {
+    const plan = {
+      entrants: [
+        { driver: driverRef(7, 'Cleo'), car: null, team: null, drivers: [] },
+        { driver: driverRef(8, 'Dora'), car: null, team: null, drivers: [] },
+      ],
+      runs: [
+        { seats: [{ lane: 0, driver: 7 }], driven: true },
+        { seats: [{ lane: 0, driver: 8 }], driven: false },
+      ],
+      current_run: 1,
+      shown_run: 0,
+      standings: [],
+    };
+    expect(qualifyingNow({ qualifying: { ...base.qualifying, plan } }, name)).toEqual(['Dora']);
   });
 });
 

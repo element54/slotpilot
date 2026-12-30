@@ -42,6 +42,7 @@ mod podium;
 mod power;
 mod pursuit;
 mod qualifying;
+mod qualifying_groups;
 mod reactions;
 mod ready;
 mod recovery;
@@ -528,6 +529,7 @@ fn shown_lights(setup: &Setup) -> Option<StartLightsDto> {
 /// The lights of `mode` with nothing lit and not counting.
 fn dark(mode: StartModeDto) -> StartLightsDto {
     StartLightsDto {
+        false_start_rows: Vec::new(),
         mode,
         counting: false,
         step: 0,

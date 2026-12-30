@@ -123,7 +123,22 @@ impl Session {
 
     /// Where the run stands at `at`, for the analysis.
     pub(super) fn moment(&self, at: Timestamp) -> Moment {
-        let snapshot = self.snapshot_at(at);
+        let heat = self.heat_logged();
+        let run = self.heat.as_ref().and_then(Heat::qualifying);
+        let run = run.and_then(|(qualifying, _)| numbered(qualifying, latest_run(qualifying)));
+        self.moment_in(heat, run, at)
+    }
+
+    /// [`Self::moment`], for heat `heat` of a race in heats, or run `run` of
+    /// a qualifying of several (also `heat`, if its rows are by run), which
+    /// may have been driven before: on its race clock, with its laps.
+    pub(super) fn moment_in(
+        &self,
+        heat: Option<usize>,
+        run: Option<usize>,
+        at: Timestamp,
+    ) -> Moment {
+        let snapshot = self.snapshot_of(heat, at);
         let lanes = snapshot.track.lanes.len();
         // A qualifying, whose rows may be more than the lanes, has neither
         // fuel nor time penalties.
@@ -143,11 +158,12 @@ impl Session {
                 row.and_then(|row| row_laps.get(row).copied()).unwrap_or(0)
             })
             .collect();
-        let heat = self.heat_logged();
         Moment {
             at,
-            elapsed_ms: self.run_clock_ms(heat, at),
-            heat,
+            elapsed_ms: self.run_clock_ms(run.or(heat), at),
+            // Of a qualifying the run says it.
+            heat: heat.filter(|_| matches!(self.heat, Some(Heat::Meeting { .. }))),
+            run,
             laps,
             row_laps,
             fuel,
@@ -157,25 +173,19 @@ impl Session {
         }
     }
 
-    /// [`Self::moment`], on the race clock of heat `heat` if given, which
-    /// may have been driven before.
-    pub(super) fn moment_in(&self, heat: Option<usize>, at: Timestamp) -> Moment {
-        Moment {
-            elapsed_ms: self.run_clock_ms(heat, at),
-            ..self.moment(at)
-        }
-    }
-
     /// The race clock at `at` of what is logged: of heat `heat` (the latest
-    /// one if not given) in a race in heats, of the qualifying run, or of
-    /// the run. Unlike the clock the browsers see, which is zero between
+    /// one if not given) in a race in heats, or run `heat` of a qualifying,
+    /// or of the run. Unlike the clock the browsers see, which is zero between
     /// heats and qualifying runs, it stays where the last one ended, so
     /// that the pass that ends it is logged at its time.
     pub(super) fn run_clock_ms(&self, heat: Option<usize>, at: Timestamp) -> u64 {
         saturating_millis(match &self.heat {
             None => Duration::ZERO,
             Some(Heat::Practice { practice, .. }) => practice.elapsed(at),
-            Some(Heat::Qualifying { qualifying, .. }) => qualifying.last_run_elapsed(at),
+            Some(Heat::Qualifying { qualifying, .. }) => match heat {
+                Some(run) => qualifying.elapsed_in(run, at),
+                None => qualifying.last_run_elapsed(at),
+            },
             Some(Heat::Race { race, .. }) => race.elapsed(at),
             Some(Heat::Meeting { meeting, .. }) => heat
                 .or_else(|| latest_heat(meeting))

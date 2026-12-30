@@ -143,6 +143,8 @@ fn one_of_each_command() -> Vec<Value> {
         json!({"type": "place_entrant", "driver": 1, "lane": null}),
         json!({"type": "set_start_order", "order": "manual"}),
         json!({"type": "draw_start_order"}),
+        json!({"type": "draw_qualifying_order"}),
+        json!({"type": "set_qualifying_order", "drivers": [2, 1]}),
         json!({"type": "give_penalty", "lane": 0, "penalty": {"kind": "stop_and_go"}}),
         json!({"type": "revoke_penalty", "id": 0}),
         json!({"type": "correct", "lane": 0, "correction": {"kind": "adjust_laps", "laps": 1}}),

@@ -287,7 +287,7 @@ The server's `replay.rs` builds, purely from a saved result:
 
 - **Laps and holds.** Each entry's laps at their `timed_laps` end times; pauses, chaos and lost connections as holds of the clock; the result as saved (penalties, corrections) and its podium at the end.
 - **Segments.**
-  - Runs whose lanes were shared (qualifying one at a time) play one segment after another.
+  - Runs whose lanes were shared (a qualifying of several runs) play one segment after another.
   - The overall result of a race in heats plays its heats in order with the heat's finish screen between (`HEAT_SCREEN_MS`, state `between_runs` with `heat_podium` and `meeting`) and the overall podium at the end (`END_SCREEN_MS`).
   - A heat alone plays as a race.
 - **Imported results** of a [data import](data-import.md):

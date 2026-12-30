@@ -147,11 +147,18 @@ impl LapTiming {
         self.under_way.iter_mut().for_each(|lap| *lap = None);
     }
 
-    /// Forgets everything of heat `heat`, which is driven again.
-    pub fn drop_heat(&mut self, heat: usize) {
-        self.laps.retain(|(h, _), _| *h != Some(heat));
-        self.whole.retain(|(h, _), _| *h != Some(heat));
-        self.best_speed.remove(&Some(heat));
+    /// Forgets everything of the drivers `gone`, who drive again.
+    pub fn drop(&mut self, gone: impl Fn(Driver) -> bool) {
+        self.laps.retain(|driver, _| !gone(*driver));
+        self.whole.retain(|driver, _| !gone(*driver));
+        self.best_speed.clear();
+        for ((heat, _), laps) in &self.laps {
+            let speed = laps.values().filter_map(|lap| lap.speed).max();
+            if let Some(speed) = speed {
+                let best = self.best_speed.entry(*heat).or_default();
+                *best = speed.max(*best);
+            }
+        }
     }
 
     /// Whether `at` lies before where the car on `lane` was last seen: a
@@ -575,7 +582,7 @@ mod tests {
         assert!(!timing.beats_best_speed(None, 2_000));
         assert!(timing.beats_best_speed(None, 3_100));
         assert!(!timing.beats_best_speed(Some(1), 5_000));
-        timing.drop_heat(1);
+        timing.drop(|(heat, _)| heat == Some(1));
         assert!(!timing.beats_best_speed(Some(1), 6_000));
     }
 
@@ -584,7 +591,7 @@ mod tests {
         let mut timing = timing();
         timing.speed_trap(0, ms(0), ms(100), (Some(0), 0), 1);
         timing.speed_trap(0, ms(0), ms(100), (Some(1), 0), 1);
-        timing.drop_heat(0);
+        timing.drop(|(heat, _)| heat == Some(0));
         assert!(timing.laps_of((Some(0), 0)).is_empty());
         assert_eq!(timing.laps_of((Some(1), 0)).len(), 1);
     }

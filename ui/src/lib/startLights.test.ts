@@ -337,6 +337,10 @@ describe('laneStart', () => {
     expect(laneStart(shown, 0)).toEqual({ falseStart: true, greenInMs: null, reaction: null });
     expect(laneStart(shown, 2)).toEqual({ falseStart: true, greenInMs: null, reaction: null });
     expect(laneStart(shown, 1)).toBeNull();
+    // Of the driver who drove on it, in a qualifying one at a time.
+    const other = lights({ counting: true, step: 2, false_starts: [0], false_start_rows: [1] });
+    expect(laneStart(source(other), 0)).toBeNull();
+    expect(laneStart(source(other), 1)?.falseStart).toBe(true);
   });
 
   it('marks nothing without start lights, a false start or a reaction', () => {

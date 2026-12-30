@@ -196,9 +196,9 @@ impl ReactionTimes {
         }
     }
 
-    /// Forgets the reactions of heat `heat`, which is driven again.
-    pub fn drop_heat(&mut self, heat: usize) {
-        self.reactions.retain(|(h, _), _| *h != Some(heat));
+    /// Forgets the reactions of the drivers `gone`, who drive again.
+    pub fn drop(&mut self, gone: impl Fn(Driver) -> bool) {
+        self.reactions.retain(|driver, _| !gone(*driver));
     }
 }
 
@@ -389,7 +389,7 @@ mod tests {
         };
         times.keep((Some(0), 0), reaction);
         times.keep((Some(1), 0), reaction);
-        times.drop_heat(1);
+        times.drop(|(heat, _)| heat == Some(1));
         assert_eq!(times.of((Some(0), 0)), Some(reaction));
         assert_eq!(times.of((Some(1), 0)), None);
         times.reset();

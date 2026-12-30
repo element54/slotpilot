@@ -550,7 +550,12 @@ impl Session {
         state: RaceStatus,
         now: Timestamp,
     ) -> Option<StartLightsDto> {
-        self.lights_shown(state, now).map(LightsShown::dto)
+        let shown = self.lights_shown(state, now)?;
+        let false_start_rows = self.rows_named(&shown.false_starts);
+        Some(StartLightsDto {
+            false_start_rows,
+            ..shown.dto()
+        })
     }
 
     /// What the start lights show at `now`, see [`Self::start_lights_dto`].

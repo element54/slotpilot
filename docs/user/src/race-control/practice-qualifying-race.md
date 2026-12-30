@@ -57,7 +57,8 @@ What starts with drivers without a lane:
 | Kind | What happens |
 |---|---|
 | Race in heats | Everyone in the list drives, see [Races in heats](heats.md). |
-| Race without heats, mini race, qualifying | Nothing starts, so that nobody is left out by mistake. A notice names who has no lane. For a race, choose a race profile with heats, or take drivers off the list. |
+| Qualifying | Everyone in the list drives, by turns, see [Qualifying](#qualifying). |
+| Race without heats, mini race | Nothing starts, so that nobody is left out by mistake. A notice names who has no lane. For a race, choose a race profile with heats, or take drivers off the list. |
 | Practice | Those on the lanes drive, the others wait. |
 
 ### Changing the length
@@ -99,15 +100,20 @@ At the end, the best placed driver is announced.
 
 A qualifying decides the pole position and can set the start order of a race in heats. The race profile sets the **Length per participant** (laps or minutes) and the **Format**:
 
-- **Everyone at once**: all drivers on their lanes at the same time.
-- **One at a time**: one driver after the other on one lane, in the order of the lanes they are on in setup. Each driver brings their car to the qualifying lane in turn.
+- **In groups, everyone once**: if every driver has a lane, all drive at once, each on their own lane. With more drivers than lanes they drive in groups one after the other, as even as they go: 9 drivers on 4 lanes are three groups of 3.
+- **In groups, everyone on every lane**: everyone drives once on each lane, in changing groups. With more drivers than lanes, some sit out in each group. A driver's best lap counts, whatever lane it was on.
+- **One at a time on the same lane**: one driver after the other, everyone in the list, on the lane chosen in the race profile. Each driver brings their car to the qualifying lane in turn.
 
-With one at a time, the **Race** page shows who drives now and who is next.
+SlotPilot draws who drives in which group and on which lane. If everyone has a lane and drives only once, nothing is drawn: they keep the lanes they were put on, and one at a time they go in the order of their lanes.
 
-1. When a driver's run is over, the state is **Between runs**.
-2. Click **Next run** to start the next driver.
+With several runs, the **Race** page shows the drivers of one run at a time, and one at a time also who drives now and who is next.
 
-**End run** ends the current driver's run early.
+1. When a run is over, the state is **Between runs**. After a group its number is announced with who leads the qualifying so far.
+2. Click **Next run** to start the next group or driver.
+
+**End run** ends the current run early; the laps driven count.
+
+The qualifying has one result: everyone by their best lap over all groups. It gives the pole position and the start order.
 
 Every new best time is announced as provisional pole, and the end with the pole position.
 
@@ -187,7 +193,7 @@ The buttons in the command bar change with the state of the run:
 | **Call off start** | While the start lights count down | Stops the countdown. Nothing has started. |
 | **Pause** | While the run runs | Pauses the run. The track power goes off. |
 | **Resume** | While the run is paused | Resumes the run, after the start lights if the race profile says so. |
-| **Next run**, **Next heat** | Between the runs of a qualifying one at a time, or between heats | Starts the next driver's run or the next heat. |
+| **Next run**, **Next heat** | Between the runs of a qualifying, or between heats | Starts the run of the next group or driver, or the next heat. |
 | **End run**, **End heat** | During a qualifying or a heat | Ends the current qualifying run or heat early, with a result. |
 | **Discard heat** | During a heat | Drops the heat without a result. It is driven again next. |
 | **End with result** | While the run runs, is paused or between runs | Ends the whole run now. Drivers not at the finish are placed by the laps they have. |
@@ -242,7 +248,7 @@ Start buttons wired to the track's devices (see [Start buttons](track-profiles.m
 | When | What a press does |
 |---|---|
 | In setup | Starts the run as you set it up, as **Start** does: with the start lights of the race profile and the name of the next run. |
-| Between heats, or between the runs of a qualifying one at a time | Starts the next heat or run, as **Next heat** or **Next run** does. |
+| Between heats, or between the runs of a qualifying | Starts the next heat or run, as **Next heat** or **Next run** does. |
 | While the run is paused | Resumes, as **Resume** does. |
 | While the run runs, or the start lights count down | Nothing. |
 | Once the run is over | Nothing: a button never restarts. Click **Set up next** or **Restart**. |
@@ -320,7 +326,7 @@ If the track has power relays, SlotPilot switches the lanes' power with the run:
 
 Single lanes can also lose their power while the others drive, where each lane has a relay. A relay that several lanes share stays on until none of them should have power (see [A relay for several lanes](track-profiles.md#a-relay-for-several-lanes)):
 
-- **At the finish**: with **Switch a lane off once its driver has finished** in the race profile, a lane goes off that many seconds (**Delay (s)**, 2 by default) after its driver's finishing pass. This works in races, heats, a qualifying with everyone at once and practice with a time limit;
+- **At the finish**: with **Switch a lane off once its driver has finished** in the race profile, a lane goes off that many seconds (**Delay (s)**, 2 by default) after its driver's finishing pass. This works in races, heats, a qualifying with everyone at once or in groups and practice with a time limit;
 - **In a knock-out race**: when its driver goes out;
 - **In a tournament bracket**: the lane left unused;
 - **At a driver change**: if the race profile keeps the lane briefly without power (see [Driver changes in a run](drivers-cars-teams.md#driver-changes-in-a-run)).

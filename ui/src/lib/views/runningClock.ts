@@ -9,6 +9,7 @@
 // `runningClock` (runningClock.svelte.ts). See docs/development/views.md,
 // "The race clock between snapshots".
 
+import { currentHeat } from '../meeting';
 import type { Snapshot } from '../protocol';
 import { raceClock } from './clock';
 import type { ViewReplay } from './viewApi';
@@ -50,7 +51,7 @@ export function clockReading(snapshot: Snapshot, replay: ViewReplay | null): Clo
     run: [
       replay === null ? 'live' : 'replay',
       snapshot.kind,
-      snapshot.meeting?.current_heat ?? '',
+      currentHeat(snapshot) ?? '',
       snapshot.qualifying.run.join(),
     ].join(' '),
     speed: replay?.speed ?? 1,

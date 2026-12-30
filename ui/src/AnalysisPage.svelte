@@ -22,6 +22,7 @@
   import {
     analysisEntries,
     chartPath,
+    entryOn,
     eventLane,
     eventText,
     lapStats,
@@ -88,15 +89,15 @@
     snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
   );
   const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)';
-  const entryOf = (lane: number) => {
-    const row = entries.find((row) => row.lane === lane);
-    if (!row) return null;
-    return entryName(row.entry) ?? (imported ? t('driver.unknown') : null);
+  const driverOf = (entry: SavedResult['result']['entries'][number]) =>
+    entryName(entry) ?? (imported ? t('driver.unknown') : null);
+  const nameOf = (lane: number, run?: number) => {
+    const entry = entryOn(result?.entries ?? [], lane, run);
+    return (entry && driverOf(entry)) ?? laneName(trackLanes, lane, t);
   };
-  const nameOf = (lane: number) => entryOf(lane) ?? laneName(trackLanes, lane, t);
-  const labelOf = (lane: number) => {
-    const driver = entryOf(lane);
-    const name = laneName(trackLanes, lane, t);
+  const labelOf = (row: (typeof entries)[number]) => {
+    const driver = driverOf(row.entry);
+    const name = laneName(trackLanes, row.lane, t);
     return driver ? `${driver} · ${name}` : name;
   };
   /** Lines differ by dashes too, not only by colour. */
@@ -155,12 +156,12 @@
         <div class="subtitle">{subtitle}</div>
       </div>
       <div class="legend">
-        {#each entries as row, index (row.lane)}
+        {#each entries as row, index (row.entry)}
           <span class="key" style:--lane-color={colorOf(row.lane)}>
             <svg viewBox="0 0 24 6" aria-hidden="true">
               <line x1="0" y1="3" x2="24" y2="3" stroke-dasharray={dash(index)} />
             </svg>
-            {labelOf(row.lane)}
+            {labelOf(row)}
           </span>
         {/each}
       </div>
@@ -200,7 +201,7 @@
                   y2={timeY(tick, scale, H)}
                 />
               {/each}
-              {#each entries as row, index (row.lane)}
+              {#each entries as row, index (row.entry)}
                 {@const times = chartTimes(row.entry)}
                 {@const best = times.indexOf(Math.min(...times.map((time) => time ?? Infinity)))}
                 <g style:--lane-color={colorOf(row.lane)}>
@@ -254,12 +255,12 @@
     {/if}
 
     <div class="cards">
-      {#each entries as row (row.lane)}
+      {#each entries as row (row.entry)}
         {@const stats = lapStats(row.entry.lap_times_s, row.entry.laps_off_pace)}
         {@const rating = ratingOf(row.entry)}
         {@const timing = timingSummary(row.entry)}
         <section class="card driver" style:--lane-color={colorOf(row.lane)}>
-          <h2>{labelOf(row.lane)}</h2>
+          <h2>{labelOf(row)}</h2>
           <dl>
             <div>
               <dt>{t('analysis.best')}</dt>

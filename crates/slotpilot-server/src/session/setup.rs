@@ -81,7 +81,7 @@ impl Session {
     ) -> Result<(), SessionError> {
         self.ensure_setup()?;
         change(&mut self.field)?;
-        if self.heats_next() {
+        if self.heats_next() || self.qualifying_draw_begun().is_some() {
             // Other drivers than those the last start was for.
             self.forget_pending();
         }
@@ -162,10 +162,11 @@ impl Session {
 
     /// Who of the field keeps the next start from beginning: those without
     /// a lane, where the chosen kind is driven by those on the lanes and
-    /// nobody else. Practice goes on without them, and a race in heats
-    /// seats everyone.
+    /// nobody else. Practice goes on without them; in a qualifying they
+    /// take turns, and a race in heats seats everyone.
     pub fn drivers_without_lane(&self) -> Vec<EntrantDto> {
-        if !self.in_setup() || self.kind == SessionKind::Practice || self.heats_next() {
+        let everyone_drives = self.kind == SessionKind::Qualifying || self.heats_next();
+        if !self.in_setup() || self.kind == SessionKind::Practice || everyone_drives {
             return Vec::new();
         }
         self.field.waiting().cloned().collect()
@@ -232,6 +233,46 @@ impl Session {
     fn draw(&mut self) {
         self.draw = self.field.entrants().map(|e| e.driver.id).collect();
         shuffle(&mut self.draw);
+    }
+
+    /// Draws anew in which order the drivers of a qualifying take turns,
+    /// and so the groups and their lanes. Only in setup, and only where
+    /// they do ([`Self::qualifies_by_run`]).
+    pub fn draw_qualifying_order(&mut self) -> Result<(), SessionError> {
+        let mut order = self.qualifying_ids()?;
+        shuffle(&mut order);
+        self.take_qualifying_order(order);
+        Ok(())
+    }
+
+    /// Sets the order in which the drivers of a qualifying take turns:
+    /// everyone who qualifies, by id, once. Two who change places in it
+    /// change their groups and lanes. Only in setup, and only where they
+    /// take turns.
+    pub fn set_qualifying_order(&mut self, order: Vec<i64>) -> Result<(), SessionError> {
+        let mut everyone = self.qualifying_ids()?;
+        let mut named = order.clone();
+        everyone.sort_unstable();
+        named.sort_unstable();
+        if named != everyone {
+            return Err(SessionError::Invalid);
+        }
+        self.take_qualifying_order(order);
+        Ok(())
+    }
+
+    /// Who qualifies by turns, by id, as far as the order may change now.
+    fn qualifying_ids(&self) -> Result<Vec<i64>, SessionError> {
+        self.ensure_setup()?;
+        self.qualifying_draw_begun()
+            .filter(|_| self.kind == SessionKind::Qualifying)
+            .ok_or(SessionError::NotAllowed)
+    }
+
+    fn take_qualifying_order(&mut self, order: Vec<i64>) {
+        self.forget_pending();
+        self.qualifying_draw = order;
+        self.seats_changed();
     }
 
     /// The entrants in start order.
@@ -422,6 +463,7 @@ impl Session {
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
             qualifying_best: self.qualifying_best.clone(),
+            qualifying_draw: self.qualifying_draw.clone(),
             series: self.series_choice,
             next_run_name: self.next_run_name.clone(),
             lengths: self.lengths,
@@ -477,6 +519,7 @@ impl Session {
         self.draw = choices.draw.clone();
         self.qualifying_result = choices.qualifying_result.clone();
         self.qualifying_best = choices.qualifying_best.clone();
+        self.qualifying_draw = choices.qualifying_draw.clone();
         self.series_choice = choices.series;
         // A name no start would take, e.g. edited by hand, is dropped.
         self.next_run_name = checked_run_name(choices.next_run_name.as_deref())

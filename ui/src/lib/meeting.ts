@@ -3,7 +3,7 @@
 
 import { shownName, shownTeam } from './driverNames';
 import type { MessageKey, Params, Translate } from './i18n';
-import type { Entrant, EntrantInput, Heat, Meeting, RaceStatus } from './protocol';
+import type { Entrant, EntrantInput, Heat, Meeting, RaceStatus, Snapshot } from './protocol';
 
 /** The entrants as the service takes them, by id. */
 export function entrantInputs(entrants: Entrant[]): EntrantInput[] {
@@ -137,8 +137,17 @@ export function entrantOf(meeting: Meeting, id: number): Entrant | undefined {
   return meeting.entrants.find((entrant) => entrant.driver.id === id);
 }
 
-/** The heat on show in a race in heats, whose drivers the lanes and the
- * standings name; `null` without a race in heats or in setup. */
-export function shownHeat(meeting: Meeting | null): number | null {
-  return meeting?.shown_heat ?? null;
+type Heats = Pick<Snapshot, 'meeting' | 'qualifying'>;
+
+/** The heat on show in a race in heats, or the run on show in a qualifying
+ * whose drivers take turns, whose drivers the lanes and the standings name
+ * and which penalties and corrections call their heat; `null` in any other
+ * run or in setup. */
+export function shownHeat({ meeting, qualifying }: Heats): number | null {
+  return meeting?.shown_heat ?? qualifying?.plan?.shown_run ?? null;
+}
+
+/** The heat or run of them under way or next. */
+export function currentHeat({ meeting, qualifying }: Heats): number | null {
+  return meeting?.current_heat ?? qualifying?.plan?.current_run ?? null;
 }

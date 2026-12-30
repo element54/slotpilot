@@ -57,6 +57,15 @@ describe('the list of penalties and corrections', () => {
     expect(list[1].meta).toContain(t('penalties.source.false_start'));
   });
 
+  it('has those of the run on show in a qualifying by turns', () => {
+    const all = {
+      ...snapshot([penalty(1, { heat: 0 }), penalty(2, { heat: 1 })], []),
+      qualifying: { plan: { shown_run: 0 } },
+    } as unknown as Snapshot;
+    const list = raceEntries(all, both, name, t);
+    expect(list.map((entry) => entry.revoke)).toEqual([{ type: 'revoke_penalty', id: 1, heat: 0 }]);
+  });
+
   it('takes back what still counts, of corrections only the latest of a driver', () => {
     const list = raceEntries(
       snapshot([penalty(1, { status: 'revoked' }), penalty(2)], [correction(1), correction(2)]),

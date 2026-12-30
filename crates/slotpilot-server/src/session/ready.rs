@@ -208,6 +208,7 @@ impl Session {
     /// longer seated as when it became ready waits again, and stays waiting
     /// if the change is undone, until it is said to be ready anew.
     pub(super) fn seats_changed(&mut self) {
+        self.keep_qualifying_draw();
         let seats = self.next_seats();
         for (lane, ready) in self.ready.iter_mut().enumerate() {
             let now = Seated::of(&seats.get(lane).cloned().unwrap_or_default());

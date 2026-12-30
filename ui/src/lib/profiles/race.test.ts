@@ -76,6 +76,18 @@ describe('race profiles', () => {
     expect(file.qualifying).toEqual({ length: { kind: 'laps', laps: 5 }, format: 'simultaneous' });
   });
 
+  it('keep a qualifying of everyone on every lane, without a lane', () => {
+    const form = raceFormFrom({
+      ...raceFile,
+      qualifying: { length: { kind: 'laps', laps: 5 }, format: 'every_lane' },
+    });
+    expect(form.qualifyingFormat).toBe('every_lane');
+    expect(raceFileFrom(form).qualifying).toEqual({
+      length: { kind: 'laps', laps: 5 },
+      format: 'every_lane',
+    });
+  });
+
   it('give minutes in seconds, rounded to milliseconds', () => {
     const form = raceFormFrom(raceFile);
     form.durationMin = 1.5;

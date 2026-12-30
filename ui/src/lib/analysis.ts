@@ -17,6 +17,7 @@ import type { Params, Translate } from './i18n';
 import { correctionText } from './corrections';
 import { resultPenaltyText } from './penalties';
 import { laneShown } from './lanes';
+import { currentHeat } from './meeting';
 import { pageUrl } from './menu';
 import { DISTURBED_FACTOR, median, timesAtPace } from './lapTimeChart';
 import type { Snapshot } from './protocol';
@@ -51,6 +52,20 @@ export function analysisEntries(entries: ResultEntry[], lanes: number[] | null):
     .map((entry) => ({ lane: entry.lane - 1, entry }))
     .filter(({ lane }) => lanes === null || lanes.includes(lane))
     .sort((a, b) => a.lane - b.lane);
+}
+
+/** The entry whose driver drove on track lane `lane` (0-based), in a
+ * qualifying of several runs in the run `run` (from 1) of an event. */
+export function entryOn(
+  entries: readonly ResultEntry[],
+  lane: number,
+  run?: number,
+): ResultEntry | undefined {
+  return entries.find((entry) =>
+    run !== undefined && entry.runs
+      ? entry.runs.some((drive) => drive.run === run && drive.lane === lane + 1)
+      : entry.lane === lane + 1,
+  );
 }
 
 /** A driver's figures, in seconds. */
@@ -164,7 +179,7 @@ export function isForLanes(event: ResultEvent, lanes: number[] | null): boolean 
  * lane counted from 0. */
 export function eventText(
   event: ResultEvent,
-  name: (lane: number) => string,
+  name: (lane: number, run?: number) => string,
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
   corrections: readonly ResultCorrection[] = [],
@@ -177,11 +192,11 @@ export function eventText(
 }
 
 /** What happened, without the lap; `name` names a track lane counted
- * from 0; `penalties` and `corrections` are the result's, to say which
+ * from 0, in the event's run (`entryOn`); `penalties` and `corrections` are the result's, to say which
  * penalty or correction an event is about. */
 export function eventLabel(
   event: ResultEvent,
-  name: (lane: number) => string,
+  name: (lane: number, run?: number) => string,
   t: Translate,
   penalties: readonly ResultPenalty[] = [],
   corrections: readonly ResultCorrection[] = [],
@@ -190,7 +205,7 @@ export function eventLabel(
   const lane = eventLane(event);
   const eventDriver = drivers.find((d) => d.id === event.driver);
   const params: Params = {
-    name: lane === null ? '' : name(lane),
+    name: lane === null ? '' : name(lane, event.run),
     time: formatLapTime(event.time_s === null ? null : Math.round(event.time_s * 1_000)),
     position: event.position ?? 0,
     duration: event.duration_s === null ? '' : formatStand(Math.round(event.duration_s * 1_000)),
@@ -247,7 +262,7 @@ export function refreshKey(snapshot: Snapshot): string {
     snapshot.kind,
     snapshot.state,
     snapshot.standings.map((s) => [s.lane, s.laps, s.fuel?.refuelling ?? null]),
-    snapshot.meeting?.current_heat ?? null,
+    currentHeat(snapshot),
     snapshot.qualifying.run,
   ]);
 }

@@ -92,6 +92,17 @@ describe('announcementText', () => {
     );
     expect(say({ kind: 'race_over', winner: 1 })).toBe('Qualifying beendet. Pole-Position: Max');
     expect(say({ kind: 'race_over', winner: null })).toBe('Qualifying beendet');
+    // Whose drivers take turns, by their names.
+    const anna = driverRef(3, 'Anna Berg');
+    expect(say({ kind: 'qualifying_group_over', group: 2, leader: anna })).toBe(
+      'Gruppe 2 beendet, vorn Anna Berg',
+    );
+    expect(say({ kind: 'qualifying_group_over', group: 1, leader: null })).toBe('Gruppe 1 beendet');
+    expect(say({ kind: 'meeting_over', winner: anna })).toBe(
+      'Qualifying beendet. Pole-Position: Anna Berg',
+    );
+    expect(say({ kind: 'meeting_over', winner: null })).toBe('Qualifying beendet');
+    expect(say({ kind: 'heat_discarded', heat: 2 })).toBe('Durchgang 2 verworfen');
     // Practice keeps the words of a race for best laps.
     expect(
       announcementText(
@@ -137,6 +148,8 @@ describe('announcementText', () => {
 
   it('names who pressed their chaos button', () => {
     expect(de({ kind: 'chaos_called', lane: 1 })).toBe('Chaos: Max');
+    // Who drives on the lane, not whose lane it is.
+    expect(de({ kind: 'chaos_called', lane: 1, rows: [0] })).toBe('Chaos: Anna');
     expect(de({ kind: 'chaos_called', lane: null })).toBe('Chaos!');
     expect(de({ kind: 'connection_lost' })).toBe('Verbindung zur Zentrale verloren');
   });

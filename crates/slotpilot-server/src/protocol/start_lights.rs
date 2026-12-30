@@ -37,6 +37,12 @@ pub struct StartLightsDto {
     /// countdown, until 3 s after the start it went ahead with, or 3 s
     /// after it was called off.
     pub false_starts: Vec<usize>,
+    /// The standings rows of who drives on the lanes `false_starts`, in the
+    /// same order; missing where each is the lane, which is always so but
+    /// in a qualifying one at a time.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub false_start_rows: Vec<usize>,
 }
 
 /// How a start is given.

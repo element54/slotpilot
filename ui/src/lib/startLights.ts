@@ -237,7 +237,8 @@ function laneReaction(source: LaneStartSource, lane: number): LaneReaction | nul
   return { ms, best: standing?.best_reaction === true };
 }
 
-/** The start mark of the track lane `lane` (0-based), or `null` for none.
+/** The start mark of the track lane `lane` (0-based), in a qualifying of
+ * the driver whose lane it is, or `null` for none.
  * Who is ready shows only in setup, before a race's first start: between
  * heats the views still show the heat driven last until the countdown
  * calls up the next, whose drivers are the ones asked, so there only race
@@ -247,7 +248,9 @@ export function laneStart(
   lane: number,
 ): LaneStart | null {
   if (!source) return null;
-  const falseStart = source.start_lights?.false_starts.includes(lane) ?? false;
+  const lights = source.start_lights;
+  const early = lights?.false_start_rows ?? lights?.false_starts;
+  const falseStart = early?.includes(lane) ?? false;
   const greenInMs = greenIn(source, lane);
   const reaction = laneReaction(source, lane);
   if (!falseStart && greenInMs === null && reaction === null) {

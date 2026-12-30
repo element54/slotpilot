@@ -384,9 +384,11 @@ pub(super) fn mode(mode: RaceMode) -> Mode {
 /// not told of.
 pub(super) fn qualifying_announcement_dto(
     event: QualifyingAnnouncement,
+    qualifying: &Qualifying,
     qualifiers: &Qualifiers,
 ) -> Option<AnnouncementDto> {
-    let lane = |participant| qualifiers.row(participant);
+    let lane = |participant| qualifiers.row_now(qualifying, participant);
+    let named = |participant| qualifiers.entry(participant)?.driver.clone();
     Some(match event {
         QualifyingAnnouncement::Started => AnnouncementDto::RaceStarted,
         QualifyingAnnouncement::Restarted => AnnouncementDto::RaceRestarted,
@@ -394,19 +396,28 @@ pub(super) fn qualifying_announcement_dto(
         QualifyingAnnouncement::Resumed => AnnouncementDto::RaceResumed,
         QualifyingAnnouncement::Discarded => AnnouncementDto::RaceDiscarded,
         QualifyingAnnouncement::FastestLap { participant, time } => AnnouncementDto::FastestLap {
-            lane: lane(participant),
+            lane: lane(participant)?,
             time_ms: saturating_millis(time),
         },
         QualifyingAnnouncement::RunOver {
             participant,
             position,
         } => AnnouncementDto::QualifyingRunOver {
-            lane: lane(participant),
+            lane: lane(participant)?,
             position,
         },
-        QualifyingAnnouncement::GroupOver { .. } => return None,
+        QualifyingAnnouncement::GroupOver { run, leader } => AnnouncementDto::QualifyingGroupOver {
+            group: run + 1,
+            leader: leader.and_then(named),
+        },
+        // Whoever is on pole may not be on the track now.
+        QualifyingAnnouncement::Over { pole } if qualifiers.by_run() => {
+            AnnouncementDto::MeetingOver {
+                winner: pole.and_then(named),
+            }
+        }
         QualifyingAnnouncement::Over { pole } => AnnouncementDto::RaceOver {
-            winner: pole.map(lane),
+            winner: pole.and_then(lane),
         },
     })
 }

@@ -100,10 +100,10 @@ impl PitStops {
         self.stands.iter_mut().for_each(|stand| *stand = None);
     }
 
-    /// Forgets everything of heat `heat`, which is driven again.
-    pub fn drop_heat(&mut self, heat: usize) {
-        self.stops.retain(|(h, _), _| *h != Some(heat));
-        self.settled.retain(|(h, _)| *h != Some(heat));
+    /// Forgets everything of the drivers `gone`, who drive again.
+    pub fn drop(&mut self, gone: impl Fn(Driver) -> bool) {
+        self.stops.retain(|driver, _| !gone(*driver));
+        self.settled.retain(|driver| !gone(*driver));
     }
 
     /// The pit stops of `driver`, in order.
@@ -178,7 +178,7 @@ mod tests {
         pits.leave(0, t(7_000), SECOND);
         assert!(pits.settle((Some(0), 0)));
         assert!(!pits.settle((Some(0), 0)));
-        pits.drop_heat(0);
+        pits.drop(|(heat, _)| heat == Some(0));
         assert_eq!(pits.count((Some(0), 0)), 0);
         assert_eq!(pits.count((Some(1), 0)), 1);
         assert!(pits.settle((Some(0), 0)));

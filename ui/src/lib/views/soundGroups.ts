@@ -34,6 +34,7 @@ export const soundGroups = [
       'finished',
       'race_over',
       'qualifying_run_over',
+      'qualifying_group_over',
     ],
   },
   {

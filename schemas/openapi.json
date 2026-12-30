@@ -613,6 +613,14 @@
                   "type": "integer"
                 },
                 "type": "array"
+              },
+              "rows": {
+                "description": "The standings rows of who drives on the lanes, in the same\norder; missing where each is the lane, which is always so but\nin a qualifying one at a time.",
+                "items": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -769,7 +777,7 @@
             "type": "object"
           },
           {
-            "description": "A heat was dropped without a result and is driven again.",
+            "description": "A heat (or a run of a qualifying of several) was dropped without a\nresult and is driven again; `heat` counts from 1.",
             "properties": {
               "heat": {
                 "minimum": 0,
@@ -789,7 +797,7 @@
             "type": "object"
           },
           {
-            "description": "A race in heats is over; `winner` leads the overall standings.",
+            "description": "A race in heats is over; `winner` leads the overall standings. Also\na qualifying whose drivers take turns (`qualifying.plan` of the\nsnapshot), with whoever is on pole.",
             "properties": {
               "kind": {
                 "enum": [
@@ -1457,6 +1465,37 @@
             "required": [
               "lane",
               "position",
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "In a qualifying in groups, group `group` (counting from 1) is done,\nalso the last; `leader` leads the qualifying for now, if anyone has\na lap.",
+            "properties": {
+              "group": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "enum": [
+                  "qualifying_group_over"
+                ],
+                "type": "string"
+              },
+              "leader": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DriverRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "group",
+              "leader",
               "kind"
             ],
             "type": "object"
@@ -4165,7 +4204,7 @@
             "type": "object"
           },
           {
-            "description": "Drop the heat under way without a result; it is driven again next.\n\nRole: race control.",
+            "description": "Drop the heat under way without a result; it is driven again next.\nLikewise the run under way of a qualifying of several, whose other\nruns stay.\n\nRole: race control.",
             "properties": {
               "type": {
                 "enum": [
@@ -4805,7 +4844,45 @@
             "type": "object"
           },
           {
-            "description": "Give a penalty to the driver of standings row `lane` (in qualifying,\nthe participant); in a race in heats in heat `heat` (counting from\n0), else the heat on show. `name` is the catalog entry it came from\nor what it is for, if any: at most 60 characters, unless the race\nprofile's catalog has it, else refused as `invalid`.\n\nRole: race control.",
+            "description": "Draw anew in which order the drivers of a qualifying take turns, and\nso its groups and their lanes: with more drivers than lanes, or when\neveryone drives on every lane (`qualifying.plan` of the snapshot);\nelse, and outside setup, refused as `not_allowed`.\n\nRole: race control.",
+            "properties": {
+              "type": {
+                "enum": [
+                  "draw_qualifying_order"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Set that order by hand: the ids of everyone who qualifies, each\nonce, else refused as `invalid`. The groups follow from it, as even\nas possible: the first drivers are the first group, each on the\nlanes in turn. So two drivers who change places in it change their\ngroups and lanes.\n\nRole: race control.",
+            "properties": {
+              "drivers": {
+                "items": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              "type": {
+                "enum": [
+                  "set_qualifying_order"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "drivers",
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Give a penalty to the driver of standings row `lane` (in qualifying,\nthe participant); in a race in heats in heat `heat` (counting from\n0), or in a qualifying whose drivers take turns (`qualifying.plan`)\nin run `heat`, else the one on show. `name` is the catalog entry it came from\nor what it is for, if any: at most 60 characters, unless the race\nprofile's catalog has it, else refused as `invalid`.\n\nRole: race control.",
             "properties": {
               "heat": {
                 "minimum": 0,
@@ -4842,7 +4919,7 @@
             "type": "object"
           },
           {
-            "description": "Take back penalty `id`, of heat `heat` in a race in heats.\n\nRole: race control.",
+            "description": "Take back penalty `id`, of heat (or run) `heat` as the penalty has\nit.\n\nRole: race control.",
             "properties": {
               "heat": {
                 "minimum": 0,
@@ -4869,7 +4946,7 @@
             "type": "object"
           },
           {
-            "description": "Correct the laps of standings row `lane` (in qualifying, the\nparticipant); in a race in heats in heat `heat`, else the heat on\nshow.\n\nRole: race control.",
+            "description": "Correct the laps of standings row `lane` (in qualifying, the\nparticipant); in a race in heats in heat `heat`, or in a qualifying\nwhose drivers take turns in run `heat`, else the one on show.\n\nRole: race control.",
             "properties": {
               "correction": {
                 "$ref": "#/components/schemas/Correction"
@@ -4900,7 +4977,7 @@
             "type": "object"
           },
           {
-            "description": "Take back correction `id`, of heat `heat` in a race in heats; only\nthe latest of its lane.\n\nRole: race control.",
+            "description": "Take back correction `id`, of heat (or run) `heat` as the correction\nhas it; only the latest of its lane.\n\nRole: race control.",
             "properties": {
               "heat": {
                 "minimum": 0,
@@ -5953,7 +6030,7 @@
             "$ref": "#/components/schemas/Correction"
           },
           "heat": {
-            "description": "The heat, counting from 0, in a race in heats.",
+            "description": "The heat, counting from 0, in a race in heats, or the run in a\nqualifying whose drivers take turns (`qualifying.plan`).",
             "minimum": 0,
             "type": [
               "integer",
@@ -14715,7 +14792,7 @@
         "description": "A penalty given in the run under way or just over.",
         "properties": {
           "heat": {
-            "description": "The heat, counting from 0, in a race in heats.",
+            "description": "The heat, counting from 0, in a race in heats, or the run in a\nqualifying whose drivers take turns (`qualifying.plan`).",
             "minimum": 0,
             "type": [
               "integer",
@@ -16169,8 +16246,12 @@
             "$ref": "#/components/schemas/Mode",
             "description": "How long each participant drives."
           },
+          "plan": {
+            "$ref": "#/components/schemas/QualifyingPlan",
+            "description": "Who drives when, if the drivers take turns: with more drivers than\nlanes, or when everyone drives on every lane. The track lanes and\n`standings` are then those of one run, as of one heat of a race in\nheats. Missing while everyone drives once and has a lane."
+          },
           "run": {
-            "description": "The participants of the current run, or of the next one between\nruns, by the lane whose driver they are. Empty outside qualifying.",
+            "description": "The participants of the current run, or of the next one between\nruns, by the lane whose driver they are. Empty outside qualifying.\nWith a `plan` the lanes they drive on, and empty while the lanes\nstill show the run before.",
             "items": {
               "minimum": 0,
               "type": "integer"
@@ -16182,6 +16263,149 @@
           "length",
           "lane",
           "run"
+        ],
+        "type": "object"
+      },
+      "QualifyingPlan": {
+        "description": "A qualifying whose drivers take turns.",
+        "properties": {
+          "current_run": {
+            "description": "The run under way, else the next (from 0); `None` in setup and once\nthe qualifying is over.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "entrants": {
+            "description": "Everyone who qualifies, in the order drawn or set by hand\n(`draw_qualifying_order`, `set_qualifying_order`), from which the\nruns follow.",
+            "items": {
+              "$ref": "#/components/schemas/Entrant"
+            },
+            "type": "array"
+          },
+          "runs": {
+            "description": "The runs in driving order: the groups, or one driver each when they\ngo one after another.",
+            "items": {
+              "$ref": "#/components/schemas/QualifyingRun"
+            },
+            "type": "array"
+          },
+          "shown_run": {
+            "description": "The run the track lanes and `standings` show (from 0): the current\none once its start lights counted down, before that the one driven\nlast. `None` in setup, where the lanes show the first.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "standings": {
+            "description": "Where everyone stands over all runs, best lap first; empty in\nsetup.",
+            "items": {
+              "$ref": "#/components/schemas/QualifyingStanding"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entrants",
+          "runs",
+          "current_run",
+          "shown_run",
+          "standings"
+        ],
+        "type": "object"
+      },
+      "QualifyingRun": {
+        "description": "One run of a qualifying whose drivers take turns.",
+        "properties": {
+          "driven": {
+            "description": "Whether the run has been driven.",
+            "type": "boolean"
+          },
+          "seats": {
+            "description": "Who drives on which lane; lanes left empty have no seat.",
+            "items": {
+              "$ref": "#/components/schemas/QualifyingSeat"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "seats",
+          "driven"
+        ],
+        "type": "object"
+      },
+      "QualifyingSeat": {
+        "description": "Who drives on a lane in a run of a qualifying.",
+        "properties": {
+          "driver": {
+            "description": "The driver's id, as in `entrants`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "lane": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "lane",
+          "driver"
+        ],
+        "type": "object"
+      },
+      "QualifyingStanding": {
+        "description": "Where a driver stands in a qualifying whose drivers take turns.",
+        "properties": {
+          "best_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disqualified": {
+            "type": "boolean"
+          },
+          "driver": {
+            "description": "The driver's id, as in `entrants`.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "finished": {
+            "description": "The driver has driven every run of theirs to its end.",
+            "type": "boolean"
+          },
+          "lane": {
+            "description": "The lane of the best lap; `None` without one.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "laps": {
+            "description": "In all their runs.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps_deducted": {
+            "description": "Best laps struck by penalties.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "driver",
+          "laps",
+          "best_lap_ms",
+          "lane",
+          "finished",
+          "laps_deducted",
+          "disqualified"
         ],
         "type": "object"
       },
@@ -22091,7 +22315,7 @@
             "type": "array"
           },
           "drivers_without_lane": {
-            "description": "In setup, who of the field (the status's `field`) keeps the next\nstart from beginning, as they have no lane and would be left out: a\nstart is refused with `drivers_without_lane`. Only for a race\nwithout heats, a mini race and qualifying: practice starts without\nthose who wait, and a race in heats seats everyone. Missing when\nnobody does.",
+            "description": "In setup, who of the field (the status's `field`) keeps the next\nstart from beginning, as they have no lane and would be left out: a\nstart is refused with `drivers_without_lane`. Only for a race\nwithout heats and a mini race: practice starts without those who\nwait, in qualifying they take turns, and a race in heats seats\neveryone. Missing when nobody does.",
             "items": {
               "$ref": "#/components/schemas/Entrant"
             },
@@ -22946,6 +23170,14 @@
           "counting": {
             "description": "Whether the lights count down to a start or resume.",
             "type": "boolean"
+          },
+          "false_start_rows": {
+            "description": "The standings rows of who drives on the lanes `false_starts`, in the\nsame order; missing where each is the lane, which is always so but\nin a qualifying one at a time.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "false_starts": {
             "description": "The track lanes (from 0) whose false start shows red: during the\ncountdown, until 3 s after the start it went ahead with, or 3 s\nafter it was called off.",
@@ -30242,7 +30474,7 @@
                 }
               }
             },
-            "description": "The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); a race without heats, a mini race and qualifying start only once everyone in the field has a lane (`drivers_without_lane`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`)"
+            "description": "The command does not fit the state of the race now (`not_allowed`), e.g. chaos while nothing runs; nothing starts or resumes while the controller is not connected (`not_connected`) or a chaos switch is on (`chaos_switch_on`) or a firmware update of the controller runs (`update_running`) or data is being imported (`import_running`); a race whose race profile starts only once everyone is ready starts with someone not ready only `anyway` (`not_ready`); simulated passes and buttons need the simulator as the controller (`not_simulated`); a race in heats needs drivers (`no_entrants`); a race without heats and a mini race start only once everyone in the field has a lane (`drivers_without_lane`); the profile folder has no usable profiles (`no_profiles`); the saved result to replay has no heats saved to play (`nothing_to_replay`)"
           }
         },
         "security": [

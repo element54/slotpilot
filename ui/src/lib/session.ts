@@ -2,7 +2,7 @@
 
 import { formatLapTime } from './format';
 import type { Translate } from './i18n';
-import { heatLabel } from './meeting';
+import { entrantName, heatLabel } from './meeting';
 import type { Gap, Mode, Snapshot } from './protocol';
 
 const minutes = (ms: number) => Math.round(ms / 60_000);
@@ -52,6 +52,21 @@ export function sessionLabel(current: Snapshot, t: Translate): string {
       return on === null ? label : `${label} · ${t('qualifying.one_at_a_time', { lane: on + 1 })}`;
     }
   }
+}
+
+/** Who drives in the current qualifying run, or in the next one; `name`
+ * gives the name of a standings row. */
+export function qualifyingNow(
+  { qualifying }: Pick<Snapshot, 'qualifying'>,
+  name: (row: number) => string,
+): string[] {
+  const { plan, run } = qualifying;
+  if (!plan) return run.map(name);
+  // The lanes may still show the run before.
+  const seats = plan.runs[plan.current_run ?? 0]?.seats ?? [];
+  return seats.flatMap((seat) =>
+    plan.entrants.filter((entrant) => entrant.driver.id === seat.driver).map(entrantName),
+  );
 }
 
 /** The title of a race view: what runs, and in a race in heats the heat on

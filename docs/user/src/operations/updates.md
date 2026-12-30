@@ -316,7 +316,13 @@ Your race profiles are converted, and it rains about as often and as long as bef
 SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the drivers](../race-control/practice-qualifying-race.md#choosing-the-drivers)). Before, a race in heats had its own drivers beside those on the lanes. The update takes over the list that belongs to what you had chosen last: with a race in heats its drivers, otherwise the drivers on the lanes. The other list is dropped.
 
 - **A driver is on one lane only.** If a driver was on two, they keep the first.
-- **More drivers than lanes**: a race without heats, a mini race and a qualifying then do not start, so that nobody is left out by mistake.
+- **More drivers than lanes**: a race without heats and a mini race then do not start, so that nobody is left out by mistake. In a qualifying everyone drives, by turns (see below).
+
+### Qualifying in groups
+
+A [qualifying](../race-control/practice-qualifying-race.md#qualifying) takes everyone in the list, also with more drivers than lanes: in groups or one after another. Your race profiles stay as they are; their format **Everyone at once** is now called **In groups, everyone once**, and **One at a time** is **One at a time on the same lane**. As long as every driver has a lane, both run as before. New is the format **In groups, everyone on every lane**.
+
+> **Note:** SlotPilot 0.3.0 and older cannot read a race profile with **In groups, everyone on every lane**. Going back to 0.3.0, that profile is missing from the list, and its file stays where it is.
 
 ### Programs that use the API
 
@@ -327,6 +333,8 @@ The status has the drivers of the next run in `field`, whatever kind of run is c
 In a race in heats, `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats, and `end` takes the `metre_laps` still missing. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more. `laps_off_pace` names laps whose times do not count.
 
 Programs that read or write race profiles (`/api/races`) find `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s` in `rain.random`, in place of `every_s`, `chance`, `shortest_s` and `longest_s`. A profile sent with the old fields is still taken and converted; one with both is refused with `invalid_profile`.
+
+Programs that follow a qualifying find its groups in the snapshot's `qualifying.plan`, when its drivers take turns. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
 
 Programs that read chaos events find all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
 

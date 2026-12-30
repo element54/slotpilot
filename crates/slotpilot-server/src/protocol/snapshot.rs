@@ -102,9 +102,9 @@ pub struct Snapshot {
     /// In setup, who of the field (the status's `field`) keeps the next
     /// start from beginning, as they have no lane and would be left out: a
     /// start is refused with `drivers_without_lane`. Only for a race
-    /// without heats, a mini race and qualifying: practice starts without
-    /// those who wait, and a race in heats seats everyone. Missing when
-    /// nobody does.
+    /// without heats and a mini race: practice starts without those who
+    /// wait, in qualifying they take turns, and a race in heats seats
+    /// everyone. Missing when nobody does.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub drivers_without_lane: Vec<EntrantDto>,
@@ -285,5 +285,78 @@ pub struct QualifyingDto {
     pub lane: Option<usize>,
     /// The participants of the current run, or of the next one between
     /// runs, by the lane whose driver they are. Empty outside qualifying.
+    /// With a `plan` the lanes they drive on, and empty while the lanes
+    /// still show the run before.
     pub run: Vec<usize>,
+    /// Who drives when, if the drivers take turns: with more drivers than
+    /// lanes, or when everyone drives on every lane. The track lanes and
+    /// `standings` are then those of one run, as of one heat of a race in
+    /// heats. Missing while everyone drives once and has a lane.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub plan: Option<QualifyingPlanDto>,
+}
+
+/// A qualifying whose drivers take turns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = QualifyingPlan)]
+pub struct QualifyingPlanDto {
+    /// Everyone who qualifies, in the order drawn or set by hand
+    /// (`draw_qualifying_order`, `set_qualifying_order`), from which the
+    /// runs follow.
+    pub entrants: Vec<EntrantDto>,
+    /// The runs in driving order: the groups, or one driver each when they
+    /// go one after another.
+    pub runs: Vec<QualifyingRunDto>,
+    /// The run under way, else the next (from 0); `None` in setup and once
+    /// the qualifying is over.
+    #[schema(required = true)]
+    pub current_run: Option<usize>,
+    /// The run the track lanes and `standings` show (from 0): the current
+    /// one once its start lights counted down, before that the one driven
+    /// last. `None` in setup, where the lanes show the first.
+    #[schema(required = true)]
+    pub shown_run: Option<usize>,
+    /// Where everyone stands over all runs, best lap first; empty in
+    /// setup.
+    pub standings: Vec<QualifyingStandingDto>,
+}
+
+/// One run of a qualifying whose drivers take turns.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = QualifyingRun)]
+pub struct QualifyingRunDto {
+    /// Who drives on which lane; lanes left empty have no seat.
+    pub seats: Vec<QualifyingSeatDto>,
+    /// Whether the run has been driven.
+    pub driven: bool,
+}
+
+/// Who drives on a lane in a run of a qualifying.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = QualifyingSeat)]
+pub struct QualifyingSeatDto {
+    pub lane: usize,
+    /// The driver's id, as in `entrants`.
+    pub driver: i64,
+}
+
+/// Where a driver stands in a qualifying whose drivers take turns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = QualifyingStanding)]
+pub struct QualifyingStandingDto {
+    /// The driver's id, as in `entrants`.
+    pub driver: i64,
+    /// In all their runs.
+    pub laps: usize,
+    #[schema(required = true)]
+    pub best_lap_ms: Option<u64>,
+    /// The lane of the best lap; `None` without one.
+    #[schema(required = true)]
+    pub lane: Option<usize>,
+    /// The driver has driven every run of theirs to its end.
+    pub finished: bool,
+    /// Best laps struck by penalties.
+    pub laps_deducted: usize,
+    pub disqualified: bool,
 }

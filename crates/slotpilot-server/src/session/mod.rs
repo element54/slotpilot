@@ -19,14 +19,14 @@ use slotpilot_core::start_lights::{GREEN_FOR, Lamps, LightType, Phase, StartSequ
 use slotpilot_core::time::saturating_millis;
 use slotpilot_core::{
     Announcement, Announcer, BounceWatch, Consumption, Correction, CorrectionId, CorrectionRecord,
-    DuelSide, FuelGauge, Gap, HEAT_PLAN_VERSION, KnockoutDue, KnockoutInterval, MAX_LAP_ADJUSTMENT,
-    MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS, Meeting, MeetingFormat, MeetingPass,
-    MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty, PenaltyId,
-    PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd, PracticeRanking,
-    Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingLength, QualifyingPass,
-    QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection, RaceRules,
-    RaceState, RainRules, Ranking, Rejection, Round, Seat, Standing, StartMode, StopAndGoDue,
-    Thirst, Timestamp, TireGauge, TireRules, TireType,
+    Drive, DuelSide, FuelGauge, Gap, HEAT_PLAN_VERSION, KnockoutDue, KnockoutInterval,
+    MAX_LAP_ADJUSTMENT, MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS, Meeting, MeetingFormat,
+    MeetingPass, MeetingRejection, MeetingStanding, MeetingState, ParticipantId, Penalty,
+    PenaltyId, PenaltyRecord, PenaltyStatus, Practice, PracticeAnnouncer, PracticeEnd,
+    PracticeRanking, Qualifying, QualifyingAnnouncement, QualifyingAnnouncer, QualifyingLength,
+    QualifyingPass, QualifyingRejection, QualifyingState, Race, RaceMode, RacePass, RaceRejection,
+    RaceRules, RaceState, RainRules, Ranking, Rejection, Round, Seat, Standing, StartMode,
+    StopAndGoDue, Thirst, Timestamp, TireGauge, TireRules, TireType,
 };
 use slotpilot_store::lap_log::{DriveState, LapNotes};
 use slotpilot_store::{
@@ -46,10 +46,11 @@ use crate::protocol::{
     KnockedOutDto, KnockoutDto, LaneDto, LaneEntry, LapClockDto, MeetingDto, MeetingStandingDto,
     Mode, NamedPenaltyDto, NextChangeDto, OpenMetreLapDto, PenaltyDto, PenaltyEntryDto,
     PenaltyRulesDto, PlaceDto, PodiumDto, PodiumRanking, PracticeDto, ProfileLists, ProfileRef,
-    PursuitGapDto, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto,
-    RecoveryDto, RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeatMetreLap, SeriesChoice,
-    SessionKind, SetupLengthDto, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder,
-    Status, StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    PursuitGapDto, QualifyingDto, QualifyingPlanDto, QualifyingRunDto, QualifyingSeatDto,
+    QualifyingStandingDto, RECENT_LAPS, RaceStatus, RankingDto, RecordBeatenDto, RecoveryDto,
+    RefuelDto, RoundDto, RoundStandingsDto, SeatDto, SeatMetreLap, SeriesChoice, SessionKind,
+    SetupLengthDto, Snapshot, SpeechDto, StandingDto, StartLightsDto, StartOrder, Status,
+    StopAndGoDto, StopAndGoRulesDto, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
     WeatherComingDto, WeatherDto,
 };
 use serde::{Deserialize, Serialize};
@@ -63,7 +64,7 @@ use crate::journal::{
 use crate::lap_timing::{self, LapTiming, Measured};
 use crate::pit_stops::PitStops;
 use crate::podium;
-use crate::qualifiers::Qualifiers;
+use crate::qualifiers::{Place, Qualifiers};
 use crate::reaction_times::{Reaction, ReactionTimes};
 use crate::results::{self, RunInfo};
 use crate::run_log::{Moment, RunLog};
@@ -100,6 +101,7 @@ use self::heats::*;
 pub use self::lap_notes::UnsavedLaps;
 use self::lap_notes::{LapNoter, Passed, thrown_away};
 pub(crate) use self::lap_notes::{heat_index, lane_lengths_mm};
+use self::qualifying::*;
 use self::result::*;
 
 /// A race control command.
@@ -178,7 +180,7 @@ struct RunRecord {
     saved: bool,
     /// The heats of a race in heats whose results are saved.
     heats_saved: Vec<usize>,
-    /// When each heat began, by heat index.
+    /// When each heat (or run of a qualifying) began, by index.
     heat_started: Vec<(usize, String)>,
     /// The track record, if a lap of the run beat it.
     record: Option<RecordBeatenDto>,
@@ -297,11 +299,15 @@ impl Heat {
         }
     }
 
-    /// Who the participants of a qualifying are; `None` in any other run,
-    /// whose standings rows are the track lanes.
-    fn qualifiers(&self) -> Option<&Qualifiers> {
+    /// A qualifying and who its participants are; `None` for any other
+    /// run, whose standings rows are the track lanes.
+    fn qualifying(&self) -> Option<(&Qualifying, &Qualifiers)> {
         match self {
-            Heat::Qualifying { qualifiers, .. } => Some(qualifiers),
+            Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            } => Some((qualifying, qualifiers)),
             _ => None,
         }
     }
@@ -359,6 +365,10 @@ pub struct Session {
     draw: Vec<i64>,
     /// Driver ids by the result of the last qualifying, best first.
     qualifying_result: Option<Vec<i64>>,
+    /// Driver ids in the order in which the drivers of a qualifying take
+    /// turns ([`Session::qualifies_by_run`]), drawn at random and changed by
+    /// hand.
+    qualifying_draw: Vec<i64>,
     /// The best lap of each driver in the last qualifying, in ms, by
     /// driver id.
     qualifying_best: BTreeMap<i64, u64>,
@@ -397,9 +407,10 @@ pub struct Session {
     /// driven before.
     crews_heat: Option<usize>,
     past_crews: HashMap<usize, Crews>,
-    /// In a race in heats, the heat that began or that the start lights
-    /// counted down to last: on show from then on, also if the countdown
-    /// was called off or the heat thrown away.
+    /// In a race in heats (or a qualifying by run), the heat (run) that
+    /// began or that the start lights counted down to last: on show from
+    /// then on, also if the countdown was called off or the heat thrown
+    /// away.
     called_up: Option<usize>,
     /// The run under way, for its results; `None` in setup.
     run: Option<RunRecord>,
@@ -519,8 +530,8 @@ struct ControlUnitFuel {
     since: Vec<Option<(u8, usize)>>,
 }
 
-/// A penalty of the run: the heat of a race in heats it belongs to, and
-/// its id there.
+/// A penalty of the run: the heat of a race in heats (or the run of a
+/// qualifying by run) it belongs to, and its id there.
 type PenaltyKey = (Option<usize>, usize);
 
 /// A penalty the race profile gives at the next start.
@@ -546,10 +557,13 @@ struct PenaltyMeta {
 
 /// A penalty of the run, as the session finds it.
 struct PenaltyView {
+    /// With the row where whom it is for stands: the heat, and in a
+    /// qualifying by run the run ([`Qualifiers::place`]).
     heat: Option<usize>,
-    /// The standings row: the lane, in qualifying the participant's
-    /// ([`Qualifiers::row`]).
+    /// The standings row: the lane, in qualifying the participant's.
     row: usize,
+    /// The run of a qualifying of several.
+    run: Option<usize>,
     /// The track lane of the driver.
     lane: usize,
     record: PenaltyRecord,
@@ -557,10 +571,12 @@ struct PenaltyView {
 
 /// A correction of the run, as the session finds it.
 struct CorrectionView {
+    /// With the row where whom it is for stands, see [`PenaltyView`].
     heat: Option<usize>,
-    /// The standings row: the lane, in qualifying the participant's
-    /// ([`Qualifiers::row`]).
+    /// The standings row: the lane, in qualifying the participant's.
     row: usize,
+    /// The run of a qualifying of several.
+    run: Option<usize>,
     /// The track lane of the driver.
     lane: usize,
     record: CorrectionRecord,
@@ -589,6 +605,10 @@ pub struct SetupChoices {
     /// a lap are missing. Empty in choices kept before pursuit races.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub qualifying_best: BTreeMap<i64, u64>,
+    /// Driver ids in the order in which they take turns in a qualifying
+    /// with more drivers than lanes; empty before one was set up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub qualifying_draw: Vec<i64>,
     /// Missing in choices kept before there were series.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub series: Option<SeriesChoice>,
@@ -731,6 +751,7 @@ impl LightsShown {
             // The traffic light's yellow is its only amber.
             ambers: lamps.ambers | u8::from(lamps.yellow),
             false_starts: self.false_starts,
+            false_start_rows: Vec::new(),
         }
     }
 }
@@ -741,6 +762,8 @@ struct Replay {
     runs: VecDeque<(String, String)>,
     /// When the command being replayed was given, in UTC.
     utc: String,
+    /// The run is a qualifying whose drivers take turns by run.
+    by_run: bool,
     /// The journal knows the track record from before the run, so the
     /// laps replayed are held against it as they were.
     track_record: bool,
@@ -801,6 +824,7 @@ impl Session {
             order: StartOrder::default(),
             draw: Vec::new(),
             qualifying_result: None,
+            qualifying_draw: Vec::new(),
             qualifying_best: BTreeMap::new(),
             start_gaps: Vec::new(),
             greens_given: Vec::new(),

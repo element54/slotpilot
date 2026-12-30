@@ -183,10 +183,14 @@ impl Session {
                 ..
             } => {
                 let participant = qualifying.participant_on(lane)?;
-                Some((
-                    (None, qualifiers.row(participant)),
-                    qualifying.raw_laps(participant).len(),
-                ))
+                let run = qualifying.current_run()?;
+                let drive = Drive {
+                    participant,
+                    run,
+                    lane,
+                };
+                let laps = qualifying.raw_laps_in(participant, run).len();
+                Some((qualifiers.place(drive), laps))
             }
             Heat::Meeting { meeting, .. } => {
                 let heat = meeting.current_heat()?;

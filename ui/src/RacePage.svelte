@@ -9,6 +9,7 @@
   import RaceSetup from './RaceSetup.svelte';
   import StartLightsPanel from './StartLightsPanel.svelte';
   import X from '@lucide/svelte/icons/x';
+  import { qualifyingNow } from './lib/session';
   import type { Api, Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
   import type { MessageKey, Params } from './lib/i18n';
@@ -69,8 +70,9 @@
   /** Who drives in the current qualifying run, or in the next one. */
   function runLabel(current: Snapshot): string | null {
     if (current.kind !== 'qualifying' || current.qualifying.lane === null) return null;
-    if (current.qualifying.run.length === 0 || current.state === 'over') return null;
-    const names = current.qualifying.run.map(lane).join(', ');
+    if (current.state === 'over') return null;
+    const names = qualifyingNow(current, lane).join(', ');
+    if (names === '') return null;
     const driving = current.state === 'running' || current.state === 'paused';
     return t(driving ? 'qualifying.now' : 'qualifying.next', { names });
   }

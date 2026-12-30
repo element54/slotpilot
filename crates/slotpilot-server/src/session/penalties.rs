@@ -48,6 +48,7 @@ impl Session {
                 .map(|record| PenaltyView {
                     heat: None,
                     row: record.lane,
+                    run: None,
                     lane: record.lane,
                     record: *record,
                 })
@@ -59,11 +60,15 @@ impl Session {
             }) => qualifying
                 .penalties()
                 .into_iter()
-                .map(|(drive, record)| PenaltyView {
-                    heat: None,
-                    row: qualifiers.row(drive.participant),
-                    lane: drive.lane,
-                    record,
+                .map(|(drive, record)| {
+                    let (heat, row) = qualifiers.place(drive);
+                    PenaltyView {
+                        heat,
+                        row,
+                        run: numbered(qualifying, Some(drive.run)),
+                        lane: drive.lane,
+                        record,
+                    }
                 })
                 .collect(),
             Some(Heat::Meeting { meeting, .. }) => (0..meeting.heats().len())
@@ -74,6 +79,7 @@ impl Session {
                         .map(move |(_, lane, record)| PenaltyView {
                             heat: Some(heat),
                             row: lane,
+                            run: None,
                             lane,
                             record,
                         })
@@ -84,8 +90,8 @@ impl Session {
     }
 
     /// Gives `penalty` to standings row `lane` (in qualifying the
-    /// participant), in heat `heat` of a race in heats or the heat on
-    /// show, now. For race control. More laps taken off at once than
+    /// participant), in heat `heat` of a race in heats (run `heat` of a
+    /// qualifying by run) or the heat on show, now. For race control. More laps taken off at once than
     /// `MAX_PENALTY_LAPS` are refused as invalid, and so is a name longer
     /// than `MAX_PENALTY_NAME_CHARS` unless the race profile's catalog has
     /// it (from a file written before the limit).
@@ -142,10 +148,11 @@ impl Session {
                 qualifiers,
                 ..
             }) => {
-                let participant = qualifiers
-                    .participant(row)
+                let drive = qualifiers
+                    .at(qualifying, (heat, row))
                     .ok_or(SessionError::NotAllowed)?;
-                (None, qualifying.penalize(participant, penalty, at))
+                let id = qualifying.penalize_in(drive.participant, Some(drive.run), penalty, at);
+                (qualifiers.place(drive).0, id)
             }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat
@@ -156,6 +163,7 @@ impl Session {
             _ => return Err(SessionError::NotAllowed),
         };
         let id = id.map_err(refused)?;
+        let (on, run) = self.penalty_place(heat, id);
         self.journal(JournalEntry::Penalty {
             lane: row,
             heat,
@@ -170,13 +178,12 @@ impl Session {
             PenaltyMeta {
                 name,
                 source,
-                at_ms: self.run_clock_ms(heat, at),
+                at_ms: self.run_clock_ms(run.or(heat), at),
             },
         );
         self.concerns_penalty(heat, id);
-        let on = self.penalty_place(heat, id);
         if self.run.is_some() {
-            let moment = self.moment_in(heat, at);
+            let moment = self.moment_in(heat, run, at);
             self.log
                 .penalty(ResultEventKind::Penalty, on, id.0, heat, &moment);
         }
@@ -191,12 +198,12 @@ impl Session {
     }
 
     /// The standings row and the track lane of penalty `id` (of heat
-    /// `heat`).
-    fn penalty_place(&self, heat: Option<usize>, id: PenaltyId) -> (usize, usize) {
+    /// `heat`), and its run in a qualifying of several.
+    fn penalty_place(&self, heat: Option<usize>, id: PenaltyId) -> ((usize, usize), Option<usize>) {
         self.penalty_views()
             .into_iter()
             .find(|view| view.heat == heat && view.record.id == id)
-            .map_or((0, 0), |view| (view.row, view.lane))
+            .map_or(((0, 0), None), |view| ((view.row, view.lane), view.run))
     }
 
     /// Takes penalty `id` (of heat `heat` in a race in heats) back. For
@@ -213,10 +220,14 @@ impl Session {
         at: Timestamp,
     ) -> Result<(), SessionError> {
         let id = PenaltyId(id);
+        // Numbered over the whole qualifying: its run follows from the id.
+        let mut views = self.penalty_views().into_iter();
+        let of_run = views.find(|view| view.record.id == id);
+        let of_run = of_run.and_then(|view| view.heat);
         let heat = match &mut self.heat {
             Some(Heat::Race { race, .. }) => race.revoke_penalty(id).map(|_| None),
             Some(Heat::Qualifying { qualifying, .. }) => {
-                qualifying.revoke_penalty(id).map(|_| None)
+                qualifying.revoke_penalty(id).map(|_| of_run)
             }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat.ok_or(SessionError::NotAllowed)?;
@@ -234,9 +245,9 @@ impl Session {
         self.penalty_seen
             .insert((heat, id.0), PenaltyStatus::Revoked);
         self.concerns_penalty(heat, id);
-        let on = self.penalty_place(heat, id);
+        let (on, run) = self.penalty_place(heat, id);
         if self.run.is_some() {
-            let moment = self.moment_in(heat, at);
+            let moment = self.moment_in(heat, run, at);
             self.log
                 .penalty(ResultEventKind::PenaltyRevoked, on, id.0, heat, &moment);
         }
@@ -255,6 +266,7 @@ impl Session {
                 .map(|record| CorrectionView {
                     heat: None,
                     row: record.lane,
+                    run: None,
                     lane: record.lane,
                     record: *record,
                 })
@@ -266,11 +278,15 @@ impl Session {
             }) => qualifying
                 .corrections()
                 .into_iter()
-                .map(|(drive, record)| CorrectionView {
-                    heat: None,
-                    row: qualifiers.row(drive.participant),
-                    lane: drive.lane,
-                    record,
+                .map(|(drive, record)| {
+                    let (heat, row) = qualifiers.place(drive);
+                    CorrectionView {
+                        heat,
+                        row,
+                        run: numbered(qualifying, Some(drive.run)),
+                        lane: drive.lane,
+                        record,
+                    }
                 })
                 .collect(),
             Some(Heat::Meeting { meeting, .. }) => (0..meeting.heats().len())
@@ -281,6 +297,7 @@ impl Session {
                         .map(move |(_, lane, record)| CorrectionView {
                             heat: Some(heat),
                             row: lane,
+                            run: None,
                             lane,
                             record,
                         })
@@ -291,8 +308,8 @@ impl Session {
     }
 
     /// Corrects the laps of standings row `lane` (in qualifying the
-    /// participant), in heat `heat` of a race in heats or the heat on
-    /// show, now. For race control. More laps added or taken off at once
+    /// participant), in heat `heat` of a race in heats (run `heat` of a
+    /// qualifying by run) or the heat on show, now. For race control. More laps added or taken off at once
     /// than `MAX_LAP_ADJUSTMENT` are refused as invalid.
     pub fn correct(
         &mut self,
@@ -328,10 +345,11 @@ impl Session {
                 qualifiers,
                 ..
             }) => {
-                let participant = qualifiers
-                    .participant(row)
+                let drive = qualifiers
+                    .at(qualifying, (heat, row))
                     .ok_or(SessionError::NotAllowed)?;
-                (None, qualifying.correct(participant, correction, at))
+                let id = qualifying.correct_in(drive.participant, Some(drive.run), correction, at);
+                (qualifiers.place(drive).0, id)
             }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat
@@ -349,8 +367,12 @@ impl Session {
             at_ms: at.as_millis(),
             by: self.giver(),
         });
+        let mut views = self.correction_views().into_iter();
+        let run = views
+            .find(|view| view.heat == heat && view.record.id == id)
+            .and_then(|view| view.run);
         self.correction_at
-            .insert((heat, id.0), self.run_clock_ms(heat, at));
+            .insert((heat, id.0), self.run_clock_ms(run.or(heat), at));
         self.concerns_correction(heat, id);
         self.log_correction(ResultEventKind::Correction, heat, id, at);
         self.save_again(heat);
@@ -377,10 +399,14 @@ impl Session {
         at: Timestamp,
     ) -> Result<(), SessionError> {
         let id = CorrectionId(id);
+        // As with penalties, its run in a qualifying follows from the id.
+        let mut views = self.correction_views().into_iter();
+        let of_run = views.find(|view| view.record.id == id);
+        let of_run = of_run.and_then(|view| view.heat);
         let heat = match &mut self.heat {
             Some(Heat::Race { race, .. }) => race.revoke_correction(id).map(|_| None),
             Some(Heat::Qualifying { qualifying, .. }) => {
-                qualifying.revoke_correction(id).map(|_| None)
+                qualifying.revoke_correction(id).map(|_| of_run)
             }
             Some(Heat::Meeting { meeting, .. }) => {
                 let heat = heat.ok_or(SessionError::NotAllowed)?;
@@ -413,12 +439,12 @@ impl Session {
         if self.run.is_none() {
             return;
         }
-        let on = self
+        let (on, run) = self
             .correction_views()
             .into_iter()
             .find(|view| view.heat == heat && view.record.id == id)
-            .map_or((0, 0), |view| (view.row, view.lane));
-        let moment = self.moment_in(heat, at);
+            .map_or(((0, 0), None), |view| ((view.row, view.lane), view.run));
+        let moment = self.moment_in(heat, run, at);
         self.log.correction(kind, on, id.0, heat, &moment);
     }
 
@@ -449,11 +475,17 @@ impl Session {
         at: Timestamp,
     ) {
         let shared = lanes.len() > 1;
-        // The next heat of a race in heats, not the one driven before.
-        let before_heat = matches!(
-            &self.heat,
-            Some(Heat::Meeting { meeting, .. }) if meeting.heat_race().is_none()
-        );
+        // The next heat of a race in heats (or run of a qualifying by run),
+        // not the one driven before.
+        let before_heat = match &self.heat {
+            Some(Heat::Meeting { meeting, .. }) => meeting.heat_race().is_none(),
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => qualifiers.by_run() && qualifying.state() == QualifyingState::BetweenRuns,
+            _ => false,
+        };
         let at_once = self.heat.is_some() && self.run.is_some() && !before_heat;
         // All before the first: a penalty may end the run, and then others
         // drive on the lanes.

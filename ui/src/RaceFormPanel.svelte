@@ -45,7 +45,8 @@
   const targets = $derived([{ id: form.lane, label: name }]);
   const heat = $derived(form.heat === null ? {} : { heat: form.heat });
   const title = $derived.by(() => {
-    if (form.heat === null || !snapshot.meeting) return null;
+    if (form.heat === null) return null;
+    if (!snapshot.meeting) return t('qualifying.run', { run: form.heat + 1 });
     const { key, params } = heatTitle(snapshot.meeting.heats, form.heat);
     return t(key, params);
   });

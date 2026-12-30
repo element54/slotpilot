@@ -199,8 +199,12 @@ impl Session {
                 .and_then(|heat| heat.seats.iter().find(|seat| seat.lane == lane))
                 .and_then(|seat| entrants.get(seat.participant.0 as usize))
                 .map(|entrant| (Some(&entrant.driver), entrant.team.as_ref())),
-            Some(Heat::Qualifying { qualifiers, .. }) => qualifiers
-                .entry_of_row(row)
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => qualifiers
+                .entry_at(qualifying, (heat, row))
                 .map(|entry| (entry.driver.as_ref(), entry.team.as_ref())),
             _ => self
                 .run
@@ -245,6 +249,14 @@ impl Session {
             (Some(Heat::Meeting { meeting, .. }), _) => {
                 meeting.current_heat().or_else(|| latest_heat(meeting))
             }
+            (
+                Some(Heat::Qualifying {
+                    qualifying,
+                    qualifiers,
+                    ..
+                }),
+                _,
+            ) if qualifiers.by_run() => qualifying.current_run().or(qualifying.latest_run()),
             _ => None,
         };
         CommandRun {
@@ -459,9 +471,13 @@ impl Session {
             Some(Heat::Meeting { meeting, .. }) => meeting.current_heat(),
             _ => None,
         };
+        let run = self.run_to_discard();
         // Before the heat is gone.
         let unsaved = (command == Command::DiscardHeat)
-            .then(|| self.unsaved_laps())
+            .then(|| match &run {
+                Some((run, _)) => self.unsaved_run(*run),
+                None => self.unsaved_laps(),
+            })
             .flatten();
         // Only a start through a start mode times reactions; the journal
         // keeps the command at its green, so a replay times them alike.
@@ -512,18 +528,22 @@ impl Session {
             Command::Discard => self.log_event(ResultEventKind::Discarded, None, now, false),
             Command::Restart => self.log_event(ResultEventKind::Restarted, None, now, false),
             Command::DiscardHeat => {
+                if let (Some(run), Some(unsaved)) = (&self.run, unsaved) {
+                    self.result_changes.push(ResultChange::ForgetHeat {
+                        run: run.id.clone(),
+                        unsaved,
+                    });
+                }
+                if let Some((run, places)) = run {
+                    self.drop_run(run, &places);
+                }
                 if let Some(heat) = heat {
+                    let gone = |(of, _): lap_timing::Driver| of == Some(heat);
                     self.log.drop_heat(heat);
-                    self.timing.drop_heat(heat);
-                    self.pits.drop_heat(heat);
+                    self.timing.drop(gone);
+                    self.pits.drop(gone);
                     self.lap_notes.drop_heat(heat);
-                    if let (Some(run), Some(unsaved)) = (&self.run, unsaved) {
-                        self.result_changes.push(ResultChange::ForgetHeat {
-                            run: run.id.clone(),
-                            unsaved,
-                        });
-                    }
-                    self.reactions.drop_heat(heat);
+                    self.reactions.drop(gone);
                     // Driven again, it begins with its starters and keeps
                     // only the changes of that attempt.
                     if self.crews_heat == Some(heat) {
@@ -591,12 +611,12 @@ impl Session {
                     }
                     Some(Heat::Qualifying {
                         announcer,
+                        qualifying: q,
                         qualifiers,
-                        ..
                     }) => {
                         let events = announcer.discard().into_iter();
                         for event in
-                            events.filter_map(|e| qualifying_announcement_dto(e, &qualifiers))
+                            events.filter_map(|e| qualifying_announcement_dto(e, &q, &qualifiers))
                         {
                             self.say(event, now);
                         }
@@ -605,8 +625,31 @@ impl Session {
                 }
                 return Ok(());
             }
-            (Command::Start, Heat::Qualifying { qualifying: q, .. }) => {
-                q.start_run(now).map_err(refused)?
+            (
+                Command::Start,
+                Heat::Qualifying {
+                    qualifying: q,
+                    qualifiers,
+                    ..
+                },
+            ) => {
+                q.start_run(now).map_err(refused)?;
+                let (run, by_run) = (q.current_run(), qualifiers.by_run());
+                self.run_begins(run, by_run);
+            }
+            (
+                Command::DiscardHeat,
+                Heat::Qualifying {
+                    qualifying: q,
+                    announcer,
+                    ..
+                },
+            ) => {
+                // A qualifying of one run is discarded or restarted whole.
+                let run = numbered(q, q.current_run()).ok_or(SessionError::NotAllowed)?;
+                q.discard_run().map_err(refused)?;
+                announcer.run_discarded(q);
+                self.say_now(AnnouncementDto::HeatDiscarded { heat: run + 1 });
             }
             (Command::Pause, Heat::Qualifying { qualifying: q, .. }) => {
                 q.pause(now).map_err(refused)?

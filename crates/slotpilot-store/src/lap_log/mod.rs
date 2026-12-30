@@ -761,8 +761,9 @@ impl Database {
         self.set_lane_lengths(drive, &notes.lane_lengths_mm)?;
         self.insert_rows(drive, &rows)?;
         self.conn().execute(
-            "UPDATE lap_drives SET ended_at = ?2 WHERE id = ?1",
-            params![drive, utc_millis(&result.ended_at)],
+            // A run of a qualifying thrown away began later than the drive.
+            "UPDATE lap_drives SET started_at = ?2, ended_at = ?3 WHERE id = ?1",
+            params![drive, head.started_ms, utc_millis(&result.ended_at)],
         )?;
         Ok(Some(drive))
     }

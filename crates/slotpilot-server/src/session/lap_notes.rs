@@ -43,8 +43,8 @@ impl WallTime {
 /// The laps and passes of the run under way.
 #[derive(Default)]
 pub(super) struct LapNoter {
-    /// By heat, in a race in heats.
-    heats: HashMap<Option<usize>, Noted>,
+    /// By heat, in a race in heats, and by run in a qualifying of several.
+    parts: BTreeMap<Option<usize>, Noted>,
     clock: WallTime,
     /// The last pass of each track lane.
     last_pass: HashMap<usize, Timestamp>,
@@ -87,19 +87,35 @@ impl LapNoter {
         self.clock.anchor(at, utc);
     }
 
-    /// Everything noted of heat `heat`, or of the run, driven on lanes of
-    /// `lengths_mm`.
-    pub fn of(&self, heat: Option<usize>, lengths_mm: &[Option<u32>]) -> LapNotes {
-        let noted = self.heats.get(&heat).map(|noted| noted.all.clone());
-        LapNotes {
+    /// Everything noted of heat (or run) `part`, or without one of all of
+    /// them, driven on lanes of `lengths_mm`.
+    pub fn of(&self, part: Option<usize>, lengths_mm: &[Option<u32>]) -> LapNotes {
+        let mut notes = LapNotes {
             lane_lengths_mm: lengths_mm.to_vec(),
-            ..noted.unwrap_or_default()
+            ..LapNotes::default()
+        };
+        for (of, noted) in &self.parts {
+            if part.is_none() || *of == part {
+                join(&mut notes, noted.all.clone());
+            }
         }
+        notes
     }
 
     /// Forgets heat `heat`, which is driven again.
     pub fn drop_heat(&mut self, heat: usize) {
-        self.heats.remove(&Some(heat));
+        self.parts.remove(&Some(heat));
+    }
+
+    /// Forgets run `run` of a qualifying, which is driven again. The laps
+    /// handed over of the whole qualifying became the discarded ones, so
+    /// those of its other runs are handed over anew.
+    pub fn drop_run(&mut self, run: usize) {
+        self.parts.remove(&Some(run));
+        for noted in self.parts.values_mut() {
+            noted.fresh = noted.all.clone();
+            noted.begun = false;
+        }
     }
 
     fn pass(&mut self, passed: &Passed, on: Option<OnLane>, place: Option<usize>) {
@@ -118,7 +134,7 @@ impl LapNoter {
         let ended_ms = self.clock.utc_at(moment.at);
         let device = device.map(|device| device.id.to_string());
         let clock_ms = Some(moment.elapsed_ms);
-        let noted = self.heats.entry(moment.heat).or_default();
+        let noted = self.parts.entry(part_of(moment)).or_default();
         if let (Some(time), Some(on)) = (time, on.as_ref()) {
             let lap = DrivenLap {
                 number: on.laps + 1,
@@ -149,9 +165,31 @@ impl LapNoter {
         }
     }
 
+    /// What is new of the qualifying `run`, all its runs together; `None`
+    /// if nothing is or its result has it.
+    fn qualifying_batch(&mut self, run: &RunRecord, lengths: &[Option<u32>]) -> Option<LapBatch> {
+        let mut notes = LapNotes::default();
+        let mut begun = false;
+        for noted in self.parts.values_mut() {
+            join(&mut notes, std::mem::take(&mut noted.fresh));
+            begun |= noted.begun;
+        }
+        if run.saved || notes == LapNotes::default() {
+            return None;
+        }
+        self.parts.values_mut().for_each(|noted| noted.begun = true);
+        notes.lane_lengths_mm = lengths.to_vec();
+        Some(LapBatch {
+            run: run.id.clone(),
+            head: head(&run.info, "qualifying", None),
+            first: !begun,
+            notes,
+        })
+    }
+
     /// Notes who was at the controller for the lap noted last of `entry`.
-    fn at_the_wheel(&mut self, heat: Option<usize>, entry: usize, driver: Option<i64>) {
-        let Some(noted) = self.heats.get_mut(&heat) else {
+    fn at_the_wheel(&mut self, part: Option<usize>, entry: usize, driver: Option<i64>) {
+        let Some(noted) = self.parts.get_mut(&part) else {
             return;
         };
         for notes in [&mut noted.all, &mut noted.fresh] {
@@ -161,6 +199,17 @@ impl LapNoter {
             }
         }
     }
+}
+
+/// Which part of the run notes at `moment` belong to.
+fn part_of(moment: &Moment) -> Option<usize> {
+    moment.run.or(moment.heat)
+}
+
+/// Adds what `more` notes of another part of the run.
+fn join(notes: &mut LapNotes, more: LapNotes) {
+    notes.stints.extend(more.stints);
+    notes.passes.extend(more.passes);
 }
 
 /// The stint of `on` on track lane `lane` in `notes`.
@@ -183,14 +232,24 @@ impl Session {
     /// Who drives on track lane `lane`, before a pass there is applied.
     pub(super) fn on_lane(&self, lane: usize) -> Option<OnLane> {
         let run = self.run.as_ref().filter(|run| run.logs_laps)?;
-        let ((_, row), laps) = self.driving(lane)?;
+        let ((of, row), laps) = self.driving(lane)?;
         let on = match &self.heat {
             Some(Heat::Meeting { .. }) => self.team_entry(lane),
-            Some(Heat::Qualifying { qualifiers, .. }) => qualifiers.entry_of_row(row).cloned(),
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) => qualifiers.entry_at(qualifying, (of, row)).cloned(),
             _ => run.lanes.get(row).cloned(),
         };
+        // The runs of a qualifying are one drive of the log: whoever drives
+        // on a lane in another is another entry.
+        let before = match &self.heat {
+            Some(Heat::Qualifying { .. }) => of.unwrap_or(0) * self.track.lanes.len(),
+            _ => 0,
+        };
         Some(OnLane {
-            entry: row + 1,
+            entry: before + row + 1,
             on: on.unwrap_or_default(),
             laps,
         })
@@ -208,9 +267,9 @@ impl Session {
         let heat = passed.moment.heat;
         let entry = on.as_ref().map(|on| on.entry);
         let counted = passed.time.is_some() && on.is_some();
-        let place = entry
-            .filter(|_| counted)
-            .and_then(|entry| self.place_of(passed.lane, entry, heat));
+        let place = counted
+            .then_some(heat)
+            .and_then(|heat| self.place_of(passed.lane, heat));
         // Drivers do not change in qualifying.
         let driver = on
             .as_ref()
@@ -221,25 +280,26 @@ impl Session {
             });
         self.lap_notes.pass(passed, on, place);
         if let (Some(driver), Some(entry)) = (driver, entry) {
-            self.lap_notes.at_the_wheel(heat, entry, driver);
+            self.lap_notes
+                .at_the_wheel(part_of(passed.moment), entry, driver);
         }
     }
 
-    /// The place of entry `entry` on track lane `lane` right now, counting
-    /// from 1.
-    fn place_of(&self, lane: usize, entry: usize, heat: Option<usize>) -> Option<usize> {
+    /// The place of who drives on track lane `lane` right now, counting
+    /// from 1; in qualifying over all runs.
+    fn place_of(&self, lane: usize, heat: Option<usize>) -> Option<usize> {
         let at = match self.heat.as_ref()? {
             Heat::Practice { practice, .. } => {
                 practice.standings().iter().position(|s| s.lane == lane)
             }
-            Heat::Qualifying {
-                qualifying,
-                qualifiers,
-                ..
-            } => qualifying
-                .standings()
-                .iter()
-                .position(|s| qualifiers.row(s.participant) + 1 == entry),
+            Heat::Qualifying { qualifying, .. } => {
+                let seats = qualifying.seats(qualifying.latest_run()?);
+                let seat = seats.iter().find(|seat| seat.lane == lane)?;
+                let standings = qualifying.standings();
+                standings
+                    .iter()
+                    .position(|s| s.participant == seat.participant)
+            }
             Heat::Race { race, .. } => race.standings().iter().position(|s| s.lane == lane),
             Heat::Meeting { meeting, .. } => {
                 let heat = heat?;
@@ -281,7 +341,13 @@ impl Session {
             return Vec::new();
         };
         let mut batches = Vec::new();
-        for (&heat, noted) in &mut self.lap_notes.heats {
+        let qualifying = matches!(self.heat, Some(Heat::Qualifying { .. }));
+        if qualifying {
+            // One drive, whatever runs it has.
+            batches.extend(self.lap_notes.qualifying_batch(run, &lengths));
+            return batches;
+        }
+        for (&heat, noted) in &mut self.lap_notes.parts {
             if noted.fresh == LapNotes::default() {
                 continue;
             }
@@ -303,23 +369,31 @@ impl Session {
             };
             batches.push(LapBatch {
                 run: run.id.clone(),
-                head: DriveHead {
-                    heat: heat.map(|heat| (heat + 1, round.unwrap_or(ResultRound::Heats))),
-                    kind: match self.kind {
+                head: head(
+                    &info,
+                    match self.kind {
                         SessionKind::Practice => "practice",
                         SessionKind::Qualifying => "qualifying",
                         SessionKind::Race => "race",
                         SessionKind::Mini => "mini",
                     },
-                    started_ms: utc_millis(&info.started_at),
-                    track: (info.track.id, info.track.name),
-                    race_profile: (info.race_profile.id, info.race_profile.name),
-                },
+                    heat.map(|heat| (heat + 1, round.unwrap_or(ResultRound::Heats))),
+                ),
                 first: !std::mem::replace(&mut noted.begun, true),
                 notes,
             });
         }
         batches
+    }
+
+    /// Run `run` of the qualifying under way with its laps, thrown away to
+    /// be driven again.
+    pub(super) fn unsaved_run(&self, run: usize) -> Option<UnsavedLaps> {
+        self.run.as_ref().filter(|run| run.logs_laps)?;
+        Some(UnsavedLaps {
+            result: Box::new(self.qualifying_run_result(run)?),
+            laps: self.laps_noted(Some(run))?,
+        })
     }
 
     /// The id of the run a crash interrupted, while race control has not
@@ -335,6 +409,17 @@ impl Session {
             .filter(|track| !track.main_device().connection.is_hardware())
             .map(|track| (track.id.clone(), track.main_device().id))
             .collect()
+    }
+}
+
+/// The head of the drive of `info`, a run of `kind`, in heat `heat`.
+fn head(info: &RunInfo, kind: &'static str, heat: Option<(usize, ResultRound)>) -> DriveHead {
+    DriveHead {
+        heat,
+        kind,
+        started_ms: utc_millis(&info.started_at),
+        track: (info.track.id.clone(), info.track.name.clone()),
+        race_profile: (info.race_profile.id.clone(), info.race_profile.name.clone()),
     }
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   availableDrivers,
   availableTeams,
+  currentHeat,
   entrantInputs,
   entrantName,
   entrantOf,
@@ -15,7 +16,7 @@ import {
   teamEntrant,
 } from './meeting';
 import { translate } from './i18n';
-import type { Entrant, Heat, Meeting } from './protocol';
+import type { Entrant, Heat, Meeting, Snapshot } from './protocol';
 import { driverRef } from './testDrivers';
 
 const entrant = (id: number, car: number | null = null): Entrant => ({
@@ -40,6 +41,8 @@ function meeting(heats: Heat[], current: number | null, shown = current): Meetin
     rounds: [],
   };
 }
+
+const shown = (meeting: Meeting | null) => ({ meeting, qualifying: {} }) as unknown as Snapshot;
 
 describe('entrant lists', () => {
   const list = [
@@ -121,10 +124,14 @@ describe('heats', () => {
   });
 
   it('names the heat the lanes show, which between heats is the one driven', () => {
-    expect(shownHeat(meeting(heats, 1, 0))).toBe(0);
-    expect(shownHeat(meeting(heats, 1, 1))).toBe(1);
-    expect(shownHeat(meeting(heats, null))).toBeNull();
-    expect(shownHeat(null)).toBeNull();
+    expect(shownHeat(shown(meeting(heats, 1, 0)))).toBe(0);
+    expect(shownHeat(shown(meeting(heats, 1, 1)))).toBe(1);
+    expect(shownHeat(shown(meeting(heats, null)))).toBeNull();
+    expect(shownHeat(shown(null))).toBeNull();
+    // Of a qualifying whose drivers take turns, its run.
+    const plan = { shown_run: 1, current_run: 2 };
+    const qualifying = { meeting: null, qualifying: { plan } } as unknown as Snapshot;
+    expect([shownHeat(qualifying), currentHeat(qualifying)]).toEqual([1, 2]);
   });
 
   it('finds the entrant of a driver', () => {

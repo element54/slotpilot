@@ -23,7 +23,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Backup** | Datensicherung | One ZIP file with everything in the data folder: database, profiles, photos, melodies, extensions and voices. See [Backup and restore](../operations/backup-and-restore.md). |
 | **Bepfe-Impulselektronik** | Bepfe-Impulselektronik | A box on a serial port with a light sensor and a track power relay for each of 2 to 8 lanes. Not tried on a real one yet. See [Bepfe-Impulselektronik](../operations/hardware/bepfe.md). |
 | **Best start** | Bester Start | The fastest reaction time of a start: highlighted at its lane on the race views and announced as "Best start: …". See [Reaction times](../race-control/start-lights.md#reaction-times). |
-| **Between runs** | Zwischen den Läufen | The state of a run between the drivers' runs of a qualifying one at a time and between heats; **Next run** or **Next heat** starts the next. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
+| **Between runs** | Zwischen den Läufen | The state of a run between the runs of a qualifying in groups or one at a time and between heats; **Next run** or **Next heat** starts the next. See [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons). |
 | **Block** | Baustein | A small part of a layout, such as the race clock, the standings, the lane cards, a text or an image, placed on its grid. Most blocks come with SlotPilot; a block of a plugin that is not there leaves its field empty. See [The blocks](../race-control/own-layouts.md#the-blocks). |
 | **Bouncing sensor** | Prellende Sensoren | A sensor that reports passes sooner than the lane's minimum lap time. Race control is told when it happens too often. See [Sensor bounce](../race-control/practice-qualifying-race.md#sensor-bounce). |
 | **Bridge switch** | — | A switch of the Bepfe-Impulselektronik that feeds the track past its relays, so that SlotPilot cannot switch the track power off. See [Known limits](../operations/hardware/bepfe.md#known-limits). |
@@ -193,7 +193,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 
 | Term | German UI term | Meaning |
 |---|---|---|
-| **Qualifying** | Qualifying | A run that decides the pole position and can set the start order, with everyone at once or one at a time on one lane. See [Qualifying](../race-control/practice-qualifying-race.md#qualifying). |
+| **Qualifying** | Qualifying | A run that decides the pole position and can set the start order, with everyone at once, in groups or one at a time on one lane. See [Qualifying](../race-control/practice-qualifying-race.md#qualifying). |
 
 ## R
 

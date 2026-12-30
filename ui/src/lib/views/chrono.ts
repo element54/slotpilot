@@ -13,6 +13,7 @@
 // comes from the track controller.
 
 import { pad } from '../format';
+import { currentHeat, shownHeat } from '../meeting';
 import type { Snapshot, Standing } from '../protocol';
 
 /** Round times one turn of the dial may take, in seconds. */
@@ -112,20 +113,18 @@ const GAP_MS = 1_000;
 /** The lap under way on each lane, timed in the browser. */
 export class RunningLaps {
   #lanes = new Map<number, Lap>();
-  /** The heat the laps are of, in a race in heats. */
+  /** The heat (or run of a qualifying) the laps are of (`shownHeat`). */
   #heat: number | null = null;
   /** When the last snapshot came, if the run was live then. */
   #live: number | null = null;
 
   /** Takes in `snapshot`, received at `now` on this browser's clock (ms). */
   observe(snapshot: Snapshot, now: number) {
-    const heat = snapshot.meeting?.shown_heat ?? null;
+    const heat = shownHeat(snapshot);
     // In setup, or the next heat on show but not started yet.
     const waiting =
       snapshot.state === 'setup' ||
-      (snapshot.state === 'between_runs' &&
-        heat !== null &&
-        heat === snapshot.meeting?.current_heat);
+      (snapshot.state === 'between_runs' && heat !== null && heat === currentHeat(snapshot));
     if (waiting || heat !== this.#heat) this.#lanes.clear();
     this.#heat = heat;
     const live = snapshot.state === 'running';

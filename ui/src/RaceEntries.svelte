@@ -27,7 +27,7 @@
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
-  const heat = $derived(shownHeat(snapshot.meeting));
+  const heat = $derived(shownHeat(snapshot));
   const entries = $derived(raceEntries(snapshot, may, name, t));
 
   async function revoke({ kind, revoke }: RaceEntry) {
@@ -39,7 +39,11 @@
 <section class="panel wide entries">
   <div class="panel-head">
     <h2>
-      {heat === null ? t('race.entries') : t('race.entries_heat', { heat: heat + 1 })}
+      {heat === null
+        ? t('race.entries')
+        : snapshot.kind === 'qualifying'
+          ? t('race.entries_run', { run: heat + 1 })
+          : t('race.entries_heat', { heat: heat + 1 })}
     </h2>
   </div>
   {#if entries.length === 0}

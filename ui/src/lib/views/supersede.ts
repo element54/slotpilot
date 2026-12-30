@@ -114,6 +114,7 @@ export function supersedes(newer: Announcement, older: Announcement): boolean {
       return older.kind === 'start_refused';
     case 'race_over':
     case 'heat_over':
+    case 'qualifying_group_over':
     case 'meeting_over':
       return lapNews.includes(older.kind);
     case 'to_start_positions':

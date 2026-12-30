@@ -28,7 +28,8 @@ pub enum CorrectionDto {
 #[schema(as = CorrectionEntry)]
 pub struct CorrectionEntryDto {
     pub id: usize,
-    /// The heat, counting from 0, in a race in heats.
+    /// The heat, counting from 0, in a race in heats, or the run in a
+    /// qualifying whose drivers take turns (`qualifying.plan`).
     #[schema(required = true)]
     pub heat: Option<usize>,
     /// The standings row it is for: the lane, in qualifying the
@@ -77,7 +78,8 @@ pub enum ChangeRuleDto {
 #[schema(as = PenaltyEntry)]
 pub struct PenaltyEntryDto {
     pub id: usize,
-    /// The heat, counting from 0, in a race in heats.
+    /// The heat, counting from 0, in a race in heats, or the run in a
+    /// qualifying whose drivers take turns (`qualifying.plan`).
     #[schema(required = true)]
     pub heat: Option<usize>,
     /// The standings row it is for: the lane, in qualifying the

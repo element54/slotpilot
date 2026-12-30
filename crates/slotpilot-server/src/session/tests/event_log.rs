@@ -259,15 +259,16 @@ fn the_laps_logged_in_a_qualifying_one_at_a_time_are_of_who_drives() {
         (K::Pass, 4.0, 1),
         (K::Pass, 8.0, 2),
         (K::Pass, 12.0, 3),
+        // Given later, but of this run, whose clock stands.
+        (K::Penalty, 12.0, 4),
+        (K::Correction, 12.0, 4),
         (K::Start, 0.0, 1),
         (K::Pass, 14.0, 1),
         // On a lane nobody drives on.
         (K::Pass, 14.5, 0),
         (K::Pause, 15.0, 2),
         (K::Resume, 16.0, 2),
-        (K::Penalty, 17.0, 4),
         (K::Penalty, 18.0, 2),
-        (K::Correction, 19.0, 4),
         (K::Pass, 20.0, 2),
     ];
     assert_eq!(laps(&setup.session), expected);

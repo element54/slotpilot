@@ -20,16 +20,16 @@ export interface RaceEntry {
   revoke: ClientMessage | null;
 }
 
-/** The entries of the run on show, of the heat on show in a race in heats:
- * first the penalties, then the corrections, each newest first. The service
+/** The entries of the run on show, of the heat (or run of a qualifying) on
+ * show (`shownHeat`): first the penalties, then the corrections, each newest first. The service
  * does not say which of a penalty and a correction came first. */
 export function raceEntries(
-  snapshot: Pick<Snapshot, 'penalties' | 'corrections' | 'meeting'>,
+  snapshot: Pick<Snapshot, 'penalties' | 'corrections' | 'meeting' | 'qualifying'>,
   may: { penalties: boolean; corrections: boolean },
   name: (row: number) => string,
   t: Translate,
 ): RaceEntry[] {
-  const heat = shownHeat(snapshot.meeting);
+  const heat = shownHeat(snapshot);
   const inHeat = heat === null ? {} : { heat };
   const penalties = may.penalties ? penaltiesOfHeat(snapshot.penalties, heat) : [];
   const corrections = may.corrections ? correctionsOfHeat(snapshot.corrections, heat) : [];

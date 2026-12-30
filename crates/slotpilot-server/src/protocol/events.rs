@@ -36,6 +36,12 @@ pub enum AnnouncementDto {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[schema(required = false)]
         lanes: Vec<usize>,
+        /// The standings rows of who drives on the lanes, in the same
+        /// order; missing where each is the lane, which is always so but
+        /// in a qualifying one at a time.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[schema(required = false)]
+        rows: Vec<usize>,
     },
     /// The connection to the track controller broke, which paused the
     /// race.
@@ -60,11 +66,14 @@ pub enum AnnouncementDto {
     HeatOver {
         heat: usize,
     },
-    /// A heat was dropped without a result and is driven again.
+    /// A heat (or a run of a qualifying of several) was dropped without a
+    /// result and is driven again; `heat` counts from 1.
     HeatDiscarded {
         heat: usize,
     },
-    /// A race in heats is over; `winner` leads the overall standings.
+    /// A race in heats is over; `winner` leads the overall standings. Also
+    /// a qualifying whose drivers take turns (`qualifying.plan` of the
+    /// snapshot), with whoever is on pole.
     MeetingOver {
         #[schema(required = true)]
         winner: Option<DriverRef>,
@@ -205,6 +214,14 @@ pub enum AnnouncementDto {
         lane: usize,
         position: usize,
     },
+    /// In a qualifying in groups, group `group` (counting from 1) is done,
+    /// also the last; `leader` leads the qualifying for now, if anyone has
+    /// a lap.
+    QualifyingGroupOver {
+        group: usize,
+        #[schema(required = true)]
+        leader: Option<DriverRef>,
+    },
     /// The best start of a start through a start mode: the driver of
     /// `lane` reacted fastest, in `reaction_ms` from the green to their
     /// first pass at start/finish or a timing point. Once per start, as
@@ -231,6 +248,7 @@ impl AnnouncementDto {
         AnnouncementDto::ChaosCalled {
             lane: lanes.first(),
             lanes: lanes.several(),
+            rows: Vec::new(),
         }
     }
 }

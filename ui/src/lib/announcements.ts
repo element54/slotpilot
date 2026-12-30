@@ -32,6 +32,14 @@ export function announcementText(
           return t('announce.qualifying_over_pole', { name: name(event.winner) });
         }
         break;
+      // The same of one whose drivers take turns: who is on pole may not be
+      // on the track.
+      case 'meeting_over':
+        return event.winner === null
+          ? t('announce.session_over', { kind: t('kind.qualifying') })
+          : t('announce.qualifying_over_pole', { name: shownName(event.winner) });
+      case 'heat_discarded':
+        return t('announce.qualifying_run_discarded', { run: event.heat });
     }
   }
   if (!isRace(session)) {
@@ -134,6 +142,13 @@ export function announcementText(
         name: name(event.lane),
         position: event.position,
       });
+    case 'qualifying_group_over':
+      return event.leader === null
+        ? t('announce.qualifying_group_over', { group: event.group })
+        : t('announce.qualifying_group_over_leader', {
+            group: event.group,
+            name: shownName(event.leader),
+          });
     case 'all_ready':
       return t('announce.all_ready');
     case 'start_refused':
@@ -143,7 +158,9 @@ export function announcementText(
         ? t('announce.chaos_called_general')
         : t('announce.chaos_called', {
             // One press of a button that several lanes share.
-            name: new Intl.ListFormat(language).format((event.lanes ?? [event.lane]).map(name)),
+            name: new Intl.ListFormat(language).format(
+              (event.rows ?? event.lanes ?? [event.lane]).map(name),
+            ),
           });
     case 'finished':
       return t('announce.finished', { name: name(event.lane), position: event.position });

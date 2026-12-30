@@ -69,6 +69,7 @@ impl Session {
                 .map(|&gap| saturating_millis(gap))
                 .collect(),
             control_unit: self.control_unit_run,
+            qualifying_draw: self.qualifying_draw_begun(),
         }
     }
 
@@ -91,6 +92,7 @@ impl Session {
             track_record_ms,
             start_gaps_ms,
             control_unit,
+            qualifying_draw,
         } = entry
         else {
             return Err(SessionError::NotAllowed);
@@ -162,6 +164,12 @@ impl Session {
             .map(|&gap| Duration::from_millis(gap))
             .collect();
         self.control_unit_run = *control_unit;
+        if let Some(draw) = qualifying_draw {
+            self.qualifying_draw = draw.clone();
+        }
+        if let Some(replay) = &mut self.replay {
+            replay.by_run = qualifying_draw.is_some();
+        }
         if let Some(record) = track_record_ms
             && let Some(replay) = &mut self.replay
         {
@@ -188,6 +196,7 @@ impl Session {
                 })
                 .collect(),
             utc: (self.wall_clock)(),
+            by_run: false,
             track_record: false,
         });
         let mut last = Timestamp::from_millis(clock_ms.unwrap_or(0));
@@ -490,17 +499,21 @@ impl Session {
         }
     }
 
-    /// Whether the run of the journal `entries` is a race in heats that an
-    /// earlier version put into other heats: replaying it here would give
-    /// laps to the wrong drivers.
+    /// Whether the run of the journal `entries` is a race in heats, or a
+    /// qualifying of everyone on every lane, that an earlier version put
+    /// into other heats: replaying it here would give laps to the wrong
+    /// drivers.
     fn planned_otherwise(&self, entries: &[JournalEntry]) -> bool {
-        let Some(Heat::Meeting { meeting, .. }) = &self.heat else {
-            return false;
-        };
-        let rotates = match meeting.rules().format {
-            MeetingFormat::Rotation { .. } => true,
-            MeetingFormat::HeatsAndFinal { heat_rotation, .. } => heat_rotation.is_some(),
-            MeetingFormat::Bracket => true,
+        let rotates = match &self.heat {
+            Some(Heat::Meeting { meeting, .. }) => match meeting.rules().format {
+                MeetingFormat::Rotation { .. } => true,
+                MeetingFormat::HeatsAndFinal { heat_rotation, .. } => heat_rotation.is_some(),
+                MeetingFormat::Bracket => true,
+            },
+            Some(Heat::Qualifying { qualifiers, .. }) => {
+                qualifiers.by_run() && self.profile().qualifying.style == QualifyingStyle::EveryLane
+            }
+            _ => false,
         };
         rotates
             && entries.iter().any(|entry| match entry {

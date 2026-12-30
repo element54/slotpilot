@@ -278,6 +278,12 @@ impl App {
             ClientMessage::DrawStartOrder => {
                 return self.change(Session::draw_start_order);
             }
+            ClientMessage::DrawQualifyingOrder => {
+                return self.change(Session::draw_qualifying_order);
+            }
+            ClientMessage::SetQualifyingOrder { drivers } => {
+                return self.change(|session| session.set_qualifying_order(drivers.clone()));
+            }
             ClientMessage::RecoverRun => {
                 return change_run(CommandAction::RecoverRun, &Session::recover);
             }
@@ -390,6 +396,8 @@ pub(super) fn required_role(message: &ClientMessage) -> Option<Role> {
         | ClientMessage::PlaceEntrant { .. }
         | ClientMessage::SetStartOrder { .. }
         | ClientMessage::DrawStartOrder
+        | ClientMessage::DrawQualifyingOrder
+        | ClientMessage::SetQualifyingOrder { .. }
         | ClientMessage::RecoverRun
         | ClientMessage::DiscardRecovery
         | ClientMessage::GivePenalty { .. }

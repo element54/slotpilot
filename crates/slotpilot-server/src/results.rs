@@ -13,8 +13,8 @@ use slotpilot_store::{
     ResultDriverChange, ResultDuel, ResultDuelSide, ResultEntry, ResultFuelGauge, ResultGauges,
     ResultHeat, ResultKind, ResultKnockout, ResultLapLevel, ResultLapTiming, ResultLength,
     ResultLevel, ResultLevels, ResultPitStop, ResultProfile, ResultRain, ResultRanking,
-    ResultRefuel, ResultRound, ResultTeam, ResultTimedLap, ResultTireChange, ResultTireGauge,
-    ResultTires, TireKind, utc_timestamp,
+    ResultRefuel, ResultRound, ResultRun, ResultTeam, ResultTimedLap, ResultTireChange,
+    ResultTireGauge, ResultTires, TireKind, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -90,6 +90,8 @@ struct Row {
     /// In a race ending with the metre lap, the metre lap entered, in
     /// marks; in the overall result that of the driver's last heat.
     metre_lap: Option<u64>,
+    /// In a qualifying of several runs, those of the entry.
+    runs: Vec<ResultRun>,
 }
 
 /// What the session measured besides lap times, by driver.
@@ -190,7 +192,7 @@ fn result(
                 let entry = row.entry.unwrap_or_default();
                 let scale = info.scale.or(entry.car.as_ref().and_then(|car| car.scale));
                 ResultEntry {
-                    runs: Vec::new(),
+                    runs: row.runs,
                     reaction_s: row.reaction.map(seconds),
                     start_gap_s: row.start_gap.map(seconds),
                     metre_lap: row.metre_lap,
@@ -419,6 +421,7 @@ pub fn practice_result(
             let (driver_changes, lap_drivers) =
                 crew(measured, lanes, s.lane, &practice.lap_clocks(s.lane));
             Row {
+                runs: Vec::new(),
                 knocked_out: None,
                 lane: Some(s.lane),
                 entry: lane_entry(lanes, s.lane),
@@ -449,42 +452,82 @@ pub fn practice_result(
     with_race(result, Some(practice.race()))
 }
 
-/// The result of a qualifying of `qualifiers`.
+/// The result of a qualifying of `qualifiers`: the laps of all their runs,
+/// one run after the other, or only those of run `only`.
 pub fn qualifying_result(
     info: &RunInfo,
     qualifying: &Qualifying,
     qualifiers: &Qualifiers,
+    only: Option<usize>,
     length: ResultLength,
     measured: Measurements,
 ) -> RaceResult {
-    let rows = qualifying
-        .standings()
+    let several = qualifying.run_count() > 1;
+    let standings = match only {
+        Some(run) => qualifying.run_standings(run),
+        None => qualifying.standings(),
+    };
+    let rows = standings
         .into_iter()
-        .map(|s| (qualifiers.row(s.participant), s))
-        .map(|(row, s)| Row {
-            knocked_out: None,
-            lane: Some(s.lane),
-            entry: qualifiers.entry(s.participant).cloned(),
-            laps: s.laps,
-            time: None,
-            best_lap: s.best_lap,
-            penalty: Duration::ZERO,
-            finished: s.finished,
-            heats: None,
-            lap_times: qualifying.lap_times(s.participant),
-            off_pace: Vec::new(),
-            timed: qualifying.raw_laps(s.participant),
-            laps_deducted: s.struck_laps,
-            disqualified: s.disqualified,
-            timing: lap_timing(measured.timing, (None, row)),
-            pit_stops: pit_stops(measured, (None, row)),
-            driver_changes: Vec::new(),
-            lap_drivers: Vec::new(),
-            tires: None,
-            levels: None,
-            reaction: reaction_of(measured, (None, row)),
-            start_gap: None,
-            metre_lap: None,
+        .map(|s| {
+            let mut drives = qualifying.drives(s.participant);
+            drives.retain(|drive| only.is_none_or(|run| drive.run == run));
+            let mut row = Row {
+                knocked_out: None,
+                lane: Some(s.lane),
+                entry: qualifiers.entry(s.participant).cloned(),
+                laps: s.laps,
+                time: None,
+                best_lap: s.best_lap,
+                penalty: Duration::ZERO,
+                finished: s.finished,
+                heats: None,
+                lap_times: Vec::new(),
+                off_pace: Vec::new(),
+                timed: Vec::new(),
+                laps_deducted: s.struck_laps,
+                disqualified: s.disqualified,
+                timing: Vec::new(),
+                pit_stops: Vec::new(),
+                driver_changes: Vec::new(),
+                lap_drivers: Vec::new(),
+                tires: None,
+                levels: None,
+                reaction: None,
+                start_gap: None,
+                metre_lap: None,
+                runs: Vec::new(),
+            };
+            for drive in drives {
+                let lap_times = qualifying.lap_times_in(s.participant, drive.run);
+                let timed = qualifying.raw_laps_in(s.participant, drive.run);
+                if several {
+                    row.runs.push(ResultRun {
+                        run: drive.run + 1,
+                        lane: drive.lane + 1,
+                        laps: lap_times.len(),
+                        timed_laps: timed.len(),
+                    });
+                }
+                // Laps count on over the runs.
+                let before = row.timed.len();
+                let place = qualifiers.place(drive);
+                let timing = lap_timing(measured.timing, place).into_iter();
+                row.timing.extend(timing.map(|timing| ResultLapTiming {
+                    lap: timing.lap + before,
+                    ..timing
+                }));
+                let stops = pit_stops(measured, place).into_iter();
+                row.pit_stops.extend(stops.map(|stop| ResultPitStop {
+                    lap: stop.lap + before,
+                    ..stop
+                }));
+                let reaction = reaction_of(measured, place);
+                row.reaction = row.reaction.into_iter().chain(reaction).min();
+                row.lap_times.extend(lap_times);
+                row.timed.extend(timed);
+            }
+            row
         })
         .collect();
     result(info, ResultKind::Qualifying, None, Some(length), rows)
@@ -503,6 +546,7 @@ pub fn race_result(
             let (driver_changes, lap_drivers) =
                 crew(measured, lanes, s.lane, &race.lap_clocks(s.lane));
             Row {
+                runs: Vec::new(),
                 knocked_out: s.knocked_out,
                 lane: Some(s.lane),
                 entry: lane_entry(lanes, s.lane),
@@ -609,6 +653,7 @@ pub fn heat_result(
             (seat, r, entry, driver_changes, lap_drivers)
         })
         .map(|(seat, r, entry, driver_changes, lap_drivers)| Row {
+            runs: Vec::new(),
             knocked_out: race.and_then(|race| race.knocked_out(seat)),
             lane: Some(r.lane),
             entry,
@@ -676,6 +721,7 @@ pub fn running_heat_result(
             let seat = heat.seats.get(s.lane);
             let lane = seat.map_or(s.lane, |seat| seat.lane);
             Row {
+                runs: Vec::new(),
                 knocked_out: s.knocked_out,
                 lane: Some(lane),
                 entry: seat.and_then(|seat| entrant_entry(entrants, seat.participant)),
@@ -804,6 +850,7 @@ fn standing_rows(
                 .map(|r| r.penalty)
                 .sum();
             Row {
+                runs: Vec::new(),
                 knocked_out: None,
                 lane: None,
                 entry: entrant_entry(entrants, s.participant),

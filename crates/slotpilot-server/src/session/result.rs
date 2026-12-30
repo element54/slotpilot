@@ -51,10 +51,13 @@ impl Session {
         if let Some((time_ms, lane)) = best.filter(|(time, _)| *time < record) {
             self.track_record = Some((self.track.id.clone(), Some(time_ms)));
             let driver = self.entry_of_row(lane).and_then(|entry| entry.driver);
+            // Its row is another driver's in the next run.
+            let qualifying = self.heat.as_ref().and_then(Heat::qualifying);
+            let by_run = qualifying.is_some_and(|(_, qualifiers)| qualifiers.by_run());
             if let Some(run) = &mut self.run {
                 let previous_ms = run.record.as_ref().map_or(record, |r| r.previous_ms);
                 run.record = Some(RecordBeatenDto {
-                    lane: Some(lane),
+                    lane: (!by_run).then_some(lane),
                     driver,
                     time_ms,
                     previous_ms,
@@ -81,7 +84,7 @@ impl Session {
         let (Some(run), Some(heat)) = (&mut self.run, &self.heat) else {
             return;
         };
-        let qualifiers = heat.qualifiers();
+        let of = heat.qualifying();
         let log = &self.log;
         let past_crews = &self.past_crews;
         let timing = results::Measurements {
@@ -96,8 +99,8 @@ impl Session {
         let logs_laps = run.logs_laps;
         let mut save = |mut result: RaceResult, heat: Option<usize>| {
             result.events = log.events(heat);
-            result.penalties = result_penalties(&result, &penalties, heat, qualifiers);
-            result.corrections = result_corrections(&result, &corrections, heat, qualifiers);
+            result.penalties = result_penalties(&result, &penalties, heat, of);
+            result.corrections = result_corrections(&result, &corrections, heat, of);
             self.result_changes.push(ResultChange::Save {
                 run: run.id.clone(),
                 result: Box::new(result),
@@ -120,7 +123,7 @@ impl Session {
                 if let Some(length) = run.length {
                     save(
                         results::qualifying_result(
-                            &run.info, qualifying, qualifiers, length, timing,
+                            &run.info, qualifying, qualifiers, None, length, timing,
                         ),
                         None,
                     );
@@ -179,7 +182,7 @@ impl Session {
 
     pub fn run_result(&self) -> Option<(String, RaceResult)> {
         let (run, heat) = (self.run.as_ref()?, self.heat.as_ref()?);
-        let qualifiers = heat.qualifiers();
+        let of = heat.qualifying();
         let (mut result, heat) = match heat {
             Heat::Practice { practice, .. } => (
                 results::practice_result(
@@ -200,6 +203,7 @@ impl Session {
                     &run.info,
                     qualifying,
                     qualifiers,
+                    None,
                     run.length?,
                     self.measurements(),
                 ),
@@ -227,15 +231,37 @@ impl Session {
             }
         };
         result.events = self.log.events(heat);
-        result.penalties =
-            result_penalties(&result, &self.result_penalties_by_heat(), heat, qualifiers);
-        result.corrections = result_corrections(
-            &result,
-            &self.result_corrections_by_heat(),
-            heat,
-            qualifiers,
-        );
+        result.penalties = result_penalties(&result, &self.result_penalties_by_heat(), heat, of);
+        result.corrections =
+            result_corrections(&result, &self.result_corrections_by_heat(), heat, of);
         Some((run.id.clone(), result))
+    }
+
+    /// Run `run` of the qualifying alone as a result so far, for the lap
+    /// log.
+    pub(super) fn qualifying_run_result(&self, run: usize) -> Option<RaceResult> {
+        let record = self.run.as_ref()?;
+        let of = self.heat.as_ref()?.qualifying();
+        let (qualifying, qualifiers) = of?;
+        let mut result = results::qualifying_result(
+            &record.heat_info(run),
+            qualifying,
+            qualifiers,
+            Some(run),
+            record.length?,
+            self.measurements(),
+        );
+        let number = Some(run + 1);
+        result.events = self.log.events(None);
+        result.events.retain(|event| event.run == number);
+        result.penalties = result_penalties(&result, &self.result_penalties_by_heat(), None, of);
+        result.penalties.retain(|penalty| penalty.run == number);
+        result.corrections =
+            result_corrections(&result, &self.result_corrections_by_heat(), None, of);
+        result
+            .corrections
+            .retain(|correction| correction.run == number);
+        Some(result)
     }
 
     /// The penalties of the run as results keep them, but for whom they
@@ -248,7 +274,7 @@ impl Session {
             .map(|view| {
                 let meta = self.penalty_meta.get(&(view.heat, view.record.id.0));
                 let penalty = ResultPenalty {
-                    run: None,
+                    run: view.run.map(|run| run + 1),
                     id: view.record.id.0,
                     lane: Some(view.lane + 1),
                     driver: None,
@@ -280,7 +306,7 @@ impl Session {
             .map(|view| {
                 let at_ms = self.correction_at.get(&(view.heat, view.record.id.0));
                 let correction = ResultCorrection {
-                    run: None,
+                    run: view.run.map(|run| run + 1),
                     id: view.record.id.0,
                     lane: Some(view.lane + 1),
                     driver: None,
@@ -343,53 +369,54 @@ impl Session {
 }
 
 /// The penalties of heat `heat` (`None`: the whole run) for `result`,
-/// each with the driver it is for; `qualifiers` in a qualifying.
+/// each with the driver it is for; `of` in a qualifying, whose runs are all
+/// in one result.
 fn result_penalties(
     result: &RaceResult,
     penalties: &[(PenaltyView, ResultPenalty)],
     heat: Option<usize>,
-    qualifiers: Option<&Qualifiers>,
+    of: Option<(&Qualifying, &Qualifiers)>,
 ) -> Vec<ResultPenalty> {
     penalties
         .iter()
-        .filter(|(view, _)| view.heat == heat)
+        .filter(|(view, _)| of.is_some() || view.heat == heat)
         .map(|(view, penalty)| ResultPenalty {
-            driver: result_driver(result, view.row, penalty.lane, qualifiers),
+            driver: result_driver(result, (view.heat, view.row), penalty.lane, of),
             ..penalty.clone()
         })
         .collect()
 }
 
 /// The corrections of `result` (heat `heat` of a race in heats) with the
-/// driver each is for; `qualifiers` in a qualifying.
+/// driver each is for; `of` in a qualifying, as for penalties.
 fn result_corrections(
     result: &RaceResult,
     corrections: &[(CorrectionView, ResultCorrection)],
     heat: Option<usize>,
-    qualifiers: Option<&Qualifiers>,
+    of: Option<(&Qualifying, &Qualifiers)>,
 ) -> Vec<ResultCorrection> {
     corrections
         .iter()
-        .filter(|(view, _)| view.heat == heat)
+        .filter(|(view, _)| of.is_some() || view.heat == heat)
         .map(|(view, correction)| ResultCorrection {
-            driver: result_driver(result, view.row, correction.lane, qualifiers),
+            driver: result_driver(result, (view.heat, view.row), correction.lane, of),
             ..correction.clone()
         })
         .collect()
 }
 
-/// The driver of standings row `row` on `lane` (counting from 1) in
-/// `result`. In qualifying several may have driven on the lane: the row
-/// says who, by `qualifiers`.
+/// The driver at `place` of the standings on `lane` (counting from 1) in
+/// `result`. In qualifying several may have driven on the lane: the place
+/// says who, by `of`.
 fn result_driver(
     result: &RaceResult,
-    row: usize,
+    place: Place,
     lane: Option<usize>,
-    qualifiers: Option<&Qualifiers>,
+    of: Option<(&Qualifying, &Qualifiers)>,
 ) -> Option<ResultDriver> {
-    if let Some(qualifiers) = qualifiers {
+    if let Some((qualifying, qualifiers)) = of {
         qualifiers
-            .entry_of_row(row)
+            .entry_at(qualifying, place)
             .and_then(|entry| entry.driver.as_ref())
             .map(ResultDriver::from)
     } else {

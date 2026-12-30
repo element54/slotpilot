@@ -128,6 +128,10 @@ describe('spokenText in short form', () => {
     expect(short({ kind: 'qualifying_run_over', lane: 1, position: 1 })).toBe(
       'Max Durchgang beendet',
     );
+    expect(short({ kind: 'qualifying_group_over', group: 2, leader: null })).toBe('Gruppe beendet');
+    expect(short({ kind: 'heat_discarded', heat: 3 }, 'de', 'qualifying')).toBe(
+      'Durchgang verworfen',
+    );
     expect(short({ kind: 'fastest_lap', lane: 1, time_ms: 1_705 }, 'de', 'qualifying')).toBe(
       'Max neue Bestzeit, vorläufig auf Pole',
     );

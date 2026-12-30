@@ -139,9 +139,9 @@ fn refusal(code: protocol::ErrorCode, role: Option<Role>) -> ErrorCode {
                                            simulated passes and \
                                            buttons need the simulator as the controller \
                                            (`not_simulated`); a race in heats needs drivers \
-                                           (`no_entrants`); a race without heats, a mini \
-                                           race and qualifying start only once everyone in \
-                                           the field has a lane (`drivers_without_lane`); \
+                                           (`no_entrants`); a race without heats and a mini \
+                                           race start only once everyone in the field has a \
+                                           lane (`drivers_without_lane`); \
                                            the profile folder has no usable \
                                            profiles (`no_profiles`); the saved result to \
                                            replay has no heats saved to play \

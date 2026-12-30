@@ -178,6 +178,7 @@ fn writes_snapshots() {
             time_limit_ms: None,
         },
         qualifying: QualifyingDto {
+            plan: None,
             length: Mode::Time {
                 duration_ms: 120_000,
             },
@@ -186,6 +187,7 @@ fn writes_snapshots() {
         },
         meeting: None,
         start_lights: Some(StartLightsDto {
+            false_start_rows: Vec::new(),
             mode: StartModeDto::F1,
             counting: true,
             step: 3,

@@ -54,7 +54,7 @@
   import { formatSeconds, formatSpread, formatWhen } from './lib/format';
   import { formatLogClock, logUrl, printedEvents } from './lib/eventLog';
   import { giverText } from './lib/commandLog';
-  import { analysisUrl, eventLabel } from './lib/analysis';
+  import { analysisUrl, entryOn, eventLabel } from './lib/analysis';
   import {
     catalogOf,
     replacementOf,
@@ -189,8 +189,8 @@
       open?.data_import != null,
       t,
     );
-  const nameOf = (lane: number) => {
-    const entry = open?.result.entries.find((entry) => entry.lane === lane + 1);
+  const nameOf = (lane: number, run?: number) => {
+    const entry = entryOn(open?.result.entries ?? [], lane, run);
     return entry ? captionOf(entry) : laneNumber(t, lane + 1);
   };
   const mayDelete = $derived(can(role, 'delete_results'));

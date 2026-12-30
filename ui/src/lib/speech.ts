@@ -40,6 +40,7 @@ export const shortKinds = [
   'heat_discarded',
   'penalty',
   'qualifying_run_over',
+  'qualifying_group_over',
 ] as const satisfies readonly Announcement['kind'][];
 
 /** Whether race event `kind` has a short form. */
@@ -69,8 +70,12 @@ function shortText(
     case 'penalty':
     case 'qualifying_run_over':
       return t(`announce_short.${event.kind}`, { name: name(event.lane) });
-    case 'heat_over':
     case 'heat_discarded':
+      return session === 'qualifying'
+        ? t('announce_short.qualifying_run_discarded')
+        : t('announce_short.heat_discarded');
+    case 'heat_over':
+    case 'qualifying_group_over':
       return t(`announce_short.${event.kind}`);
     default:
       return null;
@@ -137,7 +142,14 @@ export function spokenText(
   }
   if (event.kind === 'meeting_over' && event.winner !== null) {
     const winner = spokenDriver(event.winner);
-    return t('announce.race_over_winner', { name: winner });
+    const over = session === 'qualifying' ? 'qualifying_over_pole' : 'race_over_winner';
+    return t(`announce.${over}`, { name: winner });
+  }
+  if (event.kind === 'qualifying_group_over' && event.leader !== null) {
+    return t('announce.qualifying_group_over_leader', {
+      group: event.group,
+      name: spokenDriver(event.leader),
+    });
   }
   return announcementText(event, name, t, language, time, session);
 }

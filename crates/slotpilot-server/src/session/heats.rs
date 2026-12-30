@@ -80,24 +80,39 @@ impl Session {
         {
             self.called_up = meeting.current_heat();
         }
+        if let Some((qualifying, qualifiers)) = self.heat.as_ref().and_then(Heat::qualifying)
+            && qualifiers.by_run()
+            && qualifying.state() == QualifyingState::BetweenRuns
+        {
+            self.called_up = qualifying.current_run();
+        }
     }
 
     /// The heat of a race in heats the browsers see: the one under way, or
     /// the next one once it was called up, else the last one driven, so
-    /// that its result can be read. `None` outside a race in heats.
+    /// that its result can be read; likewise the run of a qualifying by
+    /// run. `None` in any other run.
     pub(super) fn heat_on_show(&self) -> Option<usize> {
-        let Some(Heat::Meeting { meeting, .. }) = &self.heat else {
-            return None;
+        let current = match &self.heat {
+            Some(Heat::Meeting { meeting, .. }) => meeting.current_heat(),
+            Some(Heat::Qualifying { qualifying, .. }) => qualifying.current_run(),
+            _ => None,
         };
-        self.called_up
-            .filter(|_| meeting.current_heat() == self.called_up)
-            .or_else(|| latest_heat(meeting))
+        let latest = self.heat_logged()?;
+        let called_up = self.called_up.filter(|_| current == self.called_up);
+        Some(called_up.unwrap_or(latest))
     }
 
-    /// The heat [`latest_heat`] of a race in heats; `None` outside one.
+    /// The heat [`latest_heat`] of a race in heats, or the run
+    /// [`latest_run`] of a qualifying by run; `None` in any other run.
     pub(super) fn heat_logged(&self) -> Option<usize> {
         match &self.heat {
             Some(Heat::Meeting { meeting, .. }) => latest_heat(meeting),
+            Some(Heat::Qualifying {
+                qualifying,
+                qualifiers,
+                ..
+            }) if qualifiers.by_run() => latest_run(qualifying),
             _ => None,
         }
     }

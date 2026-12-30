@@ -120,6 +120,13 @@ pub enum JournalEntry {
         /// in journals written before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         control_unit: Option<ControlUnitRun>,
+        /// In a qualifying whose drivers take turns, in groups or one after
+        /// another, because there are more of them than lanes or everyone
+        /// drives on every lane: their ids in this order, which with the
+        /// race profile gives the runs. `None` in any other run and in
+        /// journals written before, whose drivers are those of the lanes.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        qualifying_draw: Option<Vec<i64>>,
     },
     /// A run got this id, for its results, at `utc`; a restart begins a
     /// new run.
@@ -210,7 +217,7 @@ pub enum JournalEntry {
         device: Option<DeviceId>,
     },
     /// A penalty was given to standings row `lane` (in heat `heat` of a
-    /// race in heats).
+    /// race in heats, or run `heat` of a qualifying by run).
     Penalty {
         lane: usize,
         heat: Option<usize>,
@@ -234,7 +241,7 @@ pub enum JournalEntry {
         by: Option<CommandGiver>,
     },
     /// Race control corrected the laps of standings row `lane` (in heat
-    /// `heat` of a race in heats).
+    /// `heat` of a race in heats, or run `heat` of a qualifying by run).
     Correction {
         lane: usize,
         heat: Option<usize>,

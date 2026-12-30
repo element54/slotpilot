@@ -93,11 +93,7 @@ fn drivers_put_on_the_lanes_drive_in_a_race_in_heats_too() {
 fn nothing_starts_that_would_leave_a_driver_out() {
     let mut setup = both();
     setup.session.set_entrants(entrants(&[1, 2, 3])).unwrap();
-    for kind in [
-        SessionKind::Race,
-        SessionKind::Mini,
-        SessionKind::Qualifying,
-    ] {
+    for kind in [SessionKind::Race, SessionKind::Mini] {
         setup.session.select_kind(kind).unwrap();
         assert_eq!(without_lane(&setup), [3], "{kind:?}");
         assert_eq!(
@@ -110,6 +106,10 @@ fn nothing_starts_that_would_leave_a_driver_out() {
         );
         assert_eq!(setup.session.snapshot().state, RaceStatus::Setup);
     }
+    // In a qualifying they take turns.
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    assert!(without_lane(&setup).is_empty());
+    assert_eq!(setup.session.button_press(), ButtonPress::Start);
     // In heats everyone drives.
     setup.session.select_kind(SessionKind::Race).unwrap();
     setup.session.select_race("heats").unwrap();
@@ -124,16 +124,16 @@ fn nothing_starts_that_would_leave_a_driver_out() {
 }
 
 #[test]
-fn a_qualifying_one_after_another_does_not_leave_a_driver_out_either() {
+fn a_qualifying_one_after_another_takes_in_who_has_no_lane() {
     let mut setup = qualifying(
         QualifyingLength::Laps(1),
         QualifyingStyle::OneAtATime { lane: 0 },
     );
     setup.session.add_entrants(entrants(&[7])).unwrap();
-    assert_eq!(
-        setup.command_at(0, Command::Start),
-        Err(SessionError::DriversWithoutLane)
-    );
+    let everyone = field(&setup).len();
+    setup.command_at(0, Command::Start).unwrap();
+    let plan = setup.session.snapshot().qualifying.plan.unwrap();
+    assert_eq!(plan.runs.len(), everyone);
 }
 
 #[test]

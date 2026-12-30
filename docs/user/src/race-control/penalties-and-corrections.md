@@ -128,7 +128,7 @@ What else to know:
 - **Laps added by hand**: on the same laps, a driver with laps added by hand comes after every driver who drove all of their laps, also when the added lap stands for a pass the sensor missed. This holds in races, in the places of a race in heats and in the duels of a tournament bracket.
   - If the car drove on after a missed pass, **Add a lap: split a lap in two** at its next pass instead: the split laps keep their times.
   - A run begun before this rule (with an earlier SlotPilot) keeps the earlier one when it is continued after a crash: there the laps added count as completed at the driver's last pass.
-- **Qualifying**: corrections change the laps and the best lap. A lap struck must be driven again; a lap split off counts.
+- **Qualifying**: corrections change the laps and the best lap. A lap struck must be driven again; a lap split off counts. Where a driver has several runs, a correction belongs to the run it was given in, and so does a penalty.
 
 ## After the run: saved results
 

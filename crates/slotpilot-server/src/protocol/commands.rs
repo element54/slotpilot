@@ -91,6 +91,8 @@ pub enum ClientMessage {
     /// Role: race control.
     EndRun,
     /// Drop the heat under way without a result; it is driven again next.
+    /// Likewise the run under way of a qualifying of several, whose other
+    /// runs stay.
     ///
     /// Role: race control.
     DiscardHeat,
@@ -286,9 +288,25 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     DrawStartOrder,
+    /// Draw anew in which order the drivers of a qualifying take turns, and
+    /// so its groups and their lanes: with more drivers than lanes, or when
+    /// everyone drives on every lane (`qualifying.plan` of the snapshot);
+    /// else, and outside setup, refused as `not_allowed`.
+    ///
+    /// Role: race control.
+    DrawQualifyingOrder,
+    /// Set that order by hand: the ids of everyone who qualifies, each
+    /// once, else refused as `invalid`. The groups follow from it, as even
+    /// as possible: the first drivers are the first group, each on the
+    /// lanes in turn. So two drivers who change places in it change their
+    /// groups and lanes.
+    ///
+    /// Role: race control.
+    SetQualifyingOrder { drivers: Vec<i64> },
     /// Give a penalty to the driver of standings row `lane` (in qualifying,
     /// the participant); in a race in heats in heat `heat` (counting from
-    /// 0), else the heat on show. `name` is the catalog entry it came from
+    /// 0), or in a qualifying whose drivers take turns (`qualifying.plan`)
+    /// in run `heat`, else the one on show. `name` is the catalog entry it came from
     /// or what it is for, if any: at most 60 characters, unless the race
     /// profile's catalog has it, else refused as `invalid`.
     ///
@@ -301,7 +319,8 @@ pub enum ClientMessage {
         #[serde(default)]
         name: Option<String>,
     },
-    /// Take back penalty `id`, of heat `heat` in a race in heats.
+    /// Take back penalty `id`, of heat (or run) `heat` as the penalty has
+    /// it.
     ///
     /// Role: race control.
     RevokePenalty {
@@ -310,8 +329,8 @@ pub enum ClientMessage {
         id: usize,
     },
     /// Correct the laps of standings row `lane` (in qualifying, the
-    /// participant); in a race in heats in heat `heat`, else the heat on
-    /// show.
+    /// participant); in a race in heats in heat `heat`, or in a qualifying
+    /// whose drivers take turns in run `heat`, else the one on show.
     ///
     /// Role: race control.
     Correct {
@@ -320,8 +339,8 @@ pub enum ClientMessage {
         heat: Option<usize>,
         correction: CorrectionDto,
     },
-    /// Take back correction `id`, of heat `heat` in a race in heats; only
-    /// the latest of its lane.
+    /// Take back correction `id`, of heat (or run) `heat` as the correction
+    /// has it; only the latest of its lane.
     ///
     /// Role: race control.
     RevokeCorrection {

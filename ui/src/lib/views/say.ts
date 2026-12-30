@@ -56,6 +56,7 @@ export const sayKinds = [
   'penalty',
   'stop_and_go_served',
   'qualifying_run_over',
+  'qualifying_group_over',
 ] as const satisfies readonly SayKind[];
 
 // Fails to compile when the protocol gets a kind that is missing above.
