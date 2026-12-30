@@ -162,6 +162,13 @@ export interface Rules {
   idLike: boolean;
 }
 
+/** The number of an OSRP line at the start of a line or a quoted text (event
+ * `E1 IN 4 L 1734550`, reply `R7 OK`, command `C2 SET …`), which is shaped
+ * like an ID without a hyphen. Only with the words of the protocol behind it,
+ * so that an ID at the start of a sentence stays a finding. */
+const osrpNumber =
+  /(?<=(?:^\s*|["'`]))(?:E\d+(?= (?:IN \d+ [HL]|KEPT|LOST)\b)|R\d+(?= (?:OK|ERR|WAIT|CAP|PIN|LEVEL|SETTING)\b)|C\d+(?= (?:HELLO|BYE|PING|NAME|CAPS|PINS|CFG|START|OUT|IO|SETTINGS?|SET|UPDATE|RESTART)\b))/g;
+
 /** The findings in `text` of `where` by `rules`. */
 export function scan(where: string, text: string, rules: Rules): Finding[] {
   const findings: Finding[] = [];
@@ -174,8 +181,9 @@ export function scan(where: string, text: string, rules: Rules): Finding[] {
     const add = (rule: Rule, match: string, certain: boolean) =>
       findings.push({ rule, where, line, match, text: content.trim().slice(0, 200), certain });
     const known = new Set<string>();
+    const withoutOsrp = content.replace(osrpNumber, '');
     for (const { id, pattern } of ids) {
-      if (pattern.test(content)) {
+      if (pattern.test(withoutOsrp)) {
         known.add(id);
         add('requirement-id', id, true);
       }

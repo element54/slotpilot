@@ -274,7 +274,7 @@ pnpm rule-check [--since <tag>] [--notes <notes folder>] [--private <path>] [--j
 
 It looks in every tracked file, in the commit messages since the tag (`--since`, the last tag unless given) and in the coming section of the changelog (`git-cliff --unreleased`):
 
-- **Requirement IDs:** those named by the files of the notes folder (such as `tasks/XQ-12.md`) are certain findings. Tokens shaped like one (`XQ-12`, without UTF-8, SHA-256, licence names and versions) are for a person to judge.
+- **Requirement IDs:** those named by the files of the notes folder (such as `tasks/XQ-12.md`) are certain findings. Tokens shaped like one (`XQ-12`, without UTF-8, SHA-256, licence names and versions) are for a person to judge. The number that begins an OSRP line (`E1 IN 4 L 1734550`, `R7 OK`) is none, even where a note is called so.
 - **Private paths:** the notes folder, the paths given with `--private` and the home folder, each also as written from the repository (`../<folder>`). They come from the arguments, never from the script. `CLAUDE.md` names the private folder in its rules and is left out of this part.
 - **UI texts:** text written out in the markup of the `.svelte` files changed since the tag, not taken from the catalogues, for a person to judge. The catalogues themselves are held to each other by `pnpm check`.
 

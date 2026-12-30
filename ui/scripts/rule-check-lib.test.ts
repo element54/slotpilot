@@ -80,6 +80,42 @@ describe('the scan', () => {
     ]);
   });
 
+  it('passes over the numbers of OSRP lines, not over an ID beside them', () => {
+    const numbers: Rules = { ...rules, ids: ['E907', 'R907', 'C907'] };
+    const matches = (text: string) =>
+      scan('message.rs', text, numbers).map((f) => [f.match, f.line]);
+    expect(
+      matches(
+        [
+          'device("E907 IN 4 L 1734550"),',
+          'let ok = b"R907 OK *0000\\n";',
+          'let said = "R1 OK\\nC2 SET wifi_password=x\\n";',
+          'E907 IN 4 H 12',
+        ].join('\n'),
+      ),
+    ).toEqual([]);
+    expect(
+      matches(
+        [
+          'device("E907 IN 4 L 1734550"), // as E907 asks',
+          '// E907: IN 4 L 12',
+          'see E907 IN 4 L 12',
+          '"E907 in short"',
+          'E907 IN the notes',
+          'R907 and "C907 is done"',
+        ].join('\n'),
+      ),
+    ).toEqual([
+      ['E907', 1],
+      ['E907', 2],
+      ['E907', 3],
+      ['E907', 4],
+      ['E907', 5],
+      ['R907', 6],
+      ['C907', 6],
+    ]);
+  });
+
   it('leaves out tokens like IDs when asked', () => {
     expect(scan('a.md', 'ZQ-7', { ...rules, idLike: false })).toEqual([]);
   });
