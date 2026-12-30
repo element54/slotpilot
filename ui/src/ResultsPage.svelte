@@ -24,12 +24,13 @@
   import { loadPrintSettings, printTrackLogo, printoutLogos } from './lib/printLogo';
   import PrintHeader from './PrintHeader.svelte';
   import { appearance } from './lib/appearance/state.svelte';
+  import { titleOf } from './lib/raceDay';
   import { roundLabel, slotOf } from './lib/series';
   import { labelText, type Language, type MessageKey, type Params } from './lib/i18n';
   import { laneNumber } from './lib/lanes';
   import { limits } from './lib/limits';
   import { can } from './lib/permissions';
-  import { pageUrl, type Editor } from './lib/menu';
+  import { pageUrl, type Editor, dayUrl, seriesUrl } from './lib/menu';
   import type { Column } from './lib/table';
   import DataTable from './DataTable.svelte';
   import ImportedMark from './ImportedMark.svelte';
@@ -87,7 +88,7 @@
   import X from '@lucide/svelte/icons/x';
   import Tv from '@lucide/svelte/icons/tv';
   import MonitorPlay from '@lucide/svelte/icons/monitor-play';
-  import MoonStar from '@lucide/svelte/icons/moon-star';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import type { ClientMessage } from './lib/protocol';
   import { replayEntries, type ViewId } from './lib/views/directory';
   import { replayViewUrl } from './lib/views/route';
@@ -405,6 +406,15 @@
     }
   }
 
+  /** What the race day a result was driven on is called. */
+  function dayOfResult({ evening, series }: SavedResult): string {
+    const name = evening?.name ?? '';
+    const names = series.map((held) =>
+      titleOf(name, { name: held.series_name, number: held.round_number }, t),
+    );
+    return names.find((each) => each !== name) ?? name;
+  }
+
   async function unassign(series: number) {
     if (!open) return;
     const id = open.id;
@@ -543,9 +553,9 @@
     })}
     {#if open.evening}
       <p class="of-evening no-print">
-        <MoonStar />{t('results.of_evening')}
-        <a class="title" href={pageUrl('evenings', { kind: 'view', id: String(open.evening.id) })}>
-          {open.evening.name}
+        <CalendarDays />{t('results.of_evening')}
+        <a class="title" href={dayUrl(open.evening.id)}>
+          {dayOfResult(open)}
         </a>
       </p>
     {/if}
@@ -640,10 +650,7 @@
           <dd>
             {#each open.series as held (held.series)}
               <span class="assignment">
-                <a
-                  class="title"
-                  href={pageUrl('series', { kind: 'view', id: String(held.series) })}
-                >
+                <a class="title" href={seriesUrl(held.series)}>
                   {t('series.round_in', {
                     series: held.series_name,
                     round:

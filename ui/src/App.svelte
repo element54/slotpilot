@@ -19,8 +19,7 @@
   import Logo from './Logo.svelte';
   import RecordsPage from './RecordsPage.svelte';
   import StatisticsPage from './StatisticsPage.svelte';
-  import SeriesPage from './SeriesPage.svelte';
-  import EveningsPage from './EveningsPage.svelte';
+  import RaceDaysPage from './RaceDaysPage.svelte';
   import ProfilesPage from './ProfilesPage.svelte';
   import ResultsPage from './ResultsPage.svelte';
   import ReplayBar from './ReplayBar.svelte';
@@ -81,11 +80,15 @@
     placeFromPath,
     sameEditor,
     extensionTabs,
+    raceDayTabs,
     type Editor,
+    type ExtensionTab,
     type Page,
+    type RaceDayTab,
     type Tab,
   } from './lib/menu';
   import { can, roleOf } from './lib/permissions';
+  import { offProblems } from './lib/raceDay';
   import { backupNoticeKey } from './lib/backup';
   import { PrepareSender, prepareItems } from './lib/prepare';
   import { SimKeys } from './lib/simkeys';
@@ -141,10 +144,17 @@
    * (`undefined`: the page's own path, which shows its first tab). */
   let tab = $state<Tab | undefined>(startPlace.tab);
   /** The tab a page with tabs not in its path reports open, for the "?"
-   * link; the extensions page's comes from the path. */
+   * link; that of the others comes from the path. */
   let reportedTab = $state<HelpTab | null>(null);
+  // A tab is always one of its page: both come from the path together.
+  const raceDayTab = $derived((tab as RaceDayTab | undefined) ?? raceDayTabs[0]);
+  const extensionTab = $derived((tab as ExtensionTab | undefined) ?? extensionTabs[0]);
   const helpTab = $derived<HelpTab | null>(
-    page === 'extensions' ? { place: 'extensions', tab: tab ?? extensionTabs[0] } : reportedTab,
+    page === 'extensions'
+      ? { place: 'extensions', tab: extensionTab }
+      : page === 'race_days'
+        ? { place: 'race_days', tab: raceDayTab }
+        : reportedTab,
   );
   /** The saved result the log page shows (`null`: the run under way), or
    * the analysis (`null`: none, so the results open instead). */
@@ -220,8 +230,8 @@
     shownResult = resultFromSearch(window.location.search);
   }
 
-  function openEditor(next: Editor) {
-    if (!sameEditor(editor, next)) void go(page, next, true, tab);
+  function openEditor(next: Editor, nextTab = tab) {
+    if (nextTab !== tab || !sameEditor(editor, next)) void go(page, next, true, nextTab);
   }
 
   /** Back to the table: the way it came if the form opened from it, so the
@@ -728,6 +738,9 @@
       {#if withoutLaneNotice}
         <p class="notice failed" role="status">{withoutLaneNotice}</p>
       {/if}
+      {#each offProblems(snapshot.evening, t) as problem (problem)}
+        <p class="notice failed" role="alert">{problem}</p>
+      {/each}
       {#each bounceNotices as bounceNotice (bounceNotice)}
         <p class="notice" role="status">{bounceNotice}</p>
       {/each}
@@ -852,9 +865,9 @@
         {api}
         {t}
         {language}
-        tab={tab ?? extensionTabs[0]}
+        tab={extensionTab}
         ontab={(next) => {
-          if (next !== (tab ?? extensionTabs[0])) void go(page, null, false, next);
+          if (next !== extensionTab) void go(page, null, false, next);
         }}
         {editor}
         onopen={openEditor}
@@ -970,27 +983,20 @@
         ontabshown={(shown) =>
           (reportedTab = shown === null ? null : { place: 'statistics', tab: shown })}
       />
-    {:else if page === 'evenings'}
-      <EveningsPage
+    {:else if page === 'race_days'}
+      <RaceDaysPage
         {api}
         {t}
         {language}
         {role}
+        tab={raceDayTab}
+        ontab={(next) => {
+          if (next !== raceDayTab) void go(page, null, false, next);
+        }}
         {editor}
         snapshot={snapshot ?? null}
         {status}
-        onbegun={() => void go('race', null)}
-        onopen={openEditor}
-        onclose={closeEditor}
-        onloginchange={recheckLogin}
-      />
-    {:else if page === 'series'}
-      <SeriesPage
-        {api}
-        {t}
-        {language}
-        {role}
-        {editor}
+        onrace={() => void go('race', null)}
         onopen={openEditor}
         onclose={closeEditor}
         onloginchange={recheckLogin}

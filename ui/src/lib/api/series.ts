@@ -11,7 +11,6 @@ export type SeriesInput = Schemas['SeriesInput'];
 export type SeriesKind = Schemas['SeriesKind'];
 export type TieBreak = Schemas['TieBreak'];
 export type SeriesRound = Schemas['SeriesRound'];
-export type SeriesRoundInput = Schemas['SeriesRoundInput'];
 export type SeriesDetail = Schemas['SeriesDetail'];
 export type SeriesTable = Schemas['SeriesTable'];
 export type SeriesRow = Schemas['SeriesRow'];

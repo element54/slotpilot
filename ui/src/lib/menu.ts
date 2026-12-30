@@ -13,8 +13,7 @@ export const pages = [
   'results',
   'records',
   'statistics',
-  'series',
-  'evenings',
+  'race_days',
   'log',
   'analysis',
   'drivers',
@@ -83,8 +82,7 @@ const pageNeeds: Record<Exclude<Page, 'account' | 'login'>, Action | null> = {
   results: null,
   records: null,
   statistics: null,
-  series: null,
-  evenings: null,
+  race_days: null,
   log: null,
   analysis: null,
   drivers: 'manage_roster',
@@ -133,7 +131,7 @@ const layout: MenuSection[] = [
           { page: 'log' },
         ],
       },
-      { group: 'competitions', entries: [{ page: 'series' }, { page: 'evenings' }] },
+      { group: 'competitions', entries: [{ page: 'race_days' }] },
     ],
   },
   { section: 'views', items: [] },
@@ -302,8 +300,7 @@ const paths: Record<Page, string> = {
   results: '/results',
   records: '/records',
   statistics: '/statistics',
-  series: '/series',
-  evenings: '/evenings',
+  race_days: '/race-days',
   log: '/log',
   analysis: '/analysis',
   drivers: '/drivers',
@@ -341,8 +338,7 @@ const widePages: readonly Page[] = [
   'results',
   'records',
   'statistics',
-  'series',
-  'evenings',
+  'race_days',
   'log',
   'analysis',
   'drivers',
@@ -383,17 +379,26 @@ type EditorAction =
 /** The tabs of a page that has tabs in its path, by page: the first
  * opens when the path names none. */
 const pageTabs = {
+  race_days: ['dates', 'series', 'plans'],
   extensions: ['installed', 'themes', 'certificates', 'layouts', 'plugins'],
 } as const satisfies Partial<Record<Page, readonly string[]>>;
 
 /** A tab of a page with tabs in its path. */
 export type Tab = (typeof pageTabs)[keyof typeof pageTabs][number];
 
+/** The tabs of the page of series and race days, in order. */
+export const raceDayTabs = pageTabs.race_days;
+export type RaceDayTab = (typeof raceDayTabs)[number];
+
 /** The tabs of the extensions page, in order. */
-export const extensionTabs: readonly Tab[] = pageTabs.extensions;
+export const extensionTabs = pageTabs.extensions;
+export type ExtensionTab = (typeof extensionTabs)[number];
 
 /** The forms of each tab besides `new`, as `editorActions` for pages. */
 const tabActions: Record<Tab, readonly EditorAction[]> = {
+  dates: ['view', 'start', 'edit', 'certificates'],
+  series: ['view', 'edit', 'certificates'],
+  plans: ['edit'],
   // The packages are uploaded, exported and deleted on the tab itself.
   installed: [],
   themes: ['edit', 'copy'],
@@ -470,8 +475,6 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   results: ['view', 'certificates'],
   osrp_devices: ['manage'],
   statistics: ['driver', 'car', 'team'],
-  series: ['view', 'edit', 'certificates'],
-  evenings: ['view', 'start', 'edit', 'certificates'],
   data_import: ['view'],
 };
 
@@ -487,7 +490,7 @@ export function pageUrl(page: Page, editor: Editor | null = null, tab?: Tab): st
     if (editor === null && tab === undefined) return paths[page];
     const shown = tab !== undefined && tabs.includes(tab) ? tab : tabs[0];
     const base = `${paths[page]}/${shown}`;
-    return editor === null ? base : editorPath(base, editor, true);
+    return editor === null ? base : editorPath(base, editor, page === 'extensions');
   }
   if (editor === null || editorActions[page] === undefined) return paths[page];
   if (editor.kind === 'new') return withoutNew.includes(page) ? paths[page] : `${paths[page]}/new`;
@@ -501,15 +504,28 @@ function tabPlace(page: Page, tabs: readonly Tab[], rest: string[]): Place {
   const tab = tabs.find((tab) => tab === rest[0]);
   if (tab === undefined) return { page, editor: null, tab: tabs[0] };
   const withNew = !tabsWithoutNew.includes(tab);
-  const editor = rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], withNew, true) : null;
+  const parts = page === 'extensions';
+  const editor =
+    rest.length > 1 ? editorFrom(rest.slice(1), tabActions[tab], withNew, parts) : null;
   return { page, editor, tab };
+}
+
+/** The paths the series and the race evenings had when each was a page of
+ * its own, up to 0.3.0: links kept elsewhere still open what they name. */
+function today(path: string): string {
+  const [, page, ...rest] = path.split('/');
+  if (page === 'series') return [paths.race_days, 'series', ...rest].join('/');
+  if (page !== 'evenings') return path;
+  // Its forms were those of the templates, now the plans.
+  const tab = rest.at(-1) === 'new' || rest.at(-1) === 'edit' ? 'plans' : 'dates';
+  return [paths.race_days, tab, ...rest].join('/');
 }
 
 /** The page of race control at `pathname` and the form it shows; a list
  * page with a path it does not know shows its table, a race view whose
  * design is not known the view chooser, anything else the race. */
 export function placeFromPath(pathname: string): Place {
-  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  const path = today(pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname);
   const page = pages.find((page) => paths[page] === path);
   if (page !== undefined) {
     const tabs = tabsOf(page);
@@ -540,4 +556,14 @@ export function sameEditor(a: Editor | null, b: Editor | null): boolean {
   if (a === null || b === null) return a === b;
   if (a.kind === 'new' || b.kind === 'new') return a.kind === b.kind;
   return a.kind === b.kind && a.id === b.id;
+}
+
+/** The address of a day's page. */
+export function dayUrl(id: number, kind: 'view' | 'certificates' = 'view'): string {
+  return pageUrl('race_days', { kind, id: String(id) }, 'dates');
+}
+
+/** The address of a series' page. */
+export function seriesUrl(id: number, kind: 'view' | 'certificates' = 'view'): string {
+  return pageUrl('race_days', { kind, id: String(id) }, 'series');
 }

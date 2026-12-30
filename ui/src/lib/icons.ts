@@ -5,7 +5,7 @@
 // (`views/directory.ts`). The icons only go with a text or an accessible
 // label, never instead of it.
 
-import MoonStar from '@lucide/svelte/icons/moon-star';
+import CalendarDays from '@lucide/svelte/icons/calendar-days';
 import type { LucideIcon } from '@lucide/svelte';
 import AppWindow from '@lucide/svelte/icons/app-window';
 import Sigma from '@lucide/svelte/icons/sigma';
@@ -26,7 +26,6 @@ import Info from '@lucide/svelte/icons/info';
 import Key from '@lucide/svelte/icons/key';
 import KeyRound from '@lucide/svelte/icons/key-round';
 import LayoutGrid from '@lucide/svelte/icons/layout-grid';
-import Milestone from '@lucide/svelte/icons/milestone';
 import LogIn from '@lucide/svelte/icons/log-in';
 import Pause from '@lucide/svelte/icons/pause';
 import Play from '@lucide/svelte/icons/play';
@@ -61,8 +60,7 @@ export const pageIcons: Record<Page, LucideIcon> = {
   results: Trophy,
   records: Medal,
   statistics: ChartColumn,
-  series: Milestone,
-  evenings: MoonStar,
+  race_days: CalendarDays,
   log: ScrollText,
   analysis: ChartLine,
   drivers: SteeringWheel,

@@ -183,12 +183,12 @@ Each block fills the rectangle of cells the layout gives it and sizes its conten
 | `tires` | The tires of each lane, and above them the rain or a change of weather coming. | `weather` (on) |
 | `heat-plan` | The heats of a race in heats, or the groups of a [qualifying in groups](practice-qualifying-race.md#the-groups), with their drivers on their lanes and where each stands; the heat under way or next stands out. | `driven` (the heats driven, on) |
 | `bracket` | The tournament bracket, as on the display **Tournament bracket**. It needs a large block to be read. | none |
-| `evening` | Where the race evening stands: what comes next, then every section and whether it is driven. | `next` (what comes next, on), `done` (the sections driven, on) |
-| `series` | The table of the race series the race evening belongs to: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line. | `title` (the series' name and round above the table, on) |
+| `evening` | Where the race day stands: what comes next, then every section and whether it is driven. | `next` (what comes next, on), `done` (the sections driven, on) |
+| `series` | The table of the race series the race day belongs to: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line. | `title` (the series' name and race day above the table, on) |
 
 Blocks that have nothing to show now, such as the tank in a race without fuel or the series when the race counts for none, say so in their field.
 
-The lists (standings, last and best laps, sector times, tank, tires, heat plan, race evening and series) grow with their block: where a block is higher than the list needs, the text gets larger and the lines higher, so that the list fills the block rather than leave it empty below. In a tall, narrow block, where one line each would leave the text small, the standings, the last and best laps, the tank and the tires give each driver two lines, the name above the numbers or the bar, so that the text can be larger.
+The lists (standings, last and best laps, sector times, tank, tires, heat plan, race day and series) grow with their block: where a block is higher than the list needs, the text gets larger and the lines higher, so that the list fills the block rather than leave it empty below. In a tall, narrow block, where one line each would leave the text small, the standings, the last and best laps, the tank and the tires give each driver two lines, the name above the numbers or the bar, so that the text can be larger.
 
 ### Blocks of design
 

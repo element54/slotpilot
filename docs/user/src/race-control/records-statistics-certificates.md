@@ -166,7 +166,7 @@ SlotPilot remembers the design race control chose last and offers it first next 
 
 Pictures on a certificate:
 
-- Every design shows a logo: the design's own logo first, if it brings one, else the [logo for printouts](results-and-analysis.md#logo-for-printouts) and the logos after it (for a result those of its own track profile, for a series or a race evening those of the chosen one). The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
+- Every design shows a logo: the design's own logo first, if it brings one, else the [logo for printouts](results-and-analysis.md#logo-for-printouts) and the logos after it (for a result those of its own track profile, for a series or a race day those of the chosen one). The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
 - **Motorsport** also shows the driver's photo and the car's image.
 - They are printed as they are now, also for an older result. A field that shows nothing, such as a missing photo, leaves its space empty, unless the fields below it follow it and move up, as in the designs that come with SlotPilot (see [Fields that follow others](../reference/certificate-format.md#fields-that-follow-others)).
 
@@ -194,10 +194,10 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 > **Note:** Without a login you can change them for your own print only.
 
-### Certificates of series and race evenings
+### Certificates of series and race days
 
-- A race series prints certificates of its table, with place, points, wins and rounds.
-- A race evening prints certificates with the place, pole and fastest lap.
+- A race series prints certificates of its table, with place, points, wins and race days.
+- A race day prints certificates with the place, pole and fastest lap.
 - Both show the same logos as the certificates of a result (see [Designs](#designs)), with the chosen track profile.
 
-See [Race series](series.md) and [Race evenings and tournaments](race-evenings.md).
+See [Race series](series.md) and [Race days and tournaments](race-evenings.md).

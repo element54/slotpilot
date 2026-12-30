@@ -24,7 +24,7 @@ In a narrow window or on a phone, everything stands in one column, one below the
 
 The header also shows **Track power on** or **Track power off** when the track has power relays, and the state of each device.
 
-![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, Begin race evening below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
+![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, Begin race day below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
 
 ## Setting up a run
 
@@ -73,11 +73,11 @@ Below the **Race profile**, setup shows how long the run lasts, as the race prof
 - It holds until you choose another race profile, also over a restart of the service. Each kind keeps its own: a changed race length stays when you switch to practice and back.
 - Once a run has started it stays as it began, also between the heats of a race in heats and after a crash of the service. If you continue a run after a crash with another race profile than the one chosen in setup, that run's profile is chosen afterwards, with its own length.
 
-The race views count to the changed length, e.g. "3 / 15" laps or the time left of 15 minutes, and the result and its printout show the length driven. Records, race series and race evenings count the run as any other.
+The race views count to the changed length, e.g. "3 / 15" laps or the time left of 15 minutes, and the result and its printout show the length driven. Records, race series and race days count the run as any other.
 
 ### Naming a run
 
-The **Name of the race** names the next run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race evenings, records and the race control log. Without a name, a result is titled by the kind of run.
+The **Name of the race** names the next run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race days, records and the race control log. Without a name, a result is titled by the kind of run.
 
 - While the run is under way, the command bar shows its name beside the race clock, also after you renamed it on its result. A name changed in another browser shows there once the run is paused, resumed or ends.
 - **Next run**, **Next group** and **Next heat** do not change the name: the run goes on.
@@ -198,7 +198,7 @@ Everything else is as in a new race profile:
 
 A mini race has no tires, rain, driving style, pit stop limits or driver change plan.
 
-Its result is saved as a mini race. A mini race never counts for a series or a race evening.
+Its result is saved as a mini race. A mini race never counts for a series or a race day.
 
 > **Note:** The race profile you chose before stays chosen for the next race.
 

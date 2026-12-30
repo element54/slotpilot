@@ -72,14 +72,16 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH = /^\d{4}-\d{2}$/;
 
 /** How `formatDate` writes a day: `medium` (`01.03.2026`, `Mar 1, 2026`),
- * `long` (`1. März 2026`, `March 1, 2026`) or `weekday` with the day and
- * month (`So., 1. März`, `Sun, Mar 1`). */
-export type DateStyle = 'medium' | 'long' | 'weekday';
+ * `long` (`1. März 2026`, `March 1, 2026`), `weekday` with the day and
+ * month (`So., 1. März`, `Sun, Mar 1`) or `full` with the year too
+ * (`So., 1. März 2026`, `Sun, Mar 1, 2026`). */
+export type DateStyle = 'medium' | 'long' | 'weekday' | 'full';
 
 const dateOptions: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   medium: { dateStyle: 'medium' },
   long: { dateStyle: 'long' },
   weekday: { weekday: 'short', day: 'numeric', month: 'short' },
+  full: { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' },
 };
 
 /** A date in the UI language: a calendar day (`YYYY-MM-DD`, the same day

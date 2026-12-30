@@ -2,9 +2,10 @@
 // under a race profile) driven one after the other, the plan race control
 // and the race views show between them, the overview of an evening with a
 // row per driver, and its certificates. The page is
-// `src/EveningsPage.svelte`, race control's panel `src/EveningPanel.svelte`,
+// `src/DayView.svelte`, race control's panel `src/EveningPanel.svelte`,
 // the race views' screen `src/views/EveningScreen.svelte`.
 
+import { dayTitle } from './raceDay';
 import { shownName } from './driverNames';
 import { limits } from './limits';
 import type {
@@ -213,7 +214,7 @@ export function eveningTexts(
 ): CertificateTexts {
   const day = detail.evening.day.date ?? detail.evening.started_at;
   return {
-    event: detail.evening.title,
+    event: dayTitle(detail.evening, t),
     location: '',
     date: day === null ? '' : formatDate(day, language, 'long'),
     signature: t('certificate.signature'),

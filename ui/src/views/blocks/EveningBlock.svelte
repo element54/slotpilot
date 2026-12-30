@@ -8,6 +8,7 @@
   import { nextSectionText } from '../../lib/evening';
   import type { FormValues } from '../../lib/form/described';
   import { eveningSteps } from '../../lib/blocks/evening';
+  import { eveningName } from '../../lib/raceDay';
   import type { ListColumn } from '../../lib/blocks/list';
   import { isOn } from '../../lib/blocks/settings';
   import type { ViewProps } from '../../lib/views/props';
@@ -31,7 +32,7 @@
 {:else}
   <BlockList {columns} lines={steps.length + (next ? 1 : 0)} name={16}>
     <div class="list-line list-heading">
-      <span class="caption">{evening.name}</span>
+      <span class="caption">{eveningName(evening, t)}</span>
     </div>
     {#if next}
       <div class="list-line">

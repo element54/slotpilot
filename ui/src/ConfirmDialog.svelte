@@ -10,6 +10,7 @@
     cancelLabel,
     danger,
     detail,
+    otherLabel,
     onanswer,
   }: {
     text: string;
@@ -20,7 +21,9 @@
     danger: boolean;
     /** What follows from it, below the question. */
     detail?: string;
-    onanswer: (yes: boolean) => void;
+    /** A gentler way out than what is asked, between Cancel and it. */
+    otherLabel?: string;
+    onanswer: (yes: boolean | 'other') => void;
   } = $props();
 
   const id = $props.id();
@@ -41,6 +44,9 @@
   </div>
   <div class="buttons">
     <button type="button" bind:this={cancel} onclick={() => onanswer(false)}>{cancelLabel}</button>
+    {#if otherLabel}
+      <button type="button" onclick={() => onanswer('other')}>{otherLabel}</button>
+    {/if}
     <button
       type="button"
       bind:this={confirm}

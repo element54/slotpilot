@@ -312,7 +312,7 @@ export const certificateVariants: readonly CertificateVariant[] = [
   { name: 'race-1', path: (seed) => `/results/${seed.race}/certificates`, sheet: 0 },
   { name: 'race-3', path: (seed) => `/results/${seed.race}/certificates`, sheet: 2 },
   { name: 'team-1', path: (seed) => `/results/${seed.team}/certificates`, sheet: 0 },
-  { name: 'series-1', path: (seed) => `/series/${seed.series}/certificates`, sheet: 0 },
+  { name: 'series-1', path: (seed) => `/race-days/series/${seed.series}/certificates`, sheet: 0 },
   {
     name: 'race-1-no-track-logo',
     path: (seed) => `/results/${seed.otherTrack}/certificates`,

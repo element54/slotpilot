@@ -255,7 +255,7 @@ describe('the certificates', () => {
       sheet: 2,
     });
     expect(find('certificate-kids-team-1.png')?.path).toBe('/results/5/certificates');
-    expect(find('certificate-minimal-series-1.png')?.path).toBe('/series/2/certificates');
+    expect(find('certificate-minimal-series-1.png')?.path).toBe('/race-days/series/2/certificates');
     expect(find('certificate-motorsport-race-1-no-track-logo.png')?.path).toBe(
       '/results/4/certificates',
     );

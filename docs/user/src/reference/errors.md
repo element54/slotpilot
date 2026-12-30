@@ -116,19 +116,19 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 ### evening_finished
 
-**409 Conflict.** The race evening is finished.
+**409 Conflict.** The race day is finished.
 
 ### evening_not_planned
 
-**409 Conflict.** The race evening is not planned any more: it began, its race was driven or it was cancelled.
+**409 Conflict.** The race day is not planned any more: it began, its race was driven or it was cancelled.
 
 ### evening_open
 
-**409 Conflict.** Another race evening is open: finish it first.
+**409 Conflict.** Another race day is open: finish it first.
 
 ### evening_run_under_way
 
-**409 Conflict.** A run of the race evening is under way.
+**409 Conflict.** A run of the race day is under way.
 
 ### extension_exists
 
@@ -215,7 +215,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### invalid_evening
 
-**400 Bad Request.** An evening has 1 to 40 sections, each with a race profile, and its date is `YYYY-MM-DD`; 1 to 100 evenings are planned at once.
+**400 Bad Request.** A race day has 1 to 40 sections, each with a race profile, and its date is `YYYY-MM-DD`; 1 to 100 race days are planned at once.
 
 ### invalid_expiry
 
@@ -271,7 +271,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### invalid_series
 
-**400 Bad Request.** A series drops at most 100 results, and a round's date is `YYYY-MM-DD`.
+**400 Bad Request.** A series drops at most 100 results, and a race day's date is `YYYY-MM-DD`.
 
 ### invalid_setting_value
 
@@ -590,11 +590,11 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_evening
 
-**404 Not Found.** No race evening with that id.
+**404 Not Found.** No race day with that id.
 
 ### unknown_evening_template
 
-**404 Not Found.** No evening template with that id.
+**404 Not Found.** No stored plan with that id.
 
 ### unknown_extension
 
@@ -634,7 +634,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_race_profile
 
-**404 Not Found.** A race profile of the race evening's plan does not exist: change the plan or put the profile back.
+**404 Not Found.** A race profile of the race day's plan does not exist: change the plan or put the profile back.
 
 ### unknown_result
 
@@ -642,7 +642,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_round
 
-**404 Not Found.** The series has no round with that id.
+**404 Not Found.** The series has no race day with that round id.
 
 ### unknown_scheme
 
@@ -650,7 +650,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_section
 
-**404 Not Found.** The evening has no section with that index.
+**404 Not Found.** The race day has no section with that index.
 
 ### unknown_series
 
@@ -686,7 +686,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_track
 
-**404 Not Found.** The track profile of the race evening does not exist: choose another or put it back.
+**404 Not Found.** The track profile of the race day does not exist: choose another or put it back.
 
 ### unknown_upload
 

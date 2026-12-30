@@ -36,7 +36,7 @@
     type InstalledRow,
     type InUse,
   } from './lib/installed';
-  import { pageUrl, type Tab } from './lib/menu';
+  import { pageUrl, type ExtensionTab } from './lib/menu';
   import { approvalItems } from './lib/plugins';
   import type { Column } from './lib/table';
   import Check from '@lucide/svelte/icons/check';
@@ -70,7 +70,7 @@
     /** Downloads a package. */
     onexport: (id: string) => void;
     /** Shows another tab. */
-    ontab: (tab: Tab) => void;
+    ontab: (tab: ExtensionTab) => void;
     /** Asks before the plugins of the package `id` are approved; true on
      * yes. */
     askApproval: (id: string) => Promise<boolean>;
@@ -191,7 +191,7 @@
 
   /** A plain click on a link to a tab shows it in place; one with a key
    * or another button is the browser's. */
-  function openTab(event: MouseEvent, tab: Tab) {
+  function openTab(event: MouseEvent, tab: ExtensionTab) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }

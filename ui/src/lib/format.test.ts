@@ -126,6 +126,8 @@ describe('dates', () => {
     expect(formatDate('2026-03-01', 'de', 'long')).toBe('1. März 2026');
     expect(formatDate('2026-03-01', 'en', 'weekday')).toBe('Sun, Mar 1');
     expect(formatDate('2026-03-01', 'de', 'weekday')).toBe('So., 1. März');
+    expect(formatDate('2026-03-01', 'en', 'full')).toBe('Sun, Mar 1, 2026');
+    expect(formatDate('2026-03-01', 'de', 'full')).toBe('So., 1. März 2026');
   });
 
   it('keeps a calendar day the same day wherever the browser is', () => {

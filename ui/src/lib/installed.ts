@@ -19,7 +19,7 @@ import type {
 } from './api';
 import { areasUsing, themeName } from './extensions';
 import { labelText, type Translate } from './i18n';
-import type { Tab } from './menu';
+import type { ExtensionTab } from './menu';
 import { defaultView } from './views/directory';
 
 /** A row of the tab: a package as listed, or a theme built in as its
@@ -115,7 +115,7 @@ export function contentsText(t: Translate, counts: ExtensionCounts): string {
 }
 
 /** The tab that lists parts of `kind`. */
-export function partTab(kind: ExtensionPart['kind']): Tab {
+export function partTab(kind: ExtensionPart['kind']): ExtensionTab {
   return KINDS.find(([each]) => each === kind)?.[1] ?? 'installed';
 }
 

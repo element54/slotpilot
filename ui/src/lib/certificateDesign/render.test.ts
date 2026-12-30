@@ -271,7 +271,7 @@ describe('the values block', () => {
     expect(values(row)).toEqual([
       { id: 'points', label: 'Points', value: '43' },
       { id: 'wins', label: 'Wins', value: '1' },
-      { id: 'rounds', label: 'Rounds', value: '1' },
+      { id: 'rounds', label: 'Race days', value: '1' },
     ]);
   });
 

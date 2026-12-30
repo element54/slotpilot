@@ -616,10 +616,10 @@ The import takes a `slotpilot.result` file of another installation, at most 16 M
 
 ### Series page
 
-- `ui/src/SeriesPage.svelte` (`/series`, public section; `/series/new`, `/series/<id>/view|edit|certificates`):
-  - the list with closed series apart;
-  - the form with templates;
-  - the page with the table, calendar, exports, print, import.
+- The tab `series` of `ui/src/RaceDaysPage.svelte` ([The page of series and race days](#the-page-of-series-and-race-days)):
+  - `SeriesTable.svelte`: the list, closed series apart;
+  - `SeriesForm.svelte`: name and kind, scoring (`SchemeFields.svelte`, folded), regular drivers, plan and, for a new one, its dates (`DatesFields.svelte`) in one form. The service takes these one by one: `saveSeries` (`ui/src/lib/series.ts`) sends them and deletes a new series again when one part is refused, so that the form can be corrected; turning a series of drivers into one of teams empties its drivers first;
+  - `SeriesView.svelte`: the table, its race days (`DayTable.svelte`) with what counts, drivers, plan, scoring, exports, print, more dates and the import (`SeriesImport.svelte`).
 - The block `series` of a layout shows the table of the series of the race evening (`Snapshot.series_choice`), read from `GET /api/series/{id}` without a login whenever the series, its round or the race's state changes ([views.md](views.md#the-blocks-of-times-and-of-the-kinds-of-race)).
 - Assigning on the results page.
 - Logic in `ui/src/lib/series.ts`; certificates of places 1–3 from `seriesCertificatesOf` in `ui/src/lib/certificates.ts`; `manage_series` in `permissions.ts`.
@@ -776,10 +776,21 @@ Setup had a series and round chosen, which every result saved went to (`series` 
 
 `GET /api/results/{id}` says which evening counts the result (`evening`, `RunEvening`, schema `ResultEvening`: id, name, section; `null` for none): `Database::evening_of_run` looks for the evening whose `runs()` hold the result's run (`Evening::section_of_run`), so every result of that run gets it, the heats of a race in heats as well as its overall result. A run under way, a run a repeat replaced and a run of a deleted evening belong to none. The evening is looked up when the result is read, never kept with it, so the evening's state stays the one source.
 
-### Evenings page
+### The page of series and race days
 
-- `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
-- **The attendance page** `ui/src/EveningStart.svelte` (`/evenings/<id>/start`, "Drive" in the list) begins a planned one with `POST …/{id}/begin`:
+In the UI a race evening is a **race day**, its template a **plan** and a round "Day n"; the code, the API and the files keep `evening`, `template` and `round`.
+
+- `ui/src/RaceDaysPage.svelte` (`/race-days`, public section) loads the lists and shows what the address names, in three tabs with paths of their own:
+  - `/race-days/dates`: `DayTable.svelte` twice, the days ahead (under way, then planned by date) and those over (`dayGroups`); `/new` and `/<id>/edit` (`DayForm.svelte`), `/<id>/view` (`DayView.svelte`), `/<id>/start`, `/<id>/certificates`;
+  - `/race-days/series`: [the series](#series-page), `/new` and `/<id>/view|edit|certificates`;
+  - `/race-days/plans`: `PlansTab.svelte`, `/new` and `/<id>/edit` (`PlanForm.svelte`).
+- The paths of 0.3.0, `/series…` and `/evenings…`, still open what they named (`placeFromPath` in `menu.ts`).
+- `DayActions.svelte` has the buttons of a day, in a row and on its page: **Drive** and **Open again** with their text, as they are decisions, the others icons. Nothing begins or opens while another day is under way.
+- `DayForm.svelte` saves with `saveDay` (`ui/src/lib/raceDay.ts`), which puts the calls in the order a move into or out of a series needs.
+- Deleting a planned day of a series offers to cancel it instead (`confirmDeleteOr`).
+- `dayTitle`, `titleOf` and `eveningName` (`raceDay.ts`) name a day without a name of its own "series · Day n", in the UI's language, instead of the service's `title`.
+- `offProblems` puts `Snapshot.evening.problems` into words, for race control above every page (`App.svelte`) and on the day's page.
+- **The attendance page** `ui/src/EveningStart.svelte` (`/race-days/dates/<id>/start`, "Drive" in the list) begins a planned one with `POST …/{id}/begin`:
   - it is filled in as planned; who, where and what is not planned is as chosen in setup now;
   - `EntrantsFields.svelte` is the list of drivers in a form, made of the pieces of the one list in setup (`EntrantRow.svelte`, `FieldAdd.svelte`), whose commands `changeList` (`ui/src/lib/entrantList.ts`) applies to the form's list. With `absent` everyone has a tick, a team's drivers one each (`presentOf`: the team starts with who is there);
   - `PlanFields.svelte` is the plan in a form, `RosterChoice` (`ui/src/lib/rosterChoice.svelte.ts`) what is chosen from, with guests entered by name;

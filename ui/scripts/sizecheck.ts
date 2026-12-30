@@ -339,6 +339,20 @@ async function seedClub(api: APIRequestContext, watch: RaceWatch) {
       track: track.id,
     });
   }
+  // Its next race day, as race control begins it.
+  await call(api, 'PUT', `/api/series/${series.id}/entrants`, {
+    entrants: driverIds.map((driver, index) => ({ driver, car: carIds[index] ?? null })),
+  });
+  await call(api, 'PUT', `/api/series/${series.id}/plan`, {
+    plan: [
+      { kind: 'practice', race_profile: eveningRace },
+      { kind: 'qualifying', race_profile: eveningRace },
+      { kind: 'race', race_profile: eveningRace },
+    ],
+  });
+  const days = await call<{ id: number; status: string }[]>(api, 'GET', '/api/evenings');
+  const planned = days.find((day) => day.status === 'planned');
+  if (planned === undefined) fail('The series has no race day ahead.');
 
   const seed: Seed = {
     race: String(race),
@@ -348,6 +362,7 @@ async function seedClub(api: APIRequestContext, watch: RaceWatch) {
     team: String(team),
     series: String(series.id),
     evening: String(evening.id),
+    planned: String(planned.id),
     template: String(template.id),
     raceProfile: clubRace,
     trackProfile: track.id,

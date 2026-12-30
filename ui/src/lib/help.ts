@@ -7,7 +7,7 @@
 // the handbook has one per tab.
 
 import type { BackupTab } from './backup';
-import type { Page, Tab } from './menu';
+import type { ExtensionTab, Page, RaceDayTab } from './menu';
 import type { TrackTab } from './profiles';
 import type { SpeechTab } from './speechSettings';
 import type { StatisticsTab } from './statistics';
@@ -31,8 +31,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   results: 'race-control/results-and-analysis.html',
   records: 'race-control/records-statistics-certificates.html',
   statistics: 'race-control/records-statistics-certificates.html#statistics',
-  series: 'race-control/series.html',
-  evenings: 'race-control/race-evenings.html',
+  race_days: 'race-control/race-evenings.html',
   log: 'race-control/results-and-analysis.html#event-log-of-a-run',
   analysis: 'race-control/results-and-analysis.html#lap-time-analysis',
   drivers: 'race-control/drivers-cars-teams.html',
@@ -65,11 +64,12 @@ export const handbookPages: Record<HelpPlace, string> = {
   setup: 'getting-started/first-race.html',
 };
 
-/** The tabs of each place whose "?" link follows the tab open: the
- * extensions page's from its path, the others' as the page reports them
+/** The tabs of each place whose "?" link follows the tab open: those of
+ * the race days' and the extensions page from their paths, the others' as the page reports them
  * (the track profiles' only while a profile is edited). */
 export interface PlaceTabs {
-  extensions: Tab;
+  race_days: RaceDayTab;
+  extensions: ExtensionTab;
   backup: BackupTab;
   speech_settings: SpeechTab;
   track_profiles: TrackTab;
@@ -82,6 +82,11 @@ export type HelpTab = { [P in keyof PlaceTabs]: { place: P; tab: PlaceTabs[P] } 
 /** The handbook page of each tab, as `handbookPages`; it takes the place
  * of the page's while the tab is open. */
 export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], string> } = {
+  race_days: {
+    dates: 'race-control/race-evenings.html',
+    series: 'race-control/series.html',
+    plans: 'race-control/race-evenings.html#plans',
+  },
   extensions: {
     installed: 'operations/themes-and-extensions.html#the-installed-tab',
     themes: 'operations/themes-and-extensions.html#choosing-a-theme',

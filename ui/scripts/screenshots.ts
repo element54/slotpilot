@@ -1471,11 +1471,11 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
     name: 'Club evening',
     sections: ['practice', 'qualifying', 'race'].map((kind) => ({ kind, race_profile: race })),
   });
-  await open(page, `/evenings/${template.id}/edit`);
+  await open(page, `/race-days/plans/${template.id}/edit`);
   await camera.shot(
     page,
     'race-control/race-evenings-template.png',
-    'Race evenings page, template editor with three sections',
+    'form of a stored plan with three sections',
     { height: 940 },
   );
   await fourDrivers(seeded, race);
@@ -1495,7 +1495,7 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
   await camera.shot(
     page,
     'race-control/race-evenings-plan.png',
-    'Race page with the race evening below the choices of the race',
+    'Race page with the race day below the choices of the race',
     { width: raceWidth, height: 1060 },
   );
   await command(api, { type: 'start' });
@@ -1508,7 +1508,7 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
   await backToSetup(api, watch);
   // Its last section driven, the evening closed by itself.
   const result = await newestResult(api, 'race');
-  await open(page, `/evenings/${evening.id}/view`);
+  await open(page, `/race-days/dates/${evening.id}/view`);
   await camera.shot(
     page,
     'race-control/race-evenings-overview.png',
@@ -1574,11 +1574,11 @@ async function series(camera: Camera, seeded: Seeded, races: number[], qualifyin
   const track = await clubTrack(api);
   await call(api, 'POST', `${path}/rounds`, { name: 'Winter classic', date: inDays(35), track });
   await call(api, 'POST', `${path}/rounds`, { name: 'Season finale', date: inDays(63), track });
-  await open(page, `/series/${made.id}/view`);
+  await open(page, `/race-days/series/${made.id}/view`);
   await camera.shot(
     page,
     'race-control/heats-series.png',
-    'Series page with standings and calendar',
+    'page of a series with standings and race days',
     {
       height: 1240,
     },

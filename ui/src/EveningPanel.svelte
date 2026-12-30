@@ -20,12 +20,13 @@
   } from './lib/evening';
   import type { MessageKey, Params } from './lib/i18n';
   import { limits } from './lib/limits';
-  import { pageUrl } from './lib/menu';
+  import { pageUrl, dayUrl } from './lib/menu';
+  import { eveningName } from './lib/raceDay';
   import { can } from './lib/permissions';
   import type { RaceStatus } from './lib/protocol';
   import IconButton from './IconButton.svelte';
   import Flag from '@lucide/svelte/icons/flag';
-  import MoonStar from '@lucide/svelte/icons/moon-star';
+  import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import Play from '@lucide/svelte/icons/play';
   import Repeat from '@lucide/svelte/icons/repeat';
   import SkipForward from '@lucide/svelte/icons/skip-forward';
@@ -95,8 +96,8 @@
       .join(', ');
     const question =
       missing === ''
-        ? t('evening.confirm_finish', { name: evening.name })
-        : t('evening.confirm_finish_missing', { name: evening.name, sections: missing });
+        ? t('evening.confirm_finish', { name: eveningName(evening, t) })
+        : t('evening.confirm_finish_missing', { name: eveningName(evening, t), sections: missing });
     if (!(await confirmDialog(t, question, { confirm: t('evening.finish') }))) return;
     void run(() => api.finishEvening(id));
   }
@@ -141,9 +142,9 @@
 {#if evening !== null}
   <section class="panel wide evening">
     <h2 class="section-head">
-      <MoonStar />
-      <a class="alone" href={pageUrl('evenings', { kind: 'view', id: String(evening.id) })}>
-        {evening.name}
+      <CalendarDays />
+      <a class="alone" href={dayUrl(evening.id)}>
+        {eveningName(evening, t)}
       </a>{#if mayManage && inSetup}<HelpTip {t} text={t('evening.setup_hint')} />{/if}
     </h2>
     {#if !live}
@@ -165,14 +166,14 @@
 {:else if mayManage && inSetup}
   <form class="panel wide evening form" onsubmit={begin}>
     <h2 class="section-head">
-      <MoonStar />{t('evening.begin')}{#if templates.length > 0}<HelpTip
+      <CalendarDays />{t('evening.begin')}{#if templates.length > 0}<HelpTip
           {t}
           text={t('evening.begin_hint')}
         />{/if}
     </h2>
     {#if templates.length === 0}
       <p class="hint">
-        <a href={pageUrl('evenings')}>{t('evening.no_templates_hint')}</a>
+        <a href={pageUrl('race_days', null, 'plans')}>{t('evening.no_templates_hint')}</a>
       </p>
     {:else}
       <label>

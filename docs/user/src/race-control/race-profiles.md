@@ -23,7 +23,7 @@ One race profile covers all kinds of run: its practice and qualifying settings a
 Where race profiles are used:
 
 - Race control chooses the race profile on the **Race** page under **Race profile**, in setup, beside the **Kind** of run (**Practice**, **Qualifying**, **Race**). There it may change the laps or the duration for the next runs, without changing the profile (see [Changing the length](practice-qualifying-race.md#changing-the-length)), so one race profile per kind of race is enough.
-- The sections of a race evening each name a race profile (see [Race evenings and tournaments](race-evenings.md)).
+- The sections of a race day each name a race profile (see [Race days and tournaments](race-evenings.md)).
 - A **Mini race** needs no race profile: it is set up in a few fields right there (see [Practice, qualifying and race](practice-qualifying-race.md)).
 
 A fresh installation has the race profiles **10 laps**, **50 laps** and **5 minutes** (see [Your first race with the simulator](../getting-started/first-race.md#the-default-profiles)).

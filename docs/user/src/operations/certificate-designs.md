@@ -100,7 +100,7 @@ The font files travel with the design when it is exported. Use only fonts whose 
 
 ### Sample data and warnings
 
-Below the page, **Sample data** chooses what the page shows: the certificate of a race, of a series or of a race evening, for a single driver or a team (**A team**), and with **A long name**, to see how a long name gets smaller and wraps. The values are those a certificate of that kind lists; the driver's photo and the car's image are grey placeholders.
+Below the page, **Sample data** chooses what the page shows: the certificate of a race, of a series or of a race day, for a single driver or a team (**A team**), and with **A long name**, to see how a long name gets smaller and wraps. The values are those a certificate of that kind lists; the driver's photo and the car's image are grey placeholders.
 
 Below the page the editor warns of:
 
@@ -139,7 +139,7 @@ Delete the design's package on the [Installed](themes-and-extensions.md#the-inst
 
 ## Choosing a design for printing
 
-The design is chosen where certificates are printed: on the certificates of a result, a series or a race evening (see [Printing certificates](../race-control/records-statistics-certificates.md#printing-certificates)). Your own designs without a problem are offered there after the five that come with SlotPilot, sorted by name, each with a small preview, upright or on its side; SlotPilot remembers the design chosen last.
+The design is chosen where certificates are printed: on the certificates of a result, a series or a race day (see [Printing certificates](../race-control/records-statistics-certificates.md#printing-certificates)). Your own designs without a problem are offered there after the five that come with SlotPilot, sorted by name, each with a small preview, upright or on its side; SlotPilot remembers the design chosen last.
 
 If the chosen design is deleted or gets a problem, certificates are offered in **Classic** until it is back and works.
 

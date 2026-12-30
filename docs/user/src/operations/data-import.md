@@ -34,7 +34,7 @@ What is taken over:
 | **Points tables** | Points schemes for [race series](../race-control/series.md) |
 | **Races** | [Results](../race-control/results-and-analysis.md) with their lap times, where they are known |
 | **Practice and laps without a result** | Laps in the [lap log](../race-control/lap-log.md) |
-| **Race series** | Race series with their rounds, only if you switch it on |
+| **Race series** | Race series with their race days, only if you switch it on |
 
 What is not taken over, as it has no match in SlotPilot: fuel profiles, templates of penalties, settings and the look. The page lists what your files hold of these.
 
@@ -104,7 +104,7 @@ If you have files of both formats, import both, one after the other. Which one i
 - **Records:** imported laps do not count for the [records](../race-control/records-statistics-certificates.md) at first, as old times may be wrong, for example when a sensor missed the line or cars cut a corner. Switch **Laps count for the records** on for a track and enter the shortest lap time you believe. Practice never counts.
 - **Statistics:** imported races and practice count for their drivers, cars and teams.
 - **Best laps:** many results of the other program name a best lap but not the single lap times. That best lap counts for the driver, or for the team if the entry was a team's. If nobody knows who drove, it does not count. Best laps too short to be real ones, for example when a sensor got it wrong, do not count in the statistics: those shorter than the shortest lap time you entered for the records, or, if you entered none, those under half the usual lap time of the track. The usual lap time is known once the track has 100 laps with a time; until then every best lap counts. The laps still count, and the result itself keeps showing the time.
-- **Race series:** with **Take over race series**, race days whose points one points table gives exactly become a series with rounds. The page names the other days.
+- **Race series:** with **Take over race series**, race days whose points one points table gives exactly become a series with race days. The page names the other days.
 
 ## Undoing an import
 

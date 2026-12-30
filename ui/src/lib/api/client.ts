@@ -64,7 +64,14 @@ import {
   type SourceFormat,
 } from './dataImports';
 import { ApiError, problemCode, type ProblemDetails } from './errors';
-import type { Evening, EveningDetail, EveningTemplate, EveningTemplateInput } from './evenings';
+import type {
+  Evening,
+  EveningDetail,
+  EveningInput,
+  EveningTemplate,
+  EveningTemplateInput,
+  EveningTemplateSection,
+} from './evenings';
 import {
   type ExtensionApproval,
   type ExtensionEnabled,
@@ -121,6 +128,7 @@ import type {
   TeamInput,
   Wifi,
 } from './roster';
+import type { EntrantInput } from '../protocol';
 import type { Schemas } from './schemas';
 import type {
   ImportDriverChoice,
@@ -132,7 +140,6 @@ import type {
   SeriesDetail,
   SeriesImported,
   SeriesInput,
-  SeriesRoundInput,
 } from './series';
 import type {
   AutoBackupOverview,
@@ -857,6 +864,43 @@ export class Api {
     return this.#request('POST', `/api/evenings/${id}/begin`, there);
   }
 
+  /** Plans evenings, all or none: as rounds of `series`, or each on its
+   * own. */
+  planEvenings(series: number | null, evenings: EveningInput[]): Promise<Evening[]> {
+    return this.#request('POST', '/api/evenings/plan', {
+      series,
+      evenings,
+    } satisfies Schemas['EveningPlanning']);
+  }
+
+  /** Changes an evening, whole; one that began keeps its drivers and its
+   * plan, which are then left out. */
+  updateEvening(id: number, input: EveningInput): Promise<Evening> {
+    return this.#request('PUT', `/api/evenings/${id}`, input);
+  }
+
+  /** Cancels a planned evening, or lets it take place after all. */
+  cancelEvening(id: number, cancelled: boolean): Promise<Evening> {
+    return this.#request('PUT', `/api/evenings/${id}/cancelled`, {
+      cancelled,
+    } satisfies Schemas['EveningCancelled']);
+  }
+
+  /** Puts an evening into a series as a round, or takes it out (`null`). */
+  setEveningSeries(id: number, series: number | null): Promise<Evening> {
+    return this.#request('PUT', `/api/evenings/${id}/series`, {
+      series,
+    } satisfies Schemas['EveningSeriesBody']);
+  }
+
+  /** Opens a closed evening again, to repeat `section` or drive those left
+   * (only in setup, while no other is open). */
+  reopenEvening(id: number, section: number | null = null): Promise<Evening> {
+    return this.#request('POST', `/api/evenings/${id}/reopen`, {
+      section,
+    } satisfies Schemas['EveningReopen']);
+  }
+
   /** Begins an evening from a template (only in setup). */
   startEvening(template: number, name: string | null): Promise<Evening> {
     return this.#request('POST', '/api/evenings', {
@@ -931,16 +975,19 @@ export class Api {
     } satisfies Schemas['SeriesClosedBody']);
   }
 
-  addSeriesRound(id: number, round: SeriesRoundInput): Promise<Series> {
-    return this.#request('POST', `/api/series/${id}/rounds`, round);
+  /** Who drives in a series, regularly. */
+  setSeriesEntrants(id: number, entrants: EntrantInput[]): Promise<Series> {
+    return this.#request('PUT', `/api/series/${id}/entrants`, {
+      entrants,
+    } satisfies Schemas['SeriesEntrants']);
   }
 
-  updateSeriesRound(id: number, round: number, input: SeriesRoundInput): Promise<Series> {
-    return this.#request('PUT', `/api/series/${id}/rounds/${round}`, input);
-  }
-
-  deleteSeriesRound(id: number, round: number): Promise<Series> {
-    return this.#request('DELETE', `/api/series/${id}/rounds/${round}`);
+  /** What the evenings of a series drive, unless they have a plan of their
+   * own. */
+  setSeriesPlan(id: number, plan: EveningTemplateSection[]): Promise<Series> {
+    return this.#request('PUT', `/api/series/${id}/plan`, {
+      plan,
+    } satisfies Schemas['SeriesPlan']);
   }
 
   /** Assigns saved result `result` to a round (`null`: the first without a

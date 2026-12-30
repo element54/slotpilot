@@ -38,7 +38,7 @@ What every design has in common:
 - In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap.
 - With tires, a sun for slicks or a rain cloud for rain tires beside each driver, in red and blinking while they are wrong for the weather (see [Tires in the rain](fuel-and-pit-stops.md#tires-in-the-rain)): with tire wear on a bar that shows the wear too; the sports gauges, the chronograph and the vintage board show only the type, while the race has rain. The chaos button and the tournament bracket show no tires.
 - One logo: the logo of the track profile (see [Track logo](track-profiles.md#track-logo)), else the logo of the display's [theme](../operations/themes-and-extensions.md), else the SlotPilot logo.
-  It stands in the head of the views (not the driver cockpits and the chaos button), on the phone, on the winner screen, the finish screen of a heat, the plan of a race evening, the bracket and the slides of the slide show. A logo that cannot be loaded gives way to the next. **Show logo** under [Display settings](#display-settings) hides it.
+  It stands in the head of the views (not the driver cockpits and the chaos button), on the phone, on the winner screen, the finish screen of a heat, the plan of a race day, the bracket and the slides of the slide show. A logo that cannot be loaded gives way to the next. **Show logo** under [Display settings](#display-settings) hides it.
 
 The [gallery](#gallery-of-the-designs) below shows every design in the light and the dark colour scheme.
 
@@ -112,7 +112,7 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Theme** | The look of this display: **As set: …** (the theme set for all displays, see [Choosing a theme](../operations/themes-and-extensions.md#choosing-a-theme)), **Standard**, or one of the themes that come with SlotPilot or of your own. Changing the theme set for all displays later does not change this display's own. | **As set: …** |
 | **Language** | **Like the browser**, **Deutsch** or **English**, for the texts and the announcements. | **Like the browser** |
 | **Speed** | The speeds of the last and best lap: **off**, **model** (the model's own) or **scaled up** (by the race profile's scale, else the car's). | **scaled up** |
-| **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat and the plan of a race evening. | on |
+| **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat and the plan of a race day. | on |
 | **Start lights on the display** | Shows the [start lights](#start-lights-on-the-displays) over the view. | on |
 | **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
@@ -237,7 +237,7 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 - The phone view has buttons of its own to pause and resume. There **Controls** is below them, also in a pause.
 - The chaos button shows no buttons of race control during a run. A layout of your own with race control's buttons in a block always shows all of them there.
 
-Penalties, corrections, a change of drivers, who is ready and the plan of a race evening are on the **Race** page only.
+Penalties, corrections, a change of drivers, who is ready and the plan of a race day are on the **Race** page only.
 
 ### Entering the metre lap in a race view
 
@@ -299,7 +299,7 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 - the drivers' photos and their cars' images, the margin and the fastest lap;
 - "New track record" when a lap of the run beat it;
 - the new table of the race series, when the result went to a series (up to 5 rows, the display's own drivers kept);
-- in a race evening, what comes next.
+- in a race day, what comes next.
 
 ![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record.](../images/race-control/race-views-winner.png)
 
@@ -308,7 +308,7 @@ Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare play
 Other screens in the same place:
 
 - **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next, with the metre lap also at which mark each car starts (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)). A [qualifying in groups](practice-qualifying-race.md#running-the-groups) has one between the groups, too.
-- **During a race evening**, while it is open, the views show its plan in setup (see [Race evenings and tournaments](race-evenings.md)).
+- **During a race day**, while it is open, the views show its plan in setup (see [Race days and tournaments](race-evenings.md)).
 - **Tournament bracket**: in a race with one, the views show the bracket between the duels.
 
-**Winner screen after heats, races and qualifying** switches the winner screen, the finish screen of a heat and the plan of a race evening off for a display.
+**Winner screen after heats, races and qualifying** switches the winner screen, the finish screen of a heat and the plan of a race day off for a display.

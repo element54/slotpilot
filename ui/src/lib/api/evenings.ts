@@ -10,6 +10,7 @@ export type EveningTemplate = Schemas['EveningTemplate'];
 export type EveningTemplateInput = Schemas['EveningTemplateInput'];
 export type EveningTemplateSection = Schemas['EveningTemplateSection'];
 export type Evening = Schemas['RaceDay'];
+export type EveningInput = Schemas['EveningInput'];
 export type EveningSection = Schemas['EveningSection'];
 export type EveningDetail = Schemas['EveningDetail'];
 export type EveningOverview = Schemas['EveningOverview'];

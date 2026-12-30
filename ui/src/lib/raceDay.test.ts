@@ -7,11 +7,16 @@ import {
   dayGroups,
   dayProblems,
   daysOf,
+  dayTitle,
   mayCancel,
   mayReopen,
   offProblems,
   placeOfRefusal,
+  plannedDates,
+  planText,
   recurring,
+  saveDay,
+  titleOf,
   type DayCheck,
 } from './raceDay';
 
@@ -170,6 +175,52 @@ describe('the race days', () => {
   });
 });
 
+describe('what a race day is called', () => {
+  const round = { series: 7, series_name: 'Winter Cup', number: 3 };
+
+  it('is its own name, else its series with its number', () => {
+    const day = evening(1, 'planned', { name: '', title: 'Winter Cup 3', day: { round } });
+    expect(dayTitle(day, t)).toBe('Winter Cup · Day 3');
+    const named = { ...day, name: 'Final', title: 'Final' };
+    expect(dayTitle(named, t)).toBe('Final');
+    expect(dayTitle(evening(2, 'planned', { name: 'Club', title: 'Club' }), t)).toBe('Club');
+  });
+
+  it('is so also where only its title is known', () => {
+    const series = { name: 'Winter Cup', number: 3 };
+    expect(titleOf('Winter Cup 3', series, t)).toBe('Winter Cup · Day 3');
+    expect(titleOf('Final', series, t)).toBe('Final');
+    expect(titleOf('Winter Cup 3', null, t)).toBe('Winter Cup 3');
+  });
+});
+
+describe('a plan in a line', () => {
+  it('names each section with its race profile', () => {
+    const plan = [
+      { kind: 'practice' as const, race_profile: '' },
+      { kind: 'race' as const, race_profile: 'sprint' },
+    ];
+    expect(planText(plan, (id) => (id === 'sprint' ? 'Sprint 20' : id), t)).toBe(
+      'Practice · Race (Sprint 20)',
+    );
+  });
+});
+
+describe('dates to plan', () => {
+  it('go to the service by date, those without one last', () => {
+    const rows = [
+      { date: '', name: ' Final ', track: '' },
+      { date: '2027-02-05', name: '', track: 'club' },
+      { date: '2027-01-08', name: '', track: '' },
+    ];
+    expect(plannedDates(rows)).toEqual([
+      { date: '2027-01-08', name: '', track: null },
+      { date: '2027-02-05', name: '', track: 'club' },
+      { date: null, name: 'Final', track: null },
+    ]);
+  });
+});
+
 describe('problems of the day under way', () => {
   it('are told in words, none without any', () => {
     expect(offProblems(null, t)).toEqual([]);
@@ -177,5 +228,70 @@ describe('problems of the day under way', () => {
     const texts = offProblems({ problems: ['wrong_entrants', 'not_assigned'] }, t);
     expect(texts).toHaveLength(2);
     expect(new Set(texts).size).toBe(2);
+  });
+});
+
+describe('saving the form of a race day', () => {
+  function fake() {
+    const calls: unknown[][] = [];
+    const call =
+      (name: string) =>
+      (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return Promise.resolve();
+      };
+    const api = {
+      planEvenings: call('plan'),
+      updateEvening: call('update'),
+      setEveningSeries: call('series'),
+    };
+    return { api: api as unknown as Parameters<typeof saveDay>[0], calls };
+  }
+  const input = { name: '', date: '2027-01-08', track: null, entrants: null, plan: null };
+  const alone = evening(5, 'planned', { title: 'Club night', started_at: null });
+  const ofSeries = evening(5, 'planned', {
+    started_at: null,
+    day: { round: { series: 7, number: 1, closed: false } },
+  });
+
+  it('plans a new one, changes one that stays where it is', async () => {
+    const { api, calls } = fake();
+    await saveDay(api, null, 7, input);
+    await saveDay(api, ofSeries, 7, input);
+    expect(calls).toEqual([
+      ['plan', 7, [input]],
+      ['update', 5, input],
+    ]);
+  });
+
+  it('puts one into a series, whose drivers and plan it then has', async () => {
+    const { api, calls } = fake();
+    await saveDay(api, alone, 7, input);
+    expect(calls).toEqual([
+      ['update', 5, { ...input, name: 'Club night', entrants: [], plan: [] }],
+      ['series', 5, 7],
+      ['update', 5, input],
+    ]);
+  });
+
+  it('puts one that began into a series as it is', async () => {
+    const { api, calls } = fake();
+    const begun = { ...alone, started_at: '2027-01-08T18:00:00Z' };
+    const { name, date, track } = input;
+    await saveDay(api, begun, 7, { name, date, track });
+    expect(calls).toEqual([
+      ['series', 5, 7],
+      ['update', 5, { name, date, track }],
+    ]);
+  });
+
+  it('takes one out of its series once it has all of its own', async () => {
+    const { api, calls } = fake();
+    const own = { ...input, name: 'Club night', entrants: [], plan: [] };
+    await saveDay(api, ofSeries, null, own);
+    expect(calls).toEqual([
+      ['update', 5, own],
+      ['series', 5, null],
+    ]);
   });
 });

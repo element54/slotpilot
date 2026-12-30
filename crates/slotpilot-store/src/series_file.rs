@@ -98,14 +98,14 @@ impl SeriesFile {
 }
 
 /// The table as CSV: place, name, short name, total, then one column per
-/// round (named by the round, else `Round <n>`) with its points, empty for
+/// round (named by the round, else `Day <n>`) with its points, empty for
 /// a round not driven; a dropped result in parentheses, a missed round
 /// `-`, a disqualification `DSQ`.
 pub fn series_csv(series: &Series, table: &Table) -> String {
     let mut csv = String::from("place,name,short_name,total");
     for (index, round) in series.rounds.iter().enumerate() {
         let name = if round.name.is_empty() {
-            format!("Round {}", index + 1)
+            format!("Day {}", index + 1)
         } else {
             round.name.clone()
         };
@@ -217,7 +217,7 @@ mod tests {
         let (series, table) = sample();
         assert_eq!(
             series_csv(&series, &table),
-            "place,name,short_name,total,Round 1,Finale\n1,Anna,ANN,0,(10),\n"
+            "place,name,short_name,total,Day 1,Finale\n1,Anna,ANN,0,(10),\n"
         );
     }
 

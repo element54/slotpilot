@@ -25,13 +25,14 @@ interface ConfirmOptions {
   detail?: string;
 }
 
-/** Asks `text` in a dialog of the app; true if confirmed. The focus goes
- * back where it was (Modal.svelte). */
-export function confirmDialog(
+/** The question in a dialog of the app, with a button for something `other`
+ * than what is asked if it has a text. */
+function ask(
   t: (key: MessageKey, params?: Params) => string,
   text: string,
-  options: ConfirmOptions = {},
-): Promise<boolean> {
+  options: ConfirmOptions,
+  other?: string,
+): Promise<boolean | 'other'> {
   return new Promise((resolve) => {
     const dialog = mount(ConfirmDialog, {
       target: document.body,
@@ -41,13 +42,24 @@ export function confirmDialog(
         cancelLabel: options.cancel ?? t('action.cancel'),
         danger: options.danger ?? false,
         detail: options.detail,
-        onanswer: (yes: boolean) => {
+        otherLabel: other,
+        onanswer: (answer: boolean | 'other') => {
           void unmount(dialog);
-          resolve(yes);
+          resolve(answer);
         },
       },
     });
   });
+}
+
+/** Asks `text` in a dialog of the app; true if confirmed. The focus goes
+ * back where it was (Modal.svelte). */
+export function confirmDialog(
+  t: (key: MessageKey, params?: Params) => string,
+  text: string,
+  options: ConfirmOptions = {},
+): Promise<boolean> {
+  return ask(t, text, options).then((answer) => answer === true);
 }
 
 /** Asks before `name` is deleted, in the one wording of every delete
@@ -59,6 +71,18 @@ export function confirmDelete(
 ): Promise<boolean> {
   const question = deleteQuestion(t, name, consequence);
   return confirmDialog(t, question.text, question);
+}
+
+/** `confirmDelete` with a gentler way out beside it, called `other`:
+ * `'other'` if that is chosen. */
+export function confirmDeleteOr(
+  t: (key: MessageKey, params?: Params) => string,
+  name: string,
+  consequence: string,
+  other: string,
+): Promise<boolean | 'other'> {
+  const question = deleteQuestion(t, name, consequence);
+  return ask(t, question.text, question, other);
 }
 
 /** Whether leaving what is shown is fine: asks the leave guard's question

@@ -22901,7 +22901,7 @@
             "type": "integer"
           },
           "name": {
-            "description": "Empty for one of a series that is called by the round's number.",
+            "description": "What it is called: its own name, else its series and its number in it.",
             "type": "string"
           },
           "problems": {

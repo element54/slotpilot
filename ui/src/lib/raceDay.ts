@@ -3,7 +3,7 @@
 // (EveningStart.svelte), dates planned at once, and what may be done with
 // one of the list (RaceDaysPage.svelte).
 
-import type { Evening, EveningTemplateSection, SeriesKind } from './api';
+import type { Api, Evening, EveningInput, EveningTemplateSection, SeriesKind } from './api';
 import type { SnapshotEvening } from './evening';
 import type { Translate } from './i18n';
 import type { Profile, RaceFile } from './profiles';
@@ -143,6 +143,106 @@ export function daysOf(days: readonly Evening[], series: number): Evening[] {
     .sort((a, b) => (a.day.round?.number ?? 0) - (b.day.round?.number ?? 0));
 }
 
+/** What a day is called: its own name, else its series with "Day 3". */
+export function dayTitle(day: Pick<Evening, 'name' | 'title' | 'day'>, t: Translate): string {
+  const round = day.day.round;
+  return day.name.trim() !== '' || round === null
+    ? day.title
+    : t('race_day.of_series', { series: round.series_name, number: round.number });
+}
+
+/** What a day is called where the service gives only its title, as in the
+ * snapshot and with a result: the title is made of the series' name and the
+ * number where the day has no name of its own. */
+export function titleOf(
+  title: string,
+  series: { name: string; number: number } | null | undefined,
+  t: Translate,
+): string {
+  return series && title === `${series.name} ${series.number}`
+    ? t('race_day.of_series', { series: series.name, number: series.number })
+    : title;
+}
+
+/** What the day under way is called. */
+export function eveningName(
+  evening: Pick<SnapshotEvening, 'name' | 'series'>,
+  t: Translate,
+): string {
+  const series = evening.series;
+  return titleOf(evening.name, series && { name: series.name, number: series.round_number }, t);
+}
+
+/** A plan in a line, e.g. "Practice (Free) · Race (Sprint)". */
+export function planText(
+  plan: readonly EveningTemplateSection[],
+  raceName: (id: string) => string,
+  t: Translate,
+): string {
+  return plan
+    .map(({ kind, race_profile }) => {
+      const name = raceName(race_profile);
+      return name === '' ? t(`kind.${kind}`) : `${t(`kind.${kind}`)} (${name})`;
+    })
+    .join(' · ');
+}
+
+/** A date to plan, as a form holds it. */
+export interface DateRow {
+  date: string;
+  name: string;
+  /** The track profile's id; empty: whichever is chosen when it begins. */
+  track: string;
+}
+
+/** The dates as the service takes them, in order; who drives and what is
+ * the series'. */
+export function plannedDates(rows: readonly DateRow[]): EveningInput[] {
+  return [...rows]
+    .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'))
+    .map((row) => ({
+      name: row.name.trim(),
+      date: row.date || null,
+      track: row.track || null,
+    }));
+}
+
+type DayApi = Pick<Api, 'planEvenings' | 'updateEvening' | 'setEveningSeries'>;
+
+/** Saves the form of a race day, `before` the one changed (`null`: a new
+ * one), in `series` or of its own. What `input` leaves out of the drivers
+ * and the plan are those of the series; of one that began both are. */
+export async function saveDay(
+  api: DayApi,
+  before: Evening | null,
+  series: number | null,
+  input: EveningInput,
+): Promise<void> {
+  if (before === null) {
+    await api.planEvenings(series, [input]);
+    return;
+  }
+  const { id } = before;
+  const moves = (before.day.round?.series ?? null) !== series;
+  if (moves && series !== null) {
+    if (before.started_at === null) {
+      // Those it had need not fit the series, which it gets its from.
+      const { entrants, plan } = input;
+      const name = input.name || before.title;
+      await api.updateEvening(id, {
+        ...input,
+        name,
+        entrants: entrants ?? [],
+        plan: plan ?? [],
+      });
+    }
+    await api.setEveningSeries(id, series);
+  }
+  await api.updateEvening(id, input);
+  // Only now, as it needs a name and drivers of its own outside a series.
+  if (moves && series === null) await api.setEveningSeries(id, null);
+}
+
 /** Whether a day's series is closed, so that nothing of it changes. */
 export function isFixed(day: Pick<Evening, 'day'>): boolean {
   return day.day.round?.closed === true;
@@ -157,6 +257,18 @@ export function mayCancel(day: Evening): boolean {
  * put there by hand has nothing to open. */
 export function mayReopen(day: Evening): boolean {
   return day.status === 'done' && day.started_at !== null && !isFixed(day);
+}
+
+/** What the buttons of a day do (DayActions.svelte). */
+export interface DayActs {
+  /** To the attendance page, or to the race page while it is under way. */
+  drive: (day: Evening) => void;
+  reopen: (day: Evening) => void;
+  view: (day: Evening) => void;
+  edit: (day: Evening) => void;
+  /** Cancels it, or lets it take place after all. */
+  cancel: (day: Evening) => void;
+  remove: (day: Evening) => void;
 }
 
 /** What race control has to know about the day under way, or just closed,

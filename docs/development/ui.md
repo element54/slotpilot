@@ -929,7 +929,7 @@ List pages, forms, editors, settings pages, notices and dialogs each have one co
 
 ### Tables
 
-List pages (results, records, statistics, series, race evenings, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the entries, events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`, which the presets of **Set up a display** use too:
+List pages (results, records, statistics, series and race days, the event log, the analysis, drivers, teams, cars, race and track profiles, the lap log, the race control log, users, API tokens, the extensions page, OSRP devices, and the entries, events and voices of the speech output) use the whole width (`isWidePage` in `menu.ts`; other pages keep `main`'s readable width) and one table component, `ui/src/DataTable.svelte`, which the presets of **Set up a display** use too:
 
 - columns as `Column`s (sort value, search text, numeric);
 - a search over all columns and headings that sort, with the logic in `ui/src/lib/table.ts`;
@@ -939,7 +939,7 @@ List pages (results, records, statistics, series, race evenings, the event log, 
   - a click anywhere on the row calls it (`opensRow` in `table.ts`), but not one on a link, button, field or label in the row, which keep their own click, nor one with another mouse button or a key held, nor one that ends selecting text;
   - such rows have the class `opens`, whose pointer `app.css` sets once for all tables (the hover background is every row's);
   - the row gets no tab stop and no key handler: the keyboard and the middle button use the link in one of its cells (or, for an editor, its edit button), so a page passes `rowOpen` only where a row has one;
-  - it is used by the results, race evenings (and their templates, for those who may edit them), series, records (the run's analysis), statistics (drivers, teams, cars), drivers and cars, teams, track and race profiles (the editor), the OSRP devices (the device's page), the themes tab (the theme's preview beside the list, with the eye in the row for the keyboard) and the Installed tab (the package's details);
+  - it is used by the results, race days, series, stored plans (for those who may edit them), records (the run's analysis), statistics (drivers, teams, cars), drivers and cars, teams, track and race profiles (the editor), the OSRP devices (the device's page), the themes tab (the theme's preview beside the list, with the eye in the row for the keyboard) and the Installed tab (the package's details);
   - tables whose rows have no single place to open (users, API tokens, logs, speech settings, voices, and the presets, whose link leaves the page for the race view) or whose tabs have a preview of their own (certificates, layouts, plugins) have none.
 
 - Anything still loading says `state.loading` in a `.muted` paragraph with `role="status"`.
@@ -961,7 +961,7 @@ List pages (results, records, statistics, series, race evenings, the event log, 
 - The buttons of a row, in a table or a list, are icons only: `IconButton`, `DeleteButton` for deleting and removing, or a link with `.button.icon-only`.
   - The label is the tooltip and the accessible name (`title` and `aria-label`). It is never left out: a touch screen shows no tooltip, and a screen reader reads nothing else.
   - The same action has the same icon in every list: `Pencil` edits, `TextCursorInput` renames, `Copy` copies, `CopyPlus` copies something built in as one's own, `Eye` previews, `Trash` deletes or removes.
-  - The text stays beside the icon only for a decision where a mistake hurts: accepting, merging or rejecting a guest's sign-up, taking back a penalty or a correction (`RevocableList.svelte`, `RaceEntries.svelte`), downloading a voice.
+  - The text stays beside the icon only for a decision where a mistake hurts: accepting, merging or rejecting a guest's sign-up, taking back a penalty or a correction (`RevocableList.svelte`, `RaceEntries.svelte`), downloading a voice, driving a race day and opening it again.
   - Buttons for the whole page or panel (a toolbar, a form's Save, the actions below a preview) are no row buttons and keep their text.
 - A checkbox or radio button that has a cell for itself (no `label` to tap) is larger with touch.
 - Every tab list is `ui/src/Tabs.svelte` (keys in `ui/src/lib/tabs.ts`).
@@ -1034,7 +1034,7 @@ Questions before something that cannot be undone go through `confirmDialog`, nev
 - `danger` for deleting or throwing away, Cancel focused then;
 - `detail` for a line below the question.
 
-Deleting something stored always asks, with `confirmDelete(t, name, consequence)`: "Delete “name”?" with a line on what follows where that matters, a red Delete button.
+Deleting something stored always asks, with `confirmDelete(t, name, consequence)`: "Delete “name”?" with a line on what follows where that matters, a red Delete button. `confirmDeleteOr` adds a gentler way out (cancelling a race day).
 
 - The words are in `ui/src/lib/deleteQuestion.ts`; `deleteChoice` gives the same buttons for a question of its own, as a result's or a slide show image's.
 - Removing a row from a form being edited asks nothing, since Cancel undoes it. The one exception is a device of a track profile (`DevicesPanel.svelte`): removing it asks as a delete does (`confirmDelete`, with what goes with it), as its start lights go with it and pins naming it lose their device.
@@ -1091,8 +1091,8 @@ Editors open under a path of their own: `/<page>/new` and `/<page>/<id>/<action>
 - `edit`;
 - `copy` for profiles;
 - `password` for users;
-- `view` for a saved result, a series and a race evening;
-- `start` for the attendance page of a planned race evening;
+- `view` for a saved result, a series and a race day;
+- `start` for the attendance page of a planned race day;
 - `certificates` for those three;
 - `manage` for an OSRP device;
 - `driver`, `car` and `team` for the statistics' detail pages.
@@ -1101,7 +1101,7 @@ Results, OSRP devices and statistics have no `new`.
 
 The action comes last, since ids may have a dot. Paths are read by `placeFromPath` and built by `pageUrl(page, editor, tab)` in `menu.ts`.
 
-A page may have its tabs in the path too (`pageTabs` in `menu.ts`, so far only the extensions page): `/<page>/<tab>`, with the tab's forms below it, `/<page>/<tab>/new` and `/<page>/<tab>/<id>/<action>` (`tabActions`). The page's own path opens its first tab; a tab or form not known shows the first tab or the tab's list. `Place.tab` is set only for such a page; `App.svelte` keeps it beside the `Editor`, and choosing another tab is a new entry of the history.
+A page may have its tabs in the path too (`pageTabs` in `menu.ts`: the page of series and race days and the extensions page): `/<page>/<tab>`, with the tab's forms below it, `/<page>/<tab>/new` and `/<page>/<tab>/<id>/<action>` (`tabActions`). The page's own path opens its first tab; a tab or form not known shows the first tab or the tab's list. `Place.tab` is set only for such a page; `App.svelte` keeps it beside the `Editor`, and choosing another tab is a new entry of the history.
 
 `App.svelte` holds the `Editor` and hands it to the page with `onopen` and `onclose`.
 
@@ -1598,7 +1598,7 @@ Paper is white: every page prints in the light colour scheme and in the standard
   - `header`, `.no-print` and every button with only an icon (`button.icon-only`, `.button.icon-only`, so `IconButton` too), such as the one that unassigns a result from a series;
   - what a race under way or the connection says: the messages (`.notice`), the race events that float at the window's bottom (`.notices`), race control's bar with the weather (`nav.controls`) and the replay's bar (`.replay-panel`);
   - what lies over the page: dialogs (`dialog`), help boxes (`.help-tip-box`) and the lists of combo boxes (`.combo-list`).
-- **The logo at the top.** `PrintHeader.svelte` shows a printout's logo at the top right, at most 20 mm high, on the sheet of a result (`ResultsPage`), a race evening (`EveningsPage`) and a series (`SeriesPage`).
+- **The logo at the top.** `PrintHeader.svelte` shows a printout's logo at the top right, at most 20 mm high, on the sheet of a result (`ResultsPage`), a race day (`DayView`) and a series (`SeriesView`).
   - It has the class `.print-only` (`app.css`: hidden on the screen, shown on paper).
   - The sign-up poster (`SignupsPage`) shows it above its title on the screen too (`screen`), since its sheet is the print preview; there it stands centred like the rest of the poster.
   - It gets a chain of logos (`logos`) and shows the first that loads: one that cannot be loaded (`onerror`, say a deleted track profile) gives way to the next. As the chain ends with SlotPilot's, there is always a logo; only when none loads does nothing show, with no gap left.
@@ -1696,10 +1696,10 @@ The interface language is chosen at the foot of the side menu (`onlanguage` of `
 
 Each thing has one name per language:
 
-- in German e.g. Lauf (a run and a heat; Wertungslauf for a round of a series), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit;
-- in English, Preset.
+- in German e.g. Lauf (a run and a heat), Serie, Renntag (a race evening in the code and the API; „Tag 3“ for a round of a series) and Ablauf (its plan, a template in the API), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit;
+- in English e.g. Preset, series, race day ("Day 3") and plan.
 
-A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, …); the handbook's glossary lists the German term of each.
+A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, Rennabend, Wertungslauf, …); the handbook's glossary lists the German term of each.
 
 A text that names a limit of the service (the most laps of a correction, the longest name, the largest file of a package …) never writes the number out: it has a placeholder by the limit's name in the limits file (`{lap_adjustment}`, `{user_name_chars}`; a size in MiB as `{extension_image_mib}`, the melody's as `{melody_mb}`), and the place that shows it passes `limitParams` of `ui/src/lib/limits.ts` (`apiErrorText` does for every refusal). A parameter that is a `LocalNumber` (`localNumber` in `i18n.ts`) is written in the language's notation, `10,000` in English and `10.000` in German; a plain number stays as it is. `limitTexts.test.ts` shows such texts with made-up limits, and fails when a text writes out a number that is one of the service's limits (from 10 up), apart from those it lists as meaning something else (percentages, font weights, the latency allowed …).
 

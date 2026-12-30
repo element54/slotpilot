@@ -2,7 +2,18 @@
 // setup, the winner screen, certificates, statistics): round names, the
 // table's cells, points typed as a list. The service works the tables out.
 
-import type { ResultKind, RoundSlot, Series, SeriesCell, SeriesRound } from './api';
+import type {
+  Api,
+  EveningTemplateSection,
+  ResultKind,
+  RoundSlot,
+  Series,
+  SeriesCell,
+  SeriesInput,
+  SeriesRound,
+} from './api';
+import type { EntrantInput } from './protocol';
+import { plannedDates, type DateRow } from './raceDay';
 import type { MessageKey, Params } from './i18n';
 
 type Translate = (key: MessageKey, params?: Params) => string;
@@ -15,27 +26,66 @@ export function isForeignTrack(id: string): boolean {
   return id.startsWith(FOREIGN_TRACK);
 }
 
+/** A series as its form holds it. */
+interface SeriesForm {
+  input: SeriesInput;
+  entrants: EntrantInput[];
+  plan: EveningTemplateSection[];
+  /** Days to plan with a new one. */
+  dates: DateRow[];
+}
+
+type SeriesApi = Pick<
+  Api,
+  | 'createSeries'
+  | 'updateSeries'
+  | 'deleteSeries'
+  | 'setSeriesEntrants'
+  | 'setSeriesPlan'
+  | 'planEvenings'
+>;
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Saves the form of a series, `before` the one changed (`null`: a new
+ * one), and answers its id. The service takes its parts one by one: a new
+ * series of which one is refused goes again, so that the form can be
+ * corrected and saved once more. */
+export async function saveSeries(
+  api: SeriesApi,
+  before: Series | null,
+  { input, entrants, plan, dates }: SeriesForm,
+): Promise<number> {
+  if (before === null) {
+    const { id } = await api.createSeries(input);
+    try {
+      if (entrants.length > 0) await api.setSeriesEntrants(id, entrants);
+      if (plan.length > 0) await api.setSeriesPlan(id, plan);
+      if (dates.length > 0) await api.planEvenings(id, plannedDates(dates));
+    } catch (problem) {
+      await api.deleteSeries(id).catch(() => {});
+      throw problem;
+    }
+    return id;
+  }
+  const { id } = before;
+  // Drivers do not fit a series of teams, nor the other way round.
+  const turned = input.kind !== before.kind && before.entrants.length > 0;
+  if (turned) await api.setSeriesEntrants(id, []);
+  try {
+    await api.updateSeries(id, input);
+  } catch (problem) {
+    if (turned) await api.setSeriesEntrants(id, before.entrants).catch(() => {});
+    throw problem;
+  }
+  if (turned || !same(entrants, before.entrants)) await api.setSeriesEntrants(id, entrants);
+  if (!same(plan, before.plan)) await api.setSeriesPlan(id, plan);
+  return id;
+}
+
 /** A round's name, else its number in the series (`index` from 0). */
 export function roundLabel(round: SeriesRound, index: number, t: Translate): string {
   return round.name.trim() !== '' ? round.name : t('series.round_number', { number: index + 1 });
-}
-
-/** The rounds by month of their date (`YYYY-MM`), those without a date
- * last under `''`, for the calendar. */
-export function roundsByMonth(
-  rounds: SeriesRound[],
-): { month: string; rounds: { round: SeriesRound; index: number }[] }[] {
-  const months: { month: string; rounds: { round: SeriesRound; index: number }[] }[] = [];
-  rounds.forEach((round, index) => {
-    const month = round.date?.slice(0, 7) ?? '';
-    let group = months.find((entry) => entry.month === month);
-    if (group === undefined) {
-      group = { month, rounds: [] };
-      months.push(group);
-    }
-    group.rounds.push({ round, index });
-  });
-  return [...months.filter((m) => m.month !== ''), ...months.filter((m) => m.month === '')];
 }
 
 /** A cell of the table: its points, `–` for a round missed, `DSQ`, or

@@ -25,7 +25,7 @@ A saved result keeps:
 
 Results are public: everyone can read, print and export them without a login.
 
-Records, statistics, race series and race evenings are all worked out from the saved results (see [Records, statistics and certificates](records-statistics-certificates.md)). So a penalty given afterwards or a result deleted counts there at once.
+Records, statistics, race series and race days are all worked out from the saved results (see [Records, statistics and certificates](records-statistics-certificates.md)). So a penalty given afterwards or a result deleted counts there at once.
 
 ## The results page
 
@@ -41,7 +41,7 @@ Click a run anywhere in its row to open its result (the keyboard and the middle 
 
 ### A result
 
-A result of a [race evening](race-evenings.md) shows **Part of race evening** with the evening's name above its buttons; the name opens the evening's overview. That is the result that counts for a section of the evening: for a race in heats its overall result and its heats. A result that a repeated section replaced, and the results of a deleted evening, show no evening.
+A result of a [race day](race-evenings.md) shows **Part of race day** with the day's name above its buttons; the name opens the day's overview. That is the result that counts for a section of the day: for a race in heats its overall result and its heats. A result that a repeated section replaced, and the results of a deleted evening, show no evening.
 
 The heading names the run: the name race control gave it, if any, and the kind of run, e.g. "Club race December · Heat 3", else the kind of run alone, e.g. "Race in heats: heat 3".
 
@@ -92,12 +92,12 @@ The overall result of a race in heats has no **Analysis** and **Event log** of i
 Race control assigns a race, the overall result of a race in heats or a qualifying to a race series right on its result:
 
 1. Choose the series in **Assign to series**.
-2. Choose the **Round** (or **Next open one**).
+2. Choose the **Race day** (or **Next open one**).
 3. Click **Assign**.
 
 The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again.
 
-The final race of a race evening of the series goes there by itself. See [Assigning results](series.md#assigning-results).
+The final race of a race day of the series goes there by itself. See [Assigning results](series.md#assigning-results).
 
 ## Imported results
 
@@ -131,7 +131,7 @@ Administrators set the outlier threshold, whether free driving counts and the lo
 |---|---|---|
 | **Outliers in the consistency rating from (% slower than the median)** | Laps more than this much slower than the driver's median are left out of the consistency rating, 1 to 1000. The page shows an example. | 50 |
 | **Count free driving** | Whether laps driven while no run is under way go into the lap log, without a driver (see [Free driving](lap-log.md#free-driving)). | on |
-| **Logo for printouts** | The logo at the top of printed results, race evenings, series and the guests' sign-up notice, and on the certificates. | none |
+| **Logo for printouts** | The logo at the top of printed results, race days, series and the guests' sign-up notice, and on the certificates. | none |
 
 Click **Save** to keep them. The threshold applies to every result at once, also to results saved before. The consistency race itself leaves no outliers out.
 
@@ -140,7 +140,7 @@ Click **Save** to keep them. The threshold applies to every result at once, also
 Printouts show one logo, the first of these that there is:
 
 1. the logo for printouts;
-2. the track profile's logo (see [Track logo](track-profiles.md#track-logo)): for a saved result the logo of the track it was driven on, for race evenings, series and the sign-up notice that of the chosen track profile;
+2. the track profile's logo (see [Track logo](track-profiles.md#track-logo)): for a saved result the logo of the track it was driven on, for race days, series and the sign-up notice that of the chosen track profile;
 3. the logo of the theme set for the displays, in its version for light pages (see [Themes](../operations/themes-and-extensions.md));
 4. the SlotPilot logo.
 

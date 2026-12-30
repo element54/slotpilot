@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TextList, detectLanguage, labelText, languages, textIn, translate } from './i18n';
 import de from './i18n/de';
+import en from './i18n/en';
 
 describe('translate', () => {
   it('returns the text in the language', () => {
@@ -93,12 +94,41 @@ describe('translate', () => {
       'Streckenprofil',
       'Vorbereitung',
       'Setup',
+      'Rennabend',
+      'Wertungslauf',
+      'Wertungsläuf',
     ];
     for (const [key, value] of Object.entries(de)) {
       const text = typeof value === 'string' ? value : Object.values(value).join(' ');
       for (const word of dropped) {
         expect(text, `de ${key}`).not.toContain(word);
       }
+    }
+  });
+
+  it('calls series, race days and their plans the same everywhere', () => {
+    const texts = (all: Record<string, unknown>) =>
+      Object.entries(all).map(
+        ([key, value]) =>
+          [
+            key,
+            // Without the names of its values.
+            (typeof value === 'string' ? value : Object.values(value as object).join(' ')).replace(
+              /\{\w+\}/g,
+              '',
+            ),
+          ] as const,
+      );
+    // Templates are those of points, never the stored plans.
+    const ofDays = /^(evening|race_days?|blocks\.evening)\./;
+    for (const [key, text] of texts(de)) {
+      expect(text, `de ${key}`).not.toMatch(/\bAbend/);
+      if (ofDays.test(key)) expect(text, `de ${key}`).not.toContain('Vorlage');
+    }
+    for (const [key, text] of texts(en)) {
+      expect(text, `en ${key}`).not.toMatch(/evening/i);
+      if (ofDays.test(key)) expect(text, `en ${key}`).not.toMatch(/template/i);
+      if (key.startsWith('series.')) expect(text, `en ${key}`).not.toMatch(/\brounds?\b/i);
     }
   });
 

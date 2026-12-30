@@ -24,6 +24,7 @@ import {
   type Vocabulary,
 } from '../placeholders';
 import type { Lane, Snapshot } from '../protocol';
+import { eveningName } from '../raceDay';
 import { sessionTitle } from '../session';
 import { weatherBanner } from '../tires';
 import { raceClock } from '../views/clock';
@@ -44,7 +45,7 @@ export const VIEW_PLACEHOLDERS = {
   event: [],
   /** The track profile's name, as on a certificate. */
   location: [],
-  /** The race evening's name; empty without one. */
+  /** The race day's name; empty without one. */
   evening: [],
   /** The leader's lap. */
   lap: [],
@@ -165,7 +166,7 @@ const VALUES: Record<ViewPlaceholder, (data: ViewTextData, format: string | null
   event: ({ snapshot, t, runName }) =>
     runName || (snapshot.kind === 'mini' ? t('kind.mini') : snapshot.race_profile.name),
   location: ({ snapshot }) => snapshot.track.name,
-  evening: ({ snapshot }) => snapshot.evening?.name ?? '',
+  evening: ({ snapshot, t }) => (snapshot.evening ? eveningName(snapshot.evening, t) : ''),
   lap: ({ snapshot }) => String(lapsOf(snapshot).lap),
   laps: ({ snapshot }) => {
     const { total } = lapsOf(snapshot);

@@ -140,7 +140,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Le Mans start** | Le-Mans-Start | A start mode for races only: the drivers stand away from their controllers and run to them at the green, which comes after a random wait of 3 to 8 s with the track power off. See [Start modes](../race-control/start-lights.md#start-modes). |
 | **LED start light** | LED-Startampel | An LED strip or matrix that shows the start lights at the track, a device of its own spoken to over Adalight. See [Adalight start lights](../operations/hardware/adalight.md). |
 | **Light type** | Typ (of a start light) | What kind of light a start light of the track profile is: five-light start lights, a traffic light or a drag tree. A light shows the start modes of its type and stays dark in the others. See [Start lights](../race-control/track-profiles.md#start-lights). |
-| **Logo for printouts** | Logo für Ausdrucke | One image for the whole installation, set under **Admin** → **Appearance & output** → **Results & printing**, at the top of printed results, race evenings, series and the guests' sign-up notice, and on certificates unless their design brings a logo of its own. Without it the track logo is printed, else the light logo of the display's theme, else the SlotPilot logo. See [Logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts). |
+| **Logo for printouts** | Logo für Ausdrucke | One image for the whole installation, set under **Admin** → **Appearance & output** → **Results & printing**, at the top of printed results, race days, series and the guests' sign-up notice, and on certificates unless their design brings a logo of its own. Without it the track logo is printed, else the light logo of the display's theme, else the SlotPilot logo. See [Logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts). |
 
 ## M
 
@@ -151,7 +151,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Marks per lap** | Teilstriche je Runde | How many marks a lap has along the track, for the metre lap; set in the track profile. See [General](../race-control/track-profiles.md#general). |
 | **Metre lap** | Meterrunde | How far a car got on its last lap when a time race ended with the power off, in marks along the track; race control enters it, in a race in heats after a driver's last heat, and on the same laps more marks win. "123,47" means 123 laps and 47 marks. See [The metre lap](../race-control/practice-qualifying-race.md#the-metre-lap). |
 | **Minimum lap time** | Mindestrundenzeit | Passes of a lane sooner than this after the last one are thrown away as a bouncing sensor; 1.5 s by default. See [Lanes](../race-control/track-profiles.md#lanes). |
-| **Mini race** | Mini-Rennen | A quick race without a race profile, set up in a few fields on the **Race** page. It never counts for a series or a race evening. See [Mini races](../race-control/practice-qualifying-race.md#mini-races). |
+| **Mini race** | Mini-Rennen | A quick race without a race profile, set up in a few fields on the **Race** page. It never counts for a series or a race day. See [Mini races](../race-control/practice-qualifying-race.md#mini-races). |
 
 ## N
 
@@ -181,6 +181,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Piper** | Piper | The offline voices the service speaks announcements with, installed on the **Piper voices** tab. Without one for its language, the next entry of the speech output speaks. See [Installing voices](../race-control/announcements.md#installing-voices). |
 | **Pit stop** | Boxenstopp | A stop at the refuel point that lasts long enough, 1 s by default. A race profile can limit pit stops or require them. See [Pit stops](../race-control/fuel-and-pit-stops.md#pit-stops). |
 | **Placeholder** | Platzhalter | A name in braces, such as `{name}` or `{lap}`, that SlotPilot fills in: in the texts of a certificate design and in the `text` block of a layout. See [Placeholders](placeholders.md). |
+| **Plan** | Ablauf | What a race day drives: 1 to 40 sections in order, each with a kind and a race profile. A series and a race day take a copy of a stored one. See [Plans](../race-control/race-evenings.md#plans). |
 | **Planned changes** | Geplante Wechsel | The race profile's plan by which the service hands each team car to the next driver every so many minutes, warned and counted down. See [Driver changes in a run](../race-control/drivers-cars-teams.md#driver-changes-in-a-run). |
 | **Plugin** | Plugin | A part of a package, written by someone outside SlotPilot: race views and blocks for layouts of its own, in JavaScript that runs in the browser of the displays, with settings of its own. It shows things only; an administrator approves the plugins of a package once, then switches each on and off on the **Plugins** tab of **Admin** → **Appearance & output** → **Extensions**. See [Plugins](../operations/plugins.md) and [Writing plugins](writing-plugins.md). |
 | **Points scheme** | Punkteschema | How a race series gives points: by place, plus bonuses for the fastest lap, the pole and taking part. See [Making a series](../race-control/series.md#making-a-series). |
@@ -203,7 +204,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Race clock** | Rennuhr | The clock of a run, kept by the main device. The event log lists everything by it. See [Event log of a run](../race-control/results-and-analysis.md#event-log-of-a-run). |
 | **Race control** | Rennleitung | The people who run races, and their role: set up and run races, penalties, drivers and cars, race profiles, series and more. See [Roles](../operations/users-and-tokens.md#roles). |
 | **Race control log** | Protokoll der Rennleitung | A log of race control's commands in every run, with time, user and details, for race control and administrators. See [Race control log](../operations/logs.md#race-control-log). |
-| **Race evening** | Rennabend | Sections from a template, driven one after the other, which SlotPilot sets up in turn. See [Race evenings and tournaments](../race-control/race-evenings.md). |
+| **Race day** | Renntag | A date with its track, its drivers and its plan, of a series ("Day 1") or on its own; SlotPilot sets up its sections in turn. See [Race days and tournaments](../race-control/race-evenings.md). |
 | **Race event** | Rennereignis | Something worth telling during a run, e.g. a fastest lap, a lead change or the final lap: shown as a text notice and announced. See [Announcements and tones](../race-control/announcements.md). |
 | **Race in heats** | Rennen in Läufen | A race with more drivers than lanes, driven as several heats whose overall standings decide the result. See [Races in heats](../race-control/heats.md). |
 | **Race profile** | Rennprofil | The rules runs are driven under: kind of race, length, fuel, tires, rain, start lights, penalties, heats and driver changes. See [Race profiles](../race-control/race-profiles.md). |
@@ -215,10 +216,10 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Record** | Rekord | The track record and the best lap of each driver, car and lane on a track, worked out from the saved results. See [Records](../race-control/records-statistics-certificates.md#records). |
 | **Refuel point** | Tankpunkt | Where a lane's cars refuel and change tires, pit stops count and a stop and go is served: over the start/finish sensor, over a refuel sensor of its own, in a refuel zone, or none. See [Where cars refuel](../race-control/fuel-and-pit-stops.md#where-cars-refuel) and, for its sensors, [Refuel point](../race-control/track-profiles.md#refuel-point). |
 | **Refuel zone** | Tankzone | A refuel point between an entry and an exit sensor, where the car stands to refuel. See [Refuel point](../race-control/track-profiles.md#refuel-point). |
+| **Regular drivers** | Stammfahrer | Who drives in a series: every race day begins with this list. See [Making a series](../race-control/series.md#making-a-series). |
 | **Replay** | Replay | A saved run played again in the race views as it was driven. See [Replays](../race-control/results-and-analysis.md#replays). |
 | **Result** | Ergebnis | What SlotPilot saves of every run that ends with a result: all lap times, penalties, corrections and the event log. Public to everyone. See [Saved results](../race-control/results-and-analysis.md#saved-results). |
 | **Role** | Rolle | What a user may do: **Race control** or **Administrator**. Spectators, drivers and guests need no account. See [Roles](../operations/users-and-tokens.md#roles). |
-| **Round** | Wertungslauf | One race of a race series, and maybe a qualifying for the pole bonus, with a name, a date and a track. See [Planning rounds](../race-control/series.md#planning-rounds). |
 | **Run** | Lauf | One practice session, qualifying, race or mini race, from the start until it is over. See [Practice, qualifying and race](../race-control/practice-qualifying-race.md). |
 
 ## S
@@ -226,7 +227,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Saved team** | — | A team kept on the **Teams** page, with statistics of its own; it can race in a team series and in a race in heats. See [Saved teams](../race-control/drivers-cars-teams.md#saved-teams). |
-| **Section** | Abschnitt | A part of a race evening (a practice, qualifying or race under a race profile), or in a knock-out race the laps or minutes at whose end a driver goes out. See [Making a template](../race-control/race-evenings.md#making-a-template) and [Knock-out races](../race-control/race-formats.md#knock-out-races). |
+| **Section** | Abschnitt | A part of a race day (a practice, qualifying or race under a race profile), or in a knock-out race the laps or minutes at whose end a driver goes out. See [Plans](../race-control/race-evenings.md#plans) and [Knock-out races](../race-control/race-formats.md#knock-out-races). |
 | **Sector** | Sektor | A part of a lap between two timing points, or between a timing point and start/finish. See [Sector times and top speeds](../race-control/results-and-analysis.md#sector-times-and-top-speeds). |
 | **Service** | Dienst | The program `slotpilot-server`, which counts the laps, talks to the devices and serves every page. Administrators watch, restart and stop it on the **Service** page. See [Service and tray](../operations/service-and-tray.md). |
 | **Set up a display** | Anzeige einrichten | The page **Public** → **Set up a display**, where you choose a design, layout or plugin view with its lanes and settings, and get its link, QR code or preset. See [Setting up a display](../race-control/race-views.md#setting-up-a-display). |
@@ -257,7 +258,6 @@ English terms as the handbook and the English UI use them, with the German UI te
 | Term | German UI term | Meaning |
 |---|---|---|
 | **Team** | Team | Several drivers who take turns with one car on one lane; every lap counts for the driver who drove it. See [Teams](../race-control/drivers-cars-teams.md#teams). |
-| **Template** | Vorlage | The plan of a race evening: 1 to 40 sections in order, each with a kind and a race profile. See [Making a template](../race-control/race-evenings.md#making-a-template). |
 | **Test connector** | Connector testen | The administrators' page that connects one device by hand and logs every change at its pins. See [Test connector](../operations/hardware.md#test-connector). |
 | **Test track profile** | Bahnprofil testen | The administrators' page that shows the wiring of the chosen track profile live, device by device and lane by lane. See [Test track profile](../operations/hardware.md#test-track-profile). |
 | **Theme** | Theme | A look for an area: colours for the light and the dark colour scheme, fonts, a logo and, on the race views, a background image. **Standard** and three themes come with SlotPilot (Neon, Scanner, Masters of the Circuit); others come in packages you make, upload or copy in. A race view's link or a preset may choose a theme of its own. See [Themes and extensions](../operations/themes-and-extensions.md). |
@@ -266,7 +266,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Timing point** | Messpunkt | A sensor along a lane that splits the lap into sectors, up to 8 per lane. See [Timing points and speed trap](../race-control/track-profiles.md#timing-points-and-speed-trap). |
 | **Tires** | Reifen | Off unless the race profile switches tire wear on: tires wear lap by lap and are changed at the refuel point, as **Slicks** or **Rain tires**. See [Tires](../race-control/fuel-and-pit-stops.md#tires). |
 | **Top speed** | Top-Speed | The fastest speed on a lane, from a speed trap or a sector of known length. See [Sector times and top speeds](../race-control/results-and-analysis.md#sector-times-and-top-speeds). |
-| **Tournament** | — | A race evening whose plan leads to one deciding race, e.g. practice, qualifying and a race with a tournament bracket. See [Tournaments](../race-control/race-evenings.md#tournaments). |
+| **Tournament** | — | A race day whose plan leads to one deciding race, e.g. practice, qualifying and a race with a tournament bracket. See [Tournaments](../race-control/race-evenings.md#tournaments). |
 | **Tournament bracket** | Turnierbaum | A format for more drivers than lanes: duels in single elimination up to the final, with a race for third place. See [Tournament brackets](../race-control/brackets.md). |
 | **Track logo** | Bahnlogo | A track profile's logo, shown on certificates and printouts when there is no logo for printouts, and as the one logo of the race views (their header, the winner screen, the finish screen of a heat) in place of the theme's logo and the SlotPilot logo. See [Track logo](../race-control/track-profiles.md#track-logo). |
 | **Track power** | Fahrstrom | The power on the lanes, which SlotPilot switches with relays: off during a pause and once the run is over. See [Track power](../race-control/practice-qualifying-race.md#track-power). |

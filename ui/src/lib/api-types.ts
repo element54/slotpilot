@@ -15089,7 +15089,7 @@ export interface components {
       date: string | null;
       /** Format: int64 */
       id: number;
-      /** @description Empty for one of a series that is called by the round's number. */
+      /** @description What it is called: its own name, else its series and its number in it. */
       name: string;
       /**
        * @description What race control has to know, as its results would not count as

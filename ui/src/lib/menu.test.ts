@@ -42,7 +42,7 @@ const publicSection = [
     'race',
     'view_chooser',
     ['evaluation', ['results', 'records', 'statistics', 'log']],
-    ['competitions', ['series', 'evenings']],
+    ['competitions', ['race_days']],
   ],
 ];
 
@@ -314,8 +314,7 @@ describe('entriesOf', () => {
       'records',
       'statistics',
       'log',
-      'series',
-      'evenings',
+      'race_days',
     ]);
   });
 });
@@ -653,16 +652,46 @@ describe('editor paths', () => {
     expect(placeFromPath('/statistics/4/edit')).toEqual({ page: 'statistics', editor: null });
   });
 
-  it('opens a series, its form and its certificates by their own paths', () => {
-    expect(isWidePage('series')).toBe(true);
-    expect(pageAllowed('series', null)).toBe(true);
-    expect(pageUrl('series', { kind: 'new' })).toBe('/series/new');
-    expect(pageUrl('series', { kind: 'view', id: '3' })).toBe('/series/3/view');
-    expect(placeFromPath('/series/3/certificates')).toEqual({
-      page: 'series',
-      editor: { kind: 'certificates', id: '3' },
+  it('opens a race day, a series and a plan below their tabs', () => {
+    expect(isWidePage('race_days')).toBe(true);
+    expect(pageAllowed('race_days', null)).toBe(true);
+    expect(pageUrl('race_days')).toBe('/race-days');
+    expect(placeFromPath('/race-days')).toEqual({
+      page: 'race_days',
+      editor: null,
+      tab: 'dates',
     });
-    expect(placeFromPath('/series/3/edit').editor).toEqual({ kind: 'edit', id: '3' });
+    expect(pageUrl('race_days', { kind: 'new' }, 'series')).toBe('/race-days/series/new');
+    const places = [
+      ['/race-days/dates/12/start', 'dates', { kind: 'start', id: '12' }],
+      ['/race-days/dates/12/view', 'dates', { kind: 'view', id: '12' }],
+      ['/race-days/series/3/certificates', 'series', { kind: 'certificates', id: '3' }],
+      ['/race-days/plans/2/edit', 'plans', { kind: 'edit', id: '2' }],
+    ] as const;
+    for (const [path, tab, editor] of places) {
+      expect(placeFromPath(path)).toEqual({ page: 'race_days', tab, editor });
+      expect(pageUrl('race_days', editor, tab)).toBe(path);
+    }
+    expect(placeFromPath('/race-days/plans/2/start').editor).toBeNull();
+    // Only a part of a package has an id of two parts.
+    expect(placeFromPath('/race-days/dates/1/2/view').editor).toBeNull();
+  });
+
+  it('opens what the paths of the series and race evenings pages named', () => {
+    const now = (path: string) => {
+      const { page, editor, tab } = placeFromPath(path);
+      return pageUrl(page, editor, tab);
+    };
+    expect(now('/series')).toBe('/race-days/series');
+    expect(now('/series/')).toBe('/race-days/series');
+    expect(now('/series/new')).toBe('/race-days/series/new');
+    expect(now('/series/3/view')).toBe('/race-days/series/3/view');
+    expect(now('/evenings')).toBe('/race-days/dates');
+    expect(now('/evenings/7/view')).toBe('/race-days/dates/7/view');
+    expect(now('/evenings/7/certificates')).toBe('/race-days/dates/7/certificates');
+    // The forms there were those of the templates.
+    expect(now('/evenings/new')).toBe('/race-days/plans/new');
+    expect(now('/evenings/2/edit')).toBe('/race-days/plans/2/edit');
   });
 
   it('shows a saved result under a path of its own, without a form for a new one', () => {

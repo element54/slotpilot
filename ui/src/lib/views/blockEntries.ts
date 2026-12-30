@@ -30,7 +30,7 @@ import ListOrdered from '@lucide/svelte/icons/list-ordered';
 import Medal from '@lucide/svelte/icons/medal';
 import Megaphone from '@lucide/svelte/icons/megaphone';
 import Milestone from '@lucide/svelte/icons/milestone';
-import MoonStar from '@lucide/svelte/icons/moon-star';
+import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 import PanelBottom from '@lucide/svelte/icons/panel-bottom';
 import PanelRight from '@lucide/svelte/icons/panel-right';
 import PanelTop from '@lucide/svelte/icons/panel-top';
@@ -524,7 +524,7 @@ const builtinBlockEntries: readonly BlockEntry[] = [
     type: 'evening',
     names: { title: { key: 'blocks.evening.title' }, note: { key: 'blocks.evening.note' } },
     group: 'extras',
-    icon: MoonStar,
+    icon: CalendarClock,
     settings: eveningSettings,
     size: { min: [3, 2], preferred: [4, 5] },
     lanes: false,

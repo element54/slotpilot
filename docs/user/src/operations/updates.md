@@ -112,10 +112,12 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 ### From 0.3.0 or before
 
-- **The series in setup** is gone: a result no longer goes to a series because it was chosen in setup. The final race of a race evening goes to the evening's own round; assign a single race on its result page (see [Assigning results](../race-control/series.md#assigning-results)). A race evening open during the update stays with the series that was chosen.
-- **A race evening closes by itself** after its last section.
-- **Every round of a series is a race evening** from now on. Deleting a race evening of a series therefore takes its round out of the table too; its results stay saved.
-- **Programs of your own**: `PUT /api/series/choice` is gone, and `GET /api/evenings` also lists the evenings only planned, whose `started_at` is `null`.
+- **The series in setup** is gone: a result no longer goes to a series because it was chosen in setup. The final race of a race day of the series goes there by itself; assign a single race on its result page (see [Assigning results](../race-control/series.md#assigning-results)). A race day open during the update stays with the series that was chosen.
+- **Series and race days are on one page**: **Public** → **Competitions** → **Series & race days**, with the tabs **Dates**, **Series** and **Plans**. The race evening is now called a **race day**, its template a **plan**. Old links and bookmarks lead to the new page.
+- **Every round of a series is a race day** from now on, called "Day 1", "Day 2" and so on, or by a name of its own. Deleting a race day of a series therefore takes it out of the table too; its results stay saved.
+- **A series has its regular drivers and its plan.** Those of your series are empty: enter them once with **Change series**, and every race day still to come begins with them (see [Race series](../race-control/series.md)).
+- **A race day closes by itself** after its last section.
+- **Programs of your own**: `PUT /api/series/choice` is gone, and `GET /api/evenings` also lists those only planned, whose `started_at` is `null`. In the CSV of a series, a race day without a name is headed `Day 1` instead of `Round 1`.
 
 ## The backup before an update
 

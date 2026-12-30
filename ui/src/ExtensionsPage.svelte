@@ -50,7 +50,7 @@
   import { installedRows, packagePlugins } from './lib/installed';
   import { ownPackages } from './lib/packageChoice';
   import { ListPage } from './lib/listPage.svelte';
-  import { extensionTabs, type Editor, type Tab } from './lib/menu';
+  import { extensionTabs, type Editor, type ExtensionTab } from './lib/menu';
   import { approvalNotice, offerApproval, type SwitchOnOutcome } from './lib/plugins';
   import { downloadUrl } from './lib/transfer';
 
@@ -59,9 +59,9 @@
     t: (key: MessageKey, params?: Params) => string;
     language: Language;
     /** The tab shown, as the address names it. */
-    tab: Tab;
+    tab: ExtensionTab;
     /** Shows another tab, as a new address. */
-    ontab: (tab: Tab) => void;
+    ontab: (tab: ExtensionTab) => void;
     /** The form of the tab the address names (`null`: its list). */
     editor: Editor | null;
     /** Opens a form of the tab, as a new address. */

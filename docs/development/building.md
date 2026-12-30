@@ -300,12 +300,12 @@ pnpm sizecheck <folder> B,A    # only the pages of these tiers, in this order
 | --- | --- | --- | --- |
 | A | full | full | what everyone and race control use anywhere: race, results, drivers, sign-ups, the login and the first administrator … |
 | B | full | usable | the phone view and the chaos button |
-| C | usable | full | analysis, editing series and evenings, race profiles, logs, the admin pages |
+| C | usable | full | analysis, editing series, race days and plans, race profiles, logs, the admin pages |
 | D | not looked at | full | the other race views, the layout editor |
 
 A new page of the menu needs an entry in `pageSpecs`, with its states (a form, a tab, a moment of a race); a test fails until it has one. A new built-in race view is in tier D by itself. Views and layouts out of extension packages are left out.
 
-**A run** builds the UI and the service's debug binary (or takes `SLOTPILOT_SERVER_BINARY`) and starts the service as `pnpm viewshots` does, with a fresh data folder. Before it creates an administrator it takes the page of a new installation. It seeds a club with long names, races on six lanes, a race in heats, an evening and a series, then goes through the phases of a race, from setup over the start lights to the finish, and takes the pages that belong to each. The race views are also taken in a replay of their own, while racing and at its end. The pages are in German, whose texts are longer, and in the light colour scheme. `SLOTPILOT_SIZECHECK_JOBS` says how many pages are open at the same time (4); tiers B and A take about ten minutes.
+**A run** builds the UI and the service's debug binary (or takes `SLOTPILOT_SERVER_BINARY`) and starts the service as `pnpm viewshots` does, with a fresh data folder. Before it creates an administrator it takes the page of a new installation. It seeds a club with long names, races on six lanes, a race in heats, an evening and a series with race days ahead, then goes through the phases of a race, from setup over the start lights to the finish, and takes the pages that belong to each. The race views are also taken in a replay of their own, while racing and at its end. The pages are in German, whose texts are longer, and in the light colour scheme. `SLOTPILOT_SIZECHECK_JOBS` says how many pages are open at the same time (4); tiers B and A take about ten minutes.
 
 **The folder** gets, for each page, state and size, the window as a picture (`<tier>_<page>_<number>-<state>_<size>.png`) and, if the page scrolls, the whole page (`…_full.png`), and the findings as `report.md` to read and `report.json`. The same finding at several states and sizes is one line. The same finding in other severities is a line of its own. Findings do not make the command fail: they are for a person to judge, with the picture. A page that could not be taken does, once the others are done; the report lists it.
 

@@ -25,7 +25,14 @@
   import { entrantInputs } from './lib/meeting';
   import type { Profile, RaceFile } from './lib/profiles';
   import type { EntrantInput, Snapshot, Status } from './lib/protocol';
-  import { canBegin, dayProblems, placeOfRefusal, type DayPlace } from './lib/raceDay';
+  import {
+    canBegin,
+    dayProblems,
+    dayTitle,
+    eveningName,
+    placeOfRefusal,
+    type DayPlace,
+  } from './lib/raceDay';
   import { RosterChoice } from './lib/rosterChoice.svelte';
 
   interface Props {
@@ -123,14 +130,14 @@
     day.status !== 'planned'
       ? t('race_day.not_planned')
       : other !== null
-        ? t('race_day.other_open', { name: other.name })
+        ? t('race_day.other_open', { name: eveningName(other, t) })
         : snapshot !== null && (snapshot.state !== 'setup' || status?.recovery)
           ? t('race_day.under_way')
           : null,
   );
 
   const heading = $derived(
-    [t('race_day.begin'), day.title].join(': ') +
+    [t('race_day.begin'), dayTitle(day, t)].join(': ') +
       (day.day.date === null ? '' : ` · ${formatDate(day.day.date, language, 'weekday')}`),
   );
 

@@ -179,7 +179,7 @@ pub struct ReadyDto {
 #[schema(as = SnapshotEvening)]
 pub struct EveningDto {
     pub id: i64,
-    /// Empty for one of a series that is called by the round's number.
+    /// What it is called: its own name, else its series and its number in it.
     pub name: String,
     /// `under_way`, or `done` once closed.
     pub status: slotpilot_store::EveningStatus,

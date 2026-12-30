@@ -8,7 +8,7 @@ import {
   pointsFromText,
   pointsText,
   roundLabel,
-  roundsByMonth,
+  saveSeries,
   seriesGroups,
   slotOf,
   winnerRows,
@@ -56,20 +56,6 @@ describe('rounds', () => {
   it('are named, else numbered', () => {
     expect(roundLabel(round(1, { name: 'Opening' }), 0, t)).toBe('Opening');
     expect(roundLabel(round(1), 2, t)).toBe('series.round_number:{"number":3}');
-  });
-
-  it('are grouped by month for the calendar, undated last', () => {
-    const rounds = [
-      round(1, { date: '2026-03-05' }),
-      round(2, { date: '2026-03-20' }),
-      round(3, { date: '2026-04-01' }),
-      round(4),
-    ];
-    expect(roundsByMonth(rounds).map((month) => [month.month, month.rounds.length])).toEqual([
-      ['2026-03', 2],
-      ['2026-04', 1],
-      ['', 1],
-    ]);
   });
 });
 
@@ -126,5 +112,85 @@ describe('results', () => {
   it('of other installations have their track apart in the statistics', () => {
     expect(isForeignTrack(`${FOREIGN_TRACK}Club`)).toBe(true);
     expect(isForeignTrack('home')).toBe(false);
+  });
+});
+
+describe('saving the form of a series', () => {
+  const input = { name: 'Cup', kind: 'drivers' as const, scheme: { points: [10] } };
+  const entrants = [{ driver: 1, car: null }];
+  const plan = [{ kind: 'race' as const, race_profile: 'sprint' }];
+  const dates = [{ date: '2027-01-08', name: '', track: '' }];
+
+  /** An API that writes down what it is asked, refusing the calls named. */
+  function fake(...refused: string[]) {
+    const calls: unknown[][] = [];
+    const call =
+      (name: string) =>
+      (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return refused.includes(name)
+          ? Promise.reject(new Error(name))
+          : Promise.resolve({ id: 7 });
+      };
+    const names = [
+      'createSeries',
+      'updateSeries',
+      'deleteSeries',
+      'setSeriesEntrants',
+      'setSeriesPlan',
+      'planEvenings',
+    ];
+    const api = Object.fromEntries(names.map((name) => [name, call(name)]));
+    return { api: api as unknown as Parameters<typeof saveSeries>[0], calls };
+  }
+
+  it('makes a new one with its drivers, its plan and its days', async () => {
+    const { api, calls } = fake();
+    expect(await saveSeries(api, null, { input, entrants, plan, dates })).toBe(7);
+    expect(calls).toEqual([
+      ['createSeries', input],
+      ['setSeriesEntrants', 7, entrants],
+      ['setSeriesPlan', 7, plan],
+      ['planEvenings', 7, [{ name: '', date: '2027-01-08', track: null }]],
+    ]);
+  });
+
+  it('leaves no half of a new one behind', async () => {
+    const { api, calls } = fake('planEvenings');
+    const saving = saveSeries(api, null, { input, entrants, plan, dates });
+    await expect(saving).rejects.toThrow('planEvenings');
+    expect(calls.at(-1)).toEqual(['deleteSeries', 7]);
+  });
+
+  it('changes only what changed', async () => {
+    const { api, calls } = fake();
+    const before = series(7, { entrants, plan });
+    await saveSeries(api, before, { input, entrants, plan: [], dates: [] });
+    expect(calls).toEqual([
+      ['updateSeries', 7, input],
+      ['setSeriesPlan', 7, []],
+    ]);
+  });
+
+  it('empties the drivers before it becomes one of teams', async () => {
+    const teams = [{ driver: 1, car: null, team: 4, co_drivers: [2] }];
+    const turned = {
+      input: { ...input, kind: 'teams' as const },
+      entrants: teams,
+      plan,
+      dates: [],
+    };
+    const before = series(7, { entrants, plan });
+    const { api, calls } = fake();
+    await saveSeries(api, before, turned);
+    expect(calls.map(([name, , list]) => [name, list])).toEqual([
+      ['setSeriesEntrants', []],
+      ['updateSeries', turned.input],
+      ['setSeriesEntrants', teams],
+    ]);
+    // Refused, it has them again.
+    const refusing = fake('updateSeries');
+    await expect(saveSeries(refusing.api, before, turned)).rejects.toThrow();
+    expect(refusing.calls.at(-1)).toEqual(['setSeriesEntrants', 7, entrants]);
   });
 });

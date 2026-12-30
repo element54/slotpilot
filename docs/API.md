@@ -290,7 +290,7 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 **A result's race evening.** `GET /api/results/{id}` gives `evening`, the race evening whose section counts the result's run, as `{"id": 3, "name": "Club night", "section": 2}` (the section counted from 0), or `null`. Every result of that run has it, the heats of a race in heats as well as its overall result; a run that a repeated section replaced, or of a deleted evening, has none. `GET /api/evenings/{id}` gives that evening.
 
-**Planning race evenings.** `GET /api/evenings` (experimental) lists every race evening, now also those planned (`started_at` is `null`), each with its `status` (`planned`, `cancelled`, `under_way`, `done`), its `title` and its `day` (date, track, who drives, plan and, for one of a series, the `round`). For race control:
+**Planning race evenings.** (The UI calls a race evening a race day and its template a plan.) `GET /api/evenings` (experimental) lists every race evening, now also those planned (`started_at` is `null`), each with its `status` (`planned`, `cancelled`, `under_way`, `done`), its `title` and its `day` (date, track, who drives, plan and, for one of a series, the `round`). For race control:
 
 - `POST /api/evenings/plan` plans 1 to 100 at once, all or none: of their own, or with `series` as rounds of that series.
 - `PUT /api/evenings/{id}` changes one whole. Without `entrants` or `plan` it follows those of its series (`PUT /api/series/{id}/entrants` and `/plan`) until it begins; `own_entrants` and `own_plan` say whether it has its own.
