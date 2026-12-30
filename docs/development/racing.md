@@ -827,7 +827,7 @@ Core's `pursuit.rs` (pure) works out the gaps: `gaps(best, laps, rules)` takes e
 
 ### The pursuit start in the session
 
-- **Best laps.** When a qualifying ends, `observe_run` keeps each driver's best lap in ms by driver id (`Session::qualifying_best`, disqualified drivers and drivers without a lap left out) beside the start order of `qualifying_result`. Both are setup choices (`SetupChoices::qualifying_best`, see [Setup choices](architecture.md#setup-choices)).
+- **Best laps.** When a qualifying ends, `observe_run` keeps each driver's best lap in ms by driver id (`Session::qualifying_best`, disqualified drivers and drivers without a lap left out) beside the start order of `qualifying_result`. Both are setup choices (`SetupChoices::qualifying_best`, see [Setup choices](architecture.md#setup-choices)). Discarding that qualifying once it is over drops both (`forget_run`, by `Session::qualifying_run`), and those of the one before do not come back; a restart, which keeps the result, and discarding one still under way leave them.
 - **Gaps.** `pursuit_next` says whether the next start begins a pursuit race: a race (not a mini race) under a race profile with `pursuit`. Then:
   - `execute`, as the run begins from setup, works out the gaps once (`pursuit_gaps`): `gaps()` over the lanes with a driver, with the best lap of the driver at the controller (with a team, the one starting) and the laps of the race; lanes without a driver get none;
   - they go into the journal's `Begin` as `start_gaps_ms` and into `Session::start_gaps`; `begin_heat` calls `Race::stagger` with them;

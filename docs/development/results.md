@@ -690,7 +690,7 @@ Its state machine is pure and tested on its own:
 
 - `run_began` binds a run of the current section's kind (never a mini race, never a run already a section's).
 - `run_saved` (the whole run's result, not a heat's) makes it done and moves `current` to the next pending.
-- `run_forgotten` and `run_gone` undo a binding.
+- `run_forgotten` and `run_gone` undo a binding. A section already done whose run is thrown away is to drive again, before those after it.
 - `skip`: pending, or the done section being repeated.
 - `repeat`: done or skipped; the old result counts until the new one is saved.
 - `finish`: also with sections left; never while a run of it is under way.
@@ -732,7 +732,7 @@ Back in setup with no run offered for recovery, it sets up the next section (`ap
 
 - `select_kind`;
 - `select_race`;
-- the start order `qualifying` for a race after a qualifying of the evening done, by that qualifying: if another was driven since (`SetupChoices::qualifying_run`), it is taken from its saved result. The day that begins drops a start order `qualifying` of a day before.
+- the start order `qualifying` for a race after a qualifying of the evening done, by that qualifying: if another was driven since (`SetupChoices::qualifying_run`), it is taken from its saved result. The day that begins drops a start order `qualifying` of a day before, and a race set up without a qualifying before it one whose qualifying was thrown away.
 
 This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise. A race profile deleted meanwhile is a problem in the snapshot, and is set up once it is back.
 

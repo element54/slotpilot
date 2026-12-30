@@ -1035,3 +1035,51 @@ fn a_race_starts_by_the_qualifying_of_its_own_evening() {
     app.begin_evening(sprint.0, Attendance::default()).unwrap();
     assert_eq!(app.session().setup_choices().order, StartOrder::Random);
 }
+
+/// A finished qualifying thrown away is driven again before the race, which
+/// has no order by one until then: as before the first.
+#[test]
+fn a_qualifying_thrown_away_is_driven_again_before_its_race() {
+    let (app, events, folder, db) = lasting();
+    let cup = cup(&app, &folder);
+    let choices = |app: &App| app.session().setup_choices();
+    app.begin_evening(cup.days[0], Attendance::default())
+        .unwrap();
+    let begun = choices(&app).order;
+    drive_on(&app, &events);
+    assert_eq!(choices(&app).order, StartOrder::Qualifying);
+
+    // Repeated, then thrown away with its result on show.
+    app.change_evening(cup.days[0], EveningAction::Repeat(0))
+        .unwrap();
+    drive(&app, &events);
+    assert_eq!(statuses(&app), ["done", "pending"]);
+    send(&app, json!({"type": "discard"}));
+    assert_eq!(statuses(&app), ["pending", "pending"]);
+    let shown = snapshot(&app);
+    assert_eq!(shown["evening"]["current"], 0);
+    assert_eq!(shown["kind"], "qualifying");
+    assert_eq!(choices(&app).qualifying_result, None);
+    assert!(choices(&app).qualifying_best.is_empty());
+    // Also once the service starts again.
+    drop(app);
+    let (app, events) = app_on(&folder, db);
+    assert_eq!(choices(&app).qualifying_result, None);
+    assert_eq!(snapshot(&app)["kind"], "qualifying");
+
+    // Without one the race starts as on a day without a qualifying.
+    app.change_evening(cup.days[0], EveningAction::Skip(0))
+        .unwrap();
+    assert_eq!(snapshot(&app)["kind"], "race");
+    assert_eq!(choices(&app).order, begun);
+    assert_eq!(choices(&app).qualifying_result, None);
+    // Driven after all, it sets the order again.
+    app.change_evening(cup.days[0], EveningAction::Repeat(0))
+        .unwrap();
+    drive_on(&app, &events);
+    assert_eq!(choices(&app).order, StartOrder::Qualifying);
+    let ranking = choices(&app).qualifying_result;
+    assert_eq!(ranking, Some(vec![cup.anna, cup.bert]));
+    drive_on(&app, &events);
+    assert_eq!(cup.counted(&app)[0], (true, true));
+}

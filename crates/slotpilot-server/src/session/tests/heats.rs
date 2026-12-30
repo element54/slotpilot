@@ -124,7 +124,7 @@ fn the_start_order_can_come_from_the_last_qualifying() {
     setup.pass(0, 4_000);
     setup.pass(1, 5_000);
     setup.command_at(6_000, Command::End).unwrap();
-    setup.command_at(7_000, Command::Discard).unwrap();
+    setup.command_at(7_000, Command::BackToSetup).unwrap();
     setup.session.select_kind(SessionKind::Race).unwrap();
     setup
         .session
@@ -135,6 +135,19 @@ fn the_start_order_can_come_from_the_last_qualifying() {
     // lane 1; driver 3 did not qualify and goes last.
     assert!(setup.session.snapshot().meeting.unwrap().qualifying_result);
     assert_eq!(start_order(&setup), [2, 1, 3]);
+
+    // Thrown away, the next one leaves no order, nor the one before.
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    setup.session.place_entrant(3, None).unwrap();
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.pass(0, 14_000);
+    setup.command_at(16_000, Command::End).unwrap();
+    setup.command_at(17_000, Command::Discard).unwrap();
+    setup.session.select_kind(SessionKind::Race).unwrap();
+    let meeting = setup.session.snapshot().meeting.unwrap();
+    assert!(!meeting.qualifying_result);
+    assert_eq!(meeting.order, StartOrder::Qualifying);
+    assert_eq!(start_order(&setup), [3, 1, 2]);
 }
 
 #[test]

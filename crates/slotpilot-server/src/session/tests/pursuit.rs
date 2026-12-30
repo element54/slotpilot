@@ -97,6 +97,77 @@ fn the_best_laps_of_a_qualifying_are_kept_with_the_setup_choices() {
     );
 }
 
+/// What a start order, a pursuit race and the setup kept say of the last
+/// qualifying.
+fn qualified(setup: &Setup) -> (Option<Vec<i64>>, BTreeMap<i64, u64>, Option<String>) {
+    let choices = setup.session.setup_choices();
+    (
+        choices.qualifying_result,
+        choices.qualifying_best,
+        choices.qualifying_run,
+    )
+}
+
+#[test]
+fn a_finished_qualifying_thrown_away_leaves_no_order_nor_best_laps() {
+    let none = (None, BTreeMap::new(), None);
+    let mut setup = pursuit(10);
+    assert_eq!(qualified(&setup), none);
+    // The one before does not come back either.
+    qualify(&mut setup, &[4_000, 4_200]);
+    let first = qualified(&setup);
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.pass(1, 13_000);
+    setup.command_at(19_000, Command::End).unwrap();
+    assert_ne!(qualified(&setup), first);
+    setup.command_at(20_000, Command::Discard).unwrap();
+    assert_eq!(qualified(&setup), none);
+
+    // The next race is as without any qualifying.
+    setup.session.select_kind(SessionKind::Race).unwrap();
+    let snapshot = setup.session.snapshot();
+    assert!(snapshot.pursuit_without_qualifying);
+    assert!(snapshot.pursuit_preview.iter().all(|lane| lane.gap_ms == 0));
+    setup.command_at(30_000, Command::Start).unwrap();
+    let mut journal = Vec::new();
+    journal_of(&mut setup, &mut journal);
+    assert_eq!(begin_gaps(&journal), [0, 0]);
+    setup.command_at(31_000, Command::Discard).unwrap();
+
+    // Until the next one is driven.
+    qualify(&mut setup, &[4_000, 4_200]);
+    assert_eq!(qualified(&setup).0, Some(vec![1, 2]));
+}
+
+#[test]
+fn only_a_finished_qualifying_thrown_away_takes_the_order_along() {
+    let mut setup = pursuit(10);
+    qualify(&mut setup, &[4_000, 4_200]);
+    let first = qualified(&setup);
+    // One under way has given none yet.
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    setup.command_at(10_000, Command::Start).unwrap();
+    setup.pass(1, 13_000);
+    setup.command_at(14_000, Command::Discard).unwrap();
+    assert_eq!(qualified(&setup), first);
+    // Nor does a race or a practice.
+    for kind in [SessionKind::Race, SessionKind::Practice] {
+        setup.session.select_kind(kind).unwrap();
+        setup.command_at(20_000, Command::Start).unwrap();
+        setup.command_at(21_000, Command::End).unwrap();
+        setup.command_at(22_000, Command::Discard).unwrap();
+        assert_eq!(qualified(&setup), first);
+    }
+    // Begun again, a finished one keeps its result, and so its order.
+    setup.session.select_kind(SessionKind::Qualifying).unwrap();
+    setup.command_at(30_000, Command::Start).unwrap();
+    setup.pass(1, 33_000);
+    setup.command_at(39_000, Command::End).unwrap();
+    setup.command_at(40_000, Command::Restart).unwrap();
+    assert_eq!(qualified(&setup).0, Some(vec![2, 1]));
+}
+
 #[test]
 fn a_pursuit_race_gives_each_lane_its_green_after_its_gap_from_the_qualifying() {
     let mut setup = pursuit(10);

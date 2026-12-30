@@ -310,6 +310,10 @@ SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the
 
 Logged in as race control, you can run a race from every race view: the buttons are there during a run too, under **Controls**, and the metre laps are asked for in a dialog over the view (see [Running the race from a display](../race-control/race-views.md#running-the-race-from-a-display)). The **Race** page can switch to a view by itself when you start. Displays without a login show no buttons, as before.
 
+### Discarding a qualifying
+
+**Discard** with the result of a qualifying on screen now also drops its start order and its best laps. Before, the next race still started by them.
+
 ### Penalties for a false start
 
 A penalty for a false start before the next heat now also counts if the service stops before that heat starts. Before, it was lost then.

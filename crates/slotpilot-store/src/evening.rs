@@ -537,8 +537,8 @@ impl Evening {
     }
 
     /// Notes that run `run` was thrown away with its results: a section it
-    /// was under way for or done with is to drive again. Answers whether
-    /// anything changed.
+    /// was under way for or done with is to drive again, one done with
+    /// before those after it. Answers whether anything changed.
     pub fn run_forgotten(&mut self, run: &str) -> bool {
         let mut changed = false;
         if self
@@ -549,15 +549,16 @@ impl Evening {
             self.running = None;
             changed = true;
         }
-        for section in &mut self.sections {
+        let open = self.is_open();
+        for (index, section) in self.sections.iter_mut().enumerate() {
             if section.run.as_deref() == Some(run) {
                 section.status = SectionStatus::Pending;
                 section.run = None;
                 changed = true;
+                if open && self.current.is_none_or(|current| index < current) {
+                    self.current = Some(index);
+                }
             }
-        }
-        if changed && self.is_open() && self.current.is_none() {
-            self.current = self.next_pending();
         }
         changed
     }
@@ -1226,6 +1227,30 @@ mod tests {
         assert!(evening.run_forgotten("r1"));
         assert_eq!(evening.sections[2].status, SectionStatus::Pending);
         assert_eq!(evening.current, Some(2));
+    }
+
+    #[test]
+    fn a_section_thrown_away_once_done_is_driven_before_those_after_it() {
+        let mut evening = evening();
+        drive(&mut evening, "p");
+        drive(&mut evening, "q");
+        assert_eq!(evening.current, Some(2));
+        assert!(evening.run_forgotten("q"));
+        assert_eq!(evening.sections[1].status, SectionStatus::Pending);
+        assert_eq!(evening.current, Some(1));
+        drive(&mut evening, "q2");
+        assert_eq!(evening.current, Some(2));
+        // One before it being repeated stays next.
+        evening.repeat(0).unwrap();
+        assert!(evening.run_forgotten("q2"));
+        assert_eq!(evening.current, Some(0));
+        // A later one changes nothing of what is next.
+        drive(&mut evening, "p2");
+        drive(&mut evening, "q3");
+        drive(&mut evening, "r1");
+        evening.repeat(0).unwrap();
+        assert!(evening.run_forgotten("r1"));
+        assert_eq!(evening.current, Some(0));
     }
 
     #[test]

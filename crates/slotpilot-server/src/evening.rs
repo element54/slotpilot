@@ -435,6 +435,16 @@ impl App {
             {
                 tracing::warn!("cannot set the start order by the qualifying: {error:?}");
             }
+            let choices = session.setup_choices();
+            if section.kind == SectionKind::Race
+                && qualifying.is_none()
+                && choices.order == StartOrder::Qualifying
+                && choices.qualifying_result.is_none()
+            {
+                // The one it went by was thrown away: as on an evening
+                // without a qualifying.
+                let _ = session.set_start_order(StartOrder::default());
+            }
             missing
         };
         let mut runtime = self.evening.lock_or_recover();

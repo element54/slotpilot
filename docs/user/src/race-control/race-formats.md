@@ -56,7 +56,7 @@ A driver without a qualifying time counts as the slowest. Without any qualifying
 
 ### Racing it
 
-1. Drive a qualifying with the drivers of the race. SlotPilot keeps each driver's best lap, also across a restart of the service, until the next qualifying.
+1. Drive a qualifying with the drivers of the race. SlotPilot keeps each driver's best lap, also across a restart of the service, until the next qualifying or until you discard its result.
 2. Choose the race. Under **Drivers and cars**, the **Race** page shows each lane's **Start gap**, "With the first green" or e.g. "+4.200", and below it the driver's **Qualifying best** ("No time" without one). The gaps follow your changes to the drivers on the lanes. If no driver of the race has a qualifying time, the page says "No qualifying: everyone starts together." instead.
 3. Click **Start**. Without a qualifying the race starts all the same.
 4. The start lights count down as for any race, in the race profile's start mode, and the first lane (or every lane with the same gap) starts with them. The lamps at the track show only this first start.

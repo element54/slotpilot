@@ -137,7 +137,7 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - With the race profile's `start_when_ready` (`required`), the start buttons start nothing until everyone is ready (`start_refused` with `not_ready`), and race control's `start` is refused with `not_ready` unless it says `"anyway": true`; such a start is logged in the log of commands with `not_ready`, the lanes not ready then (counting from 1). Nothing ever starts by itself.
 - Race control marks a lane ready or not with `{"type": "set_ready", "lane": 0, "ready": true}` (logged as `mark_ready` or `mark_waiting`); refused with `not_allowed` while the lane is not asked. With the simulator, `{"type": "sim_ready", "lane": 0}` presses the lane's ready button.
 
-**Pursuit races.** In a pursuit race each lane gets its own green after its start gap, worked out from the best laps of the last qualifying.
+**Pursuit races.** In a pursuit race each lane gets its own green after its start gap, worked out from the best laps of the last qualifying (none after that one was discarded with its result).
 
 - Until then the lane is in the snapshot's `power_cut` and its track lane has `green_in_ms`, the running time left (held during a pause; missing once it is green and in any other run).
 - At its green the announcement `lane_go` (`lane`) comes; a pass before it is logged with `pass` `before_green` and does not count, and the first such pass after the first green is a reported `false_start`.

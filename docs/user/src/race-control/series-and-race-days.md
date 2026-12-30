@@ -172,7 +172,7 @@ A plan says what is driven in which order. Every series and every race day has i
 In the form of a series or a race day, choose it under **Take over a stored plan**.
 
 - A plan has 1 to 40 sections and may have several races.
-- A race right after a qualifying of the day starts in the order of that qualifying. The qualifying of an earlier day does not carry over: until the day has one of its own, the start order of a race in heats is drawn at random, unless you choose another.
+- A race right after a qualifying of the day starts in the order of that qualifying. The qualifying of an earlier day does not carry over: until the day has one of its own, the start order of a race in heats is drawn at random, unless you choose another. If you discard a qualifying with its result on screen, it comes next again, before the race.
 - A race section may use any race format of its race profile: laps, time, heats and final, everyone on every lane, a knock-out race, a tournament bracket or a consistency race.
 
 > **Note:** Series and race days take a copy. Changing or deleting a stored plan changes none of them.

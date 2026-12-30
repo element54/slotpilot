@@ -250,7 +250,7 @@ The buttons in the command bar change with the state of the run:
 | **Discard run**, **Discard group**, **Discard heat** | During a qualifying of several runs, or a heat | Drops the run, group or heat without a result. It is driven again next. |
 | **End with result** | While the run runs, is paused or between runs | Ends the whole run now. Drivers not at the finish are placed by the laps they have. |
 | **Restart** | Once the run has started | Throws the run away and goes back to setup with the same choices. The run begins again when you click **Start** and is announced as a restart. A run that was already over keeps its result. |
-| **Discard** | Once the run has started | Throws the run away without a result. A result saved already is deleted. |
+| **Discard** | Once the run has started | Throws the run away without a result. A result saved already is deleted. With a qualifying already over, its start order and best laps go too: until the next one there is no order **by qualifying** and no start gap. |
 | **Set up next** | Once the run is over | Goes back to setup for the next run. During a [race day](series-and-race-days.md#during-the-race-day) the button names the next step instead, e.g. **Next: Qualifying**. |
 
 **End with result**, **Discard**, **Discard run**, **Discard group**, **Discard heat** and **Restart** ask first, since they cannot be undone.

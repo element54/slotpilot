@@ -47,7 +47,7 @@ With a race profile with heats, everyone in the list **Drivers and cars** on the
 3. Under **Start order**, at the top of the list, choose how the order is decided:
    - **drawn**: at random. Click **Draw again** for a new draw.
    - **by hand**: move drivers with **Move up** and **Move down**.
-   - **by qualifying**: by the last qualifying. Drivers not in it start last. Without a qualifying yet, the order of the list applies.
+   - **by qualifying**: by the last qualifying. Drivers not in it start last. Without a qualifying yet, or after the last one was discarded, the order of the list applies.
 4. **Remove** takes a driver off the list, the bin below it everyone.
 
 A saved team enters a race in heats like a driver: choose it from the teams in the list. See [Drivers, cars and teams](drivers-cars-teams.md).

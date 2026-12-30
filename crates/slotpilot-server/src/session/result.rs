@@ -355,13 +355,20 @@ impl Session {
     }
 
     /// Asks to delete what was saved of the run under way, unless it is
-    /// over; `always` also when it is over (race control discards it).
+    /// over; `always` also when it is over (race control discards it). The
+    /// start order and the best laps a finished qualifying gave go with it;
+    /// those of the one before do not come back.
     pub(super) fn forget_run(&mut self, always: bool) {
         let forgotten = always || !self.is_over();
         let unsaved = forgotten.then(|| self.unsaved_laps()).flatten();
         if let Some(run) = self.run.take()
             && forgotten
         {
+            if always && self.qualifying_run.as_ref() == Some(&run.id) {
+                self.qualifying_result = None;
+                self.qualifying_best.clear();
+                self.qualifying_run = None;
+            }
             self.result_changes.push(ResultChange::Forget {
                 run: run.id,
                 state: thrown_away(always),
