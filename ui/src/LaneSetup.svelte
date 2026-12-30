@@ -81,6 +81,9 @@
     const now = field.find((entrant) => entrant.driver.id === moving?.driver);
     if (!moving || now?.lane !== moving.lane) return;
     const { driver, lane, from } = moving;
+    // The rows of the lanes may come after the list; a free lane has no
+    // button until then.
+    if (lane !== null && !rows.some((row) => row.lane === lane && row.entry.driver)) return;
     moving = null;
     void tick().then(() => {
       if (document.activeElement !== document.body) return;
