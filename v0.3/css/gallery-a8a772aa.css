@@ -1,0 +1,137 @@
+/*
+ * Picture grids of the handbook: the feature cards and the race view
+ * thumbnails of the introduction, and the gallery of every design on the
+ * race views page. book.toml adds this file with additional-css, and so does
+ * packaging/pages.sh for the online handbook. Colours come from mdBook's
+ * theme variables, so the grids follow its light and dark themes.
+ */
+
+/* Feature cards: a picture, a title and a sentence or two. */
+.features {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+  margin: 1em 0 1.5em;
+}
+
+.feature {
+  border: 1px solid var(--table-border-color);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--table-alternate-bg);
+}
+
+.feature > a {
+  display: block;
+}
+
+.feature img,
+.gallery img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* The race views are 16:9: show them whole. */
+.gallery img {
+  aspect-ratio: 16 / 9;
+}
+
+.feature p {
+  margin: 0.6em 0.9em 0.9em;
+  font-size: 0.92em;
+  line-height: 1.45;
+}
+
+.feature strong:first-child {
+  display: block;
+  margin-bottom: 0.2em;
+  font-size: 1.08em;
+}
+
+/* On a phone, the picture stands beside the text, so the cards stay short. */
+@media (max-width: 600px) {
+  .feature {
+    display: grid;
+    grid-template-columns: 38% 1fr;
+    align-items: start;
+  }
+
+  .feature img {
+    aspect-ratio: 4 / 5;
+    object-position: top left;
+  }
+
+  .feature p {
+    margin: 0.5em 0.7em 0.7em;
+  }
+}
+
+/* Thumbnails: one picture per design with a short caption, or a pair
+   (light and dark) per design with its name and a line. */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 1em 0 1.5em;
+}
+
+.gallery a,
+.gallery figure {
+  display: block;
+  margin: 0;
+  border: 1px solid var(--table-border-color);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--table-alternate-bg);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.gallery a:hover,
+.gallery a:focus-visible {
+  border-color: var(--links);
+}
+
+.gallery span,
+.gallery figcaption {
+  display: block;
+  padding: 0.4em 0.6em 0.5em;
+  font-size: 0.85em;
+  line-height: 1.4;
+}
+
+/* The chaos button is upright with its word in the middle: show that. */
+.gallery img.upright {
+  object-position: center;
+}
+
+.gallery.pairs {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+}
+
+.gallery .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+}
+
+.gallery .pair a {
+  border: none;
+  border-radius: 0;
+}
+
+.gallery .pair a:hover img,
+.gallery .pair a:focus-visible img {
+  opacity: 0.85;
+}
+
+@media print {
+  .features,
+  .gallery {
+    break-inside: avoid;
+  }
+}

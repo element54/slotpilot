@@ -1,0 +1,408 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Theme format - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="theme-format"><a class="header" href="#theme-format">Theme format</a></h1>
+<p>A theme is a part of an extension package: a folder with a manifest, <code>extension.json</code>, and the fonts and images it names. One package may hold several themes, and layouts, certificate designs and plugins beside them.</p>
+<p>This page describes the manifest of every package and what a theme may hold, so that you can write a theme by hand or check one you were given. How to put a theme on your installation is on <a href="../operations/themes-and-extensions.html">Themes and extensions</a>.</p>
+<h2 id="the-folder"><a class="header" href="#the-folder">The folder</a></h2>
+<pre><code class="language-text">club-colours/
+├── extension.json
+├── LICENSE.txt
+├── fonts/
+│   └── club-sans.woff2
+└── images/
+    ├── logo.svg
+    ├── logo-white.svg
+    └── track.jpg
+</code></pre>
+<ul>
+<li>The folder’s name is the package’s <code>id</code>.</li>
+<li>Besides <code>extension.json</code> a package may hold fonts (<code>.woff2</code>, <code>.woff</code>, <code>.ttf</code>, <code>.otf</code>), images (<code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, <code>.svg</code>) and texts (<code>LICENSE…</code>, <code>.txt</code>, <code>.md</code>), with extensions in lower case; a package with a plugin also its code and what goes with it (<a href="plugin-format.html#the-folder">Plugin format</a>). Any other file, such as <code>.js</code>, <code>.html</code> or <code>.css</code> in a package without a plugin, keeps the whole package from loading.</li>
+<li>Names of files and folders use only <code>A-Z a-z 0-9 . _ -</code>, do not start with a dot and are no name Windows keeps for a device (<code>con</code>, <code>prn</code>, <code>aux</code>, <code>nul</code>, <code>com1</code> to <code>com9</code>, <code>lpt1</code> to <code>lpt9</code>, also with an extension, such as <code>aux.svg</code>); a path has at most 4 parts and 120 characters.</li>
+<li>A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side, a text 1 MiB; all files together 50 MiB, at most 200 of them.</li>
+</ul>
+<h2 id="the-manifest"><a class="header" href="#the-manifest">The manifest</a></h2>
+<pre><code class="language-json">{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "id": "club-colours",
+  "name": "Club colours",
+  "version": "1.0.0",
+  "author": "The club",
+  "description": "The club's colours, its own font and logo.",
+  "license": "CC-BY-4.0",
+  "themes": [{
+    "id": "day",
+    "name": "Club colours",
+    "light": { "accent": "#0ea5e9" },
+    "dark": { "bg": "#05070a", "accent": "#38bdf8", "leader": "#facc15" },
+    "fonts": {
+      "text": { "family": "Club Sans", "files": [{ "file": "fonts/club-sans.woff2", "weight": "100 900", "style": "normal" }] },
+      "numbers": { "family": "JetBrains Mono" },
+      "headings": { "family": "Jost" }
+    },
+    "logo": { "light": "images/logo.svg", "dark": "images/logo-white.svg" },
+    "background": { "dark": "images/track.jpg", "fit": "cover" }
+  }]
+}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>format</code></td><td>always <code>slotpilot.extension</code></td></tr>
+<tr><td><code>api</code></td><td>the version of the format, <code>1</code>; a package for a newer version does not load</td></tr>
+<tr><td><code>id</code></td><td>the package’s id: 1 to 40 of <code>a-z 0-9 -</code>, not starting with <code>-</code>, equal to the folder’s name. Not <code>standard</code>, <code>new</code>, <code>copy</code>, <code>light</code>, <code>dark</code>, the old name of a race view (<code>tv</code>, <code>tower</code>, <code>cockpit</code>, <code>columns</code>, <code>phone</code>, <code>sport</code>, <code>chrono</code>, <code>vintage</code>, <code>bracket</code>, <code>chaos</code>), nor starting with <code>slotpilot-</code></td></tr>
+<tr><td><code>name</code></td><td>1 to 60 characters, the package’s name in the list of packages</td></tr>
+<tr><td><code>version</code></td><td>up to 40 of <code>A-Z a-z 0-9 . + -</code>, starting with a letter or digit, e.g. <code>1.0.0</code></td></tr>
+<tr><td><code>author</code>, <code>license</code></td><td>optional texts, up to 100 characters each</td></tr>
+<tr><td><code>description</code></td><td>an optional text, up to 500 characters</td></tr>
+<tr><td><code>themes</code></td><td>the themes of the package (below)</td></tr>
+<tr><td><code>layouts</code>, <code>certificates</code>, <code>plugins</code></td><td>its layouts (<a href="layout-format.html">Layout format</a>), certificate designs (<a href="certificate-format.html">Certificate format</a>) and plugins (<a href="plugin-format.html">Plugin format</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<p>A package lists at least one part, in any of the four lists, up to 20 in each. Each part has:</p>
+<ul>
+<li><code>id</code>: 1 to 40 of <code>a-z 0-9 -</code>, not starting with <code>-</code>, given once in the package, across all its lists. Everywhere else, in the lists of SlotPilot, in links and in the API, the part is known as <code>&lt;package id&gt;/&lt;part id&gt;</code>: the theme above is <code>club-colours/day</code>.</li>
+<li><code>name</code>: 1 to 60 characters, shown in lists.</li>
+</ul>
+<p>Nothing else may stand in the manifest or in a theme. What a theme leaves out comes from the standard look, so the smallest theme is <code>{ "id": "plain", "name": "Plain" }</code>.</p>
+<p>A theme made or copied with the theme editor goes into a new package or a package made here, its id made from its name (<code>club-colours/club-colours</code>); a package you upload can hold as many as you like.</p>
+<p>The machine-readable description is the JSON schema <a href="https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json"><code>slotpilot.extension.v1.schema.json</code></a>, with examples beside it.</p>
+<h2 id="colours"><a class="header" href="#colours">Colours</a></h2>
+<p><code>light</code> and <code>dark</code> set colours for the light and the dark colour scheme, each by the name of a design value. Colours are written in hex only: <code>#rgb</code>, <code>#rrggbb</code>, or <code>#rrggbbaa</code> with transparency (<code>#000000b3</code> is black at 70 %).</p>
+<p>A theme is chosen per area: the <strong>display</strong> (the race views and what covers them, such as the winner screen) or the <strong>interface</strong> (every other page). The column “Areas” says where a value takes effect: <code>both</code> in the display and the interface, <code>display</code> only on the race views.</p>
+<p>The columns “Light” and “Dark” give the standard look, which applies where a theme sets nothing.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Areas</th><th>Light</th><th>Dark</th><th>What it colours</th></tr>
+</thead>
+<tbody>
+<tr><td><code>bg</code></td><td>both</td><td><code>#f1f5f9</code></td><td><code>#0b0f14</code></td><td>the page background</td></tr>
+<tr><td><code>surface</code></td><td>both</td><td><code>#ffffff</code></td><td><code>#121821</code></td><td>panels, cards and buttons</td></tr>
+<tr><td><code>fg</code></td><td>both</td><td><code>#0f172a</code></td><td><code>#f1f5f9</code></td><td>text</td></tr>
+<tr><td><code>muted</code></td><td>both</td><td><code>#475569</code></td><td><code>#94a3b8</code></td><td>secondary text</td></tr>
+<tr><td><code>faint</code></td><td>both</td><td><code>#94a3b8</code></td><td><code>#64748b</code></td><td>faint text and lines</td></tr>
+<tr><td><code>border</code></td><td>both</td><td><code>#cbd5e1</code></td><td><code>#334155</code></td><td>borders</td></tr>
+<tr><td><code>row-hover</code></td><td>both</td><td><code>#eef2f7</code></td><td><code>#1a2230</code></td><td>a table row under the pointer</td></tr>
+<tr><td><code>backdrop</code></td><td>both</td><td><code>#0f172a73</code></td><td><code>#00000099</code></td><td>the shade behind a dialog</td></tr>
+<tr><td><code>accent</code></td><td>both</td><td><code>#2563eb</code></td><td><code>#60a5fa</code></td><td>chosen items, main buttons, the titles in lists that open an entry</td></tr>
+<tr><td><code>accent-fg</code></td><td>both</td><td><code>#ffffff</code></td><td><code>#0b0f14</code></td><td>text on the accent</td></tr>
+<tr><td><code>link</code></td><td>both</td><td><code>#0000ee</code></td><td><code>#9e9eff</code></td><td>links in running text, visited or not</td></tr>
+<tr><td><code>running-bg</code></td><td>both</td><td><code>#dcfce7</code></td><td><code>#14532d</code></td><td>the badge of a running race</td></tr>
+<tr><td><code>running-fg</code></td><td>both</td><td><code>#166534</code></td><td><code>#bbf7d0</code></td><td>its text</td></tr>
+<tr><td><code>running-dot</code></td><td>both</td><td><code>#16a34a</code></td><td><code>#4ade80</code></td><td>its dot</td></tr>
+<tr><td><code>paused-bg</code></td><td>both</td><td><code>#fef3c7</code></td><td><code>#78350f</code></td><td>the badge of a paused race</td></tr>
+<tr><td><code>paused-fg</code></td><td>both</td><td><code>#92400e</code></td><td><code>#fde68a</code></td><td>its text</td></tr>
+<tr><td><code>fastest</code></td><td>both</td><td><code>#9333ea</code></td><td><code>#c084fc</code></td><td>the fastest lap of all</td></tr>
+<tr><td><code>personal-best</code></td><td>both</td><td><code>#16a34a</code></td><td><code>#4ade80</code></td><td>a driver’s best lap</td></tr>
+<tr><td><code>slower</code></td><td>both</td><td><code>#dc2626</code></td><td><code>#fca5a5</code></td><td>a slower lap</td></tr>
+<tr><td><code>highlight</code></td><td>both</td><td><code>#b45309</code></td><td><code>#fbbf24</code></td><td>penalties and urgent pit stops</td></tr>
+<tr><td><code>leader</code></td><td>both</td><td>–</td><td>–</td><td>position 1 in the race views; without it each view keeps its own colour</td></tr>
+<tr><td><code>false-start</code></td><td>both</td><td>as <code>button-danger</code></td><td>as <code>button-danger</code></td><td>a false start</td></tr>
+<tr><td><code>button-danger</code></td><td>both</td><td><code>#dc2626</code></td><td><code>#dc2626</code></td><td>buttons that stop or delete</td></tr>
+<tr><td><code>button-danger-fg</code></td><td>both</td><td><code>#ffffff</code></td><td><code>#ffffff</code></td><td>their text</td></tr>
+<tr><td><code>button-warning</code></td><td>both</td><td><code>#fbbf24</code></td><td><code>#fbbf24</code></td><td>buttons that pause</td></tr>
+<tr><td><code>button-warning-fg</code></td><td>both</td><td><code>#111827</code></td><td><code>#111827</code></td><td>their text</td></tr>
+<tr><td><code>fuel-ok</code></td><td>both</td><td><code>#16a34a</code></td><td><code>#22c55e</code></td><td>a full tank</td></tr>
+<tr><td><code>fuel-low</code></td><td>both</td><td><code>#d97706</code></td><td><code>#f59e0b</code></td><td>a low tank</td></tr>
+<tr><td><code>fuel-empty</code></td><td>both</td><td><code>#dc2626</code></td><td><code>#ef4444</code></td><td>an empty tank</td></tr>
+<tr><td><code>fuel-track</code></td><td>both</td><td><code>#e2e8f0</code></td><td><code>#1e293b</code></td><td>the empty part of the fuel bar</td></tr>
+<tr><td><code>background-veil</code></td><td>display</td><td><code>#ffffffb3</code></td><td><code>#000000b3</code></td><td>the veil over the background image, which keeps the view readable</td></tr>
+<tr><td><code>gauge-face</code></td><td>both</td><td><code>#f8fafc</code></td><td><code>#0b0d10</code></td><td>the dial of the sport and chronograph views</td></tr>
+<tr><td><code>gauge-ring</code></td><td>both</td><td><code>#cbd5e1</code></td><td><code>#2a2f38</code></td><td>its rim and hub</td></tr>
+<tr><td><code>gauge-label</code></td><td>both</td><td><code>#334155</code></td><td><code>#cbd5e1</code></td><td>its numbers</td></tr>
+<tr><td><code>gauge-good</code></td><td>both</td><td><code>#16a34a</code></td><td><code>#16a34a</code></td><td>the band of faster laps</td></tr>
+<tr><td><code>gauge-bad</code></td><td>both</td><td><code>#dc2626</code></td><td><code>#dc2626</code></td><td>the band of slower laps</td></tr>
+<tr><td><code>flip-bg</code></td><td>display</td><td><code>#1e293b</code></td><td><code>#f1f5f9</code></td><td>the sport view’s flip digits</td></tr>
+<tr><td><code>flip-fg</code></td><td>display</td><td><code>#f8fafc</code></td><td><code>#0b0d10</code></td><td>their digits</td></tr>
+<tr><td><code>flip-shade</code></td><td>display</td><td><code>#00000014</code></td><td><code>#00000014</code></td><td>their darker lower half</td></tr>
+</tbody>
+</table>
+</div>
+<p>The vintage view keeps its own colours of paper and brass whatever the theme; it takes the theme’s fonts and logo. The lane boards keep their greys and their chequered flag in the same way.</p>
+<h2 id="fonts"><a class="header" href="#fonts">Fonts</a></h2>
+<p><code>fonts</code> sets up to three fonts:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Slot</th><th>What it sets</th><th>Standard, interface</th><th>Standard, display</th></tr>
+</thead>
+<tbody>
+<tr><td><code>text</code></td><td>the text</td><td>the system’s font</td><td>Inter</td></tr>
+<tr><td><code>numbers</code></td><td>times, laps and positions, with digits of equal width</td><td>JetBrains Mono</td><td>JetBrains Mono</td></tr>
+<tr><td><code>headings</code></td><td>headings and titles</td><td>as <code>text</code></td><td>as <code>text</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Each is a <code>family</code>: 1 to 60 letters, digits, spaces, <code>_</code> and <code>-</code>.</p>
+<ul>
+<li><strong>Without <code>files</code></strong> it is a font that comes with SlotPilot, or one every browser has: <code>system-ui</code>, <code>sans-serif</code>, <code>serif</code>, <code>monospace</code>.</li>
+<li><strong>With <code>files</code></strong> it is a font of the theme’s own: 1 to 16 files of the package, each with an optional <code>weight</code> (a number from 1 to 1000, or a range such as <code>"100 900"</code> for a variable font) and <code>style</code> (<code>normal</code> or <code>italic</code>).</li>
+</ul>
+<p>The fonts that come with SlotPilot:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Family</th><th>Kind</th></tr>
+</thead>
+<tbody>
+<tr><td>Inter</td><td>sans-serif, the race views’ text</td></tr>
+<tr><td>JetBrains Mono</td><td>monospace, numbers</td></tr>
+<tr><td>Roboto</td><td>sans-serif</td></tr>
+<tr><td>Roboto Condensed</td><td>narrow sans-serif</td></tr>
+<tr><td>Jost</td><td>geometric sans-serif</td></tr>
+<tr><td>Fraunces</td><td>serif</td></tr>
+<tr><td>Noto Serif Display</td><td>serif for large titles</td></tr>
+<tr><td>Tangerine</td><td>script</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="font-licences"><a class="header" href="#font-licences">Font licences</a></h3>
+<p>All fonts that come with SlotPilot are under the <a href="https://openfontlicense.org/">SIL Open Font License 1.1</a>, which allows using and passing them on; their licence texts are on the <strong>Third-party licences</strong> tab of <strong>About SlotPilot</strong> (see <a href="../introduction.html#finding-your-way">Finding your way</a>). A theme that names them needs no files and no licence of its own.</p>
+<p>A theme with fonts of its own passes those fonts on to everyone it is shared with. Only take fonts whose licence allows that, such as the SIL Open Font License, and put the licence text into the package (e.g. <code>fonts/OFL.txt</code>). Many fonts sold for print or bundled with a system may not be passed on.</p>
+<h2 id="logo-and-background"><a class="header" href="#logo-and-background">Logo and background</a></h2>
+<ul>
+<li><code>logo</code>: the logo per colour scheme, <code>light</code> (for light pages, usually dark lettering) and <code>dark</code>. It replaces the SlotPilot logo in the head of race control and, when the track profile has no logo, in the race views of its area (the display’s <code>light</code> logo also on printouts without a logo of their own); <strong>About SlotPilot</strong> and the setup of the first administrator always show SlotPilot’s.</li>
+<li><code>background</code>: an image under the race views per colour scheme, with <code>fit</code>: <code>cover</code> (fills the screen, the default), <code>contain</code> (whole image, may leave a margin) or <code>tile</code> (repeated). It shows only in the display area, behind the veil <code>background-veil</code>, and never in the interface or in the vintage view.</li>
+</ul>
+<p>If only one colour scheme has an image, it is shown in both. Images are paths in the package. A background of 1920 × 1080 pixels as WebP or JPEG, well under 1 MiB, loads fast also on a small computer such as a Raspberry Pi; logos may be SVG, which SlotPilot cleans of anything but drawing.</p>
+<h2 id="checks"><a class="header" href="#checks">Checks</a></h2>
+<p>SlotPilot checks a package whenever it reads it. A package that breaks a rule is not loaded, with all its parts, and an area that chose one of its themes shows the standard look. The field of a problem names the place in the manifest, such as <code>themes[0].dark.accent</code>. The reason is one of those listed for <a href="errors.html#extension_invalid"><code>extension_invalid</code></a>, such as <code>bad_color</code> for a colour not in hex or <code>unknown_value</code> for a name that is no design value.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../reference/errors.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/certificate-format.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../reference/errors.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/certificate-format.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

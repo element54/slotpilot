@@ -1,0 +1,537 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Certificate format - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="certificate-format"><a class="header" href="#certificate-format">Certificate format</a></h1>
+<p>A certificate design is a part of an extension package: a folder with a manifest, <code>extension.json</code>, and the images and fonts it names; one package may hold several designs, and themes, layouts and plugins beside them. It describes one A4 page, upright or across, with a background and fields placed on it: texts such as the place, the name and the values of the run, and images such as the logo or a driver’s photo. This page describes what the manifest may hold, so that you can write a design by hand or check one you were given.</p>
+<p>A design is put on an installation the same way as a theme: uploaded as a ZIP file on the <strong>Installed</strong> tab of the <strong>Extensions</strong> page, or its folder copied into <code>extensions</code> in the data folder (see <a href="../operations/certificate-designs.html">Certificate designs</a>).</p>
+<h2 id="the-folder"><a class="header" href="#the-folder">The folder</a></h2>
+<pre><code class="language-text">club-frame/
+├── extension.json
+├── LICENSE.txt
+├── fonts/
+│   └── club-serif.woff2
+└── images/
+    ├── frame.svg
+    ├── club.svg
+    └── sponsor.png
+</code></pre>
+<ul>
+<li>The folder’s name is the package’s <code>id</code>.</li>
+<li>Besides <code>extension.json</code> a package may hold fonts (<code>.woff2</code>, <code>.woff</code>, <code>.ttf</code>, <code>.otf</code>), images (<code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, <code>.svg</code>) and texts (<code>LICENSE…</code>, <code>.txt</code>, <code>.md</code>), with extensions in lower case; code only if it holds a plugin. Any other file, such as <code>.js</code>, <code>.html</code> or <code>.css</code> in a package without a plugin, keeps the whole package from loading.</li>
+<li>Names of files and folders use only <code>A-Z a-z 0-9 . _ -</code> and do not start with a dot; a path has at most 4 parts and 120 characters.</li>
+<li>A font may have at most 5 MiB, an image 10 MiB and 8192 pixels a side, a text 1 MiB; all files together 50 MiB, at most 200 of them.</li>
+</ul>
+<p>These are the same rules as for a theme (<a href="theme-format.html#the-folder">Theme format</a>).</p>
+<h2 id="the-manifest"><a class="header" href="#the-manifest">The manifest</a></h2>
+<pre><code class="language-json">{
+  "format": "slotpilot.extension",
+  "api": 1,
+  "id": "club-frame",
+  "name": "Club frame",
+  "version": "1.0.0",
+  "author": "The club",
+  "license": "CC-BY-4.0",
+  "certificates": [{
+    "id": "frame",
+    "name": "Club frame",
+    "page": "landscape",
+    "paper": "#fffdf5",
+    "background": { "file": "images/frame.svg" },
+    "logo": "images/club.svg",
+    "fonts": [
+      { "family": "Club Serif", "files": [{ "file": "fonts/club-serif.woff2", "weight": "400 700", "style": "normal" }] }
+    ],
+    "fields": [
+      { "kind": "text", "text": "Certificate", "x": 20, "y": 18, "width": 257, "height": 24,
+        "font": { "family": "Club Serif", "weight": 700 }, "size": 44, "min_size": 28, "color": "#1f2937" },
+      { "kind": "place", "x": 118.5, "y": 52, "width": 60, "height": 28, "size": 60 },
+      { "kind": "name", "x": 30, "y": 85, "width": 237, "height": 20, "size": 36, "min_size": 18 },
+      { "kind": "values", "x": 40, "y": 122, "width": 217, "height": 22, "size": 16, "label_size": 9, "label_color": "#6b7280" },
+      { "kind": "signature", "x": 190, "y": 175, "width": 80, "height": 14, "size": 10, "line_color": "#1f2937" },
+      { "kind": "logo", "x": 20, "y": 172, "width": 40, "height": 30 },
+      { "kind": "image", "file": "images/sponsor.png", "x": 120, "y": 172, "width": 50, "height": 25 }
+    ]
+  }]
+}
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>format</code>, <code>api</code>, <code>id</code>, <code>name</code>, <code>version</code>, <code>author</code>, <code>license</code>, <code>description</code></td><td>the package, as for every package (<a href="theme-format.html#the-manifest">Theme format</a>)</td></tr>
+<tr><td><code>certificates</code></td><td>the certificate designs of the package, each with its <code>id</code> (given once in the package) and <code>name</code> beside the design (below)</td></tr>
+<tr><td><code>themes</code>, <code>layouts</code>, <code>plugins</code></td><td>other parts of the package, if any</td></tr>
+</tbody>
+</table>
+</div>
+<p>A design is known as <code>&lt;package id&gt;/&lt;design id&gt;</code>, the one above as <code>club-frame/frame</code>: so it is chosen for certificates and named in the API. It never meets the name of a design that comes with SlotPilot (<code>classic</code>, …). A design made or copied with the editor, also a copy of one that comes with SlotPilot, goes into a new package or a package made here, its id made from its name (<code>club-frame/club-frame</code>).</p>
+<p>Nothing else may stand in the manifest, in a design or in a field.</p>
+<p>The machine-readable description is the JSON schema <a href="https://github.com/element54/slotpilot/blob/main/schemas/slotpilot.extension.v1.schema.json"><code>slotpilot.extension.v1.schema.json</code></a>, with examples beside it (<code>extension.v1.certificate.json</code> has every kind of field).</p>
+<h2 id="the-page"><a class="header" href="#the-page">The page</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>page</code></td><td><code>portrait</code> (210 × 297 mm, upright) or <code>landscape</code> (297 × 210 mm, across); required</td></tr>
+<tr><td><code>paper</code></td><td>the colour of the paper under the background, in hex (<code>#rgb</code>, <code>#rrggbb</code> or <code>#rrggbbaa</code>); white, <code>#ffffff</code>, if left out</td></tr>
+<tr><td><code>background</code></td><td><code>{ "file": … }</code>, an image of the package that covers the whole page; optional</td></tr>
+<tr><td><code>logo</code></td><td>the design’s own logo, an image of the package; optional (see the field <code>logo</code>)</td></tr>
+<tr><td><code>fonts</code></td><td>fonts of the design’s own (below); optional</td></tr>
+<tr><td><code>fields</code></td><td>up to 60 fields, drawn in their order, so a later one lies over an earlier one; required</td></tr>
+</tbody>
+</table>
+</div>
+<p>A background as SVG stays sharp at any size and is small. A photo is best as WebP or JPEG: an A4 page across at 300 dpi is 3508 × 2480 pixels, and large images print slowly on small printers. SVG images are cleaned of anything but drawing.</p>
+<h2 id="fields"><a class="header" href="#fields">Fields</a></h2>
+<p>Every field has a <code>kind</code> and its place on the page in millimetres from the top left corner:</p>
+<ul>
+<li><code>x</code> and <code>y</code> for its top left corner, <code>width</code> and <code>height</code>, each a number with at most one decimal (<code>12.5</code>). Width and height are at least 1, and the field lies wholly on the page.</li>
+<li>Instead of <code>y</code>, a field may follow another one (<a href="#fields-that-follow-others">Fields that follow others</a>); <code>id</code> gives a field a name to be followed by.</li>
+<li><code>rotate</code> turns a field about its middle, in degrees clockwise (−180 to 180, at most one decimal; 0 if left out), e.g. a logo stuck on slightly askew. A turned field still takes its room as if it were not turned.</li>
+</ul>
+<p>The fields are drawn in their order, so a later one lies over an earlier one.</p>
+<h3 id="texts"><a class="header" href="#texts">Texts</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>kind</code></th><th>Shows</th></tr>
+</thead>
+<tbody>
+<tr><td><code>text</code></td><td><code>text</code>, a text of the design’s own: 1 to 500 characters, line breaks kept, with <a href="#placeholders">placeholders</a> that fill in the certificate and words in the language of the page</td></tr>
+<tr><td><code>place</code></td><td>the place, e.g. “1st”</td></tr>
+<tr><td><code>name</code></td><td>the driver’s or the team’s name</td></tr>
+<tr><td><code>drivers</code></td><td>a team’s drivers, joined by “ · “; empty for a driver alone</td></tr>
+<tr><td><code>car</code></td><td>the car</td></tr>
+<tr><td><code>run</code></td><td>what the run was, e.g. the race’s name</td></tr>
+<tr><td><code>event</code></td><td>the event, as set for the certificates</td></tr>
+<tr><td><code>location</code></td><td>where it was driven</td></tr>
+<tr><td><code>date</code></td><td>the day</td></tr>
+<tr><td><code>signature</code></td><td>a line at the top of the field and the caption <code>text</code> under it, with placeholders; the signature’s caption, e.g. “Race control”, if left out (<code>{signature}</code>). <code>line_color</code> sets the line’s colour (the text’s colour if left out), <code>line_width</code> its thickness in mm (0.3 if left out)</td></tr>
+<tr><td><code>values</code></td><td>the values of the run that the designs coming with SlotPilot show (such as the laps, the total time and the best lap of a race, the points of a series), each with its label (see <a href="#the-values">The values</a>)</td></tr>
+</tbody>
+</table>
+</div>
+<p>How a text looks:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>size</code></td><td>the size in pt, 4 to 400, at most two decimals; required</td></tr>
+<tr><td><code>min_size</code></td><td>the smallest size in pt, 4 up to <code>size</code>; half of <code>size</code> if left out</td></tr>
+<tr><td><code>wrap_size</code></td><td>the size in pt a text is wrapped at when even <code>min_size</code> does not fit on one line: from <code>min_size</code> up to <code>size</code>; <code>min_size</code> if left out</td></tr>
+<tr><td><code>font</code></td><td><code>{ "family": …, "weight": …, "style": … }</code>: a font that comes with SlotPilot, one every browser has (<code>system-ui</code>, <code>sans-serif</code>, <code>serif</code>, <code>monospace</code>) or one of <code>fonts</code>; <code>weight</code> a whole number from 1 to 1000, <code>style</code> <code>normal</code> or <code>italic</code>. Inter, 400, <code>normal</code> if left out</td></tr>
+<tr><td><code>color</code></td><td>in hex; black, <code>#000000</code>, if left out</td></tr>
+<tr><td><code>align</code></td><td>across the field: <code>left</code>, <code>center</code> (the default) or <code>right</code></td></tr>
+<tr><td><code>valign</code></td><td>down the field: <code>top</code>, <code>middle</code> (the default) or <code>bottom</code></td></tr>
+<tr><td><code>line_height</code></td><td>the height of a line as a share of the size, 0.5 to 3, at most two decimals; 1.15 if left out</td></tr>
+<tr><td><code>letter_spacing</code></td><td>room added after each letter, in em (a share of the size), −0.5 to 2, at most three decimals; 0 if left out</td></tr>
+<tr><td><code>balance_spacing</code></td><td><code>true</code> (the default): a centred text with letter spacing gets as much room before its first letter as after its last, so it stands in the middle; <code>false</code> leaves the room after the last letter only</td></tr>
+<tr><td><code>uppercase</code></td><td><code>true</code> shows the text in capitals; <code>false</code> if left out</td></tr>
+<tr><td><code>shadow</code></td><td>a sharp copy of the text behind it: <code>x</code> mm to the right and <code>y</code> mm down (below zero to the left and up; −10 to 10, at most one decimal, 0 if left out), in <code>color</code> (black if left out)</td></tr>
+<tr><td><code>box</code></td><td>a <a href="#boxes">box</a> behind the text, as wide and high as the text and its padding, standing in the field as <code>align</code> and <code>valign</code> say: a pill behind the event, a slanted tag. It grows with the text and shrinks with it; for a values block it lies behind the whole block</td></tr>
+</tbody>
+</table>
+</div>
+<p>A text stands in its field as <code>valign</code> says. When it does not fit, it is made smaller down to <code>min_size</code>; if even that is too wide for one line, it is wrapped onto more lines at <code>wrap_size</code>. What is still too long runs out of the field; nothing is ever cut off. So plan fields with room for long names.</p>
+<p>A place may show its parts differently:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>scale_by_digits</code></td><td><code>true</code>: a place of two digits at 70 % of the size, of three or more at 50 %, so a long place keeps to the room of a short one; <code>false</code> if left out</td></tr>
+<tr><td><code>suffix</code></td><td>how the suffix (“st” of “1st”) looks: <code>scale</code>, its size as a share of the number’s (0.1 to 1, 1 if left out), <code>color</code> (the text’s if left out) and <code>gap</code>, room before it in em of the suffix (0 to 2, 0 if left out). The letter spacing of the field is the number’s; the suffix has none</td></tr>
+<tr><td><code>word</code></td><td>the word “Place” in the language of the page after the number, on its line: <code>size</code> in pt (the field’s if left out), <code>color</code>, <code>gap</code> (room before it in mm, 0 to 100) and <code>letter_spacing</code> in em; no word if left out</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="placeholders"><a class="header" href="#placeholders">Placeholders</a></h3>
+<p>A <code>text</code> and a signature’s caption may hold placeholders in braces that fill in the certificate, such as <code>{name}</code>, <code>{drivers|comma}</code>, <code>{location_date}</code>, and words in the language of the page, such as <code>{t:awarded_to}</code>. <code>{{</code> and <code>}}</code> stand for the braces themselves.</p>
+<p>A line whose placeholders are all empty is left out, and the lines after it move up. A placeholder the format does not know, or a brace without its partner, keeps the design from loading (<code>unknown_placeholder</code>). How to write them and the list of what a certificate can show are in <a href="placeholders.html#on-certificates">Placeholders</a>; the <code>text</code> block of race views shares the way of writing and some of the names.</p>
+<pre><code class="language-json">{ "kind": "text", "text": "{t:awarded_to}\n{name}\n{drivers|comma}", "x": 30, "y": 150, "width": 150, "height": 30, "size": 14 }
+</code></pre>
+<h3 id="fields-that-follow-others"><a class="header" href="#fields-that-follow-others">Fields that follow others</a></h3>
+<p>A field with <code>follows</code> instead of <code>y</code> starts below another field:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>follows.field</code></td><td>the <code>id</code> of the field it follows, which must come before it in <code>fields</code>; the field just before it if left out</td></tr>
+<tr><td><code>follows.gap</code></td><td>the room between the two in mm, at most one decimal; 0 if left out. Below zero, the field overlaps the one it follows</td></tr>
+</tbody>
+</table>
+</div>
+<p>A field that shows nothing takes no room: what follows it moves up to where it would have started, its gap left out too. So a column of lines can leave out a team’s drivers for a driver alone, or the car when it is not known, without a gap. A field aligned to the top (<code>valign: top</code>) takes only the room its text needs, at most its height: when its text got smaller to fit, or a values block has fewer values, what follows it moves up by the room left free.</p>
+<pre><code class="language-json">[
+  { "kind": "name", "x": 30, "y": 160, "width": 150, "height": 19, "size": 54, "valign": "top" },
+  { "kind": "drivers", "x": 30, "follows": { "gap": 0.5 }, "width": 150, "height": 6, "size": 12 },
+  { "kind": "car", "id": "car", "x": 30, "follows": { "gap": 1 }, "width": 150, "height": 5, "size": 11 },
+  { "kind": "values", "x": 30, "follows": { "field": "car", "gap": 6 }, "width": 150, "height": 20, "size": 17 }
+]
+</code></pre>
+<p>An <code>id</code> is 1 to 40 of <code>a-z 0-9 -</code>, not starting with <code>-</code>, each given once. With every field showing something, a field that follows another must stay on the page.</p>
+<h3 id="the-values"><a class="header" href="#the-values">The values</a></h3>
+<p>A field <code>values</code> shows the values with their labels:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>layout</code></td><td><code>row</code> (side by side, each value over its label, the default), <code>column</code> (a line each, “label: value”) or <code>table</code> (a line each, the label on the left, the value on the right)</td></tr>
+<tr><td><code>label_size</code></td><td>the labels’ size in pt; half of <code>size</code> if left out</td></tr>
+<tr><td><code>label_color</code></td><td>the labels’ colour; the text’s if left out</td></tr>
+<tr><td><code>label_font</code></td><td>the labels’ font, as <code>font</code>; the values’ font if left out</td></tr>
+<tr><td><code>label_letter_spacing</code>, <code>label_uppercase</code></td><td>the labels’ letter spacing in em and capitals, as for a text</td></tr>
+<tr><td><code>label_gap</code></td><td>in a row, the room between a value and its label in mm; 0.5 if left out</td></tr>
+<tr><td><code>rule_color</code></td><td>the colour of the block’s lines; the labels’ colour if left out</td></tr>
+<tr><td><code>rule_width</code></td><td>lines above and below the block, in mm (at most two decimals); 0, none, if left out</td></tr>
+<tr><td><code>divider_width</code></td><td>lines between the values, in mm: between the columns of a row, between the lines of a table; 0, none, if left out</td></tr>
+<tr><td><code>padding</code></td><td>in a row, the room inside the lines above and below; in a table, the room above and below each value; in mm, 0 if left out</td></tr>
+<tr><td><code>label_above</code></td><td><code>true</code>: in a row, each label above its value instead of below; <code>false</code> if left out</td></tr>
+<tr><td><code>cell</code></td><td>a <a href="#boxes">box</a> round each value and its label: a tile, a pill, a bubble</td></tr>
+<tr><td><code>cell_gap</code></td><td>in a row, the room between the values in mm, 0 to 20; 0 if left out</td></tr>
+<tr><td><code>icon_size</code></td><td>the size of the values’ icons in mm, 1 to 50; 8 if left out</td></tr>
+<tr><td><code>per_value</code></td><td>how single values differ from the others, by their names (below)</td></tr>
+</tbody>
+</table>
+</div>
+<p>The values’ own look is the field’s: <code>font</code>, <code>size</code>, <code>color</code>, <code>align</code>, <code>letter_spacing</code> and the others.</p>
+<p><code>per_value</code> names values by <code>laps</code>, <code>time</code> (the total time), <code>best</code> (the best lap), <code>lane</code>, <code>heats</code>, <code>points</code>, <code>wins</code>, <code>rounds</code>, <code>pole</code> and <code>fastest</code>. What a value leaves out is the block’s:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>color</code></td><td>the value’s colour</td></tr>
+<tr><td><code>label_color</code></td><td>its label’s colour</td></tr>
+<tr><td><code>fill</code>, <code>border_color</code></td><td>the colours of its <code>cell</code></td></tr>
+<tr><td><code>weight</code></td><td>its share of a row’s width against the others’, 0.1 to 10, at most two decimals; 1 if left out</td></tr>
+<tr><td><code>icon</code></td><td>an image of the package above the value in a row</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-json">{ "kind": "values", "x": 14, "y": 202, "width": 182, "height": 19, "size": 17, "align": "left",
+  "label_size": 8.5, "label_above": true, "cell_gap": 3,
+  "cell": { "border_width": 0.45, "skew": 12, "padding_x": 6, "padding_y": 3 },
+  "per_value": { "time": { "weight": 1.4 }, "best": { "fill": "#fff4e0", "border_color": "#f39c12", "icon": "images/bolt.svg" } } }
+</code></pre>
+<h3 id="images"><a class="header" href="#images">Images</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>kind</code></th><th>Shows</th></tr>
+</thead>
+<tbody>
+<tr><td><code>logo</code></td><td>the design’s <code>logo</code>; without one the <a href="../race-control/results-and-analysis.html#logo-for-printouts">logo for printouts</a>, else the track logo, else the light logo of the display’s theme, else the SlotPilot logo</td></tr>
+<tr><td><code>driver_photo</code></td><td>the driver’s photo</td></tr>
+<tr><td><code>car_image</code></td><td>the car’s picture</td></tr>
+<tr><td><code>image</code></td><td><code>file</code>, an image of the package, e.g. a sponsor’s logo</td></tr>
+</tbody>
+</table>
+</div>
+<p>How an image sits in its field:</p>
+<ul>
+<li><code>fit</code>: <code>contain</code> (all of it, as large as fits, the default) or <code>cover</code> (the whole field, cut where it sticks out).</li>
+<li><code>align</code> (<code>left</code>, <code>center</code>, <code>right</code>) and <code>valign</code> (<code>top</code>, <code>middle</code>, <code>bottom</code>): where an image that does not fill its field sits in it; in the middle if left out.</li>
+<li><code>box</code>: a frame as large as the field (<a href="#boxes">Boxes</a>). The image sits inside its padding and is cut to its shape (round corners, slanted sides); the border lies over it, black if <code>border_color</code> is left out.</li>
+</ul>
+<p>A photo cut slanted with an outline, or a logo as a sticker on white:</p>
+<pre><code class="language-json">{ "kind": "driver_photo", "x": 92, "y": 111, "width": 33, "height": 46, "fit": "cover", "box": { "border_width": 0.45, "skew": 5 } }
+</code></pre>
+<h3 id="lines-and-boxes"><a class="header" href="#lines-and-boxes">Lines and boxes</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th><code>kind</code></th><th>Shows</th></tr>
+</thead>
+<tbody>
+<tr><td><code>line</code></td><td>a line along the top of the field, as wide as the field: <code>color</code> (black if left out) and <code>thickness</code> in mm, 0.05 to 10, at most two decimals (0.3 if left out). The field’s height is the room it takes in a column of fields that follow each other</td></tr>
+<tr><td><code>box</code></td><td>the field filled with <code>color</code> (black if left out), with <code>border_color</code>, <code>border_width</code>, <code>border_style</code>, <code>radius</code> and <code>skew</code> as a <a href="#boxes">box</a> has them (no padding); its border is black if left out. A frame without a fill takes a colour that cannot be seen, <code>#00000000</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="boxes"><a class="header" href="#boxes">Boxes</a></h3>
+<p>A box is drawn behind a text (<code>box</code>), round an image (<code>box</code>) or round each value (<code>cell</code>):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>What it holds</th></tr>
+</thead>
+<tbody>
+<tr><td><code>fill</code></td><td>its colour inside; none if left out, so only its border is drawn</td></tr>
+<tr><td><code>border_color</code></td><td>the colour of its border; the text’s colour if left out (black round an image)</td></tr>
+<tr><td><code>border_width</code></td><td>its border in mm, 0 to 5, at most two decimals; 0, none, if left out</td></tr>
+<tr><td><code>border_style</code></td><td><code>solid</code> (the default) or <code>dashed</code></td></tr>
+<tr><td><code>radius</code></td><td>its round corners in mm, 0 to 150; more than half its height rounds its ends, and a square box with a radius of half its side is a circle</td></tr>
+<tr><td><code>skew</code></td><td>slants it in degrees, −45 to 45: its top moves to the right and its bottom to the left about its middle, as italic letters lean (below zero the other way). A slanted box reaches a little past its text or field on either side</td></tr>
+<tr><td><code>padding_x</code>, <code>padding_y</code></td><td>the room between the box and what it holds across and down, in mm, 0 to 20</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-json">{ "kind": "event", "x": 24, "y": 50, "width": 162, "height": 10, "size": 12.5, "valign": "top",
+  "box": { "fill": "#eef5ff", "border_color": "#3a8ee6", "border_width": 0.5, "radius": 10, "padding_x": 6.5, "padding_y": 2 } }
+</code></pre>
+<h2 id="fonts"><a class="header" href="#fonts">Fonts</a></h2>
+<p>The fonts that come with SlotPilot are listed under <a href="theme-format.html#fonts">Theme format</a>; a design may name any of them without files.</p>
+<p><code>fonts</code> adds up to 8 families of the design’s own:</p>
+<ul>
+<li><code>family</code>: 1 to 60 letters, digits, spaces, <code>_</code> and <code>-</code>, each named once. It may have the name of a font that comes with SlotPilot; the design’s own is used then.</li>
+<li><code>files</code>: 1 to 16 font files of the package, each with an optional <code>weight</code> (a number from 1 to 1000, or a range such as <code>"400 700"</code> for a variable font) and <code>style</code> (<code>normal</code> or <code>italic</code>).</li>
+</ul>
+<p>A design with fonts of its own passes those fonts on to everyone it is shared with: as for themes, take only fonts whose licence allows that, and put the licence text into the package (<a href="theme-format.html#font-licences">Font licences</a>).</p>
+<h2 id="checks"><a class="header" href="#checks">Checks</a></h2>
+<p>SlotPilot checks a package whenever it reads it. A package that breaks a rule is not loaded, with all its parts; an upload is refused, and a package copied in by hand is listed with its problem. The reason is one of those listed for <a href="errors.html#extension_invalid"><code>extension_invalid</code></a>, with the value where it was found, named as in the manifest, e.g. <code>certificates[0].fields[3].x</code>:</p>
+<ul>
+<li><code>unknown_value</code>: a key the format does not know, in the design or in a field, also one of another kind of field (such as <code>fit</code> on a text);</li>
+<li><code>bad_value</code>: a page, kind, alignment, fit, layout or border style not of the lists above; a number out of its range or with more decimals than it may have; a field past the edge of the page; <code>min_size</code> over <code>size</code>, <code>wrap_size</code> outside <code>min_size</code> to <code>size</code>; a <code>text</code> empty or too long; a field with both <code>y</code> and <code>follows</code>, one that follows a field not before it or runs off the page, an <code>id</code> given twice; too many fields or fonts, a font without files or named twice;</li>
+<li><code>unknown_placeholder</code>: a placeholder in braces the format does not know, such as <code>{nmae}</code> or <code>{t:titel}</code>, or a brace without its partner;</li>
+<li><code>bad_id</code>: a field’s <code>id</code>, or the <code>field</code> it follows, not of <code>a-z 0-9 -</code>;</li>
+<li><code>bad_color</code>: a colour not in hex; <code>bad_family</code>: a font’s name with other characters; <code>unknown_family</code>: a field’s font that neither comes with SlotPilot nor is one of <code>fonts</code>;</li>
+<li><code>unknown_value</code> also for a value’s name in <code>per_value</code> that is not one of the list above;</li>
+<li><code>missing_file</code>: a file the design names (also a value’s <code>icon</code>) that is not in the package; <code>wrong_file_kind</code>: a font where an image belongs, or the other way round; <code>type_mismatch</code>: a file whose content does not fit its extension;</li>
+<li><code>reserved_id</code>: an id that belongs to SlotPilot, such as <code>classic</code>.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../reference/theme-format.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/placeholders.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../reference/theme-format.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/placeholders.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

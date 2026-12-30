@@ -1,0 +1,442 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Own race views - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-257895e5.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-fadb0964.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="own-race-views"><a class="header" href="#own-race-views">Own race views</a></h1>
+<p>This page shows how to make a layout, change it, use it on the displays and share it. The blocks you can use, and what each one can do, are listed at the end (<a href="#the-blocks">The blocks</a>).</p>
+<p>In short: open <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong>, the <strong>Layouts</strong> tab, and click <strong>New layout</strong>. In the editor, drag blocks such as the race clock or the standings onto the preview, place them, and click <strong>Save</strong>. The layout is then a race view like the others: choose it under <strong>Own layouts</strong> when you set up a display.</p>
+<h2 id="what-a-layout-is"><a class="header" href="#what-a-layout-is">What a layout is</a></h2>
+<p>A layout is a race view of your own. It is made of blocks: small parts such as the race clock, the standings, the lane cards, a text or your club’s logo. The blocks lie on a grid, 12 columns by 12 rows unless you choose others; each block covers a rectangle of cells.</p>
+<p>A layout can have up to three variants, each with a grid and blocks of its own:</p>
+<ul>
+<li><strong>Across</strong> for screens wider than high, such as a TV or a projector. Every layout has it.</li>
+<li><strong>Upright</strong> for screens higher than wide, such as a monitor turned on its side.</li>
+<li><strong>Phone</strong> for phones held upright.</li>
+</ul>
+<p>A display shows the variant that fits its screen. Without an upright or phone variant, it shows the next one there is: upright, else across.</p>
+<div class="gallery pairs">
+<figure>
+<div class="pair"><a href="../images/race-control/own-layout-light.png"><img src="../images/race-control/own-layout-light.png" alt="A layout of a club&#39;s own, light colour scheme: the club&#39;s logo, the title Club Night Cup and the time of day on top; the standings of four lanes with the race clock and the lap counter beside them; the lap chart and the best laps; the race events and a sponsor&#39;s logo at the bottom." width="160"></a><a href="../images/race-control/own-layout-dark.png"><img src="../images/race-control/own-layout-dark.png" alt="The same layout in the dark colour scheme: the club&#39;s logo, the title and the time of day on top, the standings, the race clock, the lap counter, the lap chart, the best laps, the race events and a sponsor&#39;s logo." width="160"></a></div>
+<figcaption><strong>A club's own layout</strong>: the club's logo, a title and the time on top, the standings, the race clock, the laps, the lap chart and the best laps, the race events and a sponsor at the bottom.</figcaption></figure>
+</div>
+
+<p>A layout follows the display’s settings like the designs that come with SlotPilot: its lanes, colour scheme, theme, language and sound. Its size follows the screen: a layout looks the same on a small and a large screen of the same shape.</p>
+<h2 id="making-a-layout"><a class="header" href="#making-a-layout">Making a layout</a></h2>
+<p>Only administrators make and change layouts, on a screen at least 900 pixels wide (on a phone you can only look at them, see <a href="#on-a-phone">On a phone</a>).</p>
+<ol>
+<li>Open <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Extensions</strong> and the <strong>Layouts</strong> tab.</li>
+<li>Click <strong>New layout</strong> and choose the package it goes into: a new one, or one made here (see <a href="../operations/themes-and-extensions.html#packages-made-here">Packages made here</a>). SlotPilot makes a layout named “New layout” with all three variants, each with the race clock, the lane cards and the standings, and across and upright the logo too, and opens the editor on it.</li>
+<li>Give it a <strong>Name</strong>, such as “Club night”.</li>
+<li>Change, add and remove blocks as below.</li>
+<li>Click <strong>Save</strong>.</li>
+</ol>
+<p>The new layout is switched on at once: displays can show it as soon as it is made.</p>
+<p>Instead of starting anew you can copy a layout: <strong>Copy</strong> in a layout’s row on the <strong>Layouts</strong> tab, or a race view that comes with SlotPilot (see <a href="#copying-a-race-view-of-slotpilot">Copying a race view of SlotPilot</a>). A copy asks for its package too.</p>
+<h2 id="the-editor"><a class="header" href="#the-editor">The editor</a></h2>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/layout-editor.png" alt="The layout editor: on the left the preview of the layout Club night across, at the scene Racing, with a dashed outline around each block and the title selected with its handles; on the right the name, the tabs Blocks and Grid, the palette of blocks in groups and the list of the layout’s blocks, the text selected."><span class="img-wrapper"><img src="../images/operations/layout-editor.png" alt="The layout editor: on the left the preview of the layout Club night across, at the scene Racing, with a dashed outline around each block and the title selected with its handles; on the right the name, the tabs Blocks and Grid, the palette of blocks in groups and the list of the layout’s blocks, the text selected."></span></label></p>
+<p>On the left is the preview: the real race view with your layout, at a scene of the sample race (<strong>Start lights</strong>, <strong>Racing</strong>, <strong>Paused</strong>, <strong>Finish</strong>) or <strong>Live</strong>. Above it you choose the variant you work on. On the right are the layout’s <strong>Name</strong> and two tabs, <strong>Blocks</strong> and <strong>Grid</strong>.</p>
+<p>Nothing is kept until you click <strong>Save</strong>. <strong>Back to the list</strong> and <strong>Cancel</strong> ask first if you have changed something, and so does leaving the page.</p>
+<h3 id="adding-blocks"><a class="header" href="#adding-blocks">Adding blocks</a></h3>
+<p>The <strong>Blocks</strong> tab starts with the palette, <strong>Add a block</strong>, in groups: <strong>Race</strong>, <strong>Times</strong>, <strong>Extras</strong>, <strong>Design</strong> and <strong>Commands</strong>.</p>
+<ul>
+<li>Drag a block onto the preview: it lands on the cell under the pointer.</li>
+<li>Or click it: it goes onto the first free cells.</li>
+</ul>
+<p>A variant has at most 40 blocks.</p>
+<h3 id="moving-blocks-and-changing-their-size"><a class="header" href="#moving-blocks-and-changing-their-size">Moving blocks and changing their size</a></h3>
+<p>Click a block on the preview, or in the list <strong>Blocks of the variant …</strong>, to select it. A frame with handles shows around it.</p>
+<ul>
+<li>Drag the block to move it, or a handle to make it larger or smaller. It snaps to the cells of the grid.</li>
+<li>With the keyboard, <strong>Tab</strong> goes from block to block, the arrow keys move the selected block by a cell, <strong>Shift</strong> with an arrow key makes it wider or higher, <strong>Delete</strong> removes it and <strong>Esc</strong> ends a drag and puts it back.</li>
+<li>Or type its <strong>Column</strong>, <strong>Row</strong>, <strong>Width in columns</strong> and <strong>Height in rows</strong> in the form below the list (counted from 1).</li>
+</ul>
+<p>Blocks may overlap. The list shows them in the order they are drawn: a block further down lies on top. Move a block up or down there with the arrows, or remove it.</p>
+<h3 id="a-blocks-settings-and-images"><a class="header" href="#a-blocks-settings-and-images">A block’s settings and images</a></h3>
+<p>The form below the list shows the selected block: its place, and its <strong>Settings</strong>, such as which columns the standings show or the words of a text. Most settings are switches; what each block has is listed in <a href="#the-blocks">The blocks</a>.</p>
+<p>The texts of a <strong>Text</strong> block may show values of the race, such as the lap or the time of day: below each text, <strong>Insert placeholder</strong> lists them and puts the one you pick where the cursor was in the text, in place of any text you had selected, then puts the cursor back after it (into a text you have not clicked yet, at its end). If a text has a placeholder that does not exist, or a brace without its partner, the editor says so below the field; you can still save, and displays then show the text exactly as written. See <a href="#placeholders-in-a-text">Placeholders in a text</a>.</p>
+<p>The blocks <strong>Logo</strong> and <strong>Image</strong> can have an <strong>Image</strong> of the layout’s own: click <strong>Choose image</strong> and pick a PNG, JPEG, WebP or SVG file of at most 10 MiB, such as the club’s logo or a sponsor’s. The image is saved in the layout and travels with it.</p>
+<h3 id="the-grid"><a class="header" href="#the-grid">The grid</a></h3>
+<p>The <strong>Grid</strong> tab sets the grid of the variant you work on:</p>
+<ul>
+<li><strong>Columns</strong> and <strong>Rows</strong>, 1 to 24 each. Fewer columns or rows keep the blocks on the grid.</li>
+<li><strong>Space at the top and bottom</strong>, <strong>Space at the left and right</strong> and <strong>Space between cells</strong>. They are in pixels of the size the variant is made for (across 1600 × 900, upright 900 × 1600, phone 390 × 844) and grow and shrink with the screen.</li>
+<li><strong>Rows that fit their content</strong> and <strong>Columns that fit their content</strong>: such a row is as high as its blocks need, and the other rows share the room left. This suits a row with a text. Most blocks have no size of their own, so a row that has only such blocks would have no height; the editor warns about it.</li>
+</ul>
+<h3 id="variants"><a class="header" href="#variants">Variants</a></h3>
+<p>Above the preview, <strong>Across</strong>, <strong>Upright</strong> and <strong>Phone</strong> switch between the variants. <strong>Add …</strong> adds a missing one as a copy of the one shown. The delete button beside them removes the variant shown, upright or phone; across always stays. The preview has the shape of the variant, so you see it as a screen of that shape shows it.</p>
+<h3 id="saving"><a class="header" href="#saving">Saving</a></h3>
+<p><strong>Save</strong> checks the layout first. A value that breaks a rule, such as a block that reaches past the edge of the grid, is marked at its field, and the layout is not saved until you fix it. While the layout breaks a rule, the preview shows it as it was before.</p>
+<p>After saving, every display that shows the layout takes the change at once.</p>
+<h2 id="copying-a-race-view-of-slotpilot"><a class="header" href="#copying-a-race-view-of-slotpilot">Copying a race view of SlotPilot</a></h2>
+<p>Under <strong>Views to copy</strong>, the <strong>Layouts</strong> tab lists the race views that come with SlotPilot and are made of blocks: <strong>TV big screen</strong>, <strong>Timing tower</strong>, <strong>Driver cockpit</strong>, <strong>Driver cockpit: columns</strong>, <strong>Analog: sports gauges</strong>, <strong>Analog: chronograph</strong>, <strong>Analog: vintage board</strong> and <strong>Lane boards</strong>. <strong>Copy as own layout</strong> makes a layout from one and opens the editor: a good start if you only want to add a logo or a sponsor, or leave something out.</p>
+<p><strong>Phone</strong>, <strong>Chaos button</strong> and <strong>Tournament bracket</strong> are not made of blocks and cannot be copied; place them in a layout as the blocks <code>phone</code>, <code>chaos-button</code> and <code>bracket</code>.</p>
+<p>The copy is drawn on its grid, like any layout. It looks like the race view it was copied from, though not to the pixel: a copy of the timing tower is a little smaller than the tower and may leave out the interval column sooner, the margin of a copy of either driver cockpit differs a little on screens of another shape than 16:9, and a copy of the vintage board or of the lane boards lies on the background of the theme rather than on the board’s paper or the chequered flag.</p>
+<h2 id="showing-a-layout-on-a-display"><a class="header" href="#showing-a-layout-on-a-display">Showing a layout on a display</a></h2>
+<p>A layout that is on is a race view like the others:</p>
+<ul>
+<li>On <strong>Public</strong> → <strong>Set up a display</strong>, its tile is in the group <strong>Own layouts</strong>, with a sketch of where its blocks lie. Choose its lanes and settings, then open it, copy its link or show its QR code (see <a href="race-views.html#setting-up-a-display">Setting up a display</a>).</li>
+<li>The menu’s <strong>Displays</strong> section lists it once it is saved as a preset with <strong>Show in menu</strong> ticked.</li>
+<li>Its link names its id, <code>&lt;package&gt;/&lt;layout&gt;</code>, such as <code>/view/club-night/club-night</code> for a layout “Club night” made here in a new package.</li>
+<li>Save it as a preset, like any setup of a display (see <a href="race-views.html#presets">Presets</a>).</li>
+<li>The slide show shows between races over a layout too, if the display has <strong>Slide show while idle</strong> on (see <a href="slide-show.html">Slide show</a>).</li>
+<li>The arrow keys and swipes step through it as through the other designs.</li>
+</ul>
+<p>A layout with the block <code>ghost</code>, <code>cockpit-cards</code>, <code>cockpit-columns</code>, <code>lane-boards</code> or <code>phone</code> offers <strong>Ghost lap</strong> when you set up the display. A layout with blocks of commands may change where race control’s buttons show (see <a href="#blocks-of-commands">Blocks of commands</a>).</p>
+<p>To take a layout off the displays without deleting it, switch <strong>On</strong> off in its row on the <strong>Layouts</strong> tab. A display that shows it then shows <strong>Set up a display</strong>, and a preset its first view. Switch it on again and the links and presets work as before.</p>
+<p>Deleting a layout’s package on the <strong>Installed</strong> tab, or removing the layout from a package made here (<strong>Remove</strong> in the package’s details), asks first and names the presets that show it; links and presets that name it act the same way afterwards.</p>
+<h2 id="when-a-block-is-missing"><a class="header" href="#when-a-block-is-missing">When a block is missing</a></h2>
+<p>A layout may name a block this SlotPilot does not have, for example a block of a plugin that is not installed, switched off or too old. The layout still works:</p>
+<ul>
+<li>On the displays, the block’s field stays empty. Only an administrator logged in on the display sees a small puzzle mark there, “Block missing: …”, with the block’s type.</li>
+<li>A block of a plugin whose code fails leaves its field empty as well; an administrator logged in sees “Block failed: …” there, and the error is in the plugin’s log (see <a href="../reference/plugin-format.html#in-the-browser">Plugin format</a>).</li>
+<li>On the <strong>Layouts</strong> tab, the sketch shows the block as a dashed outline.</li>
+<li>In the editor, the block is marked in the list, and its form says that displays leave its field empty. You can keep it, for when the plugin comes back, or remove it.</li>
+</ul>
+<h2 id="on-a-phone"><a class="header" href="#on-a-phone">On a phone</a></h2>
+<p>On a screen narrower than 900 pixels, the <strong>Layouts</strong> tab only lets you look: you can preview layouts and switch them on and off. Making, copying and editing need a wider screen; the tab says so.</p>
+<h2 id="sharing-a-layout"><a class="header" href="#sharing-a-layout">Sharing a layout</a></h2>
+<p><strong>Export</strong> in the row of the layout’s package on the <strong>Installed</strong> tab of the <strong>Extensions</strong> page gives a ZIP file with the layout and its images. <strong>Upload package …</strong> on the same tab adds such a file on another SlotPilot (see <a href="../operations/themes-and-extensions.html#importing-and-exporting">Importing and exporting</a>). Before you share a layout, make sure you may pass on its images.</p>
+<p>A layout can also be written by hand: its format is described in <a href="../reference/layout-format.html">Layout format</a>. Your layouts are part of every <a href="../operations/backup-and-restore.html">backup</a>, with whether each is on.</p>
+<h2 id="the-blocks"><a class="header" href="#the-blocks">The blocks</a></h2>
+<p>Each block fills the rectangle of cells the layout gives it and sizes its content to it. The blocks that show lanes show those the display shows. A block’s settings are written in the layout’s <code>settings</code>: most of them <code>true</code> or <code>false</code>, some a text, a number or one of a few words, as the tables say; one that is left out, or has a value the block cannot use, has the default given here.</p>
+<h3 id="blocks-of-the-race"><a class="header" href="#blocks-of-the-race">Blocks of the race</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Block</th><th>What it shows</th><th>Settings</th></tr>
+</thead>
+<tbody>
+<tr><td><code>clock</code></td><td>The race clock: the time left when the run has a time limit, otherwise the time driven so far, with what it counts above it, a bar of the time done below it and, beside it, the rain or a change of weather coming, as the head of the TV big screen shows it.</td><td><code>caption</code> (what it counts, on), <code>progress</code> (the bar, on), <code>weather</code> (on)</td></tr>
+<tr><td><code>laps</code></td><td>The lap counter: the leader’s laps, in a race over laps with the laps to drive, e.g. <code>12 / 40</code>.</td><td><code>caption</code> (on), <code>to_go</code> (the laps still to go in a race over laps, off)</td></tr>
+<tr><td><code>standings</code></td><td>The standings as a list, leader first: place, the lane’s colour, the driver, then laps, last lap, best lap and, in a race, the gap. Best laps are coloured as on the lane cards; a driver who has finished, or a knock-out race’s mark, shows in the place of the gap. The list grows with its field: with few drivers its text is larger and its lines higher. In a narrow field it leaves out the last lap and then, in a race, the best lap (otherwise the laps), so that the text can be larger; in a tall, narrow field each driver gets two lines (see below the table).</td><td><code>laps</code>, <code>last</code>, <code>best</code>, <code>gap</code> (each column, all on)</td></tr>
+<tr><td><code>lane-cards</code></td><td>The cards of the TV big screen, one per lane.</td><td><code>pictures</code> (photo of the driver and image of the car), <code>tiles</code> (best lap and gap, with penalties and pit stops), <code>gauges</code> (tank and tires), all on</td></tr>
+<tr><td><code>start-lights</code></td><td>The start lights of the start mode, as large as the block, and below them the start marks of the lanes: false start, the countdown to a lane’s own green in a pursuit race, the reaction time, and before a race who is ready.</td><td><code>dark</code> (show the lights while nothing is lit, on), <code>marks</code> (the lanes’ start marks, on)</td></tr>
+<tr><td><code>status</code></td><td>The race’s state as on the TV big screen: ready, running, paused, a chaos switch on, the finish once the first driver has it, over.</td><td>none</td></tr>
+<tr><td><code>header</code></td><td>The head of the TV big screen: the logo, the session, the weather, the state and the race clock.</td><td><code>logos</code> (the logo), <code>session</code>, <code>weather</code>, <code>state</code>, <code>clock</code>, all on</td></tr>
+<tr><td><code>footer</code></td><td>The foot of the TV big screen: the fastest lap, the newest race event for 10 s and the track’s name.</td><td><code>fastest</code>, <code>event</code>, <code>track</code>, all on</td></tr>
+<tr><td><code>tower-list</code></td><td>The board of the timing tower: the session, the track, the weather and the state above the standings as a table, leader first, with laps, last and best lap, speed, gap, interval and tank as there is room and as the race has them, and the legend of the lap colours.</td><td>none</td></tr>
+<tr><td><code>tower-side</code></td><td>The column beside the timing tower’s board: the race clock, the fastest lap and the race events, newest first.</td><td>none</td></tr>
+<tr><td><code>cockpit-cards</code></td><td>The cards of the driver cockpit, one per lane the display shows, side by side and in rows as they come out largest (a card is upright, the values below the last lap, when that makes it larger): the lane, the driver, the lap and the place on top, the last lap in large digits with the difference to the driver’s own best, the latest laps, the tank, the gap to the car ahead and the track power; above the cards, while it rains or a change comes, the weather once for all lanes. With <strong>Ghost lap</strong> on, the ghost bar under the last lap.</td><td>none</td></tr>
+<tr><td><code>cockpit-columns</code></td><td>The columns of <strong>Driver cockpit: columns</strong>, one per lane the display shows, side by side (in two rows from nine lanes): the lane, the place, the driver and the lap on top, the last lap with the difference to the driver’s own best, the latest laps newest first, the tank and the gap to the car ahead. With <strong>Ghost lap</strong> on, the ghost bar under the last lap.</td><td>none</td></tr>
+<tr><td><code>track-power</code></td><td>The bar below the columns of <strong>Driver cockpit: columns</strong>: whether the track has power, the state of the run and, while it rains or a change comes, the weather.</td><td>none</td></tr>
+<tr><td><code>sport-header</code></td><td>The head of <strong>Analog: sports gauges</strong>: as the head of the TV big screen, a little smaller, the state only while the race is not running.</td><td>none</td></tr>
+<tr><td><code>sport-dials</code></td><td>The cards of <strong>Analog: sports gauges</strong>, one per lane the display shows, side by side and in rows as they fit: a large dial of the last lap time with the best lap marked, all dials on one scale, the fuel gauge and the lap count on flip digits, with the best lap and the gap below.</td><td>none</td></tr>
+<tr><td><code>chrono-header</code></td><td>The head of <strong>Analog: chronograph</strong>: the logo, the session, the state (only while the race is not running) and the weather, smaller than the head of the TV big screen, with the legend of the marks on the watches on the right instead of the race clock.</td><td>none</td></tr>
+<tr><td><code>chrono-watches</code></td><td>The stopwatches of <strong>Analog: chronograph</strong>, one per lane the display shows, side by side and in rows as they fit: the hand in the lane’s colour runs with the lap under way, a grey hand stands at the last lap and the best lap is marked on the rim; small dials count the laps and show the tank. All watches turn at the same pace. A watch much higher than wide shows the driver larger above it and the last lap, best lap and speed in large figures below it.</td><td>none</td></tr>
+<tr><td><code>vintage-board</code></td><td>The board of <strong>Analog: vintage board</strong>: on top a badge with the session and the state (only while the race is not running), the weather and the logo; below, a brass panel per lane the display shows, side by side and in rows as they fit, with the driver, the place and the gap, a dial of the last lap against the driver’s own average, the fuel gauge and the lap count on flip digits; a panel much wider than high gets larger flip digits with the best lap and speed beside them.</td><td>none</td></tr>
+<tr><td><code>vintage-clock</code></td><td>The race clock beside the panels of <strong>Analog: vintage board</strong>: a dial of the time or laps done, below it the time or laps as a number and the fastest lap.</td><td>none</td></tr>
+<tr><td><code>boards-header</code></td><td>The head of <strong>Lane boards</strong>: the track’s name, the weather while the race has rain (also that it is dry), the track record and the logo.</td><td>none</td></tr>
+<tr><td><code>lane-boards</code></td><td>The boards of <strong>Lane boards</strong>, one per lane the display shows, side by side and in rows as they come out largest, with a field per value the race uses; from six lanes on without the car’s image and the speed of the best lap. With <strong>Ghost lap</strong> on, a row with the ghost bar.</td><td>none</td></tr>
+<tr><td><code>boards-footer</code></td><td>The foot of <strong>Lane boards</strong>: a line of the progress, the track power, the fastest lap, the newest race event, the kind and state of the race and the race clock.</td><td>none</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="blocks-of-times-and-analysis"><a class="header" href="#blocks-of-times-and-analysis">Blocks of times and analysis</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Block</th><th>What it shows</th><th>Settings</th></tr>
+</thead>
+<tbody>
+<tr><td><code>last-laps</code></td><td>The latest laps of each lane, newest first, the newest bold, marked as in the driver cockpit: the fastest lap of all lanes, the driver’s own best, a lap far slower than it. A narrow block shows fewer laps rather than tiny ones; at most six.</td><td><code>marks</code> (the marks, on)</td></tr>
+<tr><td><code>best-laps</code></td><td>The best lap of each lane, fastest first, with its place among all lanes and the gap to the fastest lap. A narrow block leaves out the gap rather than show tiny text.</td><td><code>gap</code> (on)</td></tr>
+<tr><td><code>lap-chart</code></td><td>The lap times of each lane over the laps, a line per lane in its colour, as on the analysis page. It shows the laps since the display shows it, at most the latest 50, and starts again with a new run.</td><td><code>axes</code> (the times and laps at the edges, on)</td></tr>
+<tr><td><code>sectors</code></td><td>In practice and qualifying, on a track with timing points: the sector times of each lane’s lap under way, those not yet driven of the lap before faded, and below them those of the driver’s best lap. A sector as fast as the best of all best laps shows in the fastest lap’s colour, one as fast as the driver’s own best lap in the personal best’s.</td><td><code>best</code> (the best lap’s sectors, on)</td></tr>
+<tr><td><code>ghost</code></td><td>The ghost bar of each lane, as in the driver cockpit: the reference lap against the lap under way, in practice and qualifying. A layout with this block offers <strong>Ghost lap</strong> on <strong>Set up a display</strong>; switch it on there.</td><td>none</td></tr>
+<tr><td><code>best-notice</code></td><td>A new track record or fastest lap, large, for 10 s; in between the fastest lap of the run.</td><td><code>personal</code> (personal bests too, off), <code>fastest</code> (the fastest lap in between, on)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="blocks-of-the-kinds-of-race"><a class="header" href="#blocks-of-the-kinds-of-race">Blocks of the kinds of race</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Block</th><th>What it shows</th><th>Settings</th></tr>
+</thead>
+<tbody>
+<tr><td><code>fuel</code></td><td>The tank of each lane, the pit stops and, below, how many laps it lasts and where to refuel, as the driver cockpit says it. A narrow block leaves out the pit stops rather than show a tiny tank.</td><td><code>hint</code> (laps left and where to refuel, on), <code>pits</code> (on)</td></tr>
+<tr><td><code>tires</code></td><td>The tires of each lane, and above them the rain or a change of weather coming.</td><td><code>weather</code> (on)</td></tr>
+<tr><td><code>heat-plan</code></td><td>The heats of a race in heats with their drivers on their lanes and where each stands; the heat under way or next stands out.</td><td><code>driven</code> (the heats driven, on)</td></tr>
+<tr><td><code>bracket</code></td><td>The tournament bracket, as on the display <strong>Tournament bracket</strong>. It needs a large block to be read.</td><td>none</td></tr>
+<tr><td><code>evening</code></td><td>Where the race evening stands: what comes next, then every section and whether it is driven.</td><td><code>next</code> (what comes next, on), <code>done</code> (the sections driven, on)</td></tr>
+<tr><td><code>series</code></td><td>The table of the race series chosen for the race in setup: place, driver or team, points, at most ten lines; on a display of only some lanes, their drivers stand out and keep their line.</td><td><code>title</code> (the series’ name and round above the table, on)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Blocks that have nothing to show now, such as the tank in a race without fuel or the series when the race counts for none, say so in their field.</p>
+<p>The lists (standings, last and best laps, sector times, tank, tires, heat plan, race evening and series) grow with their block: where a block is higher than the list needs, the text gets larger and the lines higher, so that the list fills the block rather than leave it empty below. In a tall, narrow block, where one line each would leave the text small, the standings, the last and best laps, the tank and the tires give each driver two lines, the name above the numbers or the bar, so that the text can be larger.</p>
+<h3 id="blocks-of-design"><a class="header" href="#blocks-of-design">Blocks of design</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Block</th><th>What it shows</th><th>Settings</th></tr>
+</thead>
+<tbody>
+<tr><td><code>logo</code></td><td>One logo, as large as the block: an image of the layout’s own (<code>"image": "images/club.svg"</code>) if it has one, else the track profile’s logo, else the theme’s, else the SlotPilot logo (see <a href="race-views.html#the-designs">The designs</a>). <strong>Show logo</strong> of the display hides the track’s, the theme’s and the SlotPilot logo, not the layout’s image.</td><td><code>display</code> (the theme’s or the SlotPilot logo, and the layout’s image, on), <code>track</code> (the track’s logo, on); a layout saved when the block showed two logos side by side keeps its settings and shows the first logo they allow</td></tr>
+<tr><td><code>text</code></td><td>A title or a few lines of your own, in the middle of the block’s height. Several lines are kept as written. For displays in another language you can give the text once more in that language; a display shows the text of its language, else <code>text</code>. The text may show values of the race in braces, such as <code>{session}</code> or <code>{t:lap} {lap}</code> (<a href="#placeholders-in-a-text">below</a>).</td><td><code>text</code> (the words, at most 500 characters), <code>text_de</code> and <code>text_en</code> (the words for displays in German or English, empty), <code>size</code> (<code>small</code>, <code>text</code>, <code>title</code> or <code>large</code>; <code>title</code>), <code>align</code> (<code>left</code>, <code>center</code> or <code>right</code>; <code>left</code>), <code>box</code> (on a background like the foot of the TV big screen, off)</td></tr>
+<tr><td><code>image</code></td><td>An image of the layout’s own, such as a sponsor’s logo (<code>"image": "images/sponsor.png"</code>), as large as the block. In a row that takes its content’s height (<code>fit_rows</code>) the image takes the height the other blocks give it.</td><td><code>fit</code> (<code>contain</code>: the whole image; <code>cover</code>: it fills the block and is cut at the edges; <code>contain</code>)</td></tr>
+<tr><td><code>time-of-day</code></td><td>The time on the display’s clock, as large as the block, written as the display’s language writes it.</td><td><code>seconds</code> (off), <code>date</code> (the date above the time, off)</td></tr>
+<tr><td><code>signup-qr</code></td><td>The QR codes of the <a href="guest-sign-up.html">guests’ sign-up</a> as the slide show shows them: the Wi-Fi’s code first if a Wi-Fi is set, then the code of the sign-up page.</td><td><code>wifi</code> (the Wi-Fi’s code too, on)</td></tr>
+<tr><td><code>ticker</code></td><td>A band of the newest race events, newest first, as the log of the race views says them. When they do not fit, they run across the band from right to left (not on devices set to reduce motion).</td><td><code>count</code> (how many race events, 1 to 12; 5), <code>move</code> (run across when too wide, on)</td></tr>
+</tbody>
+</table>
+</div>
+<p>The QR codes of the block <code>signup-qr</code> show whenever the sign-up is open, whether or not the slide <strong>QR codes of the sign-up</strong> of the <a href="slide-show.html">slide show</a> is switched on. When the sign-up is opened again with a new key, or the Wi-Fi changes, the block shows the new codes by itself. While the sign-up is closed, the block stays empty; to stop showing the codes, close the sign-up or take the block out of the layout.</p>
+<p>The start lights over the whole screen show on every display while they count down, but not over a layout that has the block <code>start-lights</code> in each of its variants: there they show in the block. If only some variants have it, the start lights over the whole screen show on all of them; switch <strong>Start lights on the display</strong> off when setting up the display to show them only in the block.</p>
+<h4 id="placeholders-in-a-text"><a class="header" href="#placeholders-in-a-text">Placeholders in a text</a></h4>
+<p>A <code>text</code> block can show values of the race that change as it runs, written in braces as on certificates: <code>{session}</code> for what runs, <code>{lap}</code> and <code>{laps}</code> for the leader’s lap and the laps to drive, <code>{time_left}</code>, <code>{time_of_day}</code>, <code>{leader}</code>, <code>{fastest_lap}</code>, <code>{weather}</code> and more, and words in the language of the display such as <code>{t:lap}</code> (“Lap” or “Runde”). A line whose placeholders are all empty is left out: <code>{t:weather}: {weather}</code> shows only while it rains or the weather changes. The full list, and how to write a brace itself, is in <a href="../reference/placeholders.html#in-race-views">Placeholders</a>.</p>
+<p>A text with a placeholder that does not exist, or a brace without its partner, shows exactly as written, braces and all; the layout editor points out what to fix.</p>
+<h3 id="blocks-of-commands"><a class="header" href="#blocks-of-commands">Blocks of commands</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Block</th><th>What it shows</th><th>Settings</th></tr>
+</thead>
+<tbody>
+<tr><td><code>chaos-button</code></td><td>The <a href="race-views.html#the-chaos-button">chaos button</a> as a block: the race’s state above one large button that calls chaos while something runs. Anyone may press it, also without a login.</td><td>none</td></tr>
+<tr><td><code>race-control</code></td><td>Race control’s buttons, as over the race views: start, pause, resume, end, with the reason when a start is held back.</td><td>none</td></tr>
+<tr><td><code>phone</code></td><td>The <a href="race-views.html#the-phone-view">phone view</a> as a block: a card per lane, with chaos for everyone and pause and resume for race control.</td><td>none</td></tr>
+</tbody>
+</table>
+</div>
+<p>These blocks give only what the login of the browser allows, whatever the layout says: race control’s buttons and the phone’s pause and resume appear and work only when race control or an administrator is logged in on that display; without a login the block <code>race-control</code> stays empty. Chaos, as on the chaos button, anyone may call.</p>
+<p>Where race control’s buttons show depends on the blocks every variant of the layout has:</p>
+<ul>
+<li>With <code>race-control</code> in every variant, the buttons are in that block, also during a run, and never over the layout. Race control’s keys (<strong>Enter</strong>, <strong>Space</strong>, <strong>Esc</strong>) work as on the other race views.</li>
+<li>With the phone in every variant, the layout acts as the phone view: race control’s buttons over it while the phone has no pause or resume of its own, the lanes chosen on the display, and a warning tone when the connection is lost during a run.</li>
+<li>With the chaos button in every variant, the layout acts as the chaos button: for race control its buttons take the chaos button’s place while nothing runs, there are no keys, and a lost connection always sounds a warning.</li>
+<li>Otherwise race control’s buttons lie over the layout while the race does not run, as over the TV big screen; a block <code>race-control</code> in only some variants then stays empty.</li>
+</ul>
+<p>A layout with the chaos button in any of its variants is, like the chaos button, never covered: no winner screen, finish screen of a heat or slide show lies over it, so the button can always be pressed.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../race-control/race-views.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../race-control/announcements.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../race-control/race-views.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../race-control/announcements.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

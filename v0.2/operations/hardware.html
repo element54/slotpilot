@@ -1,0 +1,375 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Hardware - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-5af32df1.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-4393ecf8.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="hardware"><a class="header" href="#hardware">Hardware</a></h1>
+<p>This chapter helps you connect your track to SlotPilot.</p>
+<ul>
+<li><a href="#supported-devices">Supported devices</a>: what you can connect, and how far each is tested</li>
+<li><a href="#choosing-a-device-in-a-track-profile">Choosing a device in a track profile</a></li>
+<li><a href="#access-to-the-controller-on-linux">Access to the controller on Linux</a>: the rights the service needs</li>
+<li><a href="#testing-the-wiring">Testing the wiring</a> before the first race</li>
+</ul>
+<h2 id="supported-devices"><a class="header" href="#supported-devices">Supported devices</a></h2>
+<p>A track profile lists the devices your track is wired to. Each device has a kind, which you pick from the list <strong>Kind of the new device</strong> when you add it:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Kind</th><th>What it is</th><th>More</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Simulator (no hardware)</strong></td><td>Passes from keys on the <strong>Race</strong> page in race control. Lets you try everything without a track.</td><td><a href="../getting-started/first-race.html">Your first race with the simulator</a></td></tr>
+<tr><td><strong>Legacy Arduino Due</strong></td><td>A legacy controller on an Arduino Due with its original firmware, over USB serial.</td><td><a href="hardware/legacy.html">Legacy control units</a></td></tr>
+<tr><td><strong>Legacy USB-Box</strong></td><td>A legacy controller over USB, with its original firmware.</td><td><a href="hardware/legacy.html">Legacy control units</a></td></tr>
+<tr><td><strong>OSRP (serial)</strong></td><td>A device that speaks the open OSRP protocol, on a USB serial port.</td><td><a href="hardware/osrp.html">OSRP devices</a></td></tr>
+<tr><td><strong>OSRP (network)</strong></td><td>An OSRP device over Wi-Fi or a network cable.</td><td><a href="hardware/osrp.html">OSRP devices</a></td></tr>
+<tr><td><strong>OSRP (Bluetooth LE)</strong></td><td>An OSRP device over Bluetooth LE.</td><td><a href="hardware/osrp.html">OSRP devices</a></td></tr>
+<tr><td><strong>Raspberry Pi GPIO</strong></td><td>The pins of the Raspberry Pi SlotPilot runs on, without a controller in between.</td><td><a href="hardware/raspberry-pi-gpio.html">Raspberry Pi GPIO</a></td></tr>
+<tr><td><strong>LED start light (Adalight, WLED)</strong></td><td>An LED strip or matrix that shows the start lights.</td><td><a href="hardware/adalight.html">Adalight start lights</a></td></tr>
+<tr><td><strong>Carrera Digital Control Unit (cable)</strong></td><td>The Control Unit of a Carrera Digital 124/132 track, on a USB to serial adapter with TTL levels at its PC unit socket.</td><td><a href="hardware/carrera-control-unit.html">Carrera Digital Control Unit</a></td></tr>
+<tr><td><strong>Carrera Digital Control Unit (Bluetooth LE)</strong></td><td>The same through Carrera AppConnect.</td><td><a href="hardware/carrera-control-unit.html">Carrera Digital Control Unit</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>A track profile can have several devices, for example a controller with the lap sensors and a relay board for the track power. See <a href="hardware/several-devices.html">Several devices per track profile</a>.</p>
+<p>Lap times come from the device’s own timestamps, to the millisecond, never from when a message reaches the computer or from a browser’s clock. Only the Raspberry Pi’s own pins are stamped by the Linux kernel, the moment they change.</p>
+<h3 id="how-far-each-device-is-tested"><a class="header" href="#how-far-each-device-is-tested">How far each device is tested</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Kind</th><th>Tested so far</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Legacy Arduino Due</strong></td><td>Against an emulator, not yet on a real track.</td></tr>
+<tr><td><strong>Legacy USB-Box</strong></td><td>On a real box on Linux: the connector test and an evening of races with refuelling and chaos. On Windows at the track too, installed with the installer and run from the tray. macOS is still to come.</td></tr>
+<tr><td><strong>OSRP</strong></td><td>Against the specification’s test vectors and fake devices. The earlier OSRP was tested on a real board (the OSC firmware on a Waveshare ESP32-S3-ETH-8DI-8RO, on Linux, over USB, Wi-Fi and Bluetooth LE), the current, simplified one not yet.</td></tr>
+<tr><td><strong>Raspberry Pi GPIO</strong></td><td>With fake pins, not yet on a real Raspberry Pi.</td></tr>
+<tr><td><strong>LED start light</strong></td><td>Not yet on real hardware.</td></tr>
+<tr><td><strong>Carrera Digital Control Unit</strong></td><td>Against the published protocol and a simulated Control Unit, not yet on a real one.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="choosing-a-device-in-a-track-profile"><a class="header" href="#choosing-a-device-in-a-track-profile">Choosing a device in a track profile</a></h2>
+<p>Only administrators edit track profiles.</p>
+<ol>
+<li>Open <strong>Admin</strong> → <strong>Track &amp; devices</strong> → <strong>Track profiles</strong> and open the track profile.</li>
+<li>Go to the <strong>Devices</strong> tab.</li>
+<li>Under <strong>Add device</strong>, choose the <strong>Kind of the new device</strong>, type a <strong>Name of the new device</strong> (e.g. <code>Due</code> or <code>Relays</code>) and click <strong>Add device</strong>.</li>
+<li>Click the settings button of the device’s row (<strong>Show the settings of …</strong>). Fill in its connection: the port, the box number, the network address or the uid, as its kind asks.</li>
+<li>Mark one device as the <strong>Main device</strong> and choose what happens <strong>On failure</strong>.</li>
+<li>Wire the lanes in the <strong>Lanes</strong> tab: every sensor, relay and button names the device it is on and its pin. The pin fields offer the pins the device has.</li>
+<li>Click <strong>Save</strong>.</li>
+</ol>
+<p>The <a href="../race-control/track-profiles.html">Track profiles</a> page explains the lanes, sensors and relays in detail.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/hardware-devices.png" alt="The Devices tab of a track profile with two devices, an OSRP device on USB as the main device and an LED start light, and the settings of the first below the table."><span class="img-wrapper"><img src="../images/operations/hardware-devices.png" alt="The Devices tab of a track profile with two devices, an OSRP device on USB as the main device and an LED start light, and the settings of the first below the table."></span></label></p>
+<h3 id="serial-ports"><a class="header" href="#serial-ports">Serial ports</a></h3>
+<p>The <strong>Port</strong> field lets you type a port or pick one from the ports the service finds.</p>
+<ul>
+<li><strong>Linux</strong>: it offers each USB port twice, under its kernel name (e.g. <code>/dev/ttyACM0</code>) and, right below it, under its link in <code>/dev/serial/by-id</code> (e.g. <code>/dev/serial/by-id/usb-Raspberry_Pi_Pico_E6614103E7-if00</code>). Choose the by-id name for a track profile: it stays the same, while the kernel name can change when boards are plugged in again or in another order.</li>
+<li><strong>Windows</strong>: a port is called e.g. <code>COM3</code>.</li>
+</ul>
+<h2 id="access-to-the-controller-on-linux"><a class="header" href="#access-to-the-controller-on-linux">Access to the controller on Linux</a></h2>
+<p>The service needs the rights to open the controller.</p>
+<p><strong>Legacy Arduino Due, an OSRP device on a serial port or an LED start light</strong>: add the user that runs the service to the <code>dialout</code> group (<code>uucp</code> on Arch Linux), e.g. <code>sudo usermod -aG dialout $USER</code>, and log in again. Without it, race control says that the service may not open the device.</p>
+<p><strong>Legacy USB-Box</strong>: it needs a udev rule. The Debian and Arch packages bring it, and set up the rights of the <a href="installation/linux.html#as-a-system-service-without-a-desktop">system service</a>. Otherwise install it yourself:</p>
+<ol>
+<li>
+<p>Save this rule, e.g. as <code>/etc/udev/rules.d/70-slotpilot.rules</code>:</p>
+<pre><code>SUBSYSTEM=="usb", ATTR{idVendor}=="04d8", ATTR{idProduct}=="0f01", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+</code></pre>
+</li>
+<li>
+<p>Run <code>sudo udevadm control --reload</code>.</p>
+</li>
+<li>
+<p>Plug the box in again.</p>
+</li>
+</ol>
+<p><code>TAG+="uaccess"</code> lets the user logged in at the computer open it. A service that runs as another user, e.g. on a Raspberry Pi without a desktop, needs to be in the group the rule names: <code>plugdev</code> on Debian and Raspberry Pi OS; elsewhere pick a group that user belongs to.</p>
+<p>Without the rule, race control says that the service may not open the device.</p>
+<p>The Raspberry Pi’s pins and Bluetooth LE need groups of their own: see <a href="hardware/raspberry-pi-gpio.html">Raspberry Pi GPIO</a> and <a href="hardware/osrp.html#osrp-devices-over-bluetooth-le">OSRP devices</a>. Which groups the system service is in is listed under <a href="installation/linux.html#rights">Rights</a>.</p>
+<h2 id="testing-the-wiring"><a class="header" href="#testing-the-wiring">Testing the wiring</a></h2>
+<p>Two pages under <strong>Admin</strong> → <strong>Track &amp; devices</strong> let administrators check the hardware before a race:</p>
+<ul>
+<li><strong>Test track profile</strong> shows the wiring of the chosen track profile live.</li>
+<li><strong>Test connector</strong> connects a single device by hand.</li>
+</ul>
+<h3 id="test-track-profile"><a class="header" href="#test-track-profile">Test track profile</a></h3>
+<p>This page shows the track profile chosen in setup, with a section per device. The main device’s section is open at first; open and close the others as you need.</p>
+<p>Each device section shows:</p>
+<ul>
+<li>whether the device is connected, its kind, board and firmware, and <strong>Can do</strong>: what it can switch and report (track power, start lights, timing points, refuel points, chaos buttons and so on);</li>
+<li>its <strong>Device clock</strong> and how closely it is matched to the main device’s (see <a href="hardware/several-devices.html#clock-matching">Several devices per track profile</a>);</li>
+<li><strong>Pin use</strong>: each pin the track profile uses, what for, and its <strong>Level</strong>;</li>
+<li><strong>Inputs</strong> and <strong>Outputs</strong> with their levels: H is high, L is low.</li>
+</ul>
+<p>In <strong>Inputs</strong> and <strong>Outputs</strong>, a blue border marks a pin the track profile uses (hover over it to see what for). A red border marks one it does not use that changed anyway. Such inputs are also listed; <strong>Reset</strong> clears the list.</p>
+<p>Below the devices, each lane shows its <strong>Start/finish sensor</strong> (occupied or free), its <strong>Chaos button</strong> (pressed or not), its refuel inputs, timing points and speed trap, and its <strong>Track power relay</strong>.</p>
+<p>To test a relay, click <strong>Switch on</strong> or <strong>Switch off</strong> beside it. This works only in setup and while the relay’s device is connected; the start hands the track power back to the race. A relay that several lanes share switches all of them, and each of those lanes says which lanes share it.</p>
+<p><strong>Start lights</strong> lists the lamps wired to outputs and whether each is on, in the order of the light’s type: five-light start lights red 1 to 5, green, yellow; a traffic light red, yellow, green; a drag tree amber 1 to 3, green, red. An LED start light has a button for each lamp of its type to light it alone: see <a href="hardware/adalight.html#testing-a-lamp">Adalight start lights</a>.</p>
+<p><strong>Time until a pass shows</strong> measures, for each open display, how long a pass takes from the controller to the screen:</p>
+<ol>
+<li>Tick <strong>Measuring on</strong>.</li>
+<li>Drive or, with the simulator, press <strong>1</strong> to <strong>8</strong> in race control.</li>
+</ol>
+<p>Above 200 ms the page marks the display (“Over 200 ms”) and the log warns. Measuring is off again after a restart of the service.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/osrp-track-test.png" alt="The Test track profile page with the section of its OSRP device open: what it is and can do, its clock, the pins the track profile uses with their levels, and its inputs and outputs; below, the lanes with their sensors, lane 2’s occupied, and their track power relays."><span class="img-wrapper"><img src="../images/operations/osrp-track-test.png" alt="The Test track profile page with the section of its OSRP device open: what it is and can do, its clock, the pins the track profile uses with their levels, and its inputs and outputs; below, the lanes with their sensors, lane 2’s occupied, and their track power relays."></span></label></p>
+<h3 id="test-connector"><a class="header" href="#test-connector">Test connector</a></h3>
+<p>This page connects one device with settings you type in and logs every change of level with the controller’s time. Use it to find out which input a sensor is on before you write the track profile, or to check a new device.</p>
+<p>It works in setup only. Passes and chaos buttons are tested on <strong>Test track profile</strong>, since this page knows no lanes.</p>
+<ol>
+<li>Open <strong>Admin</strong> → <strong>Track &amp; devices</strong> → <strong>Test connector</strong>. Or click the test button (<strong>Test …</strong>) in a device’s row on the track profile’s <strong>Devices</strong> tab: it opens the page in a new tab with that device’s settings.</li>
+<li>Choose the <strong>Connector</strong> and fill in its fields.</li>
+<li>Tick <strong>Log raw bytes</strong> if you want the bytes in the log too.</li>
+<li>Click <strong>Connect</strong>.</li>
+</ol>
+<p>Once connected, the page shows the board, its inputs and outputs and its clock, and the <strong>Pins</strong> table with each pin’s <strong>Level</strong>:</p>
+<ul>
+<li><strong>Switching outputs</strong>: click <strong>Toggle</strong> to switch an output. While you set outputs directly, the test sets all of them; <strong>Hand outputs back</strong> ends that.</li>
+<li><strong>Setting up pins</strong>: the pins of an OSRP device and of the Raspberry Pi can each be set up as an <strong>Input</strong> (with a <strong>Pull resistor</strong>: <strong>None</strong>, <strong>Pull-up</strong> or <strong>Pull-down</strong>), an <strong>Output</strong> or <strong>Off</strong>. Click <strong>Apply setup</strong>; the test reconnects briefly for that. A legacy controller’s pins are fixed.</li>
+</ul>
+<p>The <strong>Log</strong> lists every input change, the outputs set and, if ticked, the raw bytes. <strong>Follow</strong> keeps the newest line in view, <strong>Clear</strong> empties it, and <strong>Download log</strong> saves it as a text file.</p>
+<p>Click <strong>Disconnect</strong> when you are done.</p>
+<blockquote>
+<p><strong>Warning:</strong> A test of a device the chosen track profile uses takes that device away from the race:</p>
+<ul>
+<li>The service drops its own connection and connects again after the test.</li>
+<li>Race control shows the device as under test.</li>
+<li>No run starts while the main device or a device that pauses the run is tested.</li>
+</ul>
+<p>A test that no page asks about for 30 s ends by itself.</p>
+</blockquote>
+<p>An LED start light has no inputs or outputs, so it cannot be tested here.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/operations/osrp-connector-test.png" alt="The Test connector page with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched."><span class="img-wrapper"><img src="../images/operations/osrp-connector-test.png" alt="The Test connector page with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched."></span></label></p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../operations/installation/raspberry-pi.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../operations/hardware/legacy.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../operations/installation/raspberry-pi.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../operations/hardware/legacy.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

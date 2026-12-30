@@ -1,0 +1,383 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Announcements and tones - SlotPilot Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../css/gallery-a8a772aa.css">
+        <link rel="stylesheet" href="../online/online-fe5df528.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-634013be.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-983f8d80.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">SlotPilot Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="announcements-and-tones"><a class="header" href="#announcements-and-tones">Announcements and tones</a></h1>
+<p>This page helps you set up what the displays say and play: who speaks, which events, the voices and their pronunciation.</p>
+<ul>
+<li><a href="#speech-output-settings">Speech output settings</a>: <a href="#who-speaks">who speaks</a>, <a href="#speech-on-windows">speech on Windows</a> and <a href="#which-events">which events</a></li>
+<li><a href="#installing-voices">Installing voices</a>, <a href="#pronunciation">pronunciation</a> and <a href="#testing">testing</a></li>
+<li><a href="#signal-tones">Signal tones</a></li>
+</ul>
+<p>A display with sound speaks race events, e.g. “fastest lap”, a lead change, the final lap, low fuel or the best start with its reaction time (see <a href="start-lights.html#reaction-times">Reaction times</a>), each lane’s own green in a <a href="race-formats.html#racing-it">pursuit race</a>, and plays a short tone for many of them. Each event also shows as a short text notice in the views.</p>
+<p>Announcements call drivers by their spoken name, else by their first name (see <a href="drivers-cars-teams.html">Drivers, cars and teams</a>).</p>
+<p>The service makes the voices offline with Piper or eSpeak NG, or the display’s browser speaks. When several announcements wait, a newer one drops those it makes needless, such as an older best lap.</p>
+<h2 id="speech-output-settings"><a class="header" href="#speech-output-settings">Speech output settings</a></h2>
+<p>Administrators set the speech output for every display under <strong>Admin</strong> → <strong>Appearance &amp; output</strong> → <strong>Speech output</strong>. Its tabs are <strong>General</strong>, <strong>Events</strong>, <strong>Pronunciation</strong>, <strong>Piper voices</strong> and <strong>Test</strong>. Click <strong>Save</strong> to keep changes on the first three.</p>
+<p><label class="checkbox-label"><input class="checkbox-img" type="checkbox"><img src="../images/race-control/speech-settings.png" alt="The General tab of the speech output settings: the switch for announcements, the table of who speaks them in order, and the cache with the announcements kept and prepared ahead."><span class="img-wrapper"><img src="../images/race-control/speech-settings.png" alt="The General tab of the speech output settings: the switch for announcements, the table of who speaks them in order, and the cache with the announcements kept and prepared ahead."></span></label></p>
+<h3 id="who-speaks"><a class="header" href="#who-speaks">Who speaks</a></h3>
+<p>On the <strong>General</strong> tab, <strong>Speak announcements</strong> switches the speech of every display on or off. Text notices, signal tones and the start lights’ tones stay as each display has them in any case.</p>
+<p>The table <strong>Who speaks, in order</strong> lists who may speak. Each display takes the first entry that is on and speaks its language. If that entry has no voice, fails or takes too long, the next one speaks. If none can, the display stays silent.</p>
+<p>A new installation has three entries, each for all languages: Piper, then eSpeak NG, then the browser.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Kind</th><th>Who speaks</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Piper</strong></td><td>The service, offline, in a natural voice. Needs Piper and a <a href="#installing-voices">voice</a> for the language.</td></tr>
+<tr><td><strong>eSpeak NG</strong></td><td>The service, offline. Speaks every language without installing voices, but sounds plainer.</td></tr>
+<tr><td><strong>Browser</strong></td><td>Each display’s browser, in its default voice for the language; depending on the browser also over the internet. Spares a weak computer running the service.</td></tr>
+</tbody>
+</table>
+</div>
+<p>To change the table:</p>
+<ul>
+<li><strong>Add an entry</strong>: choose the kind and the language (<strong>All languages</strong> or a certain one), for Piper also the voice, then click <strong>Apply</strong>. <strong>Automatic</strong> takes the first Piper voice installed for the language, by file name. A certain voice needs a certain language.</li>
+<li>The arrows move an entry up or down.</li>
+<li>The box in the column <strong>On</strong> switches an entry off without deleting it.</li>
+<li>The buttons at the end of a row let you listen to a sample in this browser, edit the entry or delete it.</li>
+</ul>
+<p>Nothing applies to the displays until you click <strong>Save</strong>. Apply or cancel an entry you are editing first.</p>
+<p>The column <strong>Status</strong> says how each entry does:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td>ready</td><td>It can speak.</td></tr>
+<tr><td>ready for German, no voice for English</td><td>An entry for all languages has a Piper voice for some of them only.</td></tr>
+<tr><td>skipped: same voice as place 1</td><td>The entry at that place is on and speaks with the same voice. If it fails, asking the same voice again would only take time. The entry is used once the other one is off or its voice is missing. For an entry for all languages the status names the languages.</td></tr>
+<tr><td>Piper not found, eSpeak NG not found</td><td>The program is not installed on the service’s computer, or not found.</td></tr>
+<tr><td>voice missing</td><td>The voice chosen was deleted. The entry speaks again once the voice is back.</td></tr>
+<tr><td>no voice installed</td><td>No Piper voice of the language is installed.</td></tr>
+<tr><td>paused after errors</td><td>It failed or took too long three times in a row, and also when SlotPilot then had it say a short text to check. It is skipped until such a check goes well; SlotPilot repeats it every minute. What the entry spoke before and is still kept comes all the same.</td></tr>
+<tr><td>depends on the display</td><td>Only the display knows whether its browser can speak.</td></tr>
+</tbody>
+</table>
+</div>
+<p><strong>Next entry speaks after (seconds)</strong> is how long an entry may take, 1 to 15 seconds, 5 unless changed. Raise it if a slow computer often speaks in the voice of the next entry. The last entry that can speak on a display always has up to 15 seconds, as nobody would speak in its place.</p>
+<p>The first three entries that can speak on a display always have their turn, so with 5 seconds the third speaks after about 10 seconds if the two before it are too slow. An entry after them speaks only if those before it failed early enough: a late announcement is worse than none.</p>
+<blockquote>
+<p><strong>Note:</strong> Without Piper on the service’s computer, the next entry simply speaks; you need not delete the entry. Restart SlotPilot after installing Piper or eSpeak NG. Set <code>SLOTPILOT_PIPER</code> or <code>SLOTPILOT_ESPEAK</code> if they are installed but not found (see <a href="../operations/service-and-tray.html#running-the-service-in-a-console">Running the service in a console</a>).</p>
+</blockquote>
+<p>Also on the <strong>General</strong> tab:</p>
+<ul>
+<li><strong>Prepare announcements ahead</strong> (on by default): in the background, the service prepares every announcement without a lap time for the drivers on the lanes, so announcements rarely wait during a run. One that was still not ready in time is made afterwards, for the next time it is said. Announcements with lap times are not kept.
+They are prepared in the voice of the first entry that can speak the language. Where the browser comes first, there is nothing to prepare.</li>
+<li>How many announcements are kept, how far the preparation is, and <strong>Clear the cache</strong>.</li>
+</ul>
+<h3 id="speech-on-windows"><a class="header" href="#speech-on-windows">Speech on Windows</a></h3>
+<p>The installer brings neither Piper nor eSpeak NG. You have three choices, which you can also combine in the table:</p>
+<ul>
+<li><strong>The browser</strong> needs nothing installed on the service’s computer. How it sounds, and whether it needs the internet, depends on the browser of each display.</li>
+<li><strong>eSpeak NG</strong>: install it with its own installer. SlotPilot finds it in the folder <code>eSpeak NG</code> below <code>Program Files</code> or as <code>espeak-ng.exe</code> on the <code>PATH</code>; otherwise set <code>SLOTPILOT_ESPEAK</code> to the program with its full path.</li>
+<li><strong>Piper</strong>: there is no Piper for Windows from SlotPilot, and the <strong>Piper voices</strong> tab installs voices only, not the program. If you have a Piper program of your own, SlotPilot uses it as <code>piper.exe</code> on the <code>PATH</code>, or as the program <code>SLOTPILOT_PIPER</code> names with its full path. It must take the options <code>--model</code> and <code>--output_file</code> and read the text from its standard input. Name the program itself, not a script or another program that starts it: on Windows SlotPilot can stop only the program it started, so a Piper that is too slow would run on in the background.</li>
+</ul>
+<p>After installing a program or setting a variable, choose <strong>Quit</strong> in the tray’s menu and start <strong>SlotPilot</strong> again. The <strong>Status</strong> column then says whether the program was found, and the button <strong>Listen</strong> in its row plays a sample.</p>
+<h3 id="which-events"><a class="header" href="#which-events">Which events</a></h3>
+<p>On the <strong>Events</strong> tab:</p>
+<ul>
+<li>Switch an event’s <strong>Spoken</strong> off to mute it on every display, even where a display chose it. Its text notice and tone stay.</li>
+<li><strong>Short form</strong> speaks only the drivers’ names, without times, positions or numbers (e.g. “Max fastest lap”).</li>
+<li><strong>All on</strong>, <strong>All off</strong>, <strong>All short</strong> and <strong>All long</strong> change all at once.</li>
+</ul>
+<h2 id="installing-voices"><a class="header" href="#installing-voices">Installing voices</a></h2>
+<p>Piper voices are installed on the <strong>Piper voices</strong> tab. There is nothing to save; open displays use a new voice at once:</p>
+<ul>
+<li><strong>From the internet</strong>: click <strong>Load the voice list</strong>, then <strong>Download</strong> beside a voice.
+<ul>
+<li>The service downloads it from the official Piper voice collection and checks it, so its computer needs internet for that.</li>
+<li>You may close the download window with <strong>Continue in the background</strong>.</li>
+<li>Only the voices of the UI’s languages are offered.</li>
+<li>The environment variable <code>SLOTPILOT_VOICES_URL</code> names another source (see <a href="../operations/service-and-tray.html#running-the-service-in-a-console">Running the service in a console</a>).</li>
+</ul>
+</li>
+<li><strong>Upload</strong>, for a service without internet:
+<ol>
+<li>Click <strong>Choose files …</strong>.</li>
+<li>Choose a voice’s model (<code>&lt;name&gt;.onnx</code>) and its config (<code>&lt;name&gt;.onnx.json</code>) together.</li>
+<li>Click <strong>Upload voice</strong>. The language comes from the config.</li>
+</ol>
+</li>
+<li><strong>Installed Piper voices</strong> lists them, each with <strong>Delete</strong> (the bin). An entry of the table that names a deleted voice stays, and is skipped until the voice is installed again.</li>
+</ul>
+<p>Voices go into the data folder under <code>voices/&lt;language&gt;/</code>; models put there by hand are found within half a minute, without a restart. A voice speaks only once Piper itself is installed.</p>
+<h2 id="pronunciation"><a class="header" href="#pronunciation">Pronunciation</a></h2>
+<p>On the <strong>Pronunciation</strong> tab, give words that Piper reads wrong a spelling that sounds right, per language, e.g. “Chaos” written as “Kaos” in German:</p>
+<ol>
+<li>Click <strong>Add a word</strong>.</li>
+<li>Choose the language.</li>
+<li>Enter the <strong>Word</strong> and how it is <strong>Written for Piper</strong>.</li>
+</ol>
+<p>It applies to whole words in every announcement, names too. The texts on screen stay as they are, and eSpeak NG and the browser speak the original text. The button beside a word speaks it in the voice of the first Piper entry for its language.</p>
+<p>German comes with a few words set until you save a list of your own.</p>
+<h2 id="testing"><a class="header" href="#testing">Testing</a></h2>
+<p>On the <strong>Test</strong> tab, this browser speaks as a display does: it goes through the saved table until an entry speaks.</p>
+<ol>
+<li>Choose the <strong>Language</strong>.</li>
+<li>Choose an <strong>Announcement</strong>, or <strong>Your own text</strong> and type it.</li>
+<li>Click <strong>Speak</strong> (<strong>Ctrl</strong> + <strong>Enter</strong> in the text field). <strong>Stop</strong> ends the test.</li>
+</ol>
+<p>Then it says who spoke. The list below shows each entry of the table: how long it took, and why it did not speak.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Result</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td>spoke</td><td>This entry spoke.</td></tr>
+<tr><td>too slow, broken off</td><td>It was not done within the time of <strong>Next entry speaks after (seconds)</strong>, or 15 seconds as the last entry that can speak.</td></tr>
+<tr><td>failed</td><td>The program ended with an error, or the browser failed or did not begin in time.</td></tr>
+<tr><td>paused after errors, skipped</td><td>It failed or took too long several times in a row, and is skipped until it speaks again. SlotPilot checks that every minute.</td></tr>
+<tr><td>Piper not found, voice missing, no voice installed, skipped: same voice as place 1</td><td>As in the column <strong>Status</strong> on the <strong>General</strong> tab.</td></tr>
+<tr><td>only for German, switched off</td><td>It is not for the language chosen, or not on.</td></tr>
+<tr><td>not asked</td><td>An entry before it spoke, or the test ended before its turn.</td></tr>
+<tr><td>not asked any more, too late</td><td>The entries before it took too long together. The first three always have their turn.</td></tr>
+</tbody>
+</table>
+</div>
+<p>If the last entry that can speak took longer than <strong>Next entry speaks after (seconds)</strong>, the result says so: a display waits that long only where nobody else can speak.</p>
+<p>Changes on the other tabs count only once saved; the tab says so while there are any. To hear a single entry before saving, use the listen button in its row on the <strong>General</strong> tab.</p>
+<blockquote>
+<p><strong>Note:</strong> Texts spoken before come from the cache at once, so choose another announcement or type a new text to see how long an entry takes. Errors of Piper and eSpeak NG count as in a race: after three in a row SlotPilot checks the entry with a short text of its own, and pauses it on the displays too if that fails.</p>
+</blockquote>
+<h2 id="signal-tones"><a class="header" href="#signal-tones">Signal tones</a></h2>
+<p>Tones are made by each display’s browser and need no voice. They are chosen per display, apart from speech, under <strong>Sound</strong> in <strong>Set up a display</strong> (see <a href="race-views.html#sound-on-a-display">Sound on a display</a>).</p>
+<blockquote>
+<p><strong>Note:</strong> <strong>Speak announcements</strong> switched off, or an event muted on the <strong>Events</strong> tab, silences the speech only, never the tones or the start lights’ beeps.</p>
+</blockquote>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../race-control/own-layouts.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../race-control/slide-show.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../race-control/own-layouts.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../race-control/slide-show.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-0cb27a10.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

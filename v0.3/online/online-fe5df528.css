@@ -1,0 +1,25 @@
+/*
+ * Only in the online handbook on GitHub Pages, never in the one the service
+ * serves: packaging/pages.sh adds this file to every online build with
+ * MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS.
+ */
+
+/* What only makes sense online, such as the link to the API reference
+   beside the handbook, is hidden everywhere else. */
+.online-only[hidden] {
+  display: block;
+}
+
+/* The notice of the development version (dev-notice.js). */
+.dev-notice {
+  margin: 0 0 1.5em;
+  padding: 0.6em 1em;
+  border-inline-start: 4px solid #d97706;
+  background: rgba(217, 119, 6, 0.12);
+}
+
+@media print {
+  .dev-notice {
+    display: none;
+  }
+}
