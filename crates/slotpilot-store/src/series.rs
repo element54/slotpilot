@@ -413,7 +413,7 @@ pub fn valid_date(text: &str) -> bool {
 }
 
 impl SeriesInput {
-    fn checked(&self) -> Result<SeriesInput, SeriesError> {
+    pub(crate) fn checked(&self) -> Result<SeriesInput, SeriesError> {
         self.scheme.check()?;
         if self.drop_results > MAX_DROP_RESULTS {
             return Err(SeriesError::InvalidDropResults);
@@ -469,10 +469,18 @@ pub fn fits(kind: SeriesKind, result: &RaceResult) -> bool {
 /// Whether results of `entrants` could count in a series of `kind`, as
 /// [`fits`] will ask of them: a team is a saved one or several drivers.
 pub fn entrants_fit(kind: SeriesKind, entrants: &[EntrantInput]) -> bool {
-    entrants.iter().all(|entrant| match kind {
-        SeriesKind::Drivers => entrant.team.is_none() && entrant.co_drivers.is_empty(),
-        SeriesKind::Teams => entrant.team.is_some(),
-    })
+    entrants
+        .iter()
+        .all(|entrant| entrant_fits(kind, entrant.team.is_some(), !entrant.co_drivers.is_empty()))
+}
+
+/// As [`entrants_fit`], for one entrant: whether it is a saved `team`, and
+/// whether it has several drivers.
+pub(crate) fn entrant_fits(kind: SeriesKind, team: bool, several: bool) -> bool {
+    match kind {
+        SeriesKind::Drivers => !team && !several,
+        SeriesKind::Teams => team,
+    }
 }
 
 const SERIES_COLUMNS: &str =

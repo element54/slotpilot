@@ -39,6 +39,7 @@ use crate::app::App;
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 use crate::roster_api::{melody_response, photo_response};
+use crate::series_api::is_result;
 use crate::uploads::{KEPT_FOR, Upload, Uploads};
 
 /// Below the data folder.
@@ -142,7 +143,7 @@ async fn in_setup<T: Send + 'static>(
 fn unreadable(error: ReadPackageError) -> ApiError {
     let detail = error.to_string();
     match error {
-        ReadPackageError::Invalid { fault, file } => {
+        ReadPackageError::Invalid { fault, file, .. } => {
             let problem = ApiError::Code(ErrorCode::InvalidSeriesPackage)
                 .with_detail(detail)
                 .with_reason(fault.as_str());
@@ -154,7 +155,6 @@ fn unreadable(error: ReadPackageError) -> ApiError {
         ReadPackageError::TooNew => ApiError::Code(ErrorCode::SeriesPackageTooNew),
         ReadPackageError::TooLarge => ApiError::Code(ErrorCode::SeriesPackageTooLarge),
         ReadPackageError::Io(error) => internal(error),
-        ReadPackageError::Db(error) => internal(error),
     }
 }
 
@@ -248,7 +248,7 @@ async fn create(
     }
     drop(file);
     in_setup(&state, &headers, move |state| {
-        let package = ReadPackage::open(&dir.path().join(FILE)).map_err(unreadable)?;
+        let package = ReadPackage::open(&dir.path().join(FILE), &is_result).map_err(unreadable)?;
         let upload = state.uploads.keep(dir, package);
         Ok((StatusCode::CREATED, upload_dto(state, &upload)?))
     })

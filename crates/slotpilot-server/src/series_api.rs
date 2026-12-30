@@ -1137,6 +1137,11 @@ struct ImportPreviewDto {
     drivers: Vec<ImportDriverDto>,
 }
 
+/// Whether `file` is a result file by its JSON Schema.
+pub(crate) fn is_result(file: &serde_json::Value) -> bool {
+    result_validator().is_valid(file)
+}
+
 /// The JSON Schema of result files, compiled once.
 fn result_validator() -> &'static jsonschema::Validator {
     static VALIDATOR: OnceLock<jsonschema::Validator> = OnceLock::new();
@@ -1156,7 +1161,7 @@ fn read_file(
     file: &serde_json::Value,
 ) -> Result<(RaceResult, Option<String>), ApiError> {
     let invalid = || ApiError::Code(ErrorCode::InvalidResultFile);
-    if !result_validator().is_valid(file) {
+    if !is_result(file) {
         return Err(invalid());
     }
     let (result, name) = RaceResult::from_file(file).map_err(|_| invalid())?;

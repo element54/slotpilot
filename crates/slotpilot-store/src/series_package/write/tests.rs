@@ -7,6 +7,7 @@ use super::*;
 use crate::entrants::EntrantInput;
 use crate::evening::{Evening, EveningSection, SectionKind, SectionStatus, TemplateSection};
 use crate::evening_plan::{EveningInput, EveningStart};
+use crate::photo_image::tests::image_bytes;
 use crate::photos::ImageType;
 use crate::profile::{RaceProfile, TrackProfile};
 use crate::result_bounds::foreign_result_fits;
@@ -21,48 +22,48 @@ use crate::{CarId, CarInput, CertificateTexts, DriverId, DriverInput, TeamInput}
 
 /// What ids begin at here, so that one is recognised wherever it is.
 const FIRST_ID: i64 = 73_000_000;
-const NOW: PackageStamp<'static> = PackageStamp {
+pub(in crate::series_package) const NOW: PackageStamp<'static> = PackageStamp {
     app_version: "0.4.0",
     created_at: "2026-12-30T10:00:00Z",
 };
 
 /// An installation with a data folder. No id of its database and no name of
 /// a profile file is one another text could have by chance.
-struct Club {
-    db: Database,
-    files: ProfileDir,
-    folder: TempDir,
+pub(in crate::series_package) struct Club {
+    pub(in crate::series_package) db: Database,
+    pub(in crate::series_package) files: ProfileDir,
+    pub(in crate::series_package) folder: TempDir,
 }
 
 /// The files of a package.
-struct Package {
-    files: BTreeMap<String, Vec<u8>>,
-    says: SeriesPackage,
+pub(in crate::series_package) struct Package {
+    pub(in crate::series_package) files: BTreeMap<String, Vec<u8>>,
+    pub(in crate::series_package) says: SeriesPackage,
 }
 
 impl Package {
-    fn text(&self, name: &str) -> &str {
+    pub(in crate::series_package) fn text(&self, name: &str) -> &str {
         std::str::from_utf8(&self.files[name]).unwrap()
     }
 
-    fn document(&self, result: &Item<ResultContent>) -> RaceResult {
+    pub(in crate::series_package) fn document(&self, result: &Item<ResultContent>) -> RaceResult {
         serde_json::from_str(self.text(&result_file(result.uuid))).unwrap()
     }
 
-    fn driver(&self, name: &str) -> &Item<DriverContent> {
+    pub(in crate::series_package) fn driver(&self, name: &str) -> &Item<DriverContent> {
         let mut drivers = self.says.drivers.iter();
         let found = drivers.find(|driver| driver.content.first_name == name);
         found.unwrap_or_else(|| panic!("no {name}"))
     }
 
-    fn first_names(&self) -> BTreeSet<&str> {
+    pub(in crate::series_package) fn first_names(&self) -> BTreeSet<&str> {
         let drivers = self.says.drivers.iter();
         drivers.map(|d| d.content.first_name.as_str()).collect()
     }
 }
 
 impl Club {
-    fn new() -> Self {
+    pub(in crate::series_package) fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let db = Database::open(&folder.path().join(crate::db::FILE_NAME)).unwrap();
         let tables = [
@@ -106,13 +107,13 @@ impl Club {
         Self { db, files, folder }
     }
 
-    fn driver(&self, name: &str) -> DriverId {
+    pub(in crate::series_package) fn driver(&self, name: &str) -> DriverId {
         let short = name[..3].to_uppercase();
         let input = DriverInput::named(name, &short);
         self.db.create_driver(&input).unwrap().id
     }
 
-    fn car(&self, name: &str) -> CarId {
+    pub(in crate::series_package) fn car(&self, name: &str) -> CarId {
         let input = CarInput {
             name: name.to_owned(),
             ..CarInput::default()
@@ -120,7 +121,7 @@ impl Club {
         self.db.create_car(&input).unwrap().id
     }
 
-    fn series(&self, kind: SeriesKind) -> SeriesId {
+    pub(in crate::series_package) fn series(&self, kind: SeriesKind) -> SeriesId {
         let input = SeriesInput {
             name: "Cup".to_owned(),
             kind,
@@ -130,13 +131,17 @@ impl Club {
         SeriesId(self.db.create_series(&input).unwrap().id)
     }
 
-    fn plan(&self, series: SeriesId, day: EveningInput) -> EveningId {
+    pub(in crate::series_package) fn plan(&self, series: SeriesId, day: EveningInput) -> EveningId {
         self.db.plan_evenings(Some(series), &[day]).unwrap()[0]
     }
 
     /// Drives day `id` with the sections `driven`, each with its run, and
     /// ends it.
-    fn drive(&self, id: EveningId, driven: &[(SectionKind, &str, &str)]) {
+    pub(in crate::series_package) fn drive(
+        &self,
+        id: EveningId,
+        driven: &[(SectionKind, &str, &str)],
+    ) {
         let mut evening = self.begin(id, driven);
         for (section, (_, _, run)) in evening.sections.iter_mut().zip(driven) {
             section.status = SectionStatus::Done;
@@ -147,7 +152,11 @@ impl Club {
         self.db.save_evening(&evening).unwrap();
     }
 
-    fn begin(&self, id: EveningId, sections: &[(SectionKind, &str, &str)]) -> Evening {
+    pub(in crate::series_package) fn begin(
+        &self,
+        id: EveningId,
+        sections: &[(SectionKind, &str, &str)],
+    ) -> Evening {
         let mut evening = self.db.evening(id).unwrap().unwrap();
         let sections = sections.iter().map(|(kind, profile, _)| EveningSection {
             kind: *kind,
@@ -166,11 +175,18 @@ impl Club {
         evening
     }
 
-    fn write(&self, series: SeriesId) -> Result<Package, PackageError> {
+    pub(in crate::series_package) fn write(
+        &self,
+        series: SeriesId,
+    ) -> Result<Package, PackageError> {
         self.write_at(series, NOW)
     }
 
-    fn write_at(&self, series: SeriesId, now: PackageStamp<'_>) -> Result<Package, PackageError> {
+    pub(in crate::series_package) fn write_at(
+        &self,
+        series: SeriesId,
+        now: PackageStamp<'_>,
+    ) -> Result<Package, PackageError> {
         let out = Cursor::new(Vec::new());
         let written = write_series_package(&self.files, || &self.db, series, now, out);
         let left: Vec<_> = fs::read_dir(self.folder.path())
@@ -196,7 +212,10 @@ impl Club {
     }
 }
 
-fn result(kind: ResultKind, drivers: &[(DriverId, Option<CarId>)]) -> RaceResult {
+pub(in crate::series_package) fn result(
+    kind: ResultKind,
+    drivers: &[(DriverId, Option<CarId>)],
+) -> RaceResult {
     let mut result = sample();
     result.kind = kind;
     result.track = ResultTrack::named("file-of-track", "Club track");
@@ -223,7 +242,7 @@ fn result(kind: ResultKind, drivers: &[(DriverId, Option<CarId>)]) -> RaceResult
     result
 }
 
-fn heat(number: usize, mut result: RaceResult) -> RaceResult {
+pub(in crate::series_package) fn heat(number: usize, mut result: RaceResult) -> RaceResult {
     let round = ResultRound::Heats;
     result.heat = Some(ResultHeat { number, round });
     result
@@ -312,32 +331,33 @@ fn nothing_of_here(value: &Value, at: &str) {
     }
 }
 
-fn photo(bytes: &[u8]) -> Photo {
+pub(in crate::series_package) fn photo(name: &str) -> Photo {
     Photo {
         image_type: ImageType::Png,
-        bytes: bytes.to_vec(),
+        // Another width, another picture.
+        bytes: image_bytes(name.len() as u32, 1, image::ImageFormat::Png),
     }
 }
 
 /// A series with everything a series of drivers can have.
-struct Season {
-    club: Club,
-    series: SeriesId,
-    anna: DriverId,
-    guest: DriverId,
+pub(in crate::series_package) struct Season {
+    pub(in crate::series_package) club: Club,
+    pub(in crate::series_package) series: SeriesId,
+    pub(in crate::series_package) anna: DriverId,
+    pub(in crate::series_package) guest: DriverId,
     /// Not in the series.
-    zora: DriverId,
-    gt3: CarId,
+    pub(in crate::series_package) zora: DriverId,
+    pub(in crate::series_package) gt3: CarId,
     /// A track of somebody else, with a day planned on it.
-    there: Uuid,
+    pub(in crate::series_package) there: Uuid,
     /// The days in their order: driven, imported, open, cancelled.
-    days: [EveningId; 4],
+    pub(in crate::series_package) days: [EveningId; 4],
     /// The result of another installation.
-    imported: ResultId,
+    pub(in crate::series_package) imported: ResultId,
 }
 
 impl Season {
-    fn new() -> Self {
+    pub(in crate::series_package) fn new() -> Self {
         let club = Club::new();
         let db = &club.db;
         let (anna, bert) = (club.driver("Anna"), club.driver("Bert"));
@@ -352,14 +372,14 @@ impl Season {
         db.set_preferred_car(anna, Some(gt3)).unwrap();
         db.set_preferred_car(zora, Some(unused)).unwrap();
         let photos = Photos::new(club.folder.path());
-        photos.put(anna, &photo(b"face")).unwrap();
-        photos.put(zora, &photo(b"other face")).unwrap();
-        photos.cars().put(gt3, &photo(b"face")).unwrap();
+        photos.put(anna, &photo("face")).unwrap();
+        photos.put(zora, &photo("other face")).unwrap();
+        photos.cars().put(gt3, &photo("face")).unwrap();
         let melodies = Melodies::new(club.folder.path());
         melodies.save(anna, b"ID3 tune").unwrap();
         let logos = club.files.track_logos();
         let logo = TrackLogo::of("file-of-track").unwrap();
-        logos.put(logo, &photo(b"own logo")).unwrap();
+        logos.put(logo, &photo("own logo")).unwrap();
 
         let there = new_uuid();
         let foreign = ForeignTrack {
@@ -370,7 +390,7 @@ impl Season {
         };
         db.keep_foreign_track(&foreign).unwrap();
         (photos.foreign_tracks())
-            .put(ForeignTrackLogo(there), &photo(b"their logo"))
+            .put(ForeignTrackLogo(there), &photo("their logo"))
             .unwrap();
 
         let series = club.series(SeriesKind::Drivers);
@@ -490,11 +510,11 @@ impl Season {
         }
     }
 
-    fn write(&self) -> Package {
+    pub(in crate::series_package) fn write(&self) -> Package {
         self.club.write(self.series).unwrap()
     }
 
-    fn uuid(&self, item: impl crate::identity::Item) -> Uuid {
+    pub(in crate::series_package) fn uuid(&self, item: impl crate::identity::Item) -> Uuid {
         self.club.db.uuid(item).unwrap().unwrap()
     }
 }
@@ -597,7 +617,7 @@ fn a_package_has_the_series_with_its_days_and_everybody_they_name() {
     assert_eq!(anna_says.birth_date.as_deref(), Some("1990-05-17"));
     assert_eq!(anna_says.preferred_car, Some(season.uuid(season.gt3)));
     let face = anna_says.photo.as_ref().unwrap();
-    assert_eq!(package.files[face], b"face");
+    assert_eq!(package.files[face], photo("face").bytes);
     assert_eq!(says.cars[0].content.photo.as_ref(), Some(face), "once");
     assert_eq!(
         package.files[anna_says.melody.as_ref().unwrap()],
@@ -684,11 +704,17 @@ fn a_track_is_shown_as_its_own_installation_said_last() {
     let own = track("Club track");
     assert_eq!(own.as_of.as_deref(), Some(NOW.created_at));
     assert_eq!(own.lanes[0].length_cm, Some(1_240));
-    assert_eq!(package.files[own.logo.as_ref().unwrap()], b"own logo");
+    assert_eq!(
+        package.files[own.logo.as_ref().unwrap()],
+        photo("own logo").bytes
+    );
     let there = track("Over there");
     assert_eq!(there.uuid, season.there);
     assert_eq!(there.as_of.as_deref(), Some("2026-12-01T00:00:00Z"));
-    assert_eq!(package.files[there.logo.as_ref().unwrap()], b"their logo");
+    assert_eq!(
+        package.files[there.logo.as_ref().unwrap()],
+        photo("their logo").bytes
+    );
     let far = track("Far away");
     assert_eq!((&far.as_of, &far.logo), (&None, &None));
 }
@@ -708,7 +734,7 @@ fn a_second_package_without_a_change_has_the_same_versions() {
 
     // Only what was changed has a version more.
     let photos = Photos::new(season.club.folder.path());
-    photos.put(season.anna, &photo(b"new face")).unwrap();
+    photos.put(season.anna, &photo("new face")).unwrap();
     let third = season.write();
     let changed: Vec<_> = versions(&third)
         .into_iter()
@@ -849,10 +875,13 @@ fn a_series_with_too_much_is_refused() {
     // A photo larger than any saved here.
     let season = Season::new();
     let photos = Photos::new(season.club.folder.path());
-    let large = vec![0; crate::photos::MAX_PHOTO_BYTES + 1];
-    photos.put(season.zora, &photo(&large)).unwrap();
+    let large = Photo {
+        image_type: ImageType::Png,
+        bytes: vec![0; crate::photos::MAX_PHOTO_BYTES + 1],
+    };
+    photos.put(season.zora, &large).unwrap();
     season.write();
-    photos.put(season.anna, &photo(&large)).unwrap();
+    photos.put(season.anna, &large).unwrap();
     let refused = season.club.write(season.series);
     assert!(matches!(refused, Err(PackageError::TooLarge)));
 }

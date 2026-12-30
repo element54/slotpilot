@@ -114,7 +114,7 @@ impl Source {
     /// Takes in the files of a ZIP archive a format asks for. Archives in it
     /// are not opened.
     pub fn add_zip(&mut self, mut archive: impl Read + Seek) -> Result<(), ImportError> {
-        self.check_directory(&mut archive)?;
+        zip_file_count(&mut archive, self.limits.files)?;
         let mut archive = ZipArchive::new(archive).map_err(bad_archive)?;
         for index in 0..archive.len() {
             // Its data is only opened if a format asks for it, so others
@@ -152,38 +152,6 @@ impl Source {
                 error => error,
             })?;
         }
-        Ok(())
-    }
-
-    /// Refuses an archive with a list of files too long to be taken into
-    /// memory, before anything reads that list.
-    fn check_directory(&self, archive: &mut (impl Read + Seek)) -> Result<(), ImportError> {
-        const RECORD: usize = 22;
-        let length = archive.seek(SeekFrom::End(0))?;
-        let tail = length.min(RECORD as u64 + u64::from(u16::MAX));
-        archive.seek(SeekFrom::Start(length - tail))?;
-        let mut end = Vec::new();
-        archive.take(tail).read_to_end(&mut end)?;
-        let last = end
-            .windows(RECORD)
-            .rposition(|record| record.starts_with(b"PK\x05\x06"))
-            .ok_or_else(|| ImportError::BadArchive {
-                reason: "it has no list of files".to_owned(),
-            })?;
-        let files = u16::from_le_bytes([end[last + 10], end[last + 11]]);
-        let size = u32::from_le_bytes([
-            end[last + 12],
-            end[last + 13],
-            end[last + 14],
-            end[last + 15],
-        ]);
-        // 65535 files and more, or a size beyond 4 GB, stand elsewhere.
-        if usize::from(files) > self.limits.files || files == u16::MAX || size > 16 * 1024 * 1024 {
-            return Err(ImportError::TooLarge {
-                what: "number of files".to_owned(),
-            });
-        }
-        archive.seek(SeekFrom::Start(0))?;
         Ok(())
     }
 
@@ -225,6 +193,39 @@ impl Source {
     pub(crate) fn skins(&self) -> u32 {
         self.skins
     }
+}
+
+/// How many files the ZIP archive says it has. Refuses one with a list of
+/// more than `most`, or one too long to be taken into memory, before
+/// anything reads that list.
+pub fn zip_file_count(archive: &mut (impl Read + Seek), most: usize) -> Result<usize, ImportError> {
+    const RECORD: usize = 22;
+    let length = archive.seek(SeekFrom::End(0))?;
+    let tail = length.min(RECORD as u64 + u64::from(u16::MAX));
+    archive.seek(SeekFrom::Start(length - tail))?;
+    let mut end = Vec::new();
+    archive.take(tail).read_to_end(&mut end)?;
+    let last = end
+        .windows(RECORD)
+        .rposition(|record| record.starts_with(b"PK\x05\x06"))
+        .ok_or_else(|| ImportError::BadArchive {
+            reason: "it has no list of files".to_owned(),
+        })?;
+    let files = u16::from_le_bytes([end[last + 10], end[last + 11]]);
+    let size = u32::from_le_bytes([
+        end[last + 12],
+        end[last + 13],
+        end[last + 14],
+        end[last + 15],
+    ]);
+    // 65535 files and more, or a size beyond 4 GB, stand elsewhere.
+    if usize::from(files) > most || files == u16::MAX || size > 16 * 1024 * 1024 {
+        return Err(ImportError::TooLarge {
+            what: "number of files".to_owned(),
+        });
+    }
+    archive.seek(SeekFrom::Start(0))?;
+    Ok(usize::from(files))
 }
 
 /// The folder and the name of a file, both in lower case, as text to

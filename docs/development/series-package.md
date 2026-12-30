@@ -5,7 +5,10 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 - `mod.rs`: the format as types, the names of its files, and the limits, which hold for writing and reading;
 - `document.rs`: the results in it;
 - `here.rs`: what this installation has, in the form of the format;
-- `write.rs`: writing one.
+- `write.rs`: writing one;
+- `read.rs` and `check.rs`: reading one that was uploaded, trusting nothing in it;
+- `matching.rs`: who of it is whom here;
+- `answers.rs`: what the API says about all that.
 
 `schemas/slotpilot.series-package.v1.schema.json` describes `package.json`; `tests/schema.rs` holds it to the types and the limits.
 
@@ -52,6 +55,25 @@ A document is what an export of the result is, but for what would mean something
 - **Order**: lists without an order of their own are in that of the UUIDs, so two packages without a change in between differ only in when they were written.
 
 `POST /api/series/{id}/package` in `series_api.rs` gives it to race control, not to everybody as the exports of a series and a result: it has birth dates. It is `POST` since the versions it notes are a change, which `same_origin_only` keeps from pages of other sites. `App::write_series_package` holds the lock of the backups (`backup_lock`), so no restore changes the database in between, and only one package is made at a time; reading one has to hold it too.
+
+## Reading one
+
+`ReadPackage::open` takes a package only if all of it is as the format says, and writes nothing anywhere. It is then kept as a file (`PackageUploads`) and read again for each result, photo and melody, so no package is ever in memory as a whole. In this order:
+
+1. **The archive**: how many files its list has is read from its end (`zip_file_count`) before the list itself is. Two files of one name, a folder, a link, an encrypted file and one in no place of the format are refused, and so is one that says it is larger than it may be. What a file says of its size need not be true, so no more is unpacked than allowed.
+2. **`package.json`**: `format` and `version` first, of whatever else it has, so that a newer version says so (`TooNew`). Then all of it (`check.rs`): the numbers of everything, each text by the limit of its field, dates and times, each UUID of one item only, nobody twice in a field. A UUID may name what is not there, as above.
+3. **The files**: exactly those it names. Each by its hash, a photo as at an upload (`prepare`), a melody too, a race profile as a file of one, and a result by its JSON Schema (which the server has, so it hands in `is_result`), `foreign_result_fits` and `numbers_fit`.
+
+An error names the file and what is wrong with it, never what stands there: that may be somebody's name or birth date. `a_damaged_package_is_refused_or_read` damages an archive and every value of `package.json` in turn; whatever comes, nothing panics.
+
+## Who is who
+
+The two installations may have made the same driver, car or team by hand before they met. `matching.rs` says who each of the package is here:
+
+- **Known by a UUID**: its own one decides, else the further ones, if they name one here. Nothing is asked.
+- **Of the same name** (as everywhere, whatever the case and the spaces): suggested, unless birth dates, or the maker, model or scale of a car, speak against it. Of several namesakes the one with the same birth date or the same car data is.
+- **`open`**: several here may be it, or several of the package may be the same one here. Then a choice is needed; nothing is guessed, and two of a package never become one here.
+- Nobody of that name: a new one. A choice may name anybody all the same.
 
 ## Tracks of other installations
 

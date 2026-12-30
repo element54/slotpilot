@@ -50,6 +50,6 @@ pub use error::ImportError;
 pub use formats::{DataKind, FORMATS, Fit, Format, NeededFile, detect, format, read};
 pub use key::Key;
 pub use model::*;
-pub use source::{Limits, Source};
+pub use source::{Limits, Source, zip_file_count};
 pub use suggest::{Hint, Role, Suggestion, is_placeholder};
 pub use time::{LocalDate, LocalDateTime};

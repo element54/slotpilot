@@ -612,4 +612,4 @@ impl SeriesPackage {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

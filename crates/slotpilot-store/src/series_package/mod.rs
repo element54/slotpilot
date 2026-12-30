@@ -41,12 +41,17 @@ use crate::series::{PointsScheme, SeriesKind, TieBreak};
 use crate::uuids::Uuid;
 
 pub mod answers;
+mod check;
 pub mod document;
 mod here;
+#[allow(dead_code)] // until the preview uses it
+mod matching;
+#[allow(dead_code)]
 pub mod read;
 mod write;
 
 pub use here::sha256;
+pub use matching::{ChoiceError, ChoiceFault};
 pub use write::{PackageError, PackageStamp, write_series_package};
 
 /// The `format` of a package.
