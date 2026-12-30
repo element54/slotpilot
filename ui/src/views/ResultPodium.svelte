@@ -106,6 +106,19 @@
     align-items: flex-end;
     justify-content: center;
     gap: calc(24 * var(--v));
+    --whole: var(--v);
+  }
+
+  /* With less height than the winner's step needs (690 of the draft's
+     pixels), e.g. above the table of a series, all of it shrinks. */
+  @media (orientation: landscape) {
+    .podium {
+      container-type: size;
+    }
+
+    .place {
+      --v: min(var(--whole), 100cqh / 690);
+    }
   }
 
   .place {
