@@ -311,7 +311,7 @@ pub fn write_backup_of<W: Write + Seek>(
 
 /// How a file is packed: images and voice models hardly shrink, so they
 /// are stored as they are, which is much quicker on a Raspberry Pi.
-fn options(name: &str, size: u64) -> SimpleFileOptions {
+pub(crate) fn options(name: &str, size: u64) -> SimpleFileOptions {
     let packed = [".jpg", ".png", ".webp", ".onnx"];
     let method = if packed.iter().any(|ext| name.ends_with(ext)) {
         CompressionMethod::Stored

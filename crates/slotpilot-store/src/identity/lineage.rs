@@ -223,13 +223,24 @@ impl Database {
     pub fn versions_to_send<I: Item>(&self, item: I, now: &str) -> Result<Versions, UuidError> {
         self.atomically(|db| {
             let uuid = db.uuid(item)?.ok_or(UuidError::UnknownItem)?;
-            let before = db.lineage(I::KIND, uuid)?;
-            let sent = Lineage::sent(before.clone(), now);
-            if before.as_ref() != Some(&sent) {
-                db.save_lineage(I::KIND, uuid, &sent)?;
-            }
-            Ok(sent.versions)
+            Ok(db.versions_to_send_of(I::KIND, uuid, now)?)
         })
+    }
+
+    /// As [`versions_to_send`](Self::versions_to_send), for the item of
+    /// `kind` whose own UUID is `uuid`, which may be deleted since.
+    pub(crate) fn versions_to_send_of(
+        &self,
+        kind: ItemKind,
+        uuid: Uuid,
+        now: &str,
+    ) -> Result<Versions, DbError> {
+        let before = self.lineage(kind, uuid)?;
+        let sent = Lineage::sent(before.clone(), now);
+        if before.as_ref() != Some(&sent) {
+            self.save_lineage(kind, uuid, &sent)?;
+        }
+        Ok(sent.versions)
     }
 
     /// Where `item` was changed: here or `there`, where it has the versions

@@ -41,6 +41,11 @@ use crate::series::{PointsScheme, SeriesKind, TieBreak};
 use crate::uuids::Uuid;
 
 pub mod document;
+mod here;
+mod write;
+
+pub use here::sha256;
+pub use write::{PackageError, PackageStamp, write_series_package};
 
 /// The `format` of a package.
 pub const PACKAGE_FORMAT: &str = "slotpilot.series-package";

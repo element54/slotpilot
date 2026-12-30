@@ -89,7 +89,7 @@ pub fn foreign_result_fits(result: &RaceResult) -> bool {
 /// Whether the lanes `result` gives its track, if it does, each have a colour
 /// and a short name, and no entry is on a lane beyond them. How many there
 /// are and how long is for [`hold`].
-fn track_fits(result: &RaceResult) -> bool {
+pub(crate) fn track_fits(result: &RaceResult) -> bool {
     let lanes = &result.track.lanes;
     let mut driven = entries(result).flat_map(|entry| {
         let runs = entry.runs.iter().map(|run| run.lane);

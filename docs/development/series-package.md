@@ -4,6 +4,8 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 
 - `mod.rs`: the format as types, the names of its files, and the limits, which hold for writing and reading;
 - `document.rs`: the results in it;
+- `here.rs`: what this installation has, in the form of the format;
+- `write.rs`: writing one.
 
 `schemas/slotpilot.series-package.v1.schema.json` describes `package.json`; `tests/schema.rs` holds it to the types and the limits.
 
@@ -33,6 +35,21 @@ A document is what an export of the result is, but for what would mean something
 - The id of a driver, car or team is a number that holds in this document only: its place, from 1, in the lists `drivers`, `cars` and `teams` of its `ResultContent`. 0 stays 0, nobody known. `map_ids` visits every place of a result that has such an id; a new one belongs there.
 - `track.id` and `race_profile.id` are the UUID of the profile, or empty if it is not known. `track.uuid` and `track.lanes` are as everywhere ([The track of a result](results.md#the-track-of-a-result)).
 - The events do not say who gave a command, which is a login, nor which device they came from.
+
+## Writing one
+
+`write_series_package` writes it, given the data folder, the database, the series and where to. It takes the database twice for a short time, so a race goes on while the results are read and packed:
+
+1. **Taking**: everything the package is made of is read in one transaction, so it is of one moment. The documents of the results go into a hidden folder as they are, since they may be large. The UUIDs of everything are `Here`, whose functions make the contents; whoever reads a package makes the content of an item here with the same ones, to compare it.
+2. **Packing**: each result is read, made a document of a package and packed, then the photos, melodies, logos and race profiles. A result nobody can read is left out, with a line in the log; the day goes on naming it.
+3. **Versions**: `versions_to_send` for every item, in one transaction, also for one deleted meanwhile. `package.json` is packed last, since it names them.
+
+- **Refused** (`UnderWay`) while a race day of the series is open: it would go half driven. Also beyond one of the limits (`TooLarge`).
+- **What goes along**: the drivers, cars and teams the series, its days and its results name, the members of those teams and the cars those drivers usually drive. Not the whole club.
+- **All results of the runs** its days name go along, the heats of a race as well as the whole, and those of a run whose result was assigned by hand. A run that was repeated counts no more and stays here.
+- **A result of before 0.4.0** has no UUID and no lanes for its track: it gets those of its profile. If the profile has fewer lanes now than were driven on, it gets none.
+- **Tracks** are as their profile here has them, else as noted from another package, else as a result says.
+- **Order**: lists without an order of their own are in that of the UUIDs, so two packages without a change in between differ only in when they were written.
 
 ## Tracks of other installations
 

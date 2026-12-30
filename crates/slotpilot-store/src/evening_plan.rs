@@ -458,13 +458,7 @@ impl Database {
         self.atomically(|_| {
             let evening = self.evening_to_change(id)?;
             let begun = evening.has_begun();
-            let planned_date: Option<String> = self.conn().query_row(
-                "SELECT coalesce(evenings.date, round.date) FROM evenings
-                 LEFT JOIN series_rounds AS round ON round.id = evenings.round_id
-                 WHERE evenings.id = ?1",
-                [id.0],
-                |row| row.get(0),
-            )?;
+            let planned_date = self.planned_date(id)?;
             if begun && (input.plan.is_some() || input.entrants.is_some()) {
                 return Err(PlanError::NotPlanned);
             }

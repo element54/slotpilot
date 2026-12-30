@@ -1516,6 +1516,34 @@ impl Database {
         Ok(rows.into_iter().filter_map(saved).collect())
     }
 
+    /// Hands `each` the results of `run` as stored, in the order they were
+    /// saved.
+    pub(crate) fn unread_run<E: From<DbError>>(
+        &self,
+        run: &str,
+        mut each: impl FnMut(UnreadResult) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let failed = |error: rusqlite::Error| E::from(error.into());
+        let sql = format!("{SELECT_RESULTS} WHERE results.run = ?1 ORDER BY results.id");
+        let mut statement = self.conn().prepare(&sql).map_err(failed)?;
+        let rows = statement.query_map([run], row_of).map_err(failed)?;
+        for row in rows {
+            each(UnreadResult(row.map_err(failed)?))?;
+        }
+        Ok(())
+    }
+
+    /// The run result `id` is of.
+    pub(crate) fn run_of_result(&self, id: ResultId) -> Result<Option<String>, DbError> {
+        let run = self
+            .conn()
+            .query_row("SELECT run FROM results WHERE id = ?1", [id.0], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        Ok(run)
+    }
+
     /// Saves `result` as part of `run`, replacing the result of `run` of
     /// the same kind (and heat) if there is one, e.g. when a penalty
     /// changes a run that was over. Its laps come into the lap log later,
@@ -1594,6 +1622,7 @@ const SELECT_RESULTS: &str = "SELECT results.id, results.run, results.document,
     FROM results LEFT JOIN run_names ON run_names.run = results.run";
 
 /// A row of the results table, its document not read yet.
+#[derive(Clone)]
 struct Row {
     id: i64,
     run: String,
@@ -1636,6 +1665,29 @@ impl UnreadResults {
             });
         }
         results
+    }
+}
+
+/// A saved result as stored, its document apart so that a large one need
+/// not stay in memory.
+pub(crate) struct UnreadResult(Row);
+
+impl UnreadResult {
+    pub fn id(&self) -> ResultId {
+        ResultId(self.0.id)
+    }
+
+    /// The document, which is given back to [`read`](Self::read).
+    pub fn take_document(&mut self) -> String {
+        std::mem::take(&mut self.0.document)
+    }
+
+    /// The result; `None` if its `document` cannot be read.
+    pub fn read(&self, document: String) -> Option<SavedResult> {
+        saved(Row {
+            document,
+            ..self.0.clone()
+        })
     }
 }
 
