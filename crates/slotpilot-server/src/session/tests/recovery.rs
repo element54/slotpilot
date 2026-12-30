@@ -437,3 +437,21 @@ fn the_years_of_namesakes_survive_a_crash_and_go_into_the_result() {
     after.session.recover().unwrap();
     assert_eq!(years(&after), [Some(1987), None]);
 }
+
+#[test]
+fn a_run_begun_before_profiles_had_uuids_gets_those_of_their_files() {
+    let mut before = Setup::new(RaceMode::Laps(10));
+    let mut journal = Vec::new();
+    before.command_at(1_000, Command::Start).unwrap();
+    before.pass(0, 4_000);
+    journal_of(&mut before, &mut journal);
+
+    let (mut track, mut race) = (track_profile("a", 2), race_profile("r", RaceMode::Laps(10)));
+    track.uuid = Some(slotpilot_store::new_uuid());
+    race.uuid = Some(slotpilot_store::new_uuid());
+    let mut after = Setup::with(vec![track.clone()], vec![race.clone()]);
+    after.session.offer_recovery(journal, Some(10_000));
+    after.session.recover().unwrap();
+    assert_eq!(after.session.track().uuid, track.uuid);
+    assert_eq!(after.session.race_profile().uuid, race.uuid);
+}

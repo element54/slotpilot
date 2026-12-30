@@ -273,13 +273,14 @@ impl Database {
             return Ok(true);
         }
         let profiles = || files.profiles.load();
+        // A profile without its UUID: one imported by 0.3.0 got it later.
         let written = match kind {
             "track" => (profiles().tracks.iter())
                 .find(|own| own.id == target.id)
-                .map(|own| hash(&own.to_json())),
+                .map(|own| hash(&own.content())),
             "template" => (profiles().races.iter())
                 .find(|own| own.id == target.id)
-                .map(|own| hash(&own.to_json())),
+                .map(|own| hash(&own.content())),
             _ => Some(row_hash(self, kind, id)?),
         };
         Ok(written.as_ref() != Some(&target.written))

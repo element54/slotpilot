@@ -116,6 +116,7 @@ pub mod teams;
 pub mod theme;
 pub mod update_backup;
 pub mod users;
+pub mod uuids;
 mod zip_paths;
 
 pub use activity::{Activity, ActivityQuery, ActivitySource, LaneLengths};
@@ -262,3 +263,4 @@ pub use update_backup::{
     prune_update_backups, write_update_backup,
 };
 pub use users::{Role, User, UserError};
+pub use uuids::{Uuid, new_uuid, parse_uuid};

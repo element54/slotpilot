@@ -98,7 +98,13 @@ impl Session {
             return Err(SessionError::NotAllowed);
         };
         let broken = |_| SessionError::NoProfiles;
-        self.set_track(TrackProfile::from_json(track_id, track).map_err(broken)?);
+        let mut track = TrackProfile::from_json(track_id, track).map_err(broken)?;
+        // Begun before profiles had UUIDs: the file of that id has it now.
+        track.uuid = track.uuid.or_else(|| {
+            let mut stored = self.tracks.iter();
+            stored.find(|stored| stored.id == *track_id)?.uuid
+        });
+        self.set_track(track);
         if *kind == SessionKind::Mini {
             // A mini race's profile has no name, which a profile file must.
             let mut file: serde_json::Value =
@@ -110,6 +116,10 @@ impl Session {
             self.mini_profile = self.mini.profile().map_err(|_| SessionError::NoProfiles)?;
         } else {
             let mut profile = RaceProfile::from_json(race_id, race).map_err(broken)?;
+            profile.uuid = profile.uuid.or_else(|| {
+                let mut stored = self.races.iter();
+                stored.find(|stored| stored.id == *race_id)?.uuid
+            });
             if *rules_version < 7
                 && profile
                     .rules

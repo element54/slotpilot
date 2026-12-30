@@ -2630,6 +2630,7 @@ pub(crate) mod tests {
         };
         TrackProfile {
             id: "t".into(),
+            uuid: None,
             name: "Track".into(),
             grid: Grid::BeforeLine,
             lanes: vec![lane(1, 3), lane(2, 4)],

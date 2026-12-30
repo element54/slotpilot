@@ -312,7 +312,7 @@ For an OSRP device the values of `SET` are left out (`redact_osrp_sets`), as in 
 
 Secrets are left out whatever the checkbox says:
 
-- **Profiles**: `profile_fields.rs` lists the fields that get in, and which of them are texts or addresses. A field it does not list is left out; a test compares the list with the schemas, so a new field needs a decision there. The logo is left out.
+- **Profiles**: `profile_fields.rs` lists the fields that get in, and which of them are texts or addresses. A field it does not list is left out; a test compares the list with the schemas, so a new field needs a decision there. The logo is left out, and so is the `uuid`, which profile files the club gives away have too; the log lines about UUIDs do not name them either.
 - **Start options** (`start_options` in `known.rs`): the program's options, the variables `SLOTPILOT_*` and `RUST_LOG`, no other variable; they go through the same scrubbing as the logs.
 - **Logs** (`scrub.rs`): the Wi-Fi password and the key of the sign-up, literally as they are in the database; and everything that looks like a token, a password hash, the key of a link, a login in an address, or a value after a word such as `password` or `token`. `<removed>` takes its place.
 - **Connector log** (`connector_log.rs`): the bytes are put together per device and direction, since a line may be split between two entries, and the values of `SET` and of settings that are secret by type or name are overwritten with `78` (`x`). The length stays, the checksums no longer fit.

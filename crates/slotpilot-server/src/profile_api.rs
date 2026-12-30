@@ -14,6 +14,11 @@
 //! "replace": false}`. Without `replace`, an existing id is refused with
 //! `profile_exists`, so the browser can ask whether to skip or replace it.
 //!
+//! The `uuid` of a profile says which one it is, on every installation. A
+//! client only reads it: a new profile gets a new one and a changed one
+//! keeps its own, whatever was sent. Only an import takes the file's, as the
+//! same profile of another installation, unless another one here has it.
+//!
 //! A track profile may have a logo, a file of its own beside the profile
 //! (`tracks/<id>.logo.<ext>`): `GET /api/tracks/{id}/logo` serves it to
 //! everyone (race views are to show it), administrators replace (`PUT`) and
@@ -101,6 +106,8 @@ trait Kind: Sized + Send + 'static {
     fn parse(id: &str, json: &str) -> Result<Self, ProfileError>;
     fn id(&self) -> &str;
     fn set_id(&mut self, id: String);
+    /// Leaves it to the store which UUID the profile gets.
+    fn drop_uuid(&mut self);
     fn name(&self) -> &str;
     fn to_json(&self) -> String;
     fn all(profiles: Profiles) -> Vec<Self>;
@@ -146,6 +153,9 @@ impl Kind for TrackProfile {
     }
     fn set_id(&mut self, id: String) {
         self.id = id;
+    }
+    fn drop_uuid(&mut self) {
+        self.uuid = None;
     }
     fn name(&self) -> &str {
         &self.name
@@ -232,6 +242,9 @@ impl Kind for RaceProfile {
     }
     fn set_id(&mut self, id: String) {
         self.id = id;
+    }
+    fn drop_uuid(&mut self) {
+        self.uuid = None;
     }
     fn name(&self) -> &str {
         &self.name
@@ -382,6 +395,7 @@ async fn create<K: Kind>(
     }
     run(&state, &headers, K::EDIT_ROLE, move |app| {
         let mut profile: K = parse("new", &body)?;
+        profile.drop_uuid();
         let logo = match &logo_from {
             Some(from) => Some(K::read_logo(app.profile_dir(), from)?),
             None => None,
@@ -407,7 +421,8 @@ async fn update<K: Kind>(
 ) -> ApiResult<Json<ProfileDto>> {
     let Json(body) = body?;
     run(&state, &headers, K::EDIT_ROLE, move |app| {
-        let profile: K = parse(&id, &body)?;
+        let mut profile: K = parse(&id, &body)?;
+        profile.drop_uuid();
         app.change_profiles(|dir, _| {
             check_new(dir, &profile, Some(profile.id()))?;
             let updated = K::update(dir, &profile).map_err(save_error)?;
@@ -628,7 +643,12 @@ async fn update_track(
 /// A profile file under the id it had, as a new profile or, with
 /// `replace`, replacing the one with that id. A logo in the file (`logo`,
 /// as a download carries it) is stored as an uploaded one; replacing a
-/// profile with a file without a logo deletes its logo. Track profiles describe the hardware, so only administrators edit them.
+/// profile with a file without a logo deletes its logo.
+///
+/// The profile takes the `uuid` of the file, as the same track on another
+/// installation. Where another track profile here has it already, a new
+/// profile gets a new one, as a copy, and a replaced one keeps its own; a
+/// file without one changes nothing about it. Track profiles describe the hardware, so only administrators edit them.
 ///
 /// Role: administrator.
 #[utoipa::path(
@@ -993,6 +1013,11 @@ async fn update_race(
 ///
 /// A profile file under the id it had, as a new profile or, with
 /// `replace`, replacing the one with that id.
+///
+/// The profile takes the `uuid` of the file, as the same profile on another
+/// installation. Where another race profile here has it already, a new
+/// profile gets a new one, as a copy, and a replaced one keeps its own; a
+/// file without one changes nothing about it.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1509,7 +1534,11 @@ mod tests {
             .iter()
             .find(|t| t["id"] == "older");
         given(older.expect("the older file is listed"));
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), old.to_string());
+        // Only a UUID is added to it.
+        let mut file: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(file.as_object_mut().unwrap().remove("uuid").is_some());
+        assert_eq!(file, old);
         let exported = f
             .raw(
                 As::User(&f.admin),
@@ -1691,9 +1720,14 @@ mod tests {
             .staff(Method::POST, "/api/races", Some(race("Sprint 90 s")))
             .await;
         assert_eq!(reply.status, StatusCode::CREATED);
+        let uuid = reply.json["profile"]["uuid"].clone();
+        let with_uuid = |mut profile: Value| {
+            profile["uuid"] = uuid.clone();
+            profile
+        };
         assert_eq!(
             reply.json,
-            json!({"id": "sprint-90-s", "profile": race("Sprint 90 s")})
+            json!({"id": "sprint-90-s", "profile": with_uuid(race("Sprint 90 s"))})
         );
         assert!(f.folder.path().join("races/sprint-90-s.json").is_file());
         // The same name again gets an id of its own.
@@ -1708,7 +1742,7 @@ mod tests {
         assert_eq!(reply.status, StatusCode::OK);
         assert_eq!(
             reply.json,
-            json!({"id": "sprint-90-s", "profile": race("Sprint")})
+            json!({"id": "sprint-90-s", "profile": with_uuid(race("Sprint"))})
         );
 
         let reply = f
@@ -2008,6 +2042,78 @@ mod tests {
         let reply = f.staff(Method::POST, "/api/races/import", Some(body)).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert!(race_names(&f.app).contains(&"Club sprint 2".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn clients_read_the_uuid_of_a_profile_and_never_set_it() {
+        let f = fixture();
+        let uuid = |reply: &Reply| {
+            let uuid = reply.json["profile"]["uuid"].as_str();
+            uuid.unwrap_or_else(|| panic!("{}", reply.json)).to_owned()
+        };
+        let get = |path: &'static str| f.admin(Method::GET, path, None);
+        let standard = uuid(&get("/api/tracks/standard").await);
+        let laps_10 = uuid(&get("/api/races/laps-10").await);
+        let mine = "0b4ff8a2-6a0d-4f0e-9f5e-0a4c3f1d2e3b";
+
+        for sent in [None, Some(standard.as_str()), Some(mine)] {
+            let mut body = track("Club");
+            if let Some(sent) = sent {
+                body["uuid"] = json!(sent);
+            }
+            // A new one, e.g. for a copy made of what was read.
+            let reply = f
+                .admin(Method::POST, "/api/tracks", Some(body.clone()))
+                .await;
+            assert_eq!(reply.status, StatusCode::CREATED);
+            assert_ne!(uuid(&reply), standard);
+            assert_ne!(uuid(&reply), mine);
+            // A changed one keeps its own, also under another name.
+            let reply = f
+                .admin(Method::PUT, "/api/tracks/standard", Some(body))
+                .await;
+            assert_eq!(reply.status, StatusCode::OK);
+            assert_eq!(uuid(&reply), standard);
+            assert_eq!(uuid(&get("/api/tracks/standard").await), standard);
+        }
+        let mut body = race("Ten");
+        body["uuid"] = json!(mine);
+        let reply = f.staff(Method::PUT, "/api/races/laps-10", Some(body)).await;
+        assert_eq!(uuid(&reply), laps_10);
+
+        let mut body = race("Ten");
+        body["uuid"] = json!("ten");
+        let reply = f.staff(Method::PUT, "/api/races/laps-10", Some(body)).await;
+        assert_eq!(reply.status, StatusCode::BAD_REQUEST);
+        assert_eq!(test_support::code_of(&reply.json), "invalid_profile");
+    }
+
+    #[tokio::test]
+    async fn an_imported_profile_is_the_same_one_as_where_it_came_from() {
+        // The club's track on two computers.
+        let (one, other) = (fixture(), fixture());
+        let exported = one
+            .admin(Method::GET, "/api/tracks/standard/export.json", None)
+            .await;
+        let theirs = exported.json["uuid"].clone();
+        assert!(theirs.is_string());
+        let import = |id: &str, replace: bool| {
+            let body = json!({"id": id, "profile": exported.json.clone(), "replace": replace});
+            other.admin(Method::POST, "/api/tracks/import", Some(body))
+        };
+        let reply = import("standard", true).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json["profile"]["uuid"], theirs);
+        // Beside it, the same file is a copy, also once that is replaced.
+        let reply = import("copy", false).await;
+        assert_eq!(reply.status, StatusCode::CREATED);
+        let copy = reply.json["profile"]["uuid"].clone();
+        assert!(copy.is_string());
+        assert_ne!(copy, theirs);
+        let reply = import("copy", true).await;
+        assert_eq!(reply.json["profile"]["uuid"], copy);
+        let reply = other.admin(Method::GET, "/api/tracks/standard", None).await;
+        assert_eq!(reply.json["profile"]["uuid"], theirs);
     }
 
     #[tokio::test]

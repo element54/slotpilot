@@ -172,9 +172,10 @@ const TEXTS: &[&str] = &["name", "id", "device", "port"];
 /// Fields with where a device is, and the kind of its placeholder.
 const ADDRESSES: &[(&str, &str)] = &[("host", "host"), ("address", "mac"), ("uid", "device")];
 
-/// Fields known and left out: the logo, a picture.
+/// Fields known and left out: the logo, a picture, and the UUID, which files
+/// the club gives away have too.
 #[cfg(test)]
-const LEFT_OUT: &[&str] = &["logo", "data"];
+const LEFT_OUT: &[&str] = &["logo", "data", "uuid"];
 
 /// `profile`, the JSON of a profile file, with its known fields only,
 /// scrubbed.

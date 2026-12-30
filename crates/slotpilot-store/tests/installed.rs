@@ -39,7 +39,7 @@ use slotpilot_store::{
     Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, EveningId,
     EveningStatus, ExtensionKind, FalseStart, Level, LightType, ProfileDir, RaceProfile,
     RaceResult, RecordLap, Role, SeriesId, SpeechEntryKind, SpeechSettings, StartLight, StartMode,
-    StatisticsFilter, TrackButton, TrackProfile, car_statistics, driver_statistics,
+    StatisticsFilter, TrackButton, TrackProfile, Uuid, car_statistics, driver_statistics,
     pending_migrations, run_facts, track_record, track_records, write_update_backup,
 };
 
@@ -68,6 +68,16 @@ fn copy_folder(from: &Path, to: &Path) {
     }
 }
 
+/// The ids of `profiles` with their UUIDs, which every profile must have.
+fn uuids_by_id<P>(
+    profiles: &[P],
+    of: impl Fn(&P) -> (&String, Option<Uuid>),
+) -> Vec<(String, Uuid)> {
+    let ids = profiles.iter().map(of);
+    ids.map(|(id, uuid)| (id.clone(), uuid.expect("a UUID")))
+        .collect()
+}
+
 #[test]
 fn profiles_of_version_0_1_0_load_and_stay_as_they_are() {
     let root = tempfile::tempdir().unwrap();
@@ -94,6 +104,23 @@ fn profiles_of_version_0_1_0_load_and_stay_as_they_are() {
             let file: Value =
                 serde_json::from_slice(&fs::read(entry.unwrap().path()).unwrap()).unwrap();
             assert!(schema.is_valid(&file), "{file}");
+        }
+    }
+    // Each file got a UUID; nothing else in it changed, not even what this
+    // version would write in another form.
+    for (folder, uuids) in [
+        ("tracks", uuids_by_id(&profiles.tracks, |t| (&t.id, t.uuid))),
+        ("races", uuids_by_id(&profiles.races, |r| (&r.id, r.uuid))),
+    ] {
+        for (id, uuid) in uuids {
+            let name = format!("{folder}/{id}.json");
+            let before = fs::read_to_string(Path::new(DATA).join(&name)).unwrap();
+            let after = fs::read_to_string(root.path().join(&name)).unwrap();
+            let line = format!("\"uuid\": \"{uuid}\",");
+            let (added, kept): (Vec<_>, Vec<_>) =
+                after.lines().partition(|text| text.trim() == line);
+            assert_eq!(added.len(), 1, "{after}");
+            assert_eq!(kept, before.lines().collect::<Vec<_>>());
         }
     }
     // Written again by today's code, they read the same.

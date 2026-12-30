@@ -493,6 +493,7 @@ impl<'a> Apply<'a> {
         };
         let mut profile = TrackProfile {
             id: self.files.profiles.free_id(ProfileKind::Track, &track.name),
+            uuid: None,
             name: track.name.clone(),
             grid: Grid::PastLine,
             lanes: (0..lanes).map(lane).collect(),
@@ -517,7 +518,7 @@ impl<'a> Apply<'a> {
             self.made_files
                 .push((ProfileKind::Track, profile.id.clone()));
         }
-        let written = super::hash(&profile.to_json());
+        let written = super::hash(&profile.content());
         self.made("track", track.key.as_str(), &profile.id, written)?;
         self.report.count(ImportKind::Tracks, Status::New);
         let wires = track.inputs.len() + track.outputs.len();
@@ -699,7 +700,7 @@ impl<'a> Apply<'a> {
             let target = Target {
                 id: profile.id.clone(),
                 records: template.content.as_str().to_owned(),
-                written: super::hash(&profile.to_json()),
+                written: super::hash(&profile.content()),
             };
             self.db.set_import_target("template", key, &target)?;
             self.report.count(ImportKind::Templates, Status::New);

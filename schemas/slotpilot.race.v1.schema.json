@@ -8,6 +8,11 @@
   "properties": {
     "format": { "const": "slotpilot.race" },
     "version": { "const": 1 },
+    "uuid": {
+      "description": "Optional: which profile it is, on every installation and whatever its name: a random UUID in its usual form with hyphens. The service writes one into a file without it, and gives a second file with the same one a new one. A profile sent to POST or PUT needs none: a new profile always gets a new one, a changed one keeps its own. Only the import of a file takes it from there, unless another profile has it already. Versions up to 0.3.0 refuse a file with it.",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+    },
     "name": {
       "description": "Shown when choosing the profile. Must not be blank.",
       "type": "string",

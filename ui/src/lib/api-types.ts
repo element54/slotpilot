@@ -2967,6 +2967,11 @@ export interface paths {
      * @description A profile file under the id it had, as a new profile or, with
      *     `replace`, replacing the one with that id.
      *
+     *     The profile takes the `uuid` of the file, as the same profile on another
+     *     installation. Where another race profile here has it already, a new
+     *     profile gets a new one, as a copy, and a replaced one keeps its own; a
+     *     file without one changes nothing about it.
+     *
      *     Role: race control.
      */
     post: operations['importRaceProfile'];
@@ -5368,7 +5373,12 @@ export interface paths {
      * @description A profile file under the id it had, as a new profile or, with
      *     `replace`, replacing the one with that id. A logo in the file (`logo`,
      *     as a download carries it) is stored as an uploaded one; replacing a
-     *     profile with a file without a logo deletes its logo. Track profiles describe the hardware, so only administrators edit them.
+     *     profile with a file without a logo deletes its logo.
+     *
+     *     The profile takes the `uuid` of the file, as the same track on another
+     *     installation. Where another track profile here has it already, a new
+     *     profile gets a new one, as a copy, and a replaced one keeps its own; a
+     *     file without one changes nothing about it. Track profiles describe the hardware, so only administrators edit them.
      *
      *     Role: administrator.
      */
@@ -13152,6 +13162,8 @@ export interface components {
         /** @description The penalty for every lap on the wrong tires for the weather, kept here while rain is off (where it has no effect); with rain, rain.wrong_type_penalty_s applies (older files kept it here also with rain, which is read when rain.wrong_type_penalty_s is missing). Default: 1. */
         wrong_type_penalty_s?: number;
       };
+      /** @description Optional: which profile it is, on every installation and whatever its name: a random UUID in its usual form with hyphens. The service writes one into a file without it, and gives a second file with the same one a new one. A profile sent to POST or PUT needs none: a new profile always gets a new one, a changed one keeps its own. Only the import of a file takes it from there, unless another profile has it already. Versions up to 0.3.0 refuse a file with it. */
+      uuid?: string;
       /** @constant */
       version: 1;
     };
@@ -16304,6 +16316,8 @@ export interface components {
        * @description No longer written: start buttons as a version before buttons wrote them. Still read into buttons (as start buttons), and written again in buttons. Not together with buttons.
        */
       start_buttons?: components['schemas']['TrackProfileInput'][];
+      /** @description Optional: which profile it is, on every installation and whatever its name: a random UUID in its usual form with hyphens. The service writes one into a file without it, and gives a second file with the same one a new one. A profile sent to POST or PUT needs none: a new profile always gets a new one, a changed one keeps its own. Only the import of a file takes it from there, unless another profile has it already. Versions up to 0.3.0 refuse a file with it. */
+      uuid?: string;
       /** @constant */
       version: 2;
     } & (unknown & unknown & unknown & unknown);

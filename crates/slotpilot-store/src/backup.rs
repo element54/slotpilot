@@ -1566,6 +1566,37 @@ mod tests {
     }
 
     #[test]
+    fn profiles_keep_their_uuids_in_a_backup_and_get_them_before_an_older_one_is_applied() {
+        let uuids = |dir: &Path| -> Vec<_> {
+            let profiles = ProfileDir::new(dir).load();
+            let tracks = profiles.tracks.iter().map(|track| track.uuid.unwrap());
+            let races = profiles.races.iter().map(|race| race.uuid.unwrap());
+            tracks.chain(races).collect()
+        };
+        let (source, db) = data_folder("Anna");
+        let target = tempfile::tempdir().unwrap();
+        stage(target.path(), &backup_of(source.path(), &db))
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        assert_eq!(uuids(target.path()), uuids(source.path()));
+
+        // As a version before the UUIDs wrote it.
+        let file = source.path().join("tracks/standard.json");
+        let old: String = (fs::read_to_string(&file).unwrap().split_inclusive('\n'))
+            .filter(|line| !line.contains("\"uuid\""))
+            .collect();
+        fs::write(&file, &old).unwrap();
+        stage(target.path(), &backup_of(source.path(), &db))
+            .unwrap()
+            .apply(target.path())
+            .unwrap();
+        let restored = fs::read_to_string(target.path().join("tracks/standard.json")).unwrap();
+        assert_ne!(restored, old);
+        assert!(restored.contains("\"uuid\""), "{restored}");
+    }
+
+    #[test]
     fn a_backup_with_the_evenings_of_0_3_0_restores() {
         let old = tempfile::tempdir().unwrap();
         let path = old.path().join("old.db");

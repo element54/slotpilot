@@ -232,6 +232,34 @@ fn written_profiles_match_the_schemas() {
 }
 
 #[test]
+fn a_profile_may_have_a_uuid_in_its_usual_form_only() {
+    let uuid = "0b4ff8a2-6a0d-4f0e-9f5e-0a4c3f1d2e3b";
+    for (kind, sample) in [(track(), track_sample()), (race(), race_sample())] {
+        kind.agree(&set(&sample, "uuid", json!(uuid)), true);
+        kind.agree(&set(&sample, "uuid", json!(uuid.to_uppercase())), true);
+        for invalid in [
+            json!(null),
+            json!(1),
+            json!(""),
+            json!("club"),
+            json!(uuid.replace('-', "")),
+            json!(format!("{{{uuid}}}")),
+            json!(uuid.replace('b', "g")),
+            json!("0b4ff8a26-a0d-4f0e-9f5e-0a4c3f1d2e3b"),
+        ] {
+            kind.agree(&set(&sample, "uuid", invalid), false);
+        }
+    }
+    // It is written as it was read, and only where there is one.
+    let with = set(&race_sample(), "uuid", json!(uuid)).to_string();
+    let profile = RaceProfile::from_json("x", &with).unwrap();
+    assert!(profile.to_json().contains(uuid));
+    assert_eq!(RaceProfile::from_json("x", &profile.to_json()), Ok(profile));
+    let profile = TrackProfile::from_json("x", &track_sample().to_string()).unwrap();
+    assert!(!profile.to_json().contains("uuid"));
+}
+
+#[test]
 fn exported_track_profiles_match_the_schema() {
     let profile = TrackProfile::from_json("x", &track_sample().to_string()).unwrap();
     for (image_type, data) in [

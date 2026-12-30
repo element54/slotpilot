@@ -9,6 +9,7 @@ use super::convert::{
 };
 use super::rebuild::{RoundRecord, SeriesRecord};
 use super::*;
+use std::fs;
 use std::sync::Arc;
 
 use crate::activity::{ActivityQuery, ActivitySource, LaneLengths};
@@ -589,6 +590,37 @@ fn a_deleted_result_stays_deleted_unless_chosen_again() {
     let applied = club.import_as(&plain(), &choice);
     assert_eq!(applied.races[key("first").as_str()], Status::New);
     assert_eq!(club.race_of("first").result.entries.len(), 2);
+}
+
+#[test]
+fn profiles_imported_before_they_had_uuids_are_still_taken_back() {
+    let club = Club::new();
+    let import = club.import(&plain()).import;
+    // As 0.3.0 left them: files without a UUID, and a hash of those.
+    let mut targets = 0;
+    for (kind, folder) in [("track", "tracks"), ("template", "races")] {
+        let mut made = (club.db.conn())
+            .prepare("SELECT target, written FROM import_targets WHERE kind = ?1")
+            .expect("a query");
+        let made = made.query_map([kind], |row| Ok((row.get(0)?, row.get(1)?)));
+        let made: Vec<(String, String)> =
+            made.expect("rows").map(|row| row.expect("one")).collect();
+        for (id, written) in made {
+            let path = club.dir.path().join(folder).join(format!("{id}.json"));
+            let text = fs::read_to_string(&path).expect("its file");
+            let old: String = (text.split_inclusive('\n'))
+                .filter(|line| !line.contains("\"uuid\""))
+                .collect();
+            assert_ne!(old, text);
+            assert_eq!(hash(&old), written);
+            fs::write(&path, old).expect("written");
+            targets += 1;
+        }
+    }
+    assert!(targets > 0);
+    club.profiles.load();
+    let report = club.undo(import);
+    assert!(report.kept.is_empty(), "{:?}", report.kept);
 }
 
 #[test]

@@ -32,6 +32,7 @@ mod start_light;
 mod test_support;
 mod tires;
 mod track;
+mod uuid;
 mod wiring;
 
 pub use controller::{
@@ -64,6 +65,7 @@ pub use track::{
     DEFAULT_START_BUTTON_HOLD, Grid, MAX_MARKS_PER_LAP, MAX_SENSOR_BOUNCE, MAX_START_BUTTON_HOLD,
     MIN_START_BUTTON_HOLD, TRACK_FORMAT, TRACK_FORMAT_VERSION, TrackProfile,
 };
+pub(crate) use uuid::{uuid_in, with_uuid, without_invalid_uuid};
 pub use wiring::{
     ButtonAction, ButtonKind, ControllerKey, InputPin, KeyButton, Level, OutputPin, TrackButton,
     relay_power,

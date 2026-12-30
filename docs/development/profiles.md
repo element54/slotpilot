@@ -3,7 +3,7 @@
 How track and race profiles are kept as JSON files and edited in the browser.
 
 - [Overview](#overview)
-- [Profile files](#profile-files): the format, devices, connections, start lights, start modes and pursuit starts in race profiles, lanes, buttons, the parser's checks, refuel points in the core, loading.
+- [Profile files](#profile-files): the format, the UUIDs, devices, connections, start lights, start modes and pursuit starts in race profiles, lanes, buttons, the parser's checks, refuel points in the core, loading.
 - [Profile editing](#profile-editing): the API and storage, default profiles, the track and race profile editors, schemas, export and import, track logos.
 
 ## Overview
@@ -13,6 +13,7 @@ Track and race profiles are JSON files in the data folder, one file per profile,
 The parser is the store's `profile` module (`crates/slotpilot-store/src/profile/`), one file per part, each with its tests:
 
 - `mod.rs`: `ProfileError` and what both kinds of files share (reading a file and checking its format and version, writing it, small checks of values);
+- `uuid.rs`: reading the UUID of a file and writing it into one ([UUIDs](#uuids));
 - the track profile: `track.rs` (`TrackProfile`, its file and the sensor bounce rule), `devices.rs` (device ids and the checks of the list of devices), `controller.rs` (`ControllerChoice`, `OsrpTarget` and the pins each kind has), `start_light.rs` (start lights at outputs and of LEDs), `lanes.rs` (refuel points, timing points, speed traps) and `wiring.rs` (pins, the buttons at the track and their older file forms, `relay_power` and the wiring check);
 - the race profile: `race.rs` (`RaceProfile`, its file, practice and qualifying), with a file per section: `race_format.rs` (meetings, knock-outs, pursuit starts), `race_start.rs` (start lights and start modes), `penalties.rs`, `pit_stops.rs`, `driver_changes.rs`, `fuel.rs`, `tires.rs` (tires and rain) and `driving_style.rs`; `mini_race.rs` is `MiniRace`; `length.rs` the lengths race control may change in setup (`RunLength`, `LengthOf`, `Lengths`, `RaceProfile::with_lengths`, see [The length in setup](racing.md#the-length-in-setup));
 - `test_support.rs`: the helpers the tests share.
@@ -48,6 +49,29 @@ Profiles take effect only in setup: a profile is chosen or reloaded only there, 
 - A race profile may set `scale` (the denominator of 1:n) for every car. The snapshot's track lanes carry the scale that applies (`scale`: the race profile's, else the car's own).
 - A race profile's `time_end` says what a time race does when its time runs out: `finish_lap` or `metre_lap` ([The metre lap](racing.md#the-metre-lap)). It is written only for `metre_lap`, so a file without it, as every file before it existed, finishes the lap as before, and the file stays readable by older versions where it can.
 - A track profile's `marks_per_lap` (1 to `MAX_MARKS_PER_LAP` 100,000) says how many marks a lap has for [the metre lap](racing.md#the-metre-lap). It is optional and written only when set; the version stays 2. 0.3.0 and older refuse a file that has it, as they do any unknown field.
+
+### UUIDs
+
+Every profile has a `uuid`: which profile it is, on every installation and whatever its name or id. Within one installation profiles are still named by their id; the UUID is for telling them apart or finding them again in what comes from another one. It is optional in the file and its schema, in the usual form with hyphens; no two profiles of a kind in a data folder have the same. The format versions stay; 0.3.0 and older refuse a file that has one, as they do any unknown field.
+
+`ProfileDir` sees to it, so every profile it loads or saves has one (`TrackProfile::uuid` and `RaceProfile::uuid` are `None` only for one not from there, such as a mini race's):
+
+- **Loading** (`settle_uuids`): a file without a UUID, e.g. of an older version or written by hand, gets a random one (version 4), written into it at once and atomically. Only that line is added, after `version` (`with_uuid`); the rest stays as it is written, older forms included. One that is no UUID is replaced the same way and never costs the profile. This covers the first start after an update, **Reload profiles**, and restored backups, whose profiles are loaded in the staging folder before they take their place.
+- **A file that cannot be written**: the profile is used all the same, with one line in the log. It keeps its UUID as long as the service runs, and every load tries to write it again; a file that changed since it was read is left for the next load too.
+- **Two files with the same UUID**, e.g. one copied by hand: the one with the shortest id keeps it (counted in characters), among those of the same length the first in alphabetical order; each other gets a new one. A copy's name mostly adds something to the original's. To be sure which one is the original, delete the `uuid` line in the copy.
+- **Changing** a profile keeps its UUID, also under another name. So does renaming its file, and a future conversion to another format version must.
+- **A new profile**, the default profiles and a copy made in the UI among them, gets a new one.
+- **Importing a file** takes the file's UUID, also when it replaces a profile: a club that moves its profile to a second computer has the same track on both, even if each computer had given it a UUID of its own before. Replacing with a file without one keeps the one here. If another profile here has the file's already, a new profile gets a new one, being a copy, and a replaced one keeps its own.
+
+The lock of `ProfileDir` (`unwritten`) is held while files are read or written, since loading may write too: a load beside a save would otherwise put the old content back.
+
+Clients of the API only read the UUID: `create` and `update` in `profile_api.rs` drop the one sent (`Kind::drop_uuid`), an invalid one is refused as any invalid value.
+
+For what comes from another installation:
+
+- `Profiles::track_with_uuid` and `race_with_uuid` find a profile by its UUID.
+- `RaceProfile::content` and `TrackProfile::content` are the file without the UUID (the id is never in it): equal for two profiles that say the same, name included, such as the default profiles of two installations, whose UUIDs differ. Compare only what this version wrote of both, after parsing them, since a file may hold an older form. The data import keeps a hash of it to see whether a profile it made was changed since.
+- A run begun before the update has no UUIDs in its journal; recovering it takes those of the profiles with the same ids.
 
 ### Devices
 
@@ -389,6 +413,7 @@ While the chosen track's main device is a Carrera Control Unit (`onControlUnit(d
   - The id comes from the file name.
   - Without `replace` an existing id gives `profile_exists`.
   - The UI treats the same id or the same name as a clash and replaces under the existing id.
+  - The UUID follows [UUIDs](#uuids).
   - Files that are no profile of the kind are left out and named after the others went in, behind what the import did (`importError` in `lib/transfer.ts`).
 
 ### Track logos

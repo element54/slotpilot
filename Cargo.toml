@@ -52,7 +52,7 @@ mdns-sd = "0.22"
 # Bluetooth LE for OSRP devices: BlueZ over D-Bus on Linux, WinRT on Windows,
 # CoreBluetooth on macOS.
 btleplug = "0.13"
-uuid = "1"
+uuid = { version = "1", features = ["v4"] }
 # libdbus, which btleplug uses on Linux, compiled from bundled sources, so
 # no libdbus-1-dev or pkg-config is needed (as SQLite with `bundled`).
 dbus = { version = "0.9", features = ["vendored"] }

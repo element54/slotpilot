@@ -1,11 +1,17 @@
 //! The folder with the profile files: `tracks/` and `races/`, one JSON
 //! file per profile. Profiles are read all at once and written one at a
 //! time, each in full before it replaces the old file.
+//!
+//! Every profile loaded or written has a UUID, no two of a kind the same. A
+//! file without one, e.g. of an older version, gets it when it is loaded
+//! ([`settle_uuids`]).
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use slotpilot_core::{
@@ -18,8 +24,10 @@ use crate::backup::{STALE_AFTER, remove_left_behind};
 use crate::photos::{Photos, TrackLogo, TrackLogos};
 use crate::profile::{
     ControllerChoice, DeviceId, DeviceProfile, FalseStart, Grid, LaneProfile, PracticeSettings,
-    ProfileError, QualifyingSettings, RaceProfile, StartLightSettings, TrackProfile,
+    ProfileError, QualifyingSettings, RaceProfile, StartLightSettings, TrackProfile, uuid_in,
+    with_uuid, without_invalid_uuid,
 };
+use crate::uuids::{Uuid, new_uuid};
 
 /// All profiles found in the folder, each list sorted by name.
 #[derive(Debug, Default)]
@@ -30,6 +38,18 @@ pub struct Profiles {
     pub problems: Vec<Problem>,
 }
 
+impl Profiles {
+    /// The track profile with the UUID `uuid`.
+    pub fn track_with_uuid(&self, uuid: Uuid) -> Option<&TrackProfile> {
+        self.tracks.iter().find(|track| track.uuid == Some(uuid))
+    }
+
+    /// The race profile with the UUID `uuid`.
+    pub fn race_with_uuid(&self, uuid: Uuid) -> Option<&RaceProfile> {
+        self.races.iter().find(|race| race.uuid == Some(uuid))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     pub path: PathBuf,
@@ -38,10 +58,17 @@ pub struct Problem {
 
 pub struct ProfileDir {
     root: PathBuf,
+    /// Locked while files are read or written, so that giving a file its
+    /// UUID never undoes a change made to it meanwhile.
+    unwritten: Mutex<Unwritten>,
 }
 
+/// The UUIDs given to profiles whose files could not be written, so that
+/// they keep them while the service runs.
+type Unwritten = HashMap<(ProfileKind, String), Uuid>;
+
 /// Track or race profile, and so which folder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ProfileKind {
     Track,
     Race,
@@ -63,6 +90,46 @@ impl ProfileKind {
         }
     }
 }
+
+/// What track and race profiles have in common here.
+trait StoredProfile: Sized {
+    const KIND: ProfileKind;
+    fn from_json(id: &str, json: &str) -> Result<Self, ProfileError>;
+    fn to_json(&self) -> String;
+    fn id(&self) -> &str;
+    fn name(&self) -> &str;
+    fn uuid(&self) -> Option<Uuid>;
+    fn set_uuid(&mut self, uuid: Uuid);
+}
+
+macro_rules! stored_profile {
+    ($profile:ty, $kind:expr) => {
+        impl StoredProfile for $profile {
+            const KIND: ProfileKind = $kind;
+            fn from_json(id: &str, json: &str) -> Result<Self, ProfileError> {
+                <$profile>::from_json(id, json)
+            }
+            fn to_json(&self) -> String {
+                <$profile>::to_json(self)
+            }
+            fn id(&self) -> &str {
+                &self.id
+            }
+            fn name(&self) -> &str {
+                &self.name
+            }
+            fn uuid(&self) -> Option<Uuid> {
+                self.uuid
+            }
+            fn set_uuid(&mut self, uuid: Uuid) {
+                self.uuid = Some(uuid);
+            }
+        }
+    };
+}
+
+stored_profile!(TrackProfile, ProfileKind::Track);
+stored_profile!(RaceProfile, ProfileKind::Race);
 
 /// Why a profile was not written or deleted.
 #[derive(Debug)]
@@ -170,11 +237,20 @@ pub(crate) fn name_slug(name: &str) -> String {
 
 impl ProfileDir {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            unwritten: Mutex::default(),
+        }
     }
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    fn unwritten(&self) -> MutexGuard<'_, Unwritten> {
+        self.unwritten
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Gives `tracks/` and `races/` the default profiles, each only if it
@@ -182,14 +258,14 @@ impl ProfileDir {
     /// after a crash while they were written. A folder with a profile file,
     /// even one that cannot be read, is never touched.
     pub fn create_defaults(&self) -> io::Result<()> {
-        let tracks = default_tracks()
-            .into_iter()
-            .map(|p| (p.id.clone(), p.to_json()));
-        write_defaults(&self.root, TRACKS, tracks)?;
-        let races = default_races()
-            .into_iter()
-            .map(|p| (p.id.clone(), p.to_json()));
-        write_defaults(&self.root, RACES, races)
+        fn files<P: StoredProfile>(profiles: Vec<P>) -> impl Iterator<Item = (String, String)> {
+            profiles.into_iter().map(|mut profile| {
+                profile.set_uuid(new_uuid());
+                (profile.id().to_owned(), profile.to_json())
+            })
+        }
+        write_defaults(&self.root, TRACKS, files(default_tracks()))?;
+        write_defaults(&self.root, RACES, files(default_races()))
     }
 
     /// At the start, before [`ProfileDir::create_defaults`]: removes the
@@ -212,58 +288,70 @@ impl ProfileDir {
     }
 
     /// Reads every `.json` file in `tracks/` and `races/`. A missing folder
-    /// counts as empty.
+    /// counts as empty. Every profile comes with a UUID ([`settle_uuids`]).
     pub fn load(&self) -> Profiles {
         let mut problems = Vec::new();
-        let mut tracks = read_folder(
-            &self.root.join(TRACKS),
-            TrackProfile::from_json,
-            &mut problems,
-        );
-        tracks.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
-        let mut races = read_folder(
-            &self.root.join(RACES),
-            RaceProfile::from_json,
-            &mut problems,
-        );
-        races.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+        let mut unwritten = self.unwritten();
         Profiles {
-            tracks,
-            races,
+            tracks: self.read(&mut unwritten, &mut problems),
+            races: self.read(&mut unwritten, &mut problems),
             problems,
         }
     }
 
+    /// The profiles of a kind, sorted by name.
+    fn read<P: StoredProfile>(
+        &self,
+        unwritten: &mut Unwritten,
+        problems: &mut Vec<Problem>,
+    ) -> Vec<P> {
+        let mut files = read_folder(&self.root.join(P::KIND.folder()), problems);
+        settle_uuids(&mut files, unwritten);
+        let mut profiles: Vec<P> = files.into_iter().map(|file| file.profile).collect();
+        profiles.sort_by(|a, b| (a.name(), a.id()).cmp(&(b.name(), b.id())));
+        profiles
+    }
+
     /// Writes a new track profile as `tracks/<id>.json`. Returns the
-    /// profile as written, e.g. with the name trimmed.
+    /// profile as written, e.g. with the name trimmed. It keeps its UUID
+    /// unless another profile here has it: then, or without one, it gets a
+    /// new one.
     pub fn create_track(&self, profile: &TrackProfile) -> Result<TrackProfile, SaveError> {
-        self.save_track(profile, Overwrite::New)
+        self.save(profile, Overwrite::New)
     }
 
-    /// Replaces the track profile `tracks/<id>.json`, which must exist.
+    /// Replaces the track profile `tracks/<id>.json`, which must exist. The
+    /// profile's UUID replaces that of the file, too; without one, or if
+    /// another profile here has it, the file's stays.
     pub fn update_track(&self, profile: &TrackProfile) -> Result<TrackProfile, SaveError> {
-        self.save_track(profile, Overwrite::Existing)
+        self.save(profile, Overwrite::Existing)
     }
 
-    /// Writes a new race profile as `races/<id>.json`.
+    /// Writes a new race profile as `races/<id>.json`; its UUID as
+    /// [`create_track`](Self::create_track) says.
     pub fn create_race(&self, profile: &RaceProfile) -> Result<RaceProfile, SaveError> {
-        self.save_race(profile, Overwrite::New)
+        self.save(profile, Overwrite::New)
     }
 
-    /// Replaces the race profile `races/<id>.json`, which must exist.
+    /// Replaces the race profile `races/<id>.json`, which must exist; its
+    /// UUID as [`update_track`](Self::update_track) says.
     pub fn update_race(&self, profile: &RaceProfile) -> Result<RaceProfile, SaveError> {
-        self.save_race(profile, Overwrite::Existing)
+        self.save(profile, Overwrite::Existing)
     }
 
     /// Deletes the profile file `<id>.json` of `kind`, and a track
     /// profile's logo with it.
     pub fn delete(&self, kind: ProfileKind, id: &str) -> Result<(), SaveError> {
-        match fs::remove_file(self.path(kind, id)?) {
+        let path = self.path(kind, id)?;
+        let mut unwritten = self.unwritten();
+        match fs::remove_file(path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Err(SaveError::NotFound);
             }
             result => result?,
         }
+        unwritten.remove(&(kind, id.to_owned()));
+        drop(unwritten);
         if let (ProfileKind::Track, Some(logo)) = (kind, TrackLogo::of(id)) {
             self.track_logos().remove(logo)?;
         }
@@ -302,52 +390,35 @@ impl ProfileDir {
             .expect("some number is free")
     }
 
-    fn save_track(
-        &self,
-        profile: &TrackProfile,
-        overwrite: Overwrite,
-    ) -> Result<TrackProfile, SaveError> {
+    /// Writes `profile` with its UUID all at once ([`write_atomic`]), so a
+    /// crash never leaves half a profile.
+    fn save<P: StoredProfile>(&self, profile: &P, overwrite: Overwrite) -> Result<P, SaveError> {
         // Reading back what would be written checks every rule of the file.
-        let checked =
-            TrackProfile::from_json(&profile.id, &profile.to_json()).map_err(SaveError::Invalid)?;
-        self.save(
-            ProfileKind::Track,
-            &checked.id,
-            &checked.to_json(),
-            overwrite,
-        )?;
-        Ok(checked)
-    }
-
-    fn save_race(
-        &self,
-        profile: &RaceProfile,
-        overwrite: Overwrite,
-    ) -> Result<RaceProfile, SaveError> {
-        let checked =
-            RaceProfile::from_json(&profile.id, &profile.to_json()).map_err(SaveError::Invalid)?;
-        self.save(
-            ProfileKind::Race,
-            &checked.id,
-            &checked.to_json(),
-            overwrite,
-        )?;
-        Ok(checked)
-    }
-
-    /// Writes `json` all at once ([`write_atomic`]), so a crash never
-    /// leaves half a profile.
-    fn save(
-        &self,
-        kind: ProfileKind,
-        id: &str,
-        json: &str,
-        overwrite: Overwrite,
-    ) -> Result<(), SaveError> {
-        let path = self.path(kind, id)?;
+        let mut checked =
+            P::from_json(profile.id(), &profile.to_json()).map_err(SaveError::Invalid)?;
+        let path = self.path(P::KIND, checked.id())?;
+        let mut unwritten = self.unwritten();
         if overwrite == Overwrite::Existing && !path.is_file() {
             return Err(SaveError::NotFound);
         }
+        let here: Vec<P> = self.read(&mut unwritten, &mut Vec::new());
+        let (own, others): (Vec<P>, Vec<P>) = here
+            .into_iter()
+            .partition(|other| other.id() == checked.id());
+        let free = |uuid: &Uuid| others.iter().all(|other| other.uuid() != Some(*uuid));
+        let replaced = || match overwrite {
+            Overwrite::New => None,
+            Overwrite::Existing => match own.first() {
+                Some(own) => own.uuid(),
+                // A file with an error of its own still says which it is.
+                None => uuid_in(&fs::read_to_string(&path).ok()?),
+            },
+        };
+        let uuid = checked.uuid().filter(free);
+        let uuid = uuid.or_else(|| replaced().filter(free));
+        checked.set_uuid(uuid.unwrap_or_else(new_uuid));
+
+        let json = checked.to_json();
         match overwrite {
             Overwrite::New => write_atomic_new(&path, json.as_bytes()).map_err(|error| {
                 if error.kind() == io::ErrorKind::AlreadyExists {
@@ -355,9 +426,11 @@ impl ProfileDir {
                 } else {
                     SaveError::Io(error)
                 }
-            }),
-            Overwrite::Existing => Ok(write_atomic(&path, json.as_bytes())?),
+            })?,
+            Overwrite::Existing => write_atomic(&path, json.as_bytes())?,
         }
+        unwritten.remove(&(P::KIND, checked.id().to_owned()));
+        Ok(checked)
     }
 
     /// The file of profile `id` of `kind`, if the id is safe.
@@ -372,12 +445,16 @@ impl ProfileDir {
 pub(crate) const TRACKS: &str = "tracks";
 pub(crate) const RACES: &str = "races";
 
-/// Parses every `.json` file in `folder` with `parse(id, content)`.
-fn read_folder<T>(
-    folder: &Path,
-    parse: impl Fn(&str, &str) -> Result<T, ProfileError>,
-    problems: &mut Vec<Problem>,
-) -> Vec<T> {
+/// A profile file that was read.
+struct ReadFile<P> {
+    path: PathBuf,
+    text: String,
+    profile: P,
+}
+
+/// Reads every `.json` file in `folder`. A UUID that is none is passed over,
+/// so that a slip in it costs nobody the profile.
+fn read_folder<P: StoredProfile>(folder: &Path, problems: &mut Vec<Problem>) -> Vec<ReadFile<P>> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Vec::new(),
@@ -409,14 +486,89 @@ fn read_folder<T>(
             continue;
         }
         match fs::read_to_string(&path).map_err(|e| e.to_string()) {
-            Ok(content) => match parse(id, &content) {
-                Ok(profile) => profiles.push(profile),
-                Err(error) => problems.push(Problem::new(&path, error)),
-            },
+            Ok(text) => {
+                let read = P::from_json(id, &text).or_else(|error| {
+                    let rest = without_invalid_uuid(&text).ok_or(error)?;
+                    P::from_json(id, &rest)
+                });
+                match read {
+                    Ok(profile) => profiles.push(ReadFile {
+                        path,
+                        text,
+                        profile,
+                    }),
+                    Err(error) => problems.push(Problem::new(&path, error)),
+                }
+            }
             Err(message) => problems.push(Problem::new(&path, message)),
         }
     }
     profiles
+}
+
+/// Sees to it that each of `files`, all profiles of a kind, has a UUID of
+/// its own. One without gets a new one, written into its file at once. Of
+/// several with the same, e.g. a file copied by hand, the one with the
+/// shortest id keeps it, the first in the alphabet among those of the same
+/// length: a copy's name mostly adds something to the original's.
+///
+/// A profile whose file cannot be written is used all the same, and keeps
+/// its UUID in `unwritten`; writing it is tried again at every load.
+fn settle_uuids<P: StoredProfile>(files: &mut [ReadFile<P>], unwritten: &mut Unwritten) {
+    files.sort_by_cached_key(|file| {
+        let id = file.profile.id();
+        (id.chars().count(), id.to_owned())
+    });
+    let mut taken = HashSet::new();
+    let mut without = Vec::new();
+    for file in files {
+        match file.profile.uuid() {
+            Some(uuid) if taken.insert(uuid) => {
+                unwritten.remove(&(P::KIND, file.profile.id().to_owned()));
+            }
+            _ => without.push(file),
+        }
+    }
+    for file in without {
+        let key = (P::KIND, file.profile.id().to_owned());
+        let given = unwritten.get(&key).copied();
+        let uuid = given.filter(|uuid| !taken.contains(uuid));
+        let uuid = uuid.unwrap_or_else(new_uuid);
+        taken.insert(uuid);
+        let shared = file.profile.uuid().is_some();
+        file.profile.set_uuid(uuid);
+        let path = file.path.display();
+        match write_uuid(&file.path, &file.text, uuid) {
+            Ok(()) => {
+                unwritten.remove(&key);
+                let why = if shared {
+                    "another file has the one it had"
+                } else {
+                    "it had none"
+                };
+                tracing::info!("gave the profile {path} a new UUID: {why}");
+            }
+            Err(error) => {
+                // Said once, not at every load.
+                if unwritten.insert(key, uuid) != Some(uuid) {
+                    tracing::warn!(
+                        "cannot write the UUID of the profile {path} into its file, \
+                         it has it until the service ends: {error}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Writes `uuid` into the profile file `path`, which had the content
+/// `text` when it was read.
+fn write_uuid(path: &Path, text: &str, uuid: Uuid) -> io::Result<()> {
+    // Saved in an editor since: left for the next load.
+    if fs::read_to_string(path)? != text {
+        return Err(io::Error::other("the file has just changed"));
+    }
+    write_atomic(path, with_uuid(text, uuid).as_bytes())
 }
 
 /// Writes each `(id, json)` as `id.json` into the folder `name` of `root`
@@ -479,6 +631,7 @@ fn default_tracks() -> Vec<TrackProfile> {
     };
     vec![TrackProfile {
         id: "standard".to_owned(),
+        uuid: None,
         name: "2 lanes".to_owned(),
         grid: Grid::PastLine,
         lanes: vec![lane("#3b82f6"), lane("#ef4444")],
@@ -502,6 +655,7 @@ fn default_tracks() -> Vec<TrackProfile> {
 fn default_races() -> Vec<RaceProfile> {
     let race = |id: &str, name: &str, mode| RaceProfile {
         id: id.to_owned(),
+        uuid: None,
         name: name.to_owned(),
         rules: RaceRules {
             driving_style: None,
@@ -681,7 +835,7 @@ mod tests {
         dir.create_defaults().unwrap();
         let profiles = dir.load();
         assert!(profiles.problems.is_empty(), "{:?}", profiles.problems);
-        assert_eq!(profiles.tracks, default_tracks());
+        assert_eq!(profiles.tracks[0].content(), default_tracks()[0].content());
         let names: Vec<_> = profiles.races.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["10 laps", "5 minutes", "50 laps"]);
     }
@@ -697,7 +851,7 @@ mod tests {
         fs::write(root.path().join("races/mine.json"), b"broken").unwrap();
         let dir = ProfileDir::new(root.path());
         dir.create_defaults().unwrap();
-        assert_eq!(dir.load().tracks, default_tracks());
+        assert_eq!(dir.load().tracks[0].id, "standard");
         assert_eq!(files(root.path(), RACES), ["mine.json"]);
         let hidden: Vec<_> = fs::read_dir(root.path())
             .unwrap()
@@ -786,7 +940,7 @@ mod tests {
         let mut race = default_races().remove(0);
         race.id = "laps-3".into();
         race.rules.mode = RaceMode::Laps(3);
-        dir.create_race(&race).unwrap();
+        let race = dir.create_race(&race).unwrap();
 
         let profiles = dir.load();
         assert!(profiles.problems.is_empty(), "{:?}", profiles.problems);
@@ -1015,7 +1169,203 @@ mod tests {
         let dir = ProfileDir::new(root.path());
         dir.create_defaults().unwrap();
         let profiles = dir.load();
-        assert_eq!(profiles.races, [race]);
+        assert_eq!(profiles.races[0].content(), race.content());
+        assert_eq!(profiles.races.len(), 1);
         assert_eq!(profiles.tracks.len(), 1);
+    }
+
+    const UUID: &str = "0b4ff8a2-6a0d-4f0e-9f5e-0a4c3f1d2e3b";
+
+    /// A race profile file as people write it, with `uuid` as a line of it.
+    fn file_with(name: &str, uuid: &str) -> String {
+        let file = race_file(name);
+        let line = format!("\"version\": 1,\n    {uuid}");
+        let changed = file.replace("\"version\": 1,", &line);
+        assert_ne!(changed, file);
+        changed
+    }
+
+    fn uuid_line(uuid: &str) -> String {
+        format!("\"uuid\": \"{uuid}\",")
+    }
+
+    fn uuid_of(dir: &ProfileDir, id: &str) -> Uuid {
+        let races = dir.load().races;
+        let race = races.iter().find(|race| race.id == id);
+        race.unwrap_or_else(|| panic!("no profile {id}"))
+            .uuid
+            .expect("every profile loaded has a UUID")
+    }
+
+    #[test]
+    fn a_profile_without_a_uuid_gets_one_written_into_its_file() {
+        let root = tempfile::tempdir().unwrap();
+        let old = race_file("Old");
+        write(root.path(), "races/old.json", &old);
+        let uuid = uuid_of(&ProfileDir::new(root.path()), "old");
+        assert_eq!(uuid.get_version_num(), 4);
+        let text = fs::read_to_string(root.path().join("races/old.json")).unwrap();
+        assert_eq!(text, crate::profile::with_uuid(&old, uuid));
+        // Only the line of the UUID is new.
+        let kept: Vec<_> = text.lines().filter(|l| !l.contains("uuid")).collect();
+        assert_eq!(kept, old.lines().collect::<Vec<_>>());
+        // The next start finds it there, and writes nothing.
+        assert_eq!(uuid_of(&ProfileDir::new(root.path()), "old"), uuid);
+        assert_eq!(
+            fs::read_to_string(root.path().join("races/old.json")).unwrap(),
+            text
+        );
+        assert_eq!(files(root.path(), RACES), ["old.json"]);
+    }
+
+    #[test]
+    fn default_profiles_differ_between_installations_only_in_their_uuids() {
+        let (one, other) = (dir_with_defaults(), dir_with_defaults());
+        let (one, other) = (one.1.load(), other.1.load());
+        for (a, b) in one.races.iter().zip(&other.races) {
+            assert_ne!(a.uuid, b.uuid);
+            assert_eq!(a.content(), b.content());
+        }
+        assert_ne!(one.races[0].content(), one.races[1].content());
+        assert_ne!(one.tracks[0].uuid, other.tracks[0].uuid);
+        assert_eq!(one.tracks[0].content(), other.tracks[0].content());
+
+        let (track, race) = (&one.tracks[0], &one.races[1]);
+        assert_eq!(one.track_with_uuid(track.uuid.unwrap()), Some(track));
+        assert_eq!(one.race_with_uuid(race.uuid.unwrap()), Some(race));
+        assert_eq!(other.race_with_uuid(race.uuid.unwrap()), None);
+        assert_eq!(one.track_with_uuid(race.uuid.unwrap()), None);
+    }
+
+    #[test]
+    fn a_uuid_that_is_none_costs_nobody_the_profile() {
+        let root = tempfile::tempdir().unwrap();
+        for (name, line) in [
+            ("a", "\"uuid\": \"mine\","),
+            ("b", "\"uuid\": null,"),
+            ("c", "\"uuid\": 7,"),
+        ] {
+            let path = format!("races/{name}.json");
+            write(root.path(), &path, &file_with(name, line));
+        }
+        let dir = ProfileDir::new(root.path());
+        let profiles = dir.load();
+        assert!(profiles.problems.is_empty(), "{:?}", profiles.problems);
+        for id in ["a", "b", "c"] {
+            let uuid = uuid_of(&dir, id);
+            let text = fs::read_to_string(root.path().join(format!("races/{id}.json"))).unwrap();
+            assert_eq!(text, file_with(id, &uuid_line(&uuid.to_string())));
+        }
+    }
+
+    #[test]
+    fn of_two_files_with_the_same_uuid_the_shorter_name_keeps_it() {
+        let root = tempfile::tempdir().unwrap();
+        for id in ["club - Kopie", "club", "clue", "Copy of club"] {
+            let path = format!("races/{id}.json");
+            write(root.path(), &path, &file_with(id, &uuid_line(UUID)));
+        }
+        let dir = ProfileDir::new(root.path());
+        let given = ["club", "clue", "club - Kopie", "Copy of club"].map(|id| uuid_of(&dir, id));
+        assert_eq!(given[0].to_string(), UUID);
+        assert_eq!(given.iter().collect::<HashSet<_>>().len(), 4);
+        // For good.
+        let again = ProfileDir::new(root.path());
+        let kept = ["club", "clue", "club - Kopie", "Copy of club"].map(|id| uuid_of(&again, id));
+        assert_eq!(kept, given);
+        // Renamed by hand, a file is still the same profile.
+        fs::rename(
+            root.path().join("races/club.json"),
+            root.path().join("races/the old club.json"),
+        )
+        .unwrap();
+        assert_eq!(uuid_of(&dir, "the old club"), given[0]);
+    }
+
+    #[test]
+    fn a_saved_profile_keeps_its_uuid_and_a_new_one_gets_its_own() {
+        let (root, dir) = dir_with_defaults();
+        let before = uuid_of(&dir, "laps-10");
+        // Without one, and with one another profile has.
+        for uuid in [None, Some(uuid_of(&dir, "laps-50"))] {
+            let mut race = default_races().remove(0);
+            race.name = "Ten".into();
+            race.uuid = uuid;
+            assert_eq!(dir.update_race(&race).unwrap().uuid, Some(before));
+            assert_eq!(uuid_of(&dir, "laps-10"), before);
+        }
+        // One of another installation: from now on they are the same.
+        let mut race = default_races().remove(0);
+        race.uuid = crate::parse_uuid(UUID);
+        assert_eq!(dir.update_race(&race).unwrap().uuid, race.uuid);
+        assert_eq!(uuid_of(&dir, "laps-10").to_string(), UUID);
+
+        // Beside the profile that has it, a file becomes a copy.
+        race.id = "beside".into();
+        let copy = dir.create_race(&race).unwrap();
+        assert_ne!(copy.uuid, race.uuid);
+        assert_eq!(copy.uuid, Some(uuid_of(&dir, "beside")));
+        // Once that is gone, it is that profile.
+        dir.delete(ProfileKind::Race, "laps-10").unwrap();
+        race.id = "again".into();
+        assert_eq!(dir.create_race(&race).unwrap().uuid, race.uuid);
+
+        // A file that cannot be used still says which profile it is.
+        let broken = file_with("Broken", &uuid_line(&before.to_string()));
+        write(
+            root.path(),
+            "races/broken.json",
+            &broken.replace("\"laps\": ", "\"lapse\": "),
+        );
+        assert_eq!(dir.load().problems.len(), 1);
+        race.id = "broken".into();
+        race.uuid = None;
+        assert_eq!(dir.update_race(&race).unwrap().uuid, Some(before));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_profile_whose_file_cannot_be_written_keeps_its_uuid_while_the_service_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        write(root.path(), "races/old.json", &race_file("Old"));
+        write(
+            root.path(),
+            "races/a.json",
+            &file_with("A", &uuid_line(UUID)),
+        );
+        write(
+            root.path(),
+            "races/ab.json",
+            &file_with("B", &uuid_line(UUID)),
+        );
+        let folder = root.path().join(RACES);
+        let set = |mode| fs::set_permissions(&folder, fs::Permissions::from_mode(mode)).unwrap();
+        set(0o555);
+        if fs::write(folder.join("probe"), "").is_ok() {
+            // Root may write anywhere: nothing to see here.
+            return;
+        }
+        let dir = ProfileDir::new(root.path());
+        let given = ["old", "a", "ab"].map(|id| uuid_of(&dir, id));
+        assert_eq!(given[1].to_string(), UUID);
+        assert_ne!(given[2], given[1]);
+        assert_eq!(["old", "a", "ab"].map(|id| uuid_of(&dir, id)), given);
+        let text = fs::read_to_string(folder.join("old.json")).unwrap();
+        assert_eq!(text, race_file("Old"));
+        // Once it can be written, the file gets the same.
+        set(0o755);
+        assert_eq!(uuid_of(&dir, "old"), given[0]);
+        let next = ProfileDir::new(root.path());
+        assert_eq!(["old", "a", "ab"].map(|id| uuid_of(&next, id)), given);
+    }
+
+    #[test]
+    fn a_file_changed_since_it_was_read_is_not_written_over() {
+        let root = tempfile::tempdir().unwrap();
+        write(root.path(), "races/a.json", &race_file("New"));
+        let path = root.path().join("races/a.json");
+        assert!(write_uuid(&path, &race_file("Old"), new_uuid()).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), race_file("New"));
     }
 }

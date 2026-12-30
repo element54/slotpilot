@@ -17,8 +17,10 @@ use super::race_format::{
 };
 use super::race_start::{OccasionFile, StartLightSettings, StartLightsFile, start_lights};
 use super::tires::{RainFile, TiresFile, tires_and_rain, tires_and_rain_files};
-use super::{ProfileError, invalid, positive_seconds, read, required_name, write};
+use super::uuid::file_uuid;
+use super::{ProfileError, invalid, positive_seconds, present, read, required_name, write};
 use crate::scale::{SCALES, valid_scale};
+use crate::uuids::Uuid;
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{
     FinishRule, MAX_LANES, MeetingFormat, MeetingRules, PauseRules, PracticeEnd, PracticeRanking,
@@ -35,6 +37,10 @@ pub const RACE_FORMAT_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq)]
 pub struct RaceProfile {
     pub id: String,
+    /// Which profile it is, also in another installation and under another
+    /// name; [`ProfileDir`](crate::ProfileDir) gives every profile it loads
+    /// or writes one. `None` only for one not from there.
+    pub uuid: Option<Uuid>,
     pub name: String,
     pub rules: RaceRules,
     pub practice: PracticeSettings,
@@ -222,6 +228,7 @@ impl RaceProfile {
             driver_changes,
             scale: file.scale,
             id: id.to_owned(),
+            uuid: file_uuid(file.uuid.as_deref())?,
             name,
             practice,
             qualifying,
@@ -291,11 +298,26 @@ impl RaceProfile {
 
     /// The profile as a JSON file.
     pub fn to_json(&self) -> String {
+        write(&self.file())
+    }
+
+    /// What the profile says, as its file without the UUID: the same for
+    /// two that differ only in their id and UUID, such as the default
+    /// profiles of two installations. To compare profiles both read by this
+    /// version, whose form of the file it has.
+    pub fn content(&self) -> String {
+        let mut file = self.file();
+        file.uuid = None;
+        write(&file)
+    }
+
+    fn file(&self) -> RaceFile {
         let rules = &self.rules;
         let (tires, rain) = tires_and_rain_files(rules.tires.clone(), rules.rain.clone());
-        write(&RaceFile {
+        RaceFile {
             format: RACE_FORMAT.to_owned(),
             version: RACE_FORMAT_VERSION,
+            uuid: self.uuid.map(|uuid| uuid.to_string()),
             name: self.name.clone(),
             mode: match rules.mode {
                 RaceMode::Laps(laps) => ModeFile::Laps { laps },
@@ -382,7 +404,7 @@ impl RaceProfile {
                 },
                 max_gap_s: rules.max_gap.as_secs_f64(),
             }),
-        })
+        }
     }
 }
 
@@ -391,6 +413,13 @@ impl RaceProfile {
 struct RaceFile {
     format: String,
     version: u32,
+    /// Files from before profiles had one lack it; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    uuid: Option<String>,
     name: String,
     mode: ModeFile,
     finish: FinishFile,

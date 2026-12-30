@@ -7,6 +7,7 @@ use super::lanes::{
     LaneFile, LaneProfile, LaneRefuel, RefuelPointFile, SpeedTrap, SpeedTrapFile, TimingPoint,
     TimingPointFile, check_timing,
 };
+use super::uuid::file_uuid;
 use super::wiring::{
     ButtonAction, ButtonEntry, ButtonFile, ChaosInput, ControllerKey, InputPin, KeyButton, Level,
     OutputPin, TrackButton, check_wiring, relay_power, same_relay,
@@ -14,6 +15,7 @@ use super::wiring::{
 use super::{ProfileError, color, invalid, positive_seconds, present, read, required_name, write};
 use crate::photos::Photo;
 use crate::roster_file::RosterPhoto;
+use crate::uuids::Uuid;
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{BounceRule, FirstPass, LaneSettings, MAX_LANES, TrackSettings};
 use std::collections::BTreeSet;
@@ -28,6 +30,10 @@ pub const TRACK_FORMAT_VERSION: u32 = 2;
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackProfile {
     pub id: String,
+    /// Which profile it is, also in another installation and under another
+    /// name; [`ProfileDir`](crate::ProfileDir) gives every profile it loads
+    /// or writes one. `None` only for one not from there.
+    pub uuid: Option<Uuid>,
     pub name: String,
     pub grid: Grid,
     pub lanes: Vec<LaneProfile>,
@@ -162,6 +168,7 @@ impl TrackProfile {
         };
         Ok(TrackProfile {
             id: id.to_owned(),
+            uuid: file_uuid(file.uuid.as_deref())?,
             name,
             grid: file.grid,
             lanes,
@@ -188,6 +195,15 @@ impl TrackProfile {
     /// The profile as a JSON file.
     pub fn to_json(&self) -> String {
         write(&self.file())
+    }
+
+    /// What the profile says, as its file without the UUID: the same for
+    /// two that differ only in their id and UUID. To compare profiles both
+    /// read by this version, whose form of the file it has.
+    pub fn content(&self) -> String {
+        let mut file = self.file();
+        file.uuid = None;
+        write(&file)
     }
 
     /// The profile as an exported file: its file with the logo embedded,
@@ -218,6 +234,7 @@ impl TrackProfile {
         TrackFile {
             format: TRACK_FORMAT.to_owned(),
             version: TRACK_FORMAT_VERSION,
+            uuid: self.uuid.map(|uuid| uuid.to_string()),
             name: self.name.clone(),
             grid: self.grid,
             devices: self.devices.iter().map(DeviceFile::of).collect(),
@@ -455,6 +472,13 @@ fn without_levels(mut lane: LaneProfile, devices: &[DeviceProfile]) -> LaneProfi
 struct TrackFile {
     format: String,
     version: u32,
+    /// Files from before profiles had one lack it; never `null`.
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    uuid: Option<String>,
     name: String,
     grid: Grid,
     devices: Vec<DeviceFile>,

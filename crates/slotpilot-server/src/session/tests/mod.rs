@@ -83,6 +83,7 @@ impl Session {
 fn track_profile(id: &str, lanes: usize) -> TrackProfile {
     TrackProfile {
         id: id.into(),
+        uuid: None,
         name: format!("Track {id}"),
         grid: Grid::PastLine,
         lanes: (0..lanes)
@@ -113,6 +114,7 @@ fn track_profile(id: &str, lanes: usize) -> TrackProfile {
 fn race_profile(id: &str, mode: RaceMode) -> RaceProfile {
     RaceProfile {
         id: id.into(),
+        uuid: None,
         name: format!("Race {id}"),
         rules: RaceRules {
             driving_style: None,
