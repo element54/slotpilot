@@ -99,6 +99,7 @@ impl Session {
             heats_saved: Vec::new(),
             heat_started: Vec::new(),
             record: None,
+            record_of: None,
             logs_laps: self.logs_laps(),
         }
     }

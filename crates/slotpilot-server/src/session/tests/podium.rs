@@ -393,6 +393,21 @@ fn the_podium_names_a_track_record_of_the_run() {
 }
 
 #[test]
+fn a_track_record_of_a_heat_thrown_away_is_none() {
+    let mut setup = meeting(2, 1, rotation(), &[1, 2]);
+    setup.session.set_track_record("a", Some(3_000));
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 2_000);
+    setup.command_at(2_100, Command::DiscardHeat).unwrap();
+    for start in [10_000, 20_000] {
+        setup.command_at(start, Command::Start).unwrap();
+        setup.pass(0, start + 4_000);
+        setup.pass(1, start + 5_000);
+    }
+    assert_eq!(setup.session.snapshot().podium.unwrap().track_record, None);
+}
+
+#[test]
 fn a_race_in_heats_shows_the_heat_under_way_on_track_lanes() {
     let mut setup = meeting(2, 2, rotation(), &[1, 2, 3]);
     setup.command_at(0, Command::Start).unwrap();

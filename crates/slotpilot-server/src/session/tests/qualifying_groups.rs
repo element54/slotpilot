@@ -820,3 +820,19 @@ fn a_false_start_costs_nobody_put_on_the_lane_since() {
     setup.session.remove_entrant(1).unwrap();
     assert_eq!(penalties_after_the_start(setup), 0);
 }
+
+#[test]
+fn a_track_record_goes_with_the_group_it_was_driven_in() {
+    let mut setup = two_groups();
+    setup.session.set_track_record("a", Some(3_000));
+    drive_run(&mut setup, 0, [2_900, 4_000]);
+    setup.command_at(20_000, Command::Start).unwrap();
+    setup.pass(0, 22_000);
+    setup.command_at(22_100, Command::DiscardHeat).unwrap();
+    // Driven again slower than the first group's record.
+    drive_run(&mut setup, 30_000, [2_950, 4_000]);
+    let podium = setup.session.snapshot().podium.unwrap();
+    let record = podium.track_record.unwrap();
+    assert_eq!((record.time_ms, record.previous_ms), (2_900, 3_000));
+    assert_eq!(record.driver.map(|d| d.id), Some(1));
+}

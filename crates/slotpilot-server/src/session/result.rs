@@ -41,7 +41,10 @@ impl Session {
         if *track != self.track.id || unknown {
             return;
         }
-        let record = *record;
+        // What is saved may lack a record of this run, e.g. of an earlier
+        // group of a qualifying.
+        let beaten = self.run.as_ref().and_then(|run| run.record.as_ref());
+        let record = beaten.map_or(*record, |beaten| beaten.time_ms.min(*record));
         let best = self
             .snapshot_at(at)
             .standings
@@ -54,8 +57,14 @@ impl Session {
             // Its row is another driver's in the next run.
             let qualifying = self.heat.as_ref().and_then(Heat::qualifying);
             let by_run = qualifying.is_some_and(|(_, qualifiers)| qualifiers.by_run());
+            let part = self.part_under_way();
             if let Some(run) = &mut self.run {
                 let previous_ms = run.record.as_ref().map_or(record, |r| r.previous_ms);
+                if let Some(part) = part
+                    && run.record_of.as_ref().is_none_or(|(of, _)| *of != part)
+                {
+                    run.record_of = Some((part, run.record.clone()));
+                }
                 run.record = Some(RecordBeatenDto {
                     lane: (!by_run).then_some(lane),
                     driver,
@@ -64,6 +73,32 @@ impl Session {
                 });
             }
             self.say(AnnouncementDto::TrackRecord { lane, time_ms }, at);
+        }
+    }
+
+    /// The heat of a race in heats, or the run of a qualifying of several,
+    /// driven now or last.
+    fn part_under_way(&self) -> Option<usize> {
+        match self.heat.as_ref()? {
+            Heat::Meeting { meeting, .. } => latest_heat(meeting),
+            Heat::Qualifying { qualifying, .. } => numbered(qualifying, latest_run(qualifying)),
+            Heat::Practice { .. } | Heat::Race { .. } => None,
+        }
+    }
+
+    /// Heat (or run) `part` was thrown away, and with it a track record
+    /// beaten there: the one from before it stands again.
+    pub(super) fn drop_record(&mut self, part: usize) {
+        let Some(run) = &mut self.run else {
+            return;
+        };
+        let Some((_, before)) = run.record_of.take_if(|(of, _)| *of == part) else {
+            return;
+        };
+        let dropped = std::mem::replace(&mut run.record, before);
+        let stands = run.record.as_ref().map(|record| record.time_ms);
+        if let Some(time) = stands.or(dropped.map(|record| record.previous_ms)) {
+            self.track_record = Some((self.track.id.clone(), Some(time)));
         }
     }
 

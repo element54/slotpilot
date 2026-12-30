@@ -543,9 +543,11 @@ impl Session {
                 }
                 if let Some((run, places)) = run {
                     self.drop_run(run, &places);
+                    self.drop_record(run);
                 }
                 if let Some(heat) = heat {
                     let gone = |(of, _): lap_timing::Driver| of == Some(heat);
+                    self.drop_record(heat);
                     self.log.drop_heat(heat);
                     self.timing.drop(gone);
                     self.pits.drop(gone);

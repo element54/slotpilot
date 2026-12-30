@@ -190,6 +190,9 @@ struct RunRecord {
     heat_started: Vec<(usize, String)>,
     /// The track record, if a lap of the run beat it.
     record: Option<RecordBeatenDto>,
+    /// In which heat (or run of a qualifying of several) that was, with the
+    /// one beaten in those before.
+    record_of: Option<(usize, Option<RecordBeatenDto>)>,
     /// Its laps go into the lap log.
     logs_laps: bool,
 }
