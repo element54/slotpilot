@@ -15,6 +15,7 @@ import {
   placeText,
   planOf,
   sectionTitle,
+  setUpText,
   templateProblem,
   stepText,
 } from './evening';
@@ -142,6 +143,45 @@ describe('the plan of an evening', () => {
       ['done', false],
       ['pending', true],
     ]);
+  });
+
+  const inSetup = (kind: string, profile: string, current: number | null = 3) =>
+    ({
+      kind,
+      race_profile: { id: profile, name: `The ${profile}` },
+      evening: { status: 'under_way', sections: detail.overview.sections, current, running: null },
+    }) as unknown as Parameters<typeof setUpText>[0];
+
+  it('names what the start begins, also where that is not the section next', () => {
+    expect(setUpText(inSetup('race', 'race'), t)).toEqual({
+      next: 'Next up: 4. Race · race profile',
+      beside: null,
+    });
+    // Another kind, another race profile, a mini race, which has none.
+    const planned = 'This run is not as planned. Next in the plan: 4. Race · race profile';
+    expect(setUpText(inSetup('practice', 'practice'), t)).toEqual({
+      next: 'Next up: Practice · The practice',
+      beside: planned,
+    });
+    expect(setUpText(inSetup('race', 'sprint'), t)).toEqual({
+      next: 'Next up: Race · The sprint',
+      beside: planned,
+    });
+    expect(setUpText(inSetup('mini', 'race'), t)).toEqual({
+      next: 'Next up: Mini race',
+      beside: planned,
+    });
+  });
+
+  it('names what is set up with every section driven, or without a race day', () => {
+    expect(setUpText(inSetup('race', 'race', null), t)).toEqual({
+      next: 'Next up: Race · The race',
+      beside: 'Every section is driven.',
+    });
+    expect(setUpText({ ...inSetup('race', 'race'), evening: undefined }, t)).toEqual({
+      next: 'Next up: Race · The race',
+      beside: null,
+    });
   });
 
   const over = (more: object = {}, state = 'over') =>

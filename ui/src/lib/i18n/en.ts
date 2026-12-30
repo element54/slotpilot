@@ -3408,6 +3408,8 @@ const en: Record<keyof typeof de, Message> = {
     'The sections are driven in this order, each under its race profile. A race starts in the order of the qualifying before it.',
   'evening.section_title': '{number}. {kind} · {profile}',
   'evening.next': 'Next up: {section}',
+  'evening.section_beside': '{kind} · {profile}',
+  'evening.beside_plan': 'This run is not as planned. Next in the plan: {section}',
   'evening.all_driven': 'Every section is driven.',
   'evening.one_at_a_time': 'One at a time: {number} of {total}',
   'evening.then': 'Then',

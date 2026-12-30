@@ -59,6 +59,37 @@ export function nextSectionText(evening: EveningPlan, t: Translate): string {
   return t('evening.next', { section: sectionTitle(next, evening.current, t) });
 }
 
+/** What the start begins in setup, for the race views (`next`), and that it
+ * is not the section next in the plan of the race day open (`beside`,
+ * `null` where it is, or without a day): race control may have chosen
+ * another kind of run or race profile. */
+export function setUpText(
+  snapshot: Pick<Snapshot, 'kind' | 'race_profile' | 'evening'>,
+  t: Translate,
+): { next: string; beside: string | null } {
+  const { kind, race_profile: profile } = snapshot;
+  const evening = openEvening(snapshot);
+  const planned = evening?.sections[evening.current ?? -1];
+  if (evening && planned?.kind === kind && planned.race_profile === profile.id) {
+    return { next: nextSectionText(evening, t), beside: null };
+  }
+  const section =
+    kind === 'mini'
+      ? t('kind.mini')
+      : t('evening.section_beside', { kind: t(`kind.${kind}`), profile: profile.name });
+  const beside = (current: number) =>
+    t('evening.beside_plan', { section: sectionTitle(evening!.sections[current], current, t) });
+  return {
+    next: t('evening.next', { section }),
+    beside:
+      evening === null
+        ? null
+        : evening.current === null
+          ? t('evening.all_driven')
+          : beside(evening.current),
+  };
+}
+
 /** What leaving the result of a run leads to while a race day is open: the
  * kind of its section next, or that the day closes; `null` where there is
  * no result to leave, or no day. */

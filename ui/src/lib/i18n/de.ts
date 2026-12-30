@@ -3455,6 +3455,8 @@ const de = {
     'Die Abschnitte werden in dieser Reihenfolge gefahren, jeder mit seinem Rennprofil. Ein Rennen startet in der Reihenfolge des Qualifyings davor.',
   'evening.section_title': '{number}. {kind} · {profile}',
   'evening.next': 'Als Nächstes: {section}',
+  'evening.section_beside': '{kind} · {profile}',
+  'evening.beside_plan': 'Dieser Lauf ist nicht wie geplant. Im Ablauf als Nächstes: {section}',
   'evening.all_driven': 'Alle Abschnitte sind gefahren.',
   'evening.one_at_a_time': 'Einzeln: {number} von {total}',
   'evening.then': 'Danach',

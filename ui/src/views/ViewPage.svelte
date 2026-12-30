@@ -432,6 +432,8 @@
   $effect(() => viewPackages.follow(connection.status?.views_revision));
   $effect(() => menuPresets.follow(connection.status?.presets_revision));
   const recovery = $derived(connection.status?.recovery != null);
+  const trackName = (id: string) =>
+    connection.status?.profiles.tracks.find((track) => track.id === id)?.name ?? id;
   const send = (message: ClientMessage) => connection.send(message);
 
   /** Whether this display shows the slide show now: switched on for a
@@ -1056,6 +1058,7 @@
   <EveningScreen
     {snapshot}
     field={connection.status?.field ?? []}
+    {trackName}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     showLogo={settings.logo}

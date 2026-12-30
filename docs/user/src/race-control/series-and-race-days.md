@@ -90,7 +90,7 @@ The **Race** page shows the race day in setup below the choices of the race, dur
 
 Each display can switch this off with its [winner screen](race-views.md#the-winner-screen).
 
-> **Note:** You may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts. After a run that did not count, the button leads back to the section that is next. If you choose another track than that of the race day, the **Race** page says so.
+> **Note:** You may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts. After a run that did not count, the button leads back to the section that is next. The race views then name what you set up and say that it is not as planned; the plan beside it still marks the section next. If you choose another track than that of the race day, the **Race** page and the race views say so.
 
 ![The Race page in setup with the race day below the choices of the race and its plan: the practice driven, the qualifying next and the race still to drive, with Finish early below.](../images/race-control/race-evenings-plan.png)
 

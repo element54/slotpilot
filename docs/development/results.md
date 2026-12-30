@@ -825,6 +825,7 @@ The result page names the evening that counts the result above its buttons and l
   - `StartHold` holds the start back for a moment after it.
   - `DayEnd` takes the device that closed the evening to its page; the others stay where they are.
 - **The race views in setup** are covered by `ui/src/views/EveningScreen.svelte`: `resultScreen` gives `evening`, governed by the display's `winner` setting. The slide show stays away while an evening is open, also on a display without that screen.
+  - Its heading and the drivers are about what the start begins, which race control may have chosen otherwise: `setUpText` (`lib/evening.ts`) names the section next where its kind and race profile are set up, else what is, with a notice that this is not as planned; `otherTrack` gives the notice about the track. The plan beside it marks the section next all the same.
   - Who drives at the start that comes next says `nextDrivers` (`ui/src/lib/views/nextDrivers.ts`), for every kind of run, from the snapshot and the status's `field` (who waits in a practice). `NextSeats.svelte` draws it, also below the bracket (`BracketScreen.svelte`) in setup and between duels.
   - Only a race in heats has a start order (`meeting.order`, the places those of `meeting.entrants`). It is settled in setup already, also when drawn. In a race of one run everybody starts together on their lane, in a pursuit race by the gaps of `pursuit_preview`; the screen says so in the same place.
 - **The winner screen** has the day's name as its heading and names the next section.
