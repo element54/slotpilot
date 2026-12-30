@@ -185,7 +185,7 @@ A finding of **high** severity blocks the release:
 - a way for someone without the role to change data or stop a race;
 - a handbook instruction that fails;
 - a breaking change not marked as one;
-- a failed update test.
+- a failed update test or series test.
 
 Others are fixed before the release or noted for later.
 
@@ -275,20 +275,23 @@ pnpm series-test
 pnpm series-test --keep     # keep the data folders and the packages, and say where
 ```
 
-It builds this commit's service (`SLOTPILOT_SERVER_BINARY` may name one built already), runs a copy of it, and starts it for three clubs, A, B and C. Each has a data folder, a free port, a track of its own with other lanes, colours and logo, and its own drivers. Everything goes over the HTTP API, as race control's browser does it. The races run on the simulator with laps of a fifth of a second and without start lights, so all of it takes about a minute at most.
+It builds this commit's service (`SLOTPILOT_SERVER_BINARY` may name one built already), runs a copy of it, and starts it for three clubs, A, B and C. Each has a data folder, a free port, a track of its own with other lanes, colours and logo, and its own drivers. Everything goes over the HTTP API, as race control's browser does it. The races run on the simulator with laps of a fifth of a second and without start lights, so all of it takes about a minute.
 
 1. **A** makes a series with four race days, one without a track and one without a date, regular drivers with photo, melody, birth date and cars, and a plan of practice, qualifying in groups and a race in heats by a race profile of its own. It drives the first day and exports.
 2. **B** has one of the drivers by the same name, one spelled otherwise and a namesake born in another year. It matches them and imports. It must then have the series, the table and the results as A has them, with A's track, lane colours and logo; its records stay, its statistics count the new laps. It drives the second day with a guest who signed up, corrects a result and exports.
 3. **C**, new to all of it, imports B's package, drives the third day and exports.
 4. **A** has meanwhile moved the last day, changed a driver and given penalties. It imports C's package: its own results stay its own and are not there twice, the other days appear. Only the two drivers changed at both A and B are conflicts, with the later change preselected. Each answer is tried on a copy of A's data.
-5. **A exports, B and C import**, without a question. The series is then the same on all three, as anyone sees it and in the packages they export (`sameForm`: without what may differ, such as which UUID an item has as its own).
+5. **A corrects a heat B drove and exports, B and C import**, without a question. The series is then the same on all three, as anyone sees it and in the packages they export (`sameForm`: without what may differ, such as which UUID an item has as its own).
 6. **On copies of the data:**
    - older packages that come late, and one that comes twice, change nothing;
    - two packages that cross bring both changes;
    - a race day left out comes with the next import;
    - export, preview and import are refused while a race day of the series is under way, and the import once anything changed since the preview;
    - the service is killed (SIGKILL) twelve times in the middle of an import, of a new series and of one there already. After the restart all of it is there or nothing, all of it if the import was answered, and the next import brings all.
-7. **On copies too:** a team renamed in a series of teams, a driver deleted at B but still in A's package, a match taken back, and drivers imported from a file in between.
+7. **On copies too:** a team renamed in a series of teams, a driver deleted at B but still in A's package, and drivers imported from a file in between. Also:
+   - a match taken back at B is asked about by every package after it. Answered as the same after all, everything is as before. Answered as somebody new, what B drove stays with its own driver, also a heat A corrected since, and all that came from elsewhere is the new one's; back at A, what A drove still names whom it named;
+   - a race profile changed at A, then at both: neither club takes the other's, and the preview says so (`own_profile`). A day B drives by its own comes to A with the rules it was driven by, and the plans still name the profile;
+   - a series closed at A while B drives, corrects and plans a day: A takes all of it and the series stays closed, B then closes it too, and a club new to it gets it closed. Opened again at B and changed at A it is a conflict.
 
 Every step prints a line with its checks and its time, and what was not as it should be. The exit code is 1 if a step failed. The steps after a failed one still run; those that need what it made fail in their turn. The data folders are in the system's temporary folder and go at the end, unless `--keep` is given.
 
@@ -359,7 +362,7 @@ How the steps are shared out:
 | Docs review, rule check | 3, 9 | first |
 | Interfaces, untested, changelog | 7, 10, 12 | first |
 | Docs against behaviour | 4 | after the builds |
-| Update test | 5 | after the builds |
+| Update test, series test | 5; the series test only if the condition there holds, else the report says why not | after the builds |
 | Picture comparison | 8 | after the builds |
 | Soak run | 11 | after the builds |
 | Verify and report | tries to refute every finding, writes the report, removes the worktree and builds of the older version | last |

@@ -1,12 +1,12 @@
 export const meta = {
   name: 'release-check',
   description:
-    'The check before a release: review, security, docs, update test, dependencies, interfaces, pictures, rules, untested list, soak run, changelog draft; a verified report, nothing changed in the repository',
+    'The check before a release: review, security, docs, update test and series test, dependencies, interfaces, pictures, rules, untested list, soak run, changelog draft; a verified report, nothing changed in the repository',
   whenToUse:
     'Before every release of SlotPilot, on the commit to be released (docs/development/releasing.md, "Before a release: the check"). Args: { out, previous?, notes?, backup?, soakMinutes?, language? }',
   phases: [
     { title: 'Prepare and read', detail: 'build both versions; review, docs and rules, changes since the release' },
-    { title: 'Run', detail: 'docs against the app, update test, pictures, soak run' },
+    { title: 'Run', detail: 'docs against the app, update test and series test, pictures, soak run' },
     { title: 'Verify and report', detail: 'try to refute every finding, write the report' },
   ],
 }
@@ -17,7 +17,7 @@ export const meta = {
 //   docs       3 docs review, 9 rule check
 //   changes    7 interface diff, 10 untested list, 12 changelog summary
 //   behaviour  4 docs against behaviour
-//   update     5 update test
+//   update     5 update test, series test
 //   pictures   8 picture comparison
 //   soak       11 soak run
 //   report     verifies every finding and writes the report
@@ -49,7 +49,7 @@ Ground rules:
 - Long commands: the Bash tool stops a foreground command after 10 minutes; run longer ones in the background with their output in a log file under ${WORK}/<your job>/ and poll it.
 - Rules of the repository (CLAUDE.md): requirement IDs and the private notes' paths never go into anything tracked; the protocols of the Cockpit-XP devices are never described in tracked files, only implemented. Your findings may point at such things by file and line, but do not repeat a private path or a description of a protocol in your findings: name the file and line.
 - Every finding must be verified by you before you report it: read the code at the place, follow the call, run a test or reproduce it where you can. Give \`location\` as \`path:line\` (or \`path:line-line\`; a command for runtime findings). Leave out what you could not make sure of, or report it with \`selfVerified: false\` and say why.
-- Severity: \`high\` blocks the release (lost or wrong data, a wrong race result, a hole that lets someone without the role change data or stop a race, a handbook instruction that fails, an unmarked breaking change, a failed update test); \`medium\` should be fixed before the release or soon after; \`low\` minor; \`note\` worth knowing, no action.
+- Severity: \`high\` blocks the release (lost or wrong data, a wrong race result, a hole that lets someone without the role change data or stop a race, a handbook instruction that fails, an unmarked breaking change, a failed update test or series test); \`medium\` should be fixed before the release or soon after; \`low\` minor; \`note\` worth knowing, no action.
 - Write titles, evidence and suggestions in ${LANGUAGE} (the maintainer reads ${LANGUAGE}); keep code, paths, commands and quoted docs as they are.
 - In \`notChecked\` list honestly what you left out or could not run, and why.
 `
@@ -230,7 +230,11 @@ Your job: **step 5, update test**: an installation of the previous release updat
 3. Every note: look at it. Fields "gone" or with "other values" in the comparison may be a format that moved a field (then say where it went and that nothing is lost) or real loss (a finding). A backup before the update is written only when the database has migrations pending: check that matches \`git diff <previous>..HEAD -- crates/slotpilot-store/src/db.rs\` and the migrations.
 4. The way back: from the script's notes and the diff of formats since the release (database schema version, profile format versions, the backup format, extension manifests, the journal's rules version), what the previous version can no longer read after the update. Put it into \`extra\` as a note for the report only: the handbook and the changelog describe updates, not the way back, so its absence there is no finding.
 ${a.backup ? '5. The real backup given: report what it held after the restore (the counts) and anything refused.' : '5. No real backup was given: say so in notChecked.'}
-Use \`check\` "5 Update test". List ${OUT}/update-test/update-test.md in artifacts.`
+6. The series test, also part of step 5 (docs/development/releasing.md, "The series test"): needed if anything changed since the previous release that a series is made of: series, race days, results, drivers, cars, teams, profiles or the package of a series. Look at \`git diff --stat <previous>..HEAD -- crates/slotpilot-core crates/slotpilot-store crates/slotpilot-server schemas\` and the commits behind it; in doubt run it, it takes about a minute. After the update test, not beside it:
+\`mkdir -p ${WORK}/series && TMPDIR=${WORK}/series ${HEAD_BIN ? `SLOTPILOT_SERVER_BINARY=${HEAD_BIN} ` : ''}pnpm --dir ui series-test > ${OUT}/series-test.log 2>&1\`
+It ends with code 1 if a step failed. Every step with FAIL is a finding (high): the lines below it say what was not as it should be; a step that only says it needs what an earlier one made is no finding of its own. Run it again with \`--keep\` to look at the data and the packages (the log then names the folder below ${WORK}/series), and find the cause in the code (crates/slotpilot-store/src/series_package). A failure that comes in one run only is a finding too: say how often of how many runs.
+In \`extra\`: whether it ran and why, or why it was not needed, the number of its steps passed and failed, and its last line. If it was needed and could not run, say so in notChecked.
+Use \`check\` "5 Update test" for both. List ${OUT}/update-test/update-test.md and, if it ran, ${OUT}/series-test.log in artifacts.`
 
 const picturesPrompt = `${COMMON}${BUILT}
 Your job: **step 8, picture comparison** of the race views and certificate designs: the previous release against HEAD (docs/development/building.md, "Comparing the race views").
@@ -255,14 +259,14 @@ Use \`check\` "11 Soak run". Put the table of soak.md into \`extra\`.`
 
 const runners = [
   agent(behaviourPrompt, { label: 'Docs against behaviour', phase: 'Run', schema: RESULT }),
-  agent(updatePrompt, { label: 'Update test', phase: 'Run', schema: RESULT }),
+  agent(updatePrompt, { label: 'Update test, series test', phase: 'Run', schema: RESULT }),
   agent(picturesPrompt, { label: 'Picture comparison', phase: 'Run', schema: RESULT }),
   agent(soakPrompt, { label: 'Soak run', phase: 'Run', schema: RESULT }),
 ]
 
 const names = [
   'Code and security review', 'Docs review, rule check', 'Interfaces, untested, changelog',
-  'Docs against behaviour', 'Update test', 'Picture comparison', 'Soak run',
+  'Docs against behaviour', 'Update test, series test', 'Picture comparison', 'Soak run',
 ]
 const results = await Promise.all([...readers, ...runners])
 const jobs = [{ name: 'Build, dependencies', result: built }].concat(
@@ -286,11 +290,11 @@ The results of the eight jobs (JSON; a job with \`null\` did not finish: name it
 ${JSON.stringify(jobs, null, 1)}
 \`\`\`
 
-1. Verify: for each finding (all severities but \`note\`; notes only skim), try to refute it. Open the location, read the code around it and its callers and tests, rerun the command or look at the artifact (pictures with the Read tool, the update test's and soak run's reports). Verdicts: \`bestätigt\` (confirmed: you saw it yourself), \`widerlegt\` (refuted: say why), \`unklar\` (could not settle it: say what is missing). Adjust a severity that is too high or too low, and say so. Merge findings that are the same thing. A finding without a precise location you cannot find is \`unklar\`. Work through high ones first; if time runs short, mark the rest \`nicht nachgeprüft\` rather than guessing.
+1. Verify: for each finding (all severities but \`note\`; notes only skim), try to refute it. Open the location, read the code around it and its callers and tests, rerun the command or look at the artifact (pictures with the Read tool, the update test's and soak run's reports, the series test's log). Verdicts: \`bestätigt\` (confirmed: you saw it yourself), \`widerlegt\` (refuted: say why), \`unklar\` (could not settle it: say what is missing). Adjust a severity that is too high or too low, and say so. Merge findings that are the same thing. A finding without a precise location you cannot find is \`unklar\`. Work through high ones first; if time runs short, mark the rest \`nicht nachgeprüft\` rather than guessing.
 2. The report, in ${LANGUAGE}, modelled on the earlier review reports of this project:
    - Title with date and the commit checked (and the previous release), one paragraph on how the check ran (which jobs, what was run, what not).
    - "Übersicht": a table per step (the twelve steps) with counts by severity (h/m/n) and a one-line verdict; then "Zuerst angehen" (the high ones, each with its location and a one-line fix), "Danach" (medium, grouped), "Zu entscheiden" (findings that need the maintainer's decision, with the options), "Doppelt gemeldet" if any.
-   - A section per step: a table \`| ID | Befund | Stelle | Vorschlag | Risiko |\` with IDs by step (REV- review, SEC- security, DOC- docs, VER- docs against behaviour, UPD- update test, DEP- dependencies, API- interfaces, BLD- pictures, REG- rules, UNG- untested, DAU- soak, CHG- changelog), the verdict in the text; then what the job's \`extra\` carries (measurements, lists, tables), linking pictures by paths relative to ${OUT} (e.g. \`viewshots/diff/…png\`) so they open beside the report.
+   - A section per step: a table \`| ID | Befund | Stelle | Vorschlag | Risiko |\` with IDs by step (REV- review, SEC- security, DOC- docs, VER- docs against behaviour, UPD- update test and series test, DEP- dependencies, API- interfaces, BLD- pictures, REG- rules, UNG- untested, DAU- soak, CHG- changelog), the verdict in the text; then what the job's \`extra\` carries (measurements, lists, tables), linking pictures by paths relative to ${OUT} (e.g. \`viewshots/diff/…png\`) so they open beside the report.
    - "Ungetestet" (the list for the release notes and the next track test) and "Entwurf Changelog-Zusammenfassung" (the draft in its fenced block, in English as it would go into cliff.toml, with a ${LANGUAGE} note on what to check).
    - "Verworfen": refuted findings, one line each with the reason.
    - "Nicht geprüft": everything the jobs and you left out, and why.

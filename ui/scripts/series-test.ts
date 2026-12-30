@@ -15,11 +15,13 @@
 // 3. C, new to all of it, imports B's package, drives the third and exports.
 // 4. A, who changed things meanwhile, imports C's package, with each answer
 //    to the conflicts on copies of its data first.
-// 5. A exports, B and C import: the series is then the same on all three.
+// 5. A corrects a heat of B and exports, B and C import: the series is then
+//    the same on all three.
 // 6. On copies: packages that cross, come late or come twice, what is
 //    refused, and a service killed while it imports.
 // 7. On copies: a team renamed, a driver deleted, a match taken back, drivers
-//    imported from a file in between.
+//    imported from a file in between, a race profile changed on both sides,
+//    a closed series.
 //
 // Every step prints what was not as it should be; the exit code is 1 if
 // there was anything. The data goes at the end unless `--keep` is given.
@@ -753,7 +755,9 @@ async function everything(club: Club): Promise<Record<string, unknown>> {
   return known;
 }
 
-/** The files a package may write, each with the hash of its content. */
+/** The files a package may write, each with the hash of its content. Not the
+ * hidden temporary ones: every file the service writes begins as one, and a
+ * kill in between leaves it there, unused. */
 function filesOf(club: Club): Record<string, string> {
   const found: Record<string, string> = {};
   for (const folder of ['photos', 'melodies', 'races', 'tracks']) {
@@ -764,7 +768,7 @@ function filesOf(club: Club): Record<string, string> {
       continue;
     }
     for (const entry of entries) {
-      if (!entry.isFile()) continue;
+      if (!entry.isFile() || /^\..*\.tmp$/.test(entry.name)) continue;
       const file = join(entry.parentPath, entry.name);
       const hash = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
       found[relative(club.dataDir, file).replaceAll('.', '_')] = hash;
@@ -834,15 +838,15 @@ async function main() {
 }
 
 async function story() {
-  const [a, b, c, late, partly] = ['a', 'b', 'c', 'newcomer', 'partly'].map(
+  const [a, b, c, late, partly, visitor] = ['a', 'b', 'c', 'newcomer', 'partly', 'visitor'].map(
     (name) => new Club(name),
   );
   await Promise.all([
     step('A, its club and its series', () => seedA(a)),
     step('B, its club with some of the drivers and a race', () => seedB(b)),
     step('C, a club with a track only', () => seedC(c)),
-    step('two more clubs, for later', async () => {
-      for (const club of [late, partly]) {
+    step('three more clubs, for later', async () => {
+      for (const club of [late, partly, visitor]) {
         await seedC(club);
         await club.stop();
       }
@@ -900,8 +904,22 @@ async function story() {
   );
 
   // 5.
-  const fourth = await step('5. A exports again', () => a.export('a2'));
-  const before = await step('5. copies of B', () => b.copies('b-outdated', 'b-killed'));
+  const fourth = await step('5. A corrects a heat of B and exports again', async () => {
+    // One Thomas of B drove in: whose it is matters in step 7.
+    const heat = (await a.resultsOf('Second day')).find(
+      ({ result }) =>
+        result.kind === 'heat' && result.entries.some(({ driver }) => isOkafor(driver)),
+    );
+    const entry = heat?.result.entries[0];
+    await a.post(`/api/results/${heat?.id}/penalties`, {
+      lane: entry?.lane,
+      driver: entry?.driver?.id,
+      name: 'Pushed',
+      penalty: { kind: 'laps', laps: 1 },
+    });
+    return a.export('a2');
+  });
+  const before = await step('5. copies of B', () => b.copies('b-outdated', 'b-killed', 'b-new'));
   await Promise.all(
     [b, c].map((club) =>
       step(`5. ${club.name.toUpperCase()} imports it without a question`, (see) =>
@@ -931,14 +949,25 @@ async function story() {
 
   // 6 and 7, each on copies of its own.
   const [ofA, ofB] = await Promise.all([
-    step('6. copies of A', () => a.copies('a-late', 'a-crossing', 'a-teams')),
+    step('6. copies of A', () =>
+      a.copies('a-late', 'a-crossing', 'a-teams', 'a-profile', 'a-closed', 'a-new'),
+    ),
     step('6. copies of B', () =>
-      b.copies('b-crossing', 'b-busy', 'b-teams', 'b-deleted', 'b-file', 'b-apart'),
+      b.copies(
+        'b-crossing',
+        'b-busy',
+        'b-teams',
+        'b-deleted',
+        'b-file',
+        'b-apart',
+        'b-profile',
+        'b-closed',
+      ),
     ),
   ]);
-  const [aLate, aCrossing, aTeams] = ofA ?? [];
-  const [bCrossing, bBusy, bTeams, bDeleted, bFile, bApart] = ofB ?? [];
-  const [bOutdated, bKilled] = before ?? [];
+  const [aLate, aCrossing, aTeams, aProfile, aClosed, aNew] = ofA ?? [];
+  const [bCrossing, bBusy, bTeams, bDeleted, bFile, bApart, bProfile, bClosed] = ofB ?? [];
+  const [bOutdated, bKilled, bNew] = before ?? [];
   await Promise.all([a.stop(), b.stop()]);
   const newest = () => made(fourth, 'the second package of A');
   await Promise.all([
@@ -966,7 +995,12 @@ async function story() {
     step('7. a match taken back is asked about again', (see) =>
       apart(see, bApart, made(first, 'the package of A'), newest()),
     ),
+    step('7. a match taken back, then somebody new', (see) =>
+      apartAsNew(see, bNew, aNew, newest()),
+    ),
     step('7. drivers imported from a file in between', (see) => driversFile(see, bFile, newest())),
+    step('7. a race profile changed on both sides', (see) => ownProfiles(see, aProfile, bProfile)),
+    step('7. a closed series', (see) => closedSeries(see, aClosed, bClosed, visitor)),
   ]);
   await c.stop();
   await step('6. killed while importing a new series', (see) => killed(see, late, newest()));
@@ -1364,6 +1398,9 @@ async function importAtA(see: Checks, a: Club, c: Club, bytes: Buffer) {
   }
 }
 
+/** Tom at A, Thomas at B. */
+const isOkafor = (driver: { name: string } | null) => driver?.name.endsWith('Okafor') ?? false;
+
 const names = (items: { name: string }[]) => items.map(({ name }) => name).sort();
 
 /** Takes a package over that must ask nothing. */
@@ -1405,6 +1442,8 @@ async function crossing(see: Checks, a: Club, b: Club) {
     driver: ofB.result.entries[0].driver?.id,
     penalty: { kind: 'laps', laps: 1 },
   });
+  // It may be the heat A corrected before.
+  const penalties = (ofB.result.penalties?.length ?? 0) + 1;
   const { evening } = await b.round('Final');
   await b.put(`/api/evenings/${evening}`, { name: 'Grand final', date: '2027-05-07' });
   const [fromA, fromB] = [await a.export('crossing-a'), await b.export('crossing-b')];
@@ -1416,7 +1455,7 @@ async function crossing(see: Checks, a: Club, b: Club) {
     ['EXB', 'BXA'],
   );
   const back = (await b.resultsOf('Second day')).filter(({ result }) => result.kind === 'heat');
-  see.equal('the penalty of A is at B', back[0].result.penalties?.length, 1);
+  see.equal('the penalty of A is at B', back[0].result.penalties?.length, penalties);
   see.equal(
     'the result is still one of B',
     [back[0].own_track, back[0].imported, back[0].counts_for_records],
@@ -1678,6 +1717,61 @@ async function apart(see: Checks, club: Club, first: Buffer, newest: Buffer) {
   await club.stop();
 }
 
+/** Race control takes back who Tom of A is at B and says of the next package
+ * that he is somebody new. What B drove stays with its own Thomas, also the
+ * heat A corrected since; whatever came from elsewhere is the new one's, all
+ * of it. Then B's package goes back to A, where both were one. */
+async function apartAsNew(see: Checks, b: Club, a: Club, bytes: Buffer) {
+  await Promise.all([a.restart(), b.restart()]);
+  /** Which of the two drove each day. */
+  const drove = async (club: Club) => {
+    const days = ['Opening', 'Second day', 'Third day'].map(async (day) => {
+      const entries = (await club.resultsOf(day)).flatMap(({ result }) => result.entries);
+      const his = entries.filter(({ driver }) => isOkafor(driver));
+      return [...new Set(his.map(({ driver }) => driver?.id))];
+    });
+    return Promise.all(days);
+  };
+  const table = async (club: Club) => (await seriesOf(club)).table;
+  /** Takes the package over, whoever has to be matched as somebody new:
+   * that one. */
+  const takes = async (club: Club, pack: Buffer): Promise<number> => {
+    const before = await club.drivers();
+    const upload = await club.upload(pack);
+    const open = upload.content.drivers.filter((driver) => driver.open);
+    see.equal(`who has to be matched at ${club.name}`, names(open), ['Thomas Okafor']);
+    const choices: Choices = { drivers: Object.fromEntries(open.map(({ uuid }) => [uuid, null])) };
+    await club.import(upload, await club.preview(upload, choices), choices);
+    const after = await everything(club);
+    const added = (await club.drivers()).filter(({ id }) => !before.some((old) => old.id === id));
+    see.equal(`who is new at ${club.name}`, names(added), ['Thomas Okafor']);
+    const preview = await takeOverUnasked(see, club, pack);
+    see.equal(`the same again changes nothing at ${club.name}`, changing(preview), []);
+    see.equal(`the same again changed nothing at ${club.name}`, await everything(club), after);
+    return added[0]?.id;
+  };
+
+  const { id } = await b.driver('Thomas Okafor');
+  await call(b.api, 'DELETE', `/api/drivers/${id}/connections`);
+  const other = await takes(b, bytes);
+  see.equal('who of the two drove at B', await drove(b), [[other], [id], [other]]);
+  const own = (await b.resultsOf('Second day')).flatMap(({ result }) => result.penalties ?? []);
+  see.equal('what A corrected is there', own.length, 1);
+  see.equal(
+    'both are in the table once',
+    (await table(b)).filter(({ name }) => name === 'Thomas Okafor').length,
+    2,
+  );
+
+  const tom = (await a.driver('Thomas Okafor')).id;
+  const opening = await a.resultsOf('Opening');
+  const otherAtA = await takes(a, await b.export('apart-b'));
+  see.equal('what A drove is as it was', await a.resultsOf('Opening'), opening);
+  see.equal('who of the two drove at A', await drove(a), [[tom], [otherAtA], [tom]]);
+  see.equal('the table at A as at B', await table(a), await table(b));
+  await Promise.all([a.stop(), b.stop()]);
+}
+
 /** An import of drivers from a file changes who they are, not which. */
 async function driversFile(see: Checks, club: Club, bytes: Buffer) {
   await club.restart();
@@ -1700,6 +1794,179 @@ async function driversFile(see: Checks, club: Club, bytes: Buffer) {
     'MXF',
   ]);
   await club.stop();
+}
+
+/** Two clubs change the race profile of the series, each its own way: an
+ * import never touches it, whatever the package has. */
+async function ownProfiles(see: Checks, a: Club, b: Club) {
+  await Promise.all([a.restart(), b.restart()]);
+  type Profile = { uuid: string; name: string } & Record<string, unknown>;
+  const saved = (club: Club) => club.get<{ id: string; profile: Profile }[]>('/api/races');
+  const { uuid } = (await saved(a)).find(({ id }) => id === a.race)?.profile ?? fail('no profile');
+  const own = async (club: Club) =>
+    (await saved(club)).find(({ profile }) => profile.uuid === uuid) ??
+    fail(`${club.name} has no race profile ${uuid}`);
+  const change = async (club: Club, name: string, laps: number) => {
+    const { id, profile } = await own(club);
+    await club.put(`/api/races/${id}`, { ...profile, name, mode: { kind: 'laps', laps } });
+  };
+  /** Takes a package over that has another content of the profile; it is
+   * shown by the name it has there, as everything is. */
+  const takes = async (club: Club, from: Club, bytes: Buffer) => {
+    const mine = await own(club);
+    const preview = await takeOverUnasked(see, club, bytes);
+    see.equal(
+      `what the preview of ${club.name} says of the profile`,
+      preview.race_profiles.map(({ name, status, reason, taken }) => [name, status, reason, taken]),
+      [[(await own(from)).profile.name, 'kept', 'own_profile', false]],
+    );
+    see.equal(`${club.name} keeps its profile`, await own(club), mine);
+    see.equal(`${club.name} has no other`, (await saved(club)).length, count);
+    return changing(preview);
+  };
+  const count = (await saved(b)).length;
+  const heats = (results: SavedResult[]) =>
+    results
+      .filter(({ result }) => result.kind === 'heat')
+      .map(({ result }) => result.entries[0].laps);
+
+  await change(a, 'Cup heats, short', 2);
+  let before = await everything(b);
+  see.equal(
+    'changed at A only, B takes nothing',
+    await takes(b, a, await a.export('profile-a1')),
+    [],
+  );
+  see.equal('B is as it was', await everything(b), before);
+
+  await change(b, 'Cup heats, long', 4);
+  before = await everything(a);
+  const [fromA, fromB] = [await a.export('profile-a2'), await b.export('profile-b2')];
+  see.equal('changed on both sides, A takes nothing', await takes(a, b, fromB), []);
+  see.equal('nor does B', await takes(b, a, fromA), []);
+  see.equal('A is as it was', await everything(a), before);
+
+  // B drives the last day by its own.
+  await b.driveDay((await b.day('Final')).id, { track: b.track });
+  const driven = await b.resultsOf('Final');
+  see.equal('the laps of the heats at B', [...new Set(heats(driven))], [4]);
+  const changes = await takes(a, b, await b.export('profile-b3'));
+  see.equal(
+    'A takes the day',
+    changes.filter((item) => !item.startsWith('results:')),
+    ['days: Final (updated)'],
+  );
+  const [atA, atB] = [await seriesOf(a), await seriesOf(b)];
+  see.equal(
+    'the results at A, with the rules of B',
+    (await a.resultsOf('Final')).map(resultAsSeen),
+    driven.map(resultAsSeen),
+  );
+  see.equal('the table', atA.table, atB.table);
+  const plan = (name: string) =>
+    ['practice', 'qualifying', 'race'].map((kind) => `${kind}: ${name}`);
+  see.equal('the plan at A', atA.plan, plan('Cup heats, short'));
+  see.equal('the plan at B', atB.plan, plan('Cup heats, long'));
+  const opening = async (club: Club) => [...new Set(heats(await club.resultsOf('Opening')))];
+  see.equal('the first day is as driven', [await opening(a), await opening(b)], [[3], [3]]);
+  see.equal('and B takes nothing back', await takes(b, a, await a.export('profile-a3')), []);
+  // The next day A plans is driven by the profile of A.
+  await a.post('/api/evenings/plan', {
+    series: (await a.series()).series.id,
+    evenings: [{ name: 'Encore', track: a.track }],
+  });
+  await a.driveDay((await a.day('Encore')).id);
+  see.equal('a day at A goes by its own', [...new Set(heats(await a.resultsOf('Encore')))], [2]);
+  await Promise.all([a.stop(), b.stop()]);
+}
+
+/** A closes the series while B still drives and plans; `visitor` gets to
+ * know it closed. */
+async function closedSeries(see: Checks, a: Club, b: Club, visitor: Club) {
+  const clubs = [a, b, visitor];
+  await Promise.all(clubs.map((club) => club.restart()));
+  const id = async (club: Club) => (await club.series()).series.id;
+  const close = async (club: Club, closed: boolean) =>
+    club.put(`/api/series/${await id(club)}/closed`, { closed });
+  const isClosed = async (club: Club) =>
+    (await club.get<{ series: { closed: boolean } }>(`/api/series/${await id(club)}`)).series
+      .closed;
+  const planning = async (club: Club) =>
+    refusal(club, '/api/evenings/plan', {
+      series: await id(club),
+      evenings: [{ name: 'Not any more' }],
+    });
+  const days = (changes: string[]) => changes.filter((item) => !item.startsWith('results:'));
+
+  await close(a, true);
+  see.equal('closed, it takes no day', await planning(a), '409 series_closed');
+  const closed = await a.export('closed-a1');
+  await visitor.takeOver(closed);
+  see.equal('the visitor has it closed', await isClosed(visitor), true);
+  see.equal('the series of the visitor', await seriesOf(visitor), await seriesOf(a));
+  see.equal('it takes no day there either', await planning(visitor), '409 series_closed');
+
+  // B does not know yet: a day driven, one corrected, one added.
+  await b.driveDay((await b.day('Final')).id, { track: b.track });
+  const race = (await b.resultsOf('Second day')).find(({ result }) => result.kind === 'meeting');
+  await b.post(`/api/results/${race?.id}/penalties`, {
+    driver: race?.result.entries[0].driver?.id,
+    name: 'Wrong tires',
+    penalty: { kind: 'disqualified' },
+  });
+  await b.post('/api/evenings/plan', {
+    series: await id(b),
+    evenings: [{ name: 'Encore', date: '2027-05-07' }],
+  });
+  const fromB = await b.export('closed-b1');
+  for (const club of [a, visitor]) {
+    const preview = await takeOverUnasked(see, club, fromB);
+    see.equal(`what ${club.name} takes`, days(changing(preview)), [
+      'days: Encore (new)',
+      'days: Final (updated)',
+    ]);
+    see.equal(
+      `the series of ${club.name} in the preview`,
+      [preview.series.status, preview.series.reason, preview.series.taken],
+      ['kept', 'newer_here', false],
+    );
+    see.equal(`it is closed still at ${club.name}`, await isClosed(club), true);
+  }
+  see.equal('the table at A', (await seriesOf(a)).table, (await seriesOf(b)).table);
+
+  const preview = await takeOverUnasked(see, b, await a.export('closed-a2'));
+  see.equal('B takes that it is closed', changing(preview), [`series: ${seriesName} (updated)`]);
+  see.equal(
+    'and the preview says so',
+    preview.series.differences?.map(({ field }) => field),
+    ['closed'],
+  );
+  see.equal('it is closed at B', await isClosed(b), true);
+  await same(see, a, b, 'closed');
+  await same(see, a, visitor, 'closed-visitor');
+
+  // Opened again at B, and changed at A.
+  await close(b, false);
+  await close(a, false);
+  const { name, kind, scheme, tie_break } = (
+    await a.get<{ series: Record<string, unknown> }>(`/api/series/${await id(a)}`)
+  ).series;
+  await a.put(`/api/series/${await id(a)}`, { name, kind, scheme, tie_break, drop_results: 2 });
+  await close(a, true);
+  const fromA = await a.upload(await b.export('closed-b2'));
+  see.equal('changed on both sides', withStatus(await a.preview(fromA), 'conflict'), [
+    `series: ${seriesName}`,
+  ]);
+  const uuid = readPackage(closed).document.series.uuid;
+  const choices: Choices = { conflicts: { [uuid]: 'there' } };
+  await a.import(fromA, await a.preview(fromA, choices), choices);
+  see.equal('open again at A, as chosen', await isClosed(a), false);
+  await takeOverUnasked(see, visitor, await a.export('closed-a3'));
+  see.equal('and at the visitor, unasked', await isClosed(visitor), false);
+  await same(see, a, visitor, 'open-visitor');
+  await takeOverUnasked(see, b, await a.export('closed-a4'));
+  await same(see, a, b, 'open');
+  await Promise.all(clubs.map((club) => club.stop()));
 }
 
 main().catch((error: unknown) => {
