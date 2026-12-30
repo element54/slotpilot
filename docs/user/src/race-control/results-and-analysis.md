@@ -105,7 +105,7 @@ Results from another race program (see [Data import](../operations/data-import.m
 
 A driver nobody knows shows as **Unknown** in results, printouts, certificates, records and replays. The CSV files leave the driver empty.
 
-Results that came with a series from another club are marked the same way, with the name and logo of its track (see [A series at several tracks](series-at-several-tracks.md)).
+Results that came with a series from another club, or from its result file, are marked the same way, with the name and logo of its track (see [A series at several tracks](series-at-several-tracks.md)).
 
 ## Consistency rating
 

@@ -1,22 +1,26 @@
 <script lang="ts">
-  // Marks a result brought by a data import; for administrators, who may
-  // see the imports, it leads to the one the result came with.
+  // Marks a result not driven here. One brought by a data import leads
+  // administrators, who may see the imports, to that; one from a series
+  // package or a result file came with none.
   import type { Role } from './lib/api';
   import type { MessageKey, Params } from './lib/i18n';
   import { pageUrl } from './lib/menu';
   import { can } from './lib/permissions';
 
   interface Props {
-    /** The import's number, as the result has it (`data_import`). */
-    number: number;
+    /** Of a result driven here nothing is shown. */
+    result: { imported?: boolean; data_import?: number | null };
     role: Role | null;
     t: (key: MessageKey, params?: Params) => string;
   }
 
-  let { number, role, t }: Props = $props();
+  let { result, role, t }: Props = $props();
+
+  /** The import's number. */
+  const number = $derived(result.data_import ?? null);
 </script>
 
-{#if can(role, 'import_data')}
+{#if number !== null && can(role, 'import_data')}
   <a
     class="tag"
     href={pageUrl('data_import', { kind: 'view', id: String(number) })}
@@ -25,6 +29,6 @@
   >
     {t('data_import.marked')}
   </a>
-{:else}
+{:else if number !== null || result.imported}
   <span class="tag">{t('data_import.marked')}</span>
 {/if}

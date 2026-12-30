@@ -641,11 +641,9 @@
       />
       <h2>
         {resultTitle(result, t, open.name)}
-        {#if open.data_import != null}
-          <span class="no-print">
-            <ImportedMark number={open.data_import} {role} {t} />
-          </span>
-        {/if}
+        <span class="no-print">
+          <ImportedMark result={open} {role} {t} />
+        </span>
       </h2>
       <dl class="facts">
         <dt>{t('results.when')}</dt>
@@ -1164,9 +1162,7 @@
             >
               {resultTitle(result, t, result.name)}
             </a>
-            {#if result.data_import != null}
-              <ImportedMark number={result.data_import} {role} {t} />
-            {/if}
+            <ImportedMark {result} {role} {t} />
           {:else if column.id === 'when'}
             <span class="muted">{formatWhen(result.ended_at, language)}</span>
           {:else if column.id === 'track'}
