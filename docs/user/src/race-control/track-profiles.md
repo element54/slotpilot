@@ -50,7 +50,7 @@ Below the tabs the editor lists two kinds of message:
 > - With an LED start light, **Start lights** shows, but not **Buttons**.
 > - With a Bepfe-Impulselektronik, **Buttons** does not show, and **Start lights** only once a start light is chosen in the device's settings.
 
-![The track profile editor on the General tab, with the name, the grid, the notice for bouncing sensors and the logo.](../images/race-control/track-profile-general.png)
+![The track profile editor on the General tab, with the name, the grid, the marks per lap, the notice for bouncing sensors and the logo.](../images/race-control/track-profile-general.png)
 
 ## General
 

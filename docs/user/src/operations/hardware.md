@@ -156,7 +156,7 @@ Click **Disconnect** when you are done.
 
 An LED start light has no inputs or outputs, so it cannot be tested here.
 
-![The Test connector page with an OSRP device on the network connected: the pins table with two pins set up as outputs and their Toggle buttons, and the log with the passes on three inputs and an output switched.](../images/operations/osrp-connector-test.png)
+![The Test connector page with an OSRP device on the network connected: the pins table with two pins set up as outputs and the buttons to switch them, and the log with the passes on three inputs and an output switched.](../images/operations/osrp-connector-test.png)
 
 ## Independence from the manufacturers
 

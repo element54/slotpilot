@@ -14,6 +14,8 @@ Everything is under **Public** → **Competitions** → **Series & race days**, 
 
 Everyone can look at them. Planning and driving needs a login as race control.
 
+![The tab Dates logged in as race control: the race days ahead with their dates and tracks, each with a Drive button, and below them those driven or cancelled.](../images/race-control/race-days-dates.png)
+
 A whole season goes like this:
 
 1. [Make the series](#making-a-series) with its drivers, its plan and its dates, in one form.
@@ -40,6 +42,8 @@ For a day without a series, start with [Race days without a series](#race-days-w
 
 The race days are called "Day 1", "Day 2" and so on, unless you give one a name of its own.
 
+![The form of a new series, filled in: the name, the regular drivers, the plan with practice, qualifying and race, and the dates of its race days.](../images/race-control/race-days-new-series.png)
+
 ### Changing what is planned
 
 - **Change series** changes everything above. The drivers and the plan then hold for the race days still to come.
@@ -63,6 +67,8 @@ On the day, the **Race** page names it in setup, e.g. "Today: Winter Cup · Day 
 What you change here holds for this race day only: the next one of the series begins with all its regular drivers again.
 
 Only one race day is under way at a time.
+
+![Beginning a race day: everyone of the series with a tick for who is there, one of them missing, and below the track, the plan and the button Begin race day.](../images/race-control/race-days-attendance.png)
 
 ### During the race day
 
@@ -208,6 +214,8 @@ A race you drove without a race day can count for a series too:
 **Next open one** is the first race day without a race that is neither cancelled nor under way. If there is none, the series gets a new one, dated the day of the run. A qualifying is assigned the same way and counts for the pole. Practice and mini races never count.
 
 **Take out of the series** beside a result in the list of **Race days** on the page of the series removes it; the result stays saved. The page of a race day that was not driven with its plan links to the results assigned to it under **Results** and shows the table of the series.
+
+![The page of a race day done by an assigned race: its date and track, the link to the race under Results and the standings of the series.](../images/race-control/race-days-assigned.png)
 
 ## Importing a result of another installation
 

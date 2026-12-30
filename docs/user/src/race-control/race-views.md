@@ -240,6 +240,8 @@ While a run waits to be recovered after a crash, the view links to the **Race** 
 
 Penalties, corrections, a change of drivers, who is ready and the plan of a race day are on the **Race** page only.
 
+![The TV big screen during a race, logged in as race control: at its lower edge Pause, Controls and the buttons it brought out.](../images/race-control/race-view-controls.png)
+
 ### Entering the metre lap in a race view
 
 When the time of a race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) is up, the **Metre lap** dialog opens by itself on every race view logged in as race control, but not on the chaos button. In a race in heats it opens only when somebody has driven their last heat.
@@ -247,6 +249,8 @@ When the time of a race ending with the [metre lap](practice-qualifying-race.md#
 1. Enter the marks as in the **Metre lap** box of the **Race** page. In a race in heats you can also note where the other cars stand, which is optional.
 2. Click **Confirm**, or press Enter in the last field. The dialog closes on every display as soon as one of them has confirmed.
 3. In a race in heats go on with **Next heat**, in a [qualifying in groups](practice-qualifying-race.md#the-groups) with **Next group**. The button and the key **Enter** wait 1.5 seconds, so that one press too many starts no heat.
+
+![The Metre lap dialog over the TV big screen once the time is up, with a field for each lane and the marks typed in.](../images/race-control/metre-lap-view.png)
 
 **Later** or Esc closes the dialog on this display for this heat, also after a reload. **Enter metre laps** beside race control's buttons opens it again.
 
@@ -302,7 +306,7 @@ Once a race, a mini race, a qualifying or a race in heats is over, every race vi
 - the new table of the race series, when the result went to a series (up to 5 rows, the display's own drivers kept);
 - during a race day, its name and what comes next.
 
-![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record.](../images/race-control/race-views-winner.png)
+![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record, and the table of the series after the race.](../images/race-control/race-views-winner.png)
 
 Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare plays, or the winner's own melody. The drivers of the display's own lanes are tinted. Practice has no winner screen, nor has a race that ended without drivers and laps.
 

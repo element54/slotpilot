@@ -24,7 +24,7 @@ In a narrow window or on a phone, everything stands in one column, one below the
 
 The header also shows **Track power on** or **Track power off** when the track has power relays, and the state of each device.
 
-![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, the race day planned next below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
+![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, the box Race days below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
 
 ## Setting up a run
 
@@ -108,6 +108,8 @@ With more drivers than lanes, let them take turns in one practice: put a driver 
 - **Take somebody off the list** with **Remove** at their row. What they have driven stays in the result.
 - **Change the car** beside the driver, on a lane or while they wait.
 
+![The Race page during a practice of six drivers on four lanes: the standings of the lanes, below them the list with the driver of each lane and two drivers without a lane, and beside them the overall standings.](../images/race-control/practice-turns.png)
+
 What happens at a change:
 
 - The lap under way counts for nobody. The new driver's first lap begins with their first pass at start/finish.
@@ -142,6 +144,8 @@ Below the drivers, setup shows what was drawn: **Groups** with the drivers of ea
 
 Once the qualifying has started, the groups stay as they are.
 
+![The Race page in setup of a qualifying with six drivers on four lanes: the list of drivers and below it the two groups drawn, each driver on their lane, with the button Draw again.](../images/race-control/qualifying-groups-setup.png)
+
 #### Running the groups
 
 1. Click **Start** for the first group or driver.
@@ -149,6 +153,8 @@ Once the qualifying has started, the groups stay as they are.
 3. Click **Next group**, or one at a time **Next run**, to go on.
 
 The **Race** page shows who drives now or next, the standings of the group on the track, the groups with **running**, **next** or **driven**, and beside them the **Overall standings** by best lap.
+
+![The Race page between two groups: the button Next group, the groups with the first driven and the second next, and the overall standings by best lap.](../images/race-control/qualifying-groups-between.png)
 
 - **End group** or **End run** ends the group or driver under way early; the laps driven count.
 - **Discard group** or **Discard run** drops what they have driven since their start. The same drivers drive it again next.

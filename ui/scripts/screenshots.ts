@@ -887,8 +887,9 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     await wetAndDry(camera, seeded),
   ];
   await metreLap(camera, seeded);
+  await groupsAndTurns(camera, seeded);
   const evening = await raceEvening(camera, seeded);
-  await series(camera, seeded, [...rounds, evening.race], evening.qualifying);
+  await series(camera, seeded, [...rounds, evening.race], evening.qualifying, evening.profile);
   // After all of the races, so that the drivers' figures differ.
   await open(page, '/statistics');
   await camera.shot(
@@ -898,9 +899,10 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
   );
 }
 
-/** The winner screen with three drivers on the podium and a new track
- * record: a short race on a track of three lanes after a slower practice
- * on it. After the pages above, so they show only the four lanes. */
+/** The winner screen with three drivers on the podium, a new track record
+ * and the table of a series: a short race on a track of three lanes after a
+ * slower practice on it, the race day of a series that is deleted again.
+ * After the pages above, so they show only the four lanes. */
 async function podium(browser: Browser, base: string, camera: Camera, seeded: Seeded) {
   const { api, watch, driverIds, carIds } = seeded;
   const track = await call<{ id: string }>(api, 'POST', '/api/tracks', {
@@ -949,7 +951,26 @@ async function podium(browser: Browser, base: string, camera: Camera, seeded: Se
   await command(api, { type: 'back_to_setup' });
   await watch.until('setup', (s) => s.state === 'setup');
 
-  await command(api, { type: 'select_kind', kind: 'race' });
+  const cup = await call<{ id: number }>(api, 'POST', '/api/series', {
+    name: 'Sprint Cup',
+    kind: 'drivers',
+    scheme: clubScheme,
+    drop_results: 0,
+    tie_break: 'places',
+  });
+  const [day] = await call<{ id: number }[]>(api, 'POST', '/api/evenings/plan', {
+    series: cup.id,
+    evenings: [
+      {
+        name: '',
+        date: null,
+        track: track.id,
+        entrants: [0, 1, 2].map((i) => ({ driver: driverIds[i], car: carIds[i] })),
+        plan: [{ kind: 'race', race_profile: sprint.id }],
+      },
+    ],
+  });
+  await call(api, 'POST', `/api/evenings/${day.id}/begin`, {});
   const tv = await openContext(browser, base, undefined, true);
   await open(tv.page, viewPath('tv'));
   await command(api, { type: 'start' });
@@ -960,12 +981,26 @@ async function podium(browser: Browser, base: string, camera: Camera, seeded: Se
   await camera.shot(
     tv.page,
     'race-control/race-views-winner.png',
-    'the winner screen of a race with three drivers on the podium and a new track record',
+    'the winner screen of a race with three drivers on the podium, a new track record and the table of the series',
   );
   await tv.context.close();
   await command(api, { type: 'back_to_setup' });
   await watch.until('setup', (s) => s.state === 'setup');
+  for (const path of [`/api/evenings/${day.id}`, `/api/series/${cup.id}`]) {
+    const deleted = await api.delete(path);
+    if (!deleted.ok()) fail(`DELETE ${path}: ${deleted.status()}`);
+  }
 }
+
+/** Points of the series: 10-8-6-5-4-3-2-1, one more for the fastest lap and
+ * the pole. */
+const clubScheme = {
+  points: [10, 8, 6, 5, 4, 3, 2, 1],
+  linear: false,
+  fastest_lap: 1,
+  pole: 1,
+  participation: 0,
+};
 
 /** The default race profile "laps-10", which the others are made from. */
 async function defaultProfile(api: APIRequestContext): Promise<Record<string, unknown>> {
@@ -1394,11 +1429,26 @@ async function wetAndDry(camera: Camera, seeded: Seeded): Promise<number> {
   });
   await fourDrivers(seeded, race);
   await open(page, '/');
+  const view = await page.context().newPage();
+  await view.setViewportSize(designSize);
+  await open(view, viewPath('tv'));
   await command(api, { type: 'start' });
   let called = false;
+  let opened = false;
   await driveSeated(api, watch, driverIds, 12, {
     onLap: async (lane, laps) => {
       if (lane !== 0) return;
+      if (laps === 2 && !opened) {
+        opened = true;
+        await view.getByRole('button', { name: 'Controls' }).click();
+        await camera.shot(
+          view,
+          'race-control/race-view-controls.png',
+          'race view during a run, logged in as race control, with the buttons brought out by Controls',
+          designSize,
+        );
+        await view.close();
+      }
       if (laps === 3 && !called) {
         called = true;
         await command(api, { type: 'weather', rain: true });
@@ -1453,13 +1503,89 @@ async function metreLap(camera: Camera, seeded: Seeded) {
     'Race page once the time of a race ending with the metre lap is up, the Metre lap box with the marks typed in',
     { width: raceWidth, element: 'section.metre-laps' },
   );
+  const view = await page.context().newPage();
+  await view.setViewportSize(designSize);
+  await open(view, viewPath('tv'));
+  const dialog = view.getByRole('dialog', { name: 'Metre lap' });
+  for (const [lane, marks] of ['47', '112', '8', ''].entries()) {
+    await dialog.locator('input').nth(lane).fill(marks);
+  }
+  await camera.shot(
+    view,
+    'race-control/metre-lap-view.png',
+    'race view with the Metre lap dialog, logged in as race control, the marks typed in',
+    designSize,
+  );
+  await view.close();
+  await command(api, { type: 'discard' });
+  await watch.until('setup', (s) => s.state === 'setup');
+}
+
+/** A car for each driver: those of the first four, then the others. */
+async function carsForAll(api: APIRequestContext, carIds: number[]): Promise<number[]> {
+  const cars = await call<{ id: number }[]>(api, 'GET', '/api/cars');
+  return [...carIds, ...cars.map(({ id }) => id).filter((id) => !carIds.includes(id))];
+}
+
+/** Six drivers on four lanes: a qualifying in groups, in setup and between
+ * its groups, and a practice in which they take turns. Both are discarded,
+ * so no later picture shows them. */
+async function groupsAndTurns(camera: Camera, seeded: Seeded) {
+  const { api, page, watch, driverIds, carIds } = seeded;
+  const race = await newRaceProfile(api, {
+    name: 'Club evening in groups',
+    qualifying: { format: 'simultaneous', length: { kind: 'laps', laps: 3 } },
+  });
+  const allCars = await carsForAll(api, carIds);
+  await command(api, { type: 'select_track', id: await clubTrack(api) });
+  await command(api, { type: 'select_kind', kind: 'qualifying' });
+  await command(api, { type: 'select_race', id: race });
+  await command(api, {
+    type: 'set_entrants',
+    entrants: driverIds.map((driver, i) => ({ driver, car: allCars[i] })),
+  });
+  await open(page, '/');
+  await camera.shot(
+    page,
+    'race-control/qualifying-groups-setup.png',
+    'Race page in setup of a qualifying with more drivers than lanes, with the groups drawn',
+    { width: raceWidth, height: 1100 },
+  );
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, 3);
+  await watch.until('the group to end', (s) => s.state === 'between_runs');
+  await sleep(500);
+  await camera.shot(
+    page,
+    'race-control/qualifying-groups-between.png',
+    'Race page between two groups of a qualifying, with Next group and the overall standings',
+    { width: raceWidth, height: 900 },
+  );
+  await command(api, { type: 'discard' });
+  await watch.until('setup', (s) => s.state === 'setup');
+
+  await command(api, { type: 'select_kind', kind: 'practice' });
+  for (const lane of [0, 1, 2, 3]) {
+    await command(api, { type: 'place_entrant', driver: driverIds[lane], lane });
+  }
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, driverIds, 3);
+  await command(api, { type: 'place_entrant', driver: driverIds[4], lane: 1 });
+  await sleep(300);
+  await driveSeated(api, watch, driverIds, 5);
+  await camera.shot(
+    page,
+    'race-control/practice-turns.png',
+    'Race page during a practice with more drivers than lanes, with those waiting and the overall standings',
+    { width: raceWidth, height: 1220 },
+  );
   await command(api, { type: 'discard' });
   await watch.until('setup', (s) => s.state === 'setup');
 }
 
 /** A race evening from a template of practice, qualifying and race: the
  * template, the plan on the race page and the overview. Returns the
- * results of its race and qualifying. */
+ * results of its race and qualifying and its race profile. */
 async function raceEvening(camera: Camera, seeded: Seeded) {
   const { api, page, watch, driverIds } = seeded;
   const race = await newRaceProfile(api, {
@@ -1522,7 +1648,7 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
       'table.overview tbody tr:last-child td:nth-child(5)',
     ],
   });
-  return { race: result, qualifying };
+  return { race: result, qualifying, profile: race };
 }
 
 interface SeriesRound {
@@ -1533,19 +1659,21 @@ interface SeriesRound {
 }
 
 /** A driver series of the races driven above, the qualifying of the last
- * one for the pole, and two rounds still ahead. */
-async function series(camera: Camera, seeded: Seeded, races: number[], qualifying: number) {
-  const { api, page } = seeded;
+ * one for the pole, and two rounds still ahead: its page, the list of race
+ * days, the attendance page of the next one and the form of another series.
+ * Its race days drive the race profile `profile`. */
+async function series(
+  camera: Camera,
+  seeded: Seeded,
+  races: number[],
+  qualifying: number,
+  profile: string,
+) {
+  const { api, page, driverIds, carIds } = seeded;
   const made = await call<{ id: number }>(api, 'POST', '/api/series', {
     name: 'Club Cup 2026/27',
     kind: 'drivers',
-    scheme: {
-      points: [10, 8, 6, 5, 4, 3, 2, 1],
-      linear: false,
-      fastest_lap: 1,
-      pole: 1,
-      participation: 0,
-    },
+    scheme: clubScheme,
     drop_results: 1,
     tie_break: 'places',
   });
@@ -1555,24 +1683,31 @@ async function series(camera: Camera, seeded: Seeded, races: number[], qualifyin
     rounds = (await call<{ rounds: SeriesRound[] }>(api, 'POST', `${path}/assign`, { result }))
       .rounds;
   }
+  const inDays = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const names = ['Endurance', 'Heats night', 'Wet and dry', 'Club evening'];
   for (const [i, result] of races.entries()) {
     const round = rounds.find((r) => r.race === result);
     if (round === undefined) fail(`Result ${result} is in no round.`);
     await call(api, 'PUT', `${path}/rounds/${round.id}`, {
       name: names[i],
-      date: round.date,
+      // As if a month lay between them.
+      date: inDays(-28 * (races.length - 1 - i)),
       track: round.track,
     });
     if (i === races.length - 1) {
       await call(api, 'POST', `${path}/assign`, { result: qualifying, round: round.id });
     }
   }
-  const inDays = (days: number) =>
-    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
   const track = await clubTrack(api);
   await call(api, 'POST', `${path}/rounds`, { name: 'Winter classic', date: inDays(35), track });
   await call(api, 'POST', `${path}/rounds`, { name: 'Season finale', date: inDays(63), track });
+  const seriesCars = await carsForAll(api, carIds);
+  await call(api, 'PUT', `${path}/entrants`, {
+    entrants: driverIds.map((driver, i) => ({ driver, car: seriesCars[i] })),
+  });
+  const plan = ['practice', 'qualifying', 'race'].map((kind) => ({ kind, race_profile: profile }));
+  await call(api, 'PUT', `${path}/plan`, { plan });
   await open(page, `/race-days/series/${made.id}/view`);
   await camera.shot(
     page,
@@ -1581,6 +1716,60 @@ async function series(camera: Camera, seeded: Seeded, races: number[], qualifyin
     {
       height: 1240,
     },
+  );
+  await open(page, '/race-days/dates');
+  await camera.shot(
+    page,
+    'race-control/race-days-dates.png',
+    'list of race days, those ahead and those over',
+  );
+  const days = await call<{ id: number; status: string; name: string; title: string }[]>(
+    api,
+    'GET',
+    '/api/evenings',
+  );
+  const assigned = days.find((day) => day.title.includes('Heats night'));
+  if (assigned === undefined) fail('The race day "Heats night" is missing.');
+  await open(page, `/race-days/dates/${assigned.id}/view`);
+  await camera.shot(
+    page,
+    'race-control/race-days-assigned.png',
+    'page of a race day done by an assigned result, with the result and the table of the series',
+  );
+  const next = days.find((day) => day.status === 'planned' && day.title.includes('Winter classic'));
+  if (next === undefined) fail('The race day "Winter classic" is missing.');
+  await open(page, `/race-days/dates/${next.id}/start`);
+  await page.getByRole('checkbox', { name: 'Tom Okafor is there' }).uncheck();
+  await camera.shot(
+    page,
+    'race-control/race-days-attendance.png',
+    'attendance page of a race day with one driver missing',
+    { height: 1200 },
+  );
+  await newSeries(camera, page, driverIds.length, track);
+}
+
+/** The form of a new series, filled in and not saved; its plan is the
+ * stored one. */
+async function newSeries(camera: Camera, page: Page, drivers: number, track: string) {
+  await open(page, '/race-days/series/new');
+  await page.getByLabel('Name', { exact: true }).fill('Winter Cup 2027');
+  await page.getByRole('button', { name: 'Whole club' }).click();
+  await page
+    .locator('.entrants tbody tr')
+    .nth(drivers - 1)
+    .waitFor();
+  await page.getByLabel('First date').fill('2027-01-14');
+  await page.getByLabel('Rhythm', { exact: true }).selectOption('monthly');
+  await page.getByLabel('Number').fill('4');
+  await page.getByLabel('Track for all').selectOption(track);
+  await page.getByRole('button', { name: 'Enter 4 dates' }).click();
+  await page.evaluate('window.scrollTo(0, 0)');
+  await camera.shot(
+    page,
+    'race-control/race-days-new-series.png',
+    'form of a new series, filled in',
+    { height: 1540 },
   );
 }
 
