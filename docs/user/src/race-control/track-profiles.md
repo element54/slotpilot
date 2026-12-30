@@ -159,7 +159,7 @@ An input may be used for several things at once, of one lane or of several, butt
 
 The editor shows a warning that names the input and its uses, in case it was a slip. The track profile can be saved all the same.
 
-> **Note:** SlotPilot 0.3.0 and older cannot read a track profile with such an input.
+> **Note:** SlotPilot 0.3.0 and older cannot import a track profile with such an input.
 
 ### Refuel point
 

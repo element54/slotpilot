@@ -7,8 +7,8 @@ How finished runs are saved and replayed, and how records, statistics, race seri
 - [Replays](#replays): what a replay shows, playing it on every display or on one, the sample race, the UI.
 - [Records](#records): working them out, ghost laps, the records page, the track record during a run.
 - [Statistics](#statistics): facts and figures, rules, API, caching, activity.
-- [Race series](#race-series): storage, assigning results, the table, export, API, import, setup's choice.
-- [Race evenings](#race-evenings): storage, the state machine, the overview, following the session, series, locks, API.
+- [Race series](#race-series): storage, assigning results, the table, export, API, import, the page.
+- [Race evenings](#race-evenings): storage, planning, the state machine, the overview, beginning one, following the session, series, locks, API, and the UI, which calls them race days.
 
 ## Overview
 
@@ -269,7 +269,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
 - **The buttons of a result.** **Back to the list**, **Print / PDF**, **Certificates**, the exports **JSON**, **CSV** and **Sectors as CSV** (with timing only), **Analysis** and **Event log** (not for the overall result of a race in heats), the replay ([Replays in the UI](#replays-in-the-ui)) and **Delete** (`delete_results`).
 - **Unknown drivers.** Where neither driver nor team is known, tables say **Unknown** (`entryLabel`, `winnerLabel` in `lib/teams.ts`). Where the lane otherwise stands for an entry (captions, the analysis, certificates), only a result of a [data import](data-import.md) says so (`entryOrLane`), as in one measured here nobody was assigned to the lane. The files keep it empty: `driver` is `null` in JSON and an empty cell in CSV, as in the lap log's.
 - **Imported results** have the mark **imported** (`ImportedMark.svelte`) beside their title, for administrators a link to the import.
-- **The evening.** Above the buttons, for a result an evening counts, **Part of race evening** with a link to the evening's overview (`SavedResult.evening`, see [Race evenings](#race-evenings)); not printed.
+- **The evening.** Above the buttons, for a result an evening counts, **Part of race day** with a link to the evening's overview (`SavedResult.evening`, see [Race evenings](#race-evenings)); not printed.
 - **The sheet**, which is what prints:
   - `PrintHeader` with the logo ([Printouts](#printouts)), the title and the facts: when, track, race profile with length and knock-out, and the series rounds the result is assigned to (unassigned there with `manage_series`);
   - for race control, the field **Name of the race** (`name_runs`, [Names of runs](#names-of-runs)) and assigning the result to an open series (`manage_series`, `slotOf`, [Assigning results](#assigning-results)); neither prints;
@@ -631,7 +631,7 @@ The import takes a `slotpilot.result` file of another installation, at most 16 M
 
 ## Race evenings
 
-A race evening runs sections (practice, qualifying, races of any format) from a template one after the other. The service sets up each section, race control may skip, repeat or finish early, and the evening is kept in the database over a crash or days, with an overview per driver on a public page.
+A race evening runs sections (practice, qualifying, races of any format) one after the other. It is planned with its track, its drivers and its plan, alone or as a round of a series. The service sets up each section, race control may skip, repeat or finish early, and the evening is kept in the database over a crash or days, with an overview per driver on a public page.
 
 ### Storage
 
@@ -647,7 +647,7 @@ What is kept:
 
 - **Templates** (`EveningTemplate`): name, `TemplateSection`s of `kind` practice, qualifying or race and a race profile id; 1 to `MAX_EVENING_SECTIONS` 40.
 - **Evenings** (`Evening`):
-  - the sections copied from the template with the profiles' names when begun, so later template edits change nothing; each `pending`, `done` or `skipped` with the `run` whose result counts;
+  - the sections with the profiles' names, copied from its plan (or a template) when begun, so later edits change nothing; each `pending`, `done` or `skipped` with the `run` whose result counts;
   - `current`, the next to drive;
   - `running`, the section and run under way;
   - `series`, what was assigned;
@@ -662,7 +662,7 @@ At most one evening is open (`AlreadyOpen`).
 - **Status** (`Evening::status`): planned (no `started_at`), cancelled, under way, done. An evening that never began is done while its round has a race, one assigned by hand or imported. `reopen_evening` opens a finished one again.
 - **One evening per round, one round per evening** (`evenings.round_id`, unique):
   - `add_round` makes both. A round's name, date and track are kept with the round only, since its date orders the table; `EveningDay` reads the evening's own values first, then the round's. An evening driven before there was planning keeps its own name.
-  - `put_in_series` makes an evening of its own a round of a series, a new one or one there, whose evening it takes the place of: one planned is deleted, one begun stands alone. What it drove goes along.
+  - `put_in_series` makes an evening of its own a round of a series, a new one or one there, whose evening it takes the place of: one planned is deleted, one begun stands alone. What it drove goes along. A round without a name takes the evening's, unless that is a template's.
   - A date nobody planned is the local day the evening began, or the round's race was driven.
 - **Entrants and plan** (JSON; `EntrantInput` is the shape of the one list of drivers) are the series' until the evening has its own or begins; `begin_evening` copies them.
   - The series' plan is a copy of a template's sections, as its points scheme is, so changing or deleting the template changes no series.
@@ -755,7 +755,7 @@ A series or round deleted meanwhile leaves the evening standing alone, without a
 
 ### Updating from 0.3.0
 
-Setup had a series and round chosen, which every result saved went to (`series` in the setup choices, still read, never written). An evening open at the update becomes a round of that series (`App::keep_series_chosen`): the round chosen, or the next without a race. Without an open evening the choice is dropped.
+Setup had a series and round chosen, which every result saved went to (`series` in the setup choices, still read, never written). An evening open at the update becomes a round of that series (`App::keep_series_chosen`): the round chosen, or the next without a race. It keeps its name there if the round has none. Without an open evening the choice is dropped.
 
 ### Locks and snapshot
 
@@ -785,32 +785,45 @@ Setup had a series and round chosen, which every result saved went to (`series` 
 
 In the UI a race evening is a **race day**, its template a **plan** and a round "Day n"; the code, the API and the files keep `evening`, `template` and `round`.
 
-- `ui/src/RaceDaysPage.svelte` (`/race-days`, public section) loads the lists and shows what the address names, in three tabs with paths of their own:
-  - `/race-days/dates`: `DayTable.svelte` twice, the days ahead (under way, then planned by date) and those over (`dayGroups`); `/new` and `/<id>/edit` (`DayForm.svelte`), `/<id>/view` (`DayView.svelte`), `/<id>/start`, `/<id>/certificates`;
-  - `/race-days/series`: [the series](#series-page), `/new` and `/<id>/view|edit|certificates`;
-  - `/race-days/plans`: `PlansTab.svelte`, `/new` and `/<id>/edit` (`PlanForm.svelte`).
-- The paths of 0.3.0, `/series…` and `/evenings…`, still open what they named (`placeFromPath` in `menu.ts`).
-- `DayActions.svelte` has the buttons of a day, in a row and on its page: **Drive** and **Open again** with their text, as they are decisions, the others icons. Nothing begins or opens while another day is under way.
-- `DayForm.svelte` saves with `saveDay` (`ui/src/lib/raceDay.ts`), which puts the calls in the order a move into or out of a series needs.
-- Deleting a planned day of a series offers to cancel it instead (`confirmDeleteOr`).
-- `dayTitle`, `titleOf` and `eveningName` (`raceDay.ts`) name a day without a name of its own "series · Day n", in the UI's language, instead of the service's `title`.
-- `offProblems` puts `Snapshot.evening.problems` into words, for race control on the day's page, in `EveningPanel.svelte` and above every other page (`App.svelte`).
-- `withoutResult` is a day over without its race (without a series: without a section driven), which `DayTable.svelte` marks.
-- `SeriesStandings.svelte` is the table of a series, on its page and on that of each of its days.
-- **The attendance page** `ui/src/EveningStart.svelte` (`/race-days/dates/<id>/start`, "Drive" in the list) begins a planned one with `POST …/{id}/begin`:
-  - it is filled in as planned; who, where and what is not planned is as chosen in setup now;
-  - `EntrantsFields.svelte` is the list of drivers in a form, made of the pieces of the one list in setup (`EntrantRow.svelte`, `FieldAdd.svelte`), whose commands `changeList` (`ui/src/lib/entrantList.ts`) applies to the form's list. With `absent` everyone has a tick, a team's drivers one each (`presentOf`: the team starts with who is there);
-  - `PlanFields.svelte` is the plan in a form, `RosterChoice` (`ui/src/lib/rosterChoice.svelte.ts`) what is chosen from, with guests entered by name;
-  - `dayProblems` (`ui/src/lib/raceDay.ts`) says what does not fit before it begins: nobody there, no plan, a track or race profile gone, who does not fit the series; all of these the service refuses too, and they hold the button back. A race without heats with more drivers than lanes only warns;
-  - what the service refuses stands where it belongs (`placeOfRefusal`);
-  - `/race-days/dates/new/start` (`UNPLANNED`) is a day nobody planned, with who is in setup and the first stored plan: `beginDay` plans it for today, begins it, and deletes it again if that is refused.
-- Race control's `ui/src/EveningPanel.svelte`, in setup below the choices of the race, else beside the standings: the section now or next, the plan with skip and repeat, finishing early, the problems, and that the run set up is not on the day's track (`otherTrack`). Without a day open `NextDay.svelte` stands in setup instead, with the day planned next (`nextDay`) and the ways to begin.
-- **From one section to the next** leads the command `back_to_setup`, as after any run: leaving the result, the service sets up the section next or closes the day. While a day is open its button (`RaceCommands.svelte`, so in the race views too) says where that leads (`dayStep`, `stepText` in `ui/src/lib/evening.ts`). `StartHold` holds the start back for a moment after it. `DayEnd` takes the device that closed the day to the day's page; the others stay where they are.
-- Leaving any run sets the section next up again, also one beside the plan, so that the button leads where it says (`in_run` in the server's `evening.rs`).
-- `openEvening` in `ui/src/lib/evening.ts` tells the evening open from the one just closed, which only the block `evening` shows.
-- `ui/src/views/EveningScreen.svelte` covers every race view in setup while an evening is open:
-  - `resultScreen` gives `evening`, governed by the display's `winner` setting;
-  - the slide show stays away while an evening is open, also on a display without it.
-- The winner screen has the day's name as its heading and names the next section.
-- The result page names the evening that counts the result above its buttons and links to its overview (`SavedResult.evening`, with `series` for one of a series, `results.of_evening`; not printed).
-- Logic in `ui/src/lib/evening.ts`; certificates with the stats `pole` and `fastest`; `manage_evenings` in `permissions.ts`.
+`ui/src/RaceDaysPage.svelte` (`/race-days`, public section) loads the lists and shows what the address names, in three tabs with paths of their own:
+
+| Path | Shows |
+|---|---|
+| `/race-days/dates` | `DayTable.svelte` twice, the days ahead (under way, then planned by date) and those over (`dayGroups`) |
+| … `/new`, `/<id>/edit` | `DayForm.svelte` |
+| … `/<id>/view`, `/<id>/certificates` | `DayView.svelte`, the certificates (stats `pole` and `fastest`) |
+| … `/<id>/start`, `/new/start` | [the attendance page](#the-attendance-page) |
+| `/race-days/series` and its forms | [the series](#series-page) |
+| `/race-days/plans`, `/new`, `/<id>/edit` | `PlansTab.svelte`, `PlanForm.svelte` |
+
+The paths of 0.3.0, `/series…` and `/evenings…`, still open what they named (`placeFromPath` in `menu.ts`).
+
+- **Names** (`ui/src/lib/raceDay.ts`): `dayTitle`, `titleOf` and `eveningName` name a day without a name of its own "series · Day n", in the UI's language, instead of the service's `title`.
+- **Buttons of a day** (`DayActions.svelte`), in a row and on its page: **Drive** and **Open again** with their text, as they are decisions, the others icons. Nothing begins or opens while another day is under way.
+- **Saving a day** (`saveDay`) puts the calls in the order a move into or out of a series needs. Deleting a planned day of a series offers to cancel it instead (`confirmDeleteOr`).
+- **Without a result** (`withoutResult`) is a day over without its race, or without a series one without a section driven; the table marks it.
+- **The table of its series** (`SeriesStandings.svelte`, also on the series' page) stands on the page of each of its days.
+- **Problems** (`offProblems`) are `Snapshot.evening.problems` in words, for race control on the day's page, in `EveningPanel.svelte` and above every other page (`App.svelte`).
+
+The result page names the evening that counts the result above its buttons and links to its overview (`SavedResult.evening`, with `series` for one of a series, `results.of_evening`; not printed). `manage_evenings` in `permissions.ts` is the right to plan and drive.
+
+### The attendance page
+
+`ui/src/EveningStart.svelte` begins a planned evening with `POST …/{id}/begin`. It is filled in as planned; who, where and what is not planned is as chosen in setup now.
+
+- **Who is there**: `EntrantsFields.svelte` is the list of drivers in a form, made of the pieces of the one list in setup (`EntrantRow.svelte`, `FieldAdd.svelte`), whose commands `changeList` (`ui/src/lib/entrantList.ts`) applies to the form's list. With `absent` everyone has a tick, a team's drivers one each (`presentOf`: the team starts with who is there). `RosterChoice` (`ui/src/lib/rosterChoice.svelte.ts`) is what is chosen from, with guests entered by name.
+- **The plan**: `PlanFields.svelte`, as in the forms of a series, a day and a stored plan.
+- **What does not fit** says `dayProblems` before it begins: nobody there, no plan, a track or race profile gone, who does not fit the series. The service refuses all of these too, and they hold the button back. A race without heats with more drivers than lanes only warns. What the service refuses stands where it belongs (`placeOfRefusal`).
+- **A day nobody planned** (`/new/start`, `UNPLANNED`) begins with who is in setup and the first stored plan: `beginDay` plans it for today, begins it, and deletes it again if that is refused.
+
+### An evening under way in the UI
+
+- **On the race page**, in setup below the choices of the race, else beside the standings, race control has `ui/src/EveningPanel.svelte`: the section now or next, the plan with skip and repeat, finishing early, the problems, and that the run set up is not on the day's track (`otherTrack`). Without one open `NextDay.svelte` stands in setup instead, with the day planned next (`nextDay`) and the ways to begin.
+- **From one section to the next** leads the command `back_to_setup`, as after any run: leaving the result, the service sets up the section next or closes the evening.
+  - While an evening is open the command's button (`RaceCommands.svelte`, so in the race views too) says where that leads (`dayStep`, `stepText` in `ui/src/lib/evening.ts`).
+  - Leaving a run beside the plan sets the section next up again too, so that the button leads where it says (`in_run` in the server's `evening.rs`).
+  - `StartHold` holds the start back for a moment after it.
+  - `DayEnd` takes the device that closed the evening to its page; the others stay where they are.
+- **The race views in setup** are covered by `ui/src/views/EveningScreen.svelte`: `resultScreen` gives `evening`, governed by the display's `winner` setting. The slide show stays away while an evening is open, also on a display without that screen.
+- **The winner screen** has the day's name as its heading and names the next section.
+- `openEvening` tells the evening open from the one just closed, which only the block `evening` shows.

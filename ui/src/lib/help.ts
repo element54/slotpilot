@@ -31,7 +31,7 @@ export const handbookPages: Record<HelpPlace, string> = {
   results: 'race-control/results-and-analysis.html',
   records: 'race-control/records-statistics-certificates.html',
   statistics: 'race-control/records-statistics-certificates.html#statistics',
-  race_days: 'race-control/race-evenings.html',
+  race_days: 'race-control/series-and-race-days.html',
   log: 'race-control/results-and-analysis.html#event-log-of-a-run',
   analysis: 'race-control/results-and-analysis.html#lap-time-analysis',
   drivers: 'race-control/drivers-cars-teams.html',
@@ -83,9 +83,9 @@ export type HelpTab = { [P in keyof PlaceTabs]: { place: P; tab: PlaceTabs[P] } 
  * of the page's while the tab is open. */
 export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], string> } = {
   race_days: {
-    dates: 'race-control/race-evenings.html',
-    series: 'race-control/series.html',
-    plans: 'race-control/race-evenings.html#plans',
+    dates: 'race-control/series-and-race-days.html',
+    series: 'race-control/series-and-race-days.html#making-a-series',
+    plans: 'race-control/series-and-race-days.html#plans',
   },
   extensions: {
     installed: 'operations/themes-and-extensions.html#the-installed-tab',

@@ -1,6 +1,6 @@
 <script lang="ts">
   // The race page before the start: on the left what is driven (kind,
-  // profiles, length, series, name) and the race evening, on the right who
+  // profiles, length, name) and the race evening, on the right who
   // drives (the list of drivers, on the lanes or in a race in heats), below both the
   // heats over the whole width. Where there is less room, one below the
   // other, the race evening last. Who may not choose sees the rest as text.

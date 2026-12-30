@@ -31,7 +31,7 @@ What is taken over:
 | **Cars** | Cars |
 | **Tracks** | [Track profiles](../race-control/track-profiles.md), or only a name with the results |
 | **Race templates** | [Race profiles](../race-control/race-profiles.md), without track, drivers and points |
-| **Points tables** | Points schemes for [race series](../race-control/series.md) |
+| **Points tables** | Points schemes for [race series](../race-control/series-and-race-days.md#the-points-scheme) |
 | **Races** | [Results](../race-control/results-and-analysis.md) with their lap times, where they are known |
 | **Practice and laps without a result** | Laps in the [lap log](../race-control/lap-log.md) |
 | **Race series** | Race series with their race days, only if you switch it on |

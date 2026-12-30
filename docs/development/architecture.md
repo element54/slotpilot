@@ -239,7 +239,7 @@ Several race profiles exist side by side (e.g. short and long lap race); a race 
 
 Profiles are stored as JSON files, one per profile, versioned and with a JSON Schema, so they can be shared; everything else is in SQLite. In `slotpilot-core` they map to `TrackSettings` and `RaceRules`.
 
-Writes to SQLite that must happen all together or not at all go through `Database::atomically`: a savepoint, a transaction of its own or a part of one begun already, so such writes nest (the journal, deleting a driver, deciding a sign-up, teams, presets, the import of drivers and cars, the series import). Only the migrations and the writes of users and logins, which take the database `&mut` and so never run inside one, begin transactions of their own.
+Writes to SQLite that must happen all together or not at all go through `Database::atomically`: a savepoint, a transaction of its own or a part of one begun already, so such writes nest (the journal, deleting a driver, deciding a sign-up, teams, presets, the import of drivers and cars, the series import, planning race evenings and beginning one). Only the migrations and the writes of users and logins, which take the database `&mut` and so never run inside one, begin transactions of their own.
 
 ### Race control
 
@@ -452,10 +452,13 @@ What race control chose in setup survives a restart of the service.
 - `Session::setup_choices` and `restore_choices` handle them (`SetupChoices`: the [field](drivers-cars-teams.md#the-field) by id (`entrants`) with the lanes of its entries and the cars of lanes without a driver (`lanes`), the order drawn for a [qualifying by turns](racing.md#qualifying-by-turns), `qualifying_draw`, the start order of the last qualifying, `qualifying_result`, each driver's best lap in it in ms, `qualifying_best`, for the gaps of a [pursuit race](racing.md#pursuit-races), the name of the next run, `next_run_name`, see [Names of runs](results.md#names-of-runs), and the lengths set in place of the race profile's, `lengths`, see [The length in setup](racing.md#the-length-in-setup)).
 - Fields added later have serde defaults, so choices kept by an older version still load (`qualifying_best`, `qualifying_draw`, `next_run_name` and `lengths` missing: none). Choices without `lanes` are those of 0.3.0 or before, see [Updating from 0.3.0](drivers-cars-teams.md#updating-from-030); they may also name a `series`, see [there](results.md#updating-from-030).
 - `app/journal.rs` writes them as JSON to the `setup_choices` setting whenever they change and restores them on start, before a journaled run is offered for recovery.
+- Beginning a race evening writes the evening and the choices it sets up in one transaction ([Beginning an evening](results.md#beginning-an-evening)).
 
 ## Crash recovery
 
 A run under way survives a crash of the service: it is journaled in the database, and after a restart race control can continue it, paused.
+
+The journal knows nothing of race evenings. An open evening is in the database with the id of the run under way for its section, written as the run begins, so the run recovered still counts for it ([Following the session](results.md#following-the-session)).
 
 ### The journal
 

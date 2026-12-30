@@ -200,4 +200,4 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 - A race day prints certificates with the place, pole and fastest lap.
 - Both show the same logos as the certificates of a result (see [Designs](#designs)), with the chosen track profile.
 
-See [Race series](series.md) and [Race days and tournaments](race-evenings.md).
+See [Series and race days](series-and-race-days.md#printing-exporting-and-certificates).

@@ -41,7 +41,7 @@ Click a run anywhere in its row to open its result (the keyboard and the middle 
 
 ### A result
 
-A result of a [race day](race-evenings.md) shows **Part of race day** with the day's name above its buttons; the name opens the day's overview. That is the result that counts for a section of the day: for a race in heats its overall result and its heats. A result that a repeated section replaced, and the results of a deleted evening, show no evening.
+A result of a [race day](series-and-race-days.md) shows **Part of race day** with the day's name above its buttons; the name opens the day's overview. That is the result that counts for a section of the day: for a race in heats its overall result and its heats. A result that a repeated section replaced, and the results of a deleted race day, show no race day.
 
 The heading names the run: the name race control gave it, if any, and the kind of run, e.g. "Club race December · Heat 3", else the kind of run alone, e.g. "Race in heats: heat 3".
 
@@ -97,7 +97,7 @@ Race control assigns a race, the overall result of a race in heats or a qualifyi
 
 The cross beside a series under **Series** at the top (**Take out of the series**) takes it out again.
 
-The final race of a race day of the series goes there by itself. See [Assigning results](series.md#assigning-results).
+The final race of a race day of the series goes there by itself. See [What counts for the series](series-and-race-days.md#what-counts-for-the-series).
 
 ## Imported results
 
@@ -159,7 +159,7 @@ The logo for printouts is part of backups. Restoring a backup made before it exi
 
 A result downloads in three files:
 
-- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Importing a result of another installation](series.md#importing-a-result-of-another-installation)).
+- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Importing a result of another installation](series-and-race-days.md#importing-a-result-of-another-installation)).
 - **CSV**: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating and one column per lap. Knock-out races, brackets and races with tires add their own columns, a run with reaction times the column `reaction_s`, a [pursuit race](race-formats.md#racing-it) the column `start_gap_s`, and a race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) the column `metre_lap`. The column `laps_off_pace` names the laps whose times do not count (see [The metre lap](practice-qualifying-race.md#the-metre-lap)).
 - **Sectors as CSV**: only when the run measured sector times or top speeds. One row per lap with a column per sector, the top speed in metres per second as the model drove it, and in km/h scaled up by the car's scale.
 

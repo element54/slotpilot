@@ -108,17 +108,7 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
 
-> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows".
-
-### From 0.3.0 or before
-
-- **The series in setup** is gone: a result no longer goes to a series because it was chosen in setup. The final race of a race day of the series goes there by itself; assign a single race on its result page (see [Assigning results](../race-control/series.md#assigning-results)). A race day open during the update stays with the series that was chosen.
-- **Series and race days are on one page**: **Public** → **Competitions** → **Series & race days**, with the tabs **Dates**, **Series** and **Plans**. The race evening is now called a **race day**, its template a **plan**. Old links and bookmarks lead to the new page.
-- **Every round of a series is a race day** from now on, called "Day 1", "Day 2" and so on, or by a name of its own. Deleting a race day of a series therefore takes it out of the table too; its results stay saved.
-- **A series has its regular drivers and its plan.** Those of your series are empty: enter them once with **Change series**, and every race day still to come begins with them (see [Race series](../race-control/series.md)).
-- **One button leads through a race day**: after each section it names the next step, e.g. **Next: Qualifying**, and after the last one **Finish race day** closes the day. A day nobody planned begins with **Drive without a date** instead of **Begin race evening** on the **Race** page.
-- **A race day of a series has one name.** Where the round and its race evening had different names, the round's stays; a round without a name takes that of its race evening, unless that is only the name of its template.
-- **Programs of your own**: `PUT /api/series/choice` is gone, and `GET /api/evenings` also lists those only planned, whose `started_at` is `null`. In the CSV of a series, a race day without a name is headed `Day 1` instead of `Round 1`.
+> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows" (see [Going back to the old version](#going-back-to-the-old-version)).
 
 ## The backup before an update
 
@@ -137,6 +127,17 @@ Fix the cause, for example plug in the stick, and start SlotPilot again. If that
 
 - **With a desktop**: quit the tray and run `slotpilot-server --skip-update-backup` in a terminal. Once the service runs, stop it with **Ctrl** + **C** and start **SlotPilot** as always.
 - **The system service**: put `SLOTPILOT_OPTIONS=--skip-update-backup` into `/etc/default/slotpilot` and restart it with `sudo systemctl restart slotpilot`. Take the line out again afterwards.
+
+### Going back to the old version
+
+An older version does not start on the database of a newer one. To go back:
+
+1. Quit SlotPilot. In the [data folder](installation.md#where-the-data-is), move the file `slotpilot.db` somewhere else, with `slotpilot.db-wal` and `slotpilot.db-shm` if they are there.
+2. Install the old version and start it. It begins like a new installation: create an administrator.
+3. On **Admin** → **System** → **Backup**, tab **Restore**, find the backup of the kind **Before an update** and click **Restore** in its row. If the list does not show it, click **Choose backup file (ZIP) …** and pick it from the folder.
+4. Log in with a user from before the update.
+
+What you did since the update is lost.
 
 ## Updating from a version before 0.1.0
 
@@ -271,11 +272,60 @@ Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
 
 ## Updating from 0.3.0 to 0.4.0
 
-Updating to 0.4.0 needs nothing from you either. From 0.1.0 and 0.2.0 you can update directly; the sections before this one then hold for you too.
+You can update directly from 0.1.0 and 0.2.0 too; the sections before this one then hold for you as well.
 
-The database gets a new format at the first start, after the [backup before the update](#the-backup-before-an-update). SlotPilot 0.3.0 cannot read it any more: to go back, restore that backup.
+### What to know first
 
-Your race series and race evenings stay as they are, with their results and tables, and an evening that is open goes on where it was.
+> **Warning:** There is no way back to 0.3.0 without a backup. The database gets a new format at the first start, and 0.3.0 can no longer open it. SlotPilot backs everything up by itself before that. See [Going back to the old version](#going-back-to-the-old-version).
+
+Your data comes along by itself: results, records, tables, race series, race evenings and profiles. A race evening that is open goes on where it was. A run begun before the update goes on by the old rules, and saved results stay as they are.
+
+After the update:
+
+1. **Enter the regular drivers and the plan** of each series that still runs, with **Change series**. Both are new and empty (see [Series and race days](#series-and-race-days)).
+2. **Reload the displays** that were open during the update.
+3. **Listen to the announcements** once, above all on a slow computer (see [Speech output](#speech-output)).
+4. If you have **programs of your own** that talk to SlotPilot, read [what changes for them](#programs-that-use-the-api-2).
+
+If another club still has 0.3.0 or older, it cannot import every profile you export: not a track profile with [marks per lap](../race-control/track-profiles.md#general) or with [one input for several things](../race-control/track-profiles.md#one-input-for-several-things), nor a race profile with rain at random or with a qualifying **In groups, everyone on every lane**.
+
+### Series and race days
+
+The pages **Series** and **Race evenings** are now one: **Public** → **Competitions** → **Series & race days**, with the tabs **Dates**, **Series** and **Plans**. Old links and bookmarks lead there. A race evening is now called a **race day**, its template a **plan**. See [Series and race days](../race-control/series-and-race-days.md).
+
+- **A series is planned as a whole**: its regular drivers, its plan and all its dates at once. Every race day begins with these drivers; you only untick who is missing.
+- **Every round of a series is now a race day**, called "Day 1", "Day 2" and so on, or by a name of its own. Where a round and its race evening had different names, the race day has the round's. If you delete such a race day, it leaves the table of the series too; its results stay saved.
+- **Its race counts by itself.** You no longer choose the series in setup: the final race of a race day goes to the series of that day. Assign a single race on its result page (see [Assigning a single race](../race-control/series-and-race-days.md#assigning-a-single-race)). A race evening open during the update keeps the series that was chosen, unless its final race was already driven. A series chosen for a single race is not kept: assign that race once it is driven.
+- **One button leads through the day**: after each section it names the next step, e.g. **Next: Qualifying**, and after the last one **Finish race day** closes the day. A race evening still open at the update with every section driven closes by itself.
+- **Beginning without planning**: **Drive without a date** replaces **Begin race evening** on the **Race** page.
+
+### One list of drivers
+
+SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the drivers](../race-control/practice-qualifying-race.md#choosing-the-drivers)). Before, a race in heats had its own drivers beside those on the lanes. The update takes over the list that belongs to what you had chosen last: with a race in heats its drivers, otherwise the drivers on the lanes. The other list is dropped.
+
+- **A driver is on one lane only.** If a driver was on two, they keep the first.
+- **More drivers than lanes**: a race without heats and a mini race then do not start, so that nobody is left out by mistake. In practice and in a qualifying everyone gets their turn, see below.
+
+### Practice and qualifying with more drivers than lanes
+
+- **Practice**: drivers without a lane wait in the list, and you put them on a lane whenever you like, while the practice runs (see [Taking turns in practice](../race-control/practice-qualifying-race.md#taking-turns-in-practice)).
+- **Qualifying** takes everyone in the list, in groups or one after another (see [Qualifying](../race-control/practice-qualifying-race.md#qualifying)). Your race profiles stay as they are; their format **Everyone at once** is now called **In groups, everyone once**, and **One at a time** is **One at a time on the same lane**. As long as every driver has a lane, both run as before. New is the format **In groups, everyone on every lane**.
+
+### Metre laps
+
+- **Laps read "123,47"** instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too. If you enter in the track profile how many [marks per lap](../race-control/track-profiles.md#general) the track has, the marks are filled up with zeros: "123,047".
+- **In a race in heats, only a driver's last heat ends with the metre lap** (see [The metre lap in heats](../race-control/heats.md#the-metre-lap-in-heats)). Before, SlotPilot asked for it after every heat and added all of them up, and every heat started at the line. Now the cars go on in the next heat from where they stopped, so leave them at their mark or put them there on their new lane. This holds for the race profiles you already have, without a change to them.
+- **End heat** before the time is up asks for the metre laps too, if it is a driver's last heat. Before, the heat was over without them.
+- **A lap begun in one heat and completed in the next**, or completed rolling out after the time was up, still counts as a lap, but its time no longer does: not for best laps, records, averages or the consistency rating. Lists of laps mark it with "*".
+
+### Race control in the race views
+
+Logged in as race control, you can run a race from every race view: the buttons are there during a run too, under **Controls**, and the metre laps are asked for in a dialog over the view (see [Running the race from a display](../race-control/race-views.md#running-the-race-from-a-display)). The **Race** page can switch to a view by itself when you start. Displays without a login show no buttons, as before.
+
+### Rain and tires
+
+- **Rain at random goes by average times** and comes at any moment (see [Rain at random](../race-control/fuel-and-pit-stops.md#rain-at-random)). Before, SlotPilot drew every few minutes whether it rains, so with the default settings it never rained in a race of 5 minutes. Your race profiles are converted, and it rains about as often and as long as before: a draw every 5 minutes with a chance of 20 % and rain for 2 to 5 minutes becomes 25 minutes of dry time and showers of 3.5 minutes on average, at least 2 minutes. A chance of 0 % becomes rain only when race control calls it.
+- **Tires without tire wear**: a stop now changes the tires only if they are the wrong type for the weather (see [Tires in the rain](../race-control/fuel-and-pit-stops.md#tires-in-the-rain)). Before, every stop of at least the change time changed them and was announced as a tire change, also after a stop just for fuel.
 
 ### Speech output
 
@@ -301,57 +351,39 @@ What may sound different:
 - **A voice you install** speaks on open displays at once. Before, they had to be loaded again.
 - **After Off**: 0.3.0 did not keep who had spoken before. Once you switch **Speak announcements** on, the whole table speaks, the browser last. Switch off the entries you do not want.
 
-Reload the displays that were open during the update. Until then they go on speaking, but never turn to the next entry.
-
-### Tires without tire wear
-
-In races and practice with rain and without tire wear, a stop now changes the tires only if they are the wrong type for the weather (see [Tires in the rain](../race-control/fuel-and-pit-stops.md#tires-in-the-rain)). Before, every stop of at least the change time changed them, and that was announced also after a stop just for fuel. A run begun before the update goes on as it began.
-
-### Metre laps
-
-Laps with a [metre lap](../race-control/practice-qualifying-race.md#the-metre-lap) now read "123,47" instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too.
-
-A track profile can now say how many [marks per lap](../race-control/track-profiles.md#general) the track has. The marks are then filled up with zeros, "123,047". If you leave the field empty, they stay as entered, and any number is taken as before.
-
-> **Warning:** Once you fill it in, 0.3.0 can no longer read that track profile, nor results with metre laps driven on it, nor continue a race begun with it. If you may go back to 0.3.0, leave the field empty; going back later, empty it first.
-
-In a race in heats, the metre lap now counts only after a driver's last heat (see [The metre lap in heats](../race-control/heats.md#the-metre-lap-in-heats)). Before, SlotPilot asked for it after every heat and added all of them up, and every heat started at the line. Now the cars go on in the next heat from where they stopped, so leave them at their mark or put them there on their new lane. **End heat** before the time is up asks for the metre laps too, if it is a driver's last heat; before, the heat was over without them. All this holds for the race profiles you already have too, without a change to them. A race begun before the update goes on by the old rule, and saved results stay as they are.
-
-A lap begun in one heat and completed in the next, or completed rolling out after the time was up, counts as a lap, but its time no longer does: not for best laps, records, averages or the consistency rating. Lists of laps mark it with "*". Results saved before stay as they are.
-
-### Rain at random
-
-Rain at random now goes by average times and comes at any moment (see [Rain at random](../race-control/fuel-and-pit-stops.md#rain-at-random)). Before, SlotPilot drew every few minutes whether it rains, so rain began at fixed times and, with the default settings, never in a race of 5 minutes.
-
-Your race profiles are converted, and it rains about as often and as long as before: a draw every 5 minutes with a chance of 20 % and rain for 2 to 5 minutes becomes 25 minutes of dry time and showers of 3.5 minutes on average, at least 2 minutes. A chance of 0 % becomes rain only when race control calls it. A run begun before the update goes on with its rain as it began, and saved results stay as they are.
-
-> **Note:** SlotPilot 0.3.0 and older cannot read a race profile with rain at random once you have saved it in 0.4.0. Going back to 0.3.0, that profile is missing from the list, and its file stays where it is. Profiles you have not saved since the update still work there.
-
-### One list of drivers
-
-SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the drivers](../race-control/practice-qualifying-race.md#choosing-the-drivers)). Before, a race in heats had its own drivers beside those on the lanes. The update takes over the list that belongs to what you had chosen last: with a race in heats its drivers, otherwise the drivers on the lanes. The other list is dropped.
-
-- **A driver is on one lane only.** If a driver was on two, they keep the first.
-- **More drivers than lanes**: a race without heats and a mini race then do not start, so that nobody is left out by mistake. In a qualifying everyone drives, by turns (see below).
-
-### Qualifying in groups
-
-A [qualifying](../race-control/practice-qualifying-race.md#qualifying) takes everyone in the list, also with more drivers than lanes: in groups or one after another. Your race profiles stay as they are; their format **Everyone at once** is now called **In groups, everyone once**, and **One at a time** is **One at a time on the same lane**. As long as every driver has a lane, both run as before. New is the format **In groups, everyone on every lane**.
-
-> **Note:** SlotPilot 0.3.0 and older cannot read a race profile with **In groups, everyone on every lane**. Going back to 0.3.0, that profile is missing from the list, and its file stays where it is.
+A display that was open during the update goes on speaking until you reload it, but never turns to the next entry.
 
 ### Programs that use the API
 
-Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
+Programs that talk to SlotPilot's [API](../reference/api.md) may need changes.
+
+Series and race evenings, which the API still calls so:
+
+- **`GET /api/evenings`** also lists those only planned, whose `started_at` is `null`. `status` says where each stands.
+- **`PUT /api/series/choice`** is gone: assign a single race with `POST /api/series/{id}/assign` once it is saved. The snapshot's `series_choice` is the series and round of the race evening under way.
+- **`DELETE /api/evenings/{id}`** deletes the round of its series along with it.
+- **A race evening is finished** once the result of its last section is left; its `status` is then `done`.
+- **The CSV of a series** heads a race day without a name `Day 1` instead of `Round 1`.
+
+Drivers and runs with more drivers than lanes:
 
 - **Drivers of the next run**: the status has them in `field`, whatever kind of run is chosen, and the commands `add_entrants`, `remove_entrant`, `move_entrant` and `place_entrant` change them. `assign_lane` and `set_entrants` change the same list: a driver put on a second lane moves there, a lane the track does not have is refused with `unknown_lane`, and a driver listed twice with [`driver_twice`](../reference/errors.md#driver_twice) instead of `not_allowed`. A start that would leave drivers out is refused with [`drivers_without_lane`](../reference/errors.md#drivers_without_lane).
+- **A qualifying whose drivers take turns** has its groups in the snapshot's `qualifying.plan`. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
+- **A practice whose drivers take turns** has everyone in the snapshot's `practice.standings`; `standings` stay those of the lanes. If the best driver has no lane at the end, that is announced as `meeting_over` with the driver instead of `race_over`. In its result, entries have `runs`, which may name a `car` of their own or say `without_car`, and events `run` (see [the API](../reference/api.md)).
+
+Metre laps:
+
 - **Marks per lap**: track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
 - **Metre laps in heats**: `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats, and `end` takes the `metre_laps` still missing. After `end_run` in a driver's last heat, the state is `metre_laps`, and the heat waits for `enter_metre_laps`. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more.
 - **Laps whose times do not count** are named by `laps_off_pace`. Leave their times out of whatever you work out from the lap times.
-- **A qualifying whose drivers take turns** has its groups in the snapshot's `qualifying.plan`. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
-- **A practice whose drivers take turns** has everyone in the snapshot's `practice.standings`; `standings` stay those of the lanes. If the best driver has no lane at the end, that is announced as `meeting_over` with the driver instead of `race_over`. In its result, entries have `runs`, which may name a `car` of their own or say `without_car`, and events `run` (see [the API](../reference/api.md)).
+
+Profiles and chaos:
+
 - **Race profiles** (`/api/races`) have `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s` in `rain.random`, in place of `every_s`, `chance`, `shortest_s` and `longest_s`. A profile sent with the old fields is still taken and converted; one with both is refused with `invalid_profile`.
 - **Chaos events** name all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
+
+Speech:
+
 - **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors; its `seconds` are 0 while the service tries an entry again.
 - **Deleting a voice** no longer changes the speech settings: an entry that names it stays.
 - **`GET /api/speech`** takes `entry`, the entry of the table that is to speak. If the speech program fails or takes too long, the error is [`speech_failed`](../reference/errors.md#speech_failed) (503) instead of `internal` (500).
