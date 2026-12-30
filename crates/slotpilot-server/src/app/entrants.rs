@@ -15,17 +15,29 @@ impl App {
     /// again and sends it to every browser; after one of them changed. A
     /// driver deleted leaves the field.
     pub fn refresh_field(&self) {
-        let (wanted, cars) = {
-            let session = self.session();
-            (session.entrant_ids(), session.lane_car_ids())
-        };
-        let read = self
-            .roster
-            .entrants(&wanted, true)
-            .and_then(|entrants| Ok((entrants, self.lane_cars(&cars)?)));
-        match read {
-            Ok((entrants, cars)) => self.session().refresh_field(entrants, cars),
-            Err(error) => tracing::error!("cannot read the chosen drivers: {error:?}"),
+        let ids = |session: &Session| (session.entrant_ids(), session.lane_car_ids());
+        let mut held = ids(&self.session());
+        loop {
+            let (wanted, cars) = &held;
+            let read = self
+                .roster
+                .entrants(wanted, true)
+                .and_then(|entrants| Ok((entrants, self.lane_cars(cars)?)));
+            let (entrants, cars) = match read {
+                Ok(read) => read,
+                Err(error) => {
+                    tracing::error!("cannot read the chosen drivers: {error:?}");
+                    break;
+                }
+            };
+            let mut session = self.session();
+            let now = ids(&session);
+            if now == held {
+                session.refresh_field(entrants, cars);
+                break;
+            }
+            // Race control changed the field while it was read.
+            held = now;
         }
         self.publish();
     }

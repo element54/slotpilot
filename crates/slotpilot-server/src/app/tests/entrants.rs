@@ -369,3 +369,29 @@ fn a_car_on_a_lane_without_a_driver_is_kept_across_a_restart() {
     app.refresh_field();
     assert_eq!(shown(&app), Value::Null);
 }
+
+#[test]
+fn a_change_of_the_field_while_it_is_read_again_is_kept() {
+    let (app, _events, _folder) = app();
+    let drivers: Vec<i64> = ["Anna", "Bert"].map(|name| add_driver(&app, name)).into();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let ordering = std::sync::atomic::Ordering::Relaxed;
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !done.load(ordering) {
+                app.refresh_field();
+            }
+        });
+        let mut lost = 0;
+        for round in 0..200 {
+            let chosen = &drivers[..1 + round % 2];
+            let entrants: Vec<_> = chosen.iter().map(|id| json!({"driver": id})).collect();
+            let set = json!({"type": "set_entrants", "entrants": entrants});
+            app.handle(&set.to_string(), STAFF).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+            lost += usize::from(app.session().entrant_ids().len() != chosen.len());
+        }
+        done.store(true, ordering);
+        assert_eq!(lost, 0);
+    });
+}
