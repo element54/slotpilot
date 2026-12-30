@@ -1075,6 +1075,7 @@
   <SlideshowScreen
     {slide}
     {snapshot}
+    field={connection.status?.field ?? []}
     {language}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}

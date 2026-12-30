@@ -4,25 +4,29 @@
   // the records of the track, the latest races, a series' table, the
   // highlights of the statistics, a fun fact, a quiz question, an image of
   // race control's own or the QR codes of the guests' sign-up while it is
-  // open (`SignupPoster.svelte`). In the look of the winner screen (`ResultFrame.svelte`).
+  // open (`SignupPoster.svelte`). With race control's buttons it says above
+  // them who drives at the start (`NextLine.svelte`). In the look of the winner screen (`ResultFrame.svelte`).
   import { shownName } from '../lib/driverNames';
   import type { Snippet } from 'svelte';
   import type { PodiumPlace, RecentResult } from '../lib/api';
   import { formatSeconds, formatSpread, formatWhen } from '../lib/format';
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
-  import type { Snapshot } from '../lib/protocol';
+  import type { FieldEntry, Snapshot } from '../lib/protocol';
   import { recordDriver } from '../lib/records';
   import { resultTitle, withName } from '../lib/results';
   import { factText, twoLineLength } from '../lib/views/funFacts';
   import { answerLetter, quizText } from '../lib/views/quiz';
   import { highlightPeriod, SERIES_ROWS, type Slide } from '../lib/views/slideshow';
+  import NextLine from './NextLine.svelte';
   import ResultFrame from './ResultFrame.svelte';
   import SignupPoster from '../SignupPoster.svelte';
 
   interface Props {
     slide: Slide;
     snapshot: Snapshot;
+    /** The list of drivers, with and without a lane. */
+    field?: readonly FieldEntry[];
     language: string;
     vintage?: boolean;
     /** Where the track's logo is served; `null`: none is shown. */
@@ -39,6 +43,7 @@
   let {
     slide,
     snapshot,
+    field = [],
     language,
     vintage = false,
     trackLogo = null,
@@ -84,6 +89,11 @@
     driver && driver.name === name ? shownName(driver) : (name ?? t('driver.unknown'));
 </script>
 
+{#snippet start()}
+  <NextLine {snapshot} {field} {t} />
+  {@render footer?.()}
+{/snippet}
+
 <ResultFrame
   {heading}
   session={t('slideshow.session')}
@@ -92,11 +102,12 @@
   {trackLogo}
   {showLogo}
   trackName={snapshot.track.name}
-  {footer}
+  footer={footer && start}
 >
   <div
     class="slide"
     class:picture={slide.kind === 'image'}
+    class:above={footer !== undefined}
     class:centered={slide.kind === 'fun_fact' || slide.kind === 'quiz'}
   >
     {#if slide.kind === 'records'}
@@ -262,6 +273,11 @@
     padding: calc(24 * var(--v)) calc(48 * var(--v));
     overflow: hidden;
     --k: 1;
+  }
+
+  /* The gap to the buttons comes off the slide: ten rows still fit. */
+  .slide.above {
+    --k: 0.94;
   }
 
   .signup {

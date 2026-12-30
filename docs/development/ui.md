@@ -436,6 +436,8 @@ The server's `slideshow_api.rs` (tag `slideshow`, experimental):
 
 `ViewPage.svelte` runs it while idle and shows `views/SlideshowScreen.svelte` (in `ResultFrame.svelte`'s look, race control's buttons at the bottom); the start lights end it at once. Drivers of the same race with the same name show their year of birth on every slide (`shownName`).
 
+Where race control's buttons show, `views/NextLine.svelte` stands above them: what the start begins (`setUpText`) and the lanes with their drivers (`nextDrivers`, `NextSeats.svelte`), up to four beside each other, else in two rows. It is part of the frame's footer, so the slide gets smaller instead of being covered; its own sizes follow the window, not `--v` of the frame, which depends on the footer's height. A closed race day keeps the slide show away until something else is set up ([results.md](results.md#an-evening-under-way-in-the-ui)).
+
 A display switches it off with `slideshow=off` (preset field `slideshow`, missing means on; `ViewSettings.slideshow`, a checkbox on **Set up a display** where `hasSlideshow`).
 
 Race control's page `ui/src/SlideshowSettingsPage.svelte` (`/slideshow`, `manage_slideshow`) sets slides, order and times and adds and removes images with `ImageUpload.svelte`; displays take changes at their next round.
