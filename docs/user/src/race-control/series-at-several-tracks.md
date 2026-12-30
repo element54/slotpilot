@@ -66,7 +66,7 @@ SlotPilot remembers the choice. The next package asks only about those who are n
 The first line sums up what comes, e.g. "1 new result, 3 changes, 1 conflict". Below it:
 
 - **Different here and in the package**: both tracks changed the same thing, e.g. a driver's short name. You see both sides, and the newer one is chosen. Click the other side to take that instead.
-- **Deleted here**: you deleted it, the package still has it. It stays deleted unless you tick it. What something else in the package needs comes back by itself.
+- **Deleted here**: you deleted it, the package still has it. It stays deleted unless you tick it. Tick a deleted driver too if you want them back on the list; results name them either way.
 - **Everything else**: what is new, changed or stays as it is. Open a line for the details; where there is a tick box, you can leave something out.
 
 ![The step Preview: the line that sums up, a driver whose short name was changed at both tracks, with both sides beside each other and the newer one chosen, and everything else below.](../images/race-control/series-package-preview.png)

@@ -209,6 +209,10 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **400 Bad Request.** The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.
 
+### invalid_birth_date
+
+**400 Bad Request.** A birth date is a real date, written as `YYYY-MM-DD`, not before 1900 and not in the future.
+
 ### invalid_device_name
 
 **400 Bad Request.** A name the OSRP device would not take: longer than 32 bytes, or with a quote, a backslash or a control character.
@@ -288,10 +292,6 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### invalid_setting_value
 
 **400 Bad Request.** A value the device's setting does not take.
-
-### invalid_birth_date
-
-**400 Bad Request.** A birth date is a real date, written as `YYYY-MM-DD`, not before 1900 and not in the future.
 
 ### invalid_short_name
 
@@ -508,14 +508,6 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **409 Conflict.** The series is closed: open it again to change it.
 
-### series_too_large
-
-**409 Conflict.** The series has more than the package of one may hold: at most 1000 race days, 5000 drivers, 20000 results and 2 GiB of files.
-
-### series_under_way
-
-**409 Conflict.** A race day of the series is under way: finish it first.
-
 ### series_package_outdated
 
 **409 Conflict.** Something here was changed since the preview of the package, or other choices were sent than it showed. Nothing was imported; a new preview shows how it is now.
@@ -527,6 +519,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### series_package_too_new
 
 **409 Conflict.** A newer SlotPilot wrote the package of the series: update this one first.
+
+### series_too_large
+
+**409 Conflict.** The series has more than the package of one may hold: at most 1000 race days, 5000 drivers, 20000 results and 2 GiB of files.
+
+### series_under_way
+
+**409 Conflict.** A race day of the series is under way: finish it first.
 
 ### setup_done
 

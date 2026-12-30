@@ -166,7 +166,7 @@ SlotPilot remembers the design race control chose last and offers it first next 
 
 Pictures on a certificate:
 
-- Every design shows a logo: the design's own logo first, if it brings one, else the [logo for printouts](results-and-analysis.md#logo-for-printouts) and the logos after it (for a result those of its own track profile, for a series or a race day those of the chosen one). The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
+- Every design shows a logo: the design's own logo first, if it brings one, else the [logo for printouts](results-and-analysis.md#logo-for-printouts) and the logos after it. The track logo among them is that of the track a result was driven on; for a series or a race day it is that of the chosen track profile, for a race day at another club that of its track. The designs that come with SlotPilot carry no SlotPilot logo or lettering of their own.
 - **Motorsport** also shows the driver's photo and the car's image.
 - They are printed as they are now, also for an older result. A field that shows nothing, such as a missing photo, leaves its space empty, unless the fields below it follow it and move up, as in the designs that come with SlotPilot (see [Fields that follow others](../reference/certificate-format.md#fields-that-follow-others)).
 
@@ -198,6 +198,6 @@ Race control can change them, e.g. to the name of a club evening. The changes ar
 
 - A race series prints certificates of its table, with place, points, wins and race days. As the date it fills in the last race day driven, so that certificates printed during the season show no day still ahead. Before the first race day is driven, the field is empty. You can change it.
 - A race day prints certificates with the place, pole and fastest lap.
-- Both show the same logos as the certificates of a result (see [Designs](#designs)), with the chosen track profile.
+- Both show a logo as the certificates of a result do, with the track logo of the chosen track profile; those of a race day at another club show that of its track (see [Designs](#designs)).
 
 See [Series and race days](series-and-race-days.md#printing-exporting-and-certificates).

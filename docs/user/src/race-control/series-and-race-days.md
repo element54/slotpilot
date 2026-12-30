@@ -100,7 +100,7 @@ Each display can switch this off with its [winner screen](race-views.md#the-winn
 
 On the **Race** page, beside each section of the plan:
 
-- **Skip**: leaves out a section still to drive, or a driven section you began to repeat.
+- **Skip**: leaves out a section still to drive, or a driven section you began to repeat. Skipping the last section still to drive ends the race day; **Open again** brings it back.
 - **Repeat**: drives a driven or skipped section again. The old result counts until the new one is saved.
 
 **Finish early** below the plan ends the race day before its last section. SlotPilot asks first and names the sections still missing. This does not work while a run of the race day is under way.

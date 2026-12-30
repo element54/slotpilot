@@ -270,7 +270,7 @@ After the update:
 3. **Listen to the announcements** once, above all on a slow computer (see [Speech output](#speech-output)).
 4. If you have **programs of your own** that talk to SlotPilot, read [what changes for them](#programs-that-use-the-api-2).
 
-If another club still has 0.3.0 or older, it cannot import your track and race profiles any more: each now has an ID of its own that those versions do not know. Nor can it import any result you save from now on: a result now says which track it was driven on, with that ID and the lanes. The other club needs 0.4.0 for that. What it exports, you can import as before.
+If another club still has 0.3.0 or older, it cannot import your track and race profiles any more: each now has an ID of its own that those versions do not know. Nor can it import the results you export from now on, also those saved before the update: they now name their track with that ID, new ones its lanes too. The other club needs 0.4.0 for that. What it exports, you can import as before.
 
 ### Series and race days
 
