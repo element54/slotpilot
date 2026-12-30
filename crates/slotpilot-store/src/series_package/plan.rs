@@ -41,6 +41,10 @@ use crate::series::{Series, SeriesId};
 use crate::teams::TeamId;
 use crate::uuids::Uuid;
 
+mod counted;
+
+use counted::Counted;
+
 /// Why a package was not tried out or taken over; nothing was changed then.
 #[derive(Debug)]
 pub enum TakeOverError {
@@ -148,6 +152,8 @@ pub(super) struct Step<T> {
     pub required: bool,
     /// What is written here, named as here; `None`: nothing.
     pub write: Option<T>,
+    /// Of a race day how many results deleted there go on counting for it.
+    pub still_count: usize,
     /// Of a result: that is what is here, but for whom it names.
     pub ours: bool,
     /// Of a result in heats: its document with what follows from the heats
@@ -176,6 +182,7 @@ impl<T> Step<T> {
             taken: false,
             required: false,
             write: None,
+            still_count: 0,
             ours: false,
             document: None,
             only_follows: false,
@@ -535,6 +542,8 @@ struct Planner<'a> {
     driven_here: Vec<DrivenHere>,
     /// The results deleted here that come back.
     back: HashSet<Uuid>,
+    /// The results that never were here, of where the package was written.
+    driven_there: HashSet<Uuid>,
 }
 
 /// Makes the plan of taking `read` over with `choices`, onto the database
@@ -562,6 +571,7 @@ pub(super) fn plan(
         answered: Vec::new(),
         driven_here: Vec::new(),
         back: HashSet::new(),
+        driven_there: HashSet::new(),
     };
     planner.plan(who)
 }
@@ -643,6 +653,12 @@ impl Planner<'_> {
                     to.insert(item.uuid);
                 }
             }
+            let track = self.read.heads[index].track_uuid;
+            if step.status == ItemStatus::New
+                && track.is_some_and(|track| package.has_track_of_writer(track))
+            {
+                self.driven_there.insert(item.uuid);
+            }
             results.push(step);
         }
         self.learn_the_rest()?;
@@ -659,7 +675,7 @@ impl Planner<'_> {
         for (index, item) in package.results.iter().enumerate() {
             let with_day = days_of_results[index].is_none_or(|day| {
                 let day = &days[day];
-                day.taken || day.status == ItemStatus::Unchanged
+                day.taken || day.status == ItemStatus::Unchanged || day.still_count > 0
             });
             let step = &mut results[index];
             match step.status {
@@ -712,6 +728,10 @@ impl Planner<'_> {
         for (what, count) in [
             (PackageNoteKind::ResultsReplaced, replaced.len()),
             (PackageNoteKind::SimilarResults, similar),
+            (
+                PackageNoteKind::StillCount,
+                days.iter().map(|day| day.still_count).sum(),
+            ),
         ] {
             if count > 0 {
                 let name = None;
@@ -1155,20 +1175,24 @@ impl Planner<'_> {
         let of_day: Vec<_> = self.driven_here.iter().filter(|run| of_day(run)).collect();
         let drove = |who| of_day.iter().any(|run| run.names.contains(&who));
         let (names, to) = self.named(&now, &item.content, drove);
-        let there = names.day(&item.content);
-        // The place of a result deleted here is empty; no later state says
-        // that it counts again if it comes back.
-        let mut whole = now.clone();
-        for (here, theirs) in [
-            (&mut whole.race, there.race),
-            (&mut whole.qualifying, there.qualifying),
-        ] {
-            *here = here.or(theirs.filter(|uuid| self.back.contains(uuid)));
-        }
+        let theirs = names.day(&item.content);
+        let Counted {
+            whole,
+            there,
+            still,
+        } = self.counted(id, item, &now, &theirs)?;
         if progress(&whole) == progress(&there) {
             let mut step = self.compare(item, id, &now, there.clone())?;
-            if whole != now && !step.taken {
-                step.settle = match whole == there {
+            let same = whole == there;
+            if whole != now && step.conflict.is_some() && !same {
+                // Which results count is no question.
+                step.differences = whole.differences(&there, &self.called);
+                if !step.taken {
+                    step.taken = true;
+                    step.write = Some(whole);
+                }
+            } else if whole != now && (same || !step.taken) {
+                step.settle = match same {
                     true => Some(Taken::Theirs),
                     false => Some(Taken::Ours),
                 };
@@ -1178,10 +1202,17 @@ impl Planner<'_> {
                 step.taken = true;
                 step.write = Some(whole);
             }
-            return Ok(self.follow(step, &now, &to));
+            let mut step = self.follow(step, &now, &to);
+            step.still_count = still;
+            if still > 0 && step.write.is_none() && step.conflict.is_none() {
+                step.differences = now.differences(&theirs, &self.called);
+                step = step.kept(KeptReason::DeletedThere);
+            }
+            return Ok(step);
         }
         step.now = Some(content_hash(&now));
         step.differences = now.differences(&there, &self.called);
+        step.still_count = still;
         if progress(&now) > progress(&there) {
             step.settle = Some(Taken::Ours);
             step = step.kept(KeptReason::DrivenHere);
@@ -1711,6 +1742,7 @@ impl<T> Step<T> {
             taken: self.taken,
             required: self.required,
             write: self.write.map(content),
+            still_count: self.still_count,
             ours: self.ours,
             document: self.document,
             only_follows: self.only_follows,

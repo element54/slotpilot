@@ -15090,7 +15090,8 @@ export interface components {
      * @description Why something here stays as it is.
      * @enum {string}
      */
-    SeriesPackageKeptReason: 'newer_here' | 'driven_here' | 'not_in_series' | 'own_profile';
+    SeriesPackageKeptReason:
+      'newer_here' | 'driven_here' | 'deleted_there' | 'not_in_series' | 'own_profile';
     /** @description Something here. */
     SeriesPackageNamed: {
       /** Format: int64 */
@@ -15108,7 +15109,7 @@ export interface components {
      * @description What a note says.
      * @enum {string}
      */
-    SeriesPackageNoteKind: 'similar_results' | 'results_replaced';
+    SeriesPackageNoteKind: 'similar_results' | 'results_replaced' | 'still_count';
     /** @description What to import, as a preview showed it. */
     SeriesPackageOrder: {
       /** @description The choices of the preview. */

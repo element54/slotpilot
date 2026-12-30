@@ -13,7 +13,7 @@ use crate::result_corrections::ResultCorrectionKind;
 use crate::results::{PenaltyTarget, ResultKind, ResultPenaltyKind};
 use crate::series::SeriesKind;
 use crate::series_package::answers::{
-    ItemStatus, KeptReason, PackageField, PackageItemKind, PreviewItem, Side,
+    ItemStatus, KeptReason, PackageField, PackageItemKind, PackageNoteKind, PreviewItem, Side,
 };
 use crate::series_package::read::tests::{every_path, is_result, zip_of};
 use crate::series_package::write::PackageStamp;
@@ -632,6 +632,386 @@ fn a_day_driven_here_stays_beside_a_package_that_only_plans_it() {
     home.take(&package);
     let day = home.db.evening(season.days[2]).unwrap().unwrap();
     assert!(day.has_begun() && day.name.is_empty());
+}
+
+/// Deletes the result that counts as the race of day `day` of `series`.
+fn delete_race(club: &Club, series: SeriesId, day: usize) {
+    let id = race_of(club, series, day).expect("a race counts");
+    assert!(club.db.delete_result(id).unwrap());
+}
+
+fn race_of(club: &Club, series: SeriesId, day: usize) -> Option<ResultId> {
+    let series = club.db.series(series).unwrap().unwrap();
+    series.rounds[day].race.map(ResultId)
+}
+
+/// How many results deleted there `preview` says go on counting here.
+fn still_counting(preview: &PackagePreview) -> usize {
+    let mut notes = preview.notes.iter();
+    let note = notes.find(|note| note.what == PackageNoteKind::StillCount);
+    note.map_or(0, |note| note.count)
+}
+
+/// Nobody is asked, and nothing changes.
+fn assert_settled(club: &Club, package: &Package) {
+    let preview = club.preview(package, &none());
+    let left = changed(&preview).into_iter();
+    let left: Vec<_> = left
+        .filter(|(_, status)| !matches!(status, ItemStatus::Kept | ItemStatus::Deleted))
+        .collect();
+    assert_eq!(left, []);
+}
+
+#[test]
+fn a_race_deleted_at_another_club_stays_where_it_was_driven() {
+    let season = Season::new();
+    let (home, away, third) = (&season.club, other_club(), other_club());
+    home.race(season.days[2], "home-run", &[season.zora, season.anna]);
+    let full = home.table(season.series);
+    let first = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+    let first = first.unwrap();
+    let series = away.take(&first);
+    let at_third = third.take(&first);
+    delete_race(&away, series, 2);
+    let less = away.table(series);
+    assert_ne!(less, full);
+
+    // Where it was driven, and at a third club, which has it from there.
+    let package = away.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
+    for (club, series) in [(home, season.series), (&third, at_third)] {
+        for _ in 0..2 {
+            let preview = club.preview(&package, &none());
+            let day = &preview.days[2];
+            assert_eq!(day.status, ItemStatus::Kept);
+            assert_eq!(day.reason, Some(KeptReason::DeletedThere));
+            assert_eq!(fields(day), [PackageField::Race]);
+            assert!(!day.taken);
+            assert_eq!(changed(&preview).len(), 1);
+            assert_eq!(still_counting(&preview), 1);
+            club.take(&package);
+            assert_eq!(club.table(series), full);
+        }
+    }
+
+    // The other club keeps to it as well, however often they go round.
+    for (club, own, round) in [(home, season.series, 3), (&third, at_third, 4)] {
+        let stamp = format!("2027-01-0{round}T10:00:00Z");
+        let on = club.write_at(own, at(&stamp)).unwrap();
+        let preview = away.preview(&on, &none());
+        assert_eq!(
+            changed(&preview),
+            [("10 laps".to_owned(), ItemStatus::Deleted)]
+        );
+        away.take(&on);
+        let stamp = format!("2027-01-0{round}T20:00:00Z");
+        let back = away.write_at(series, at(&stamp)).unwrap();
+        assert_eq!(away.table(series), less);
+        assert_settled(club, &back);
+        club.take(&back);
+        assert_eq!(club.table(own), full);
+    }
+
+    // Something else of the day changes on both sides all the same.
+    let day = EveningInput {
+        name: "Night race".to_owned(),
+        ..EveningInput::default()
+    };
+    away.db.update_day(away.days(series)[2], &day).unwrap();
+    let package = away.write_at(series, at("2027-01-05T10:00:00Z")).unwrap();
+    let preview = home.preview(&package, &none());
+    let day = item(&preview.days, "Night race");
+    assert_eq!(day.status, ItemStatus::Updated);
+    assert!(fields(day).contains(&PackageField::Name));
+    assert!(!fields(day).contains(&PackageField::Race));
+    assert_eq!(still_counting(&preview), 1);
+    home.take(&package);
+    assert_eq!(home.table(season.series), full);
+
+    // Until they want it back.
+    let on = home.write_at(season.series, at("2027-01-06T10:00:00Z"));
+    let on = on.unwrap();
+    let preview = away.preview(&on, &none());
+    let deleted = preview.results.iter();
+    let deleted = deleted.filter(|item| item.status == ItemStatus::Deleted);
+    let choices = PackageChoices {
+        take_deleted: deleted.map(|item| item.uuid).collect(),
+        ..none()
+    };
+    away.take_with(&on, &choices);
+    assert_eq!(away.table(series), full);
+    let package = away.write_at(series, at("2027-01-07T10:00:00Z")).unwrap();
+    assert_eq!(changed(&home.preview(&package, &none())), []);
+}
+
+#[test]
+fn of_several_races_the_one_deleted_elsewhere_goes_on_counting() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let sections = [("sprint-run", season.anna), ("main-run", season.zora)];
+    for (run, winner) in sections {
+        let race = result(ResultKind::Race, &[(winner, None), (season.guest, None)]);
+        home.db.save_result(run, &race).unwrap();
+    }
+    let sections = sections.map(|(run, _)| (SectionKind::Race, "file-of-race", run));
+    home.drive(season.days[2], &sections);
+    let full = home.table(season.series);
+    let first = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+    let series = away.take(&first.unwrap());
+
+    // The one that does not count.
+    let sprint = away.db.run_results("sprint-run").unwrap()[0].id;
+    away.db.delete_result(sprint).unwrap();
+    let package = away.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
+    assert_eq!(changed(&home.preview(&package, &none())), []);
+
+    // The one that does, for which another one counts there.
+    let choices = home.write_at(season.series, at("2027-01-03T10:00:00Z"));
+    let choices = choices.unwrap();
+    let back = PackageChoices {
+        take_deleted: [season.uuid(home.db.run_results("sprint-run").unwrap()[0].id)].into(),
+        ..none()
+    };
+    away.take_with(&choices, &back);
+    delete_race(&away, series, 2);
+    let sprint = away.db.run_results("sprint-run").unwrap()[0].id;
+    let round = away.db.series(series).unwrap().unwrap().rounds[2].id;
+    let sql = "UPDATE series_rounds SET race_result = ?2 WHERE id = ?1";
+    away.db.conn().execute(sql, [round, sprint.0]).unwrap();
+    let package = away.write_at(series, at("2027-01-04T10:00:00Z")).unwrap();
+    let preview = home.preview(&package, &none());
+    assert_eq!(preview.days[2].reason, Some(KeptReason::DeletedThere));
+    home.take(&package);
+    assert_eq!(home.table(season.series), full);
+    assert_ne!(away.table(series), full);
+    assert_settled(home, &package);
+    let on = home.write_at(season.series, at("2027-01-05T10:00:00Z"));
+    away.take(&on.unwrap());
+    let package = away.write_at(series, at("2027-01-06T10:00:00Z")).unwrap();
+    assert_settled(home, &package);
+    home.take(&package);
+    assert_eq!(home.table(season.series), full);
+}
+
+#[test]
+fn a_race_deleted_where_it_was_driven_goes_everywhere() {
+    // Deleted elsewhere before, or not.
+    for before in [false, true] {
+        let season = Season::new();
+        let (home, away, third) = (&season.club, other_club(), other_club());
+        home.race(season.days[2], "home-run", &[season.zora, season.anna]);
+        let first = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+        let first = first.unwrap();
+        let (series, at_third) = (away.take(&first), third.take(&first));
+        if before {
+            delete_race(&away, series, 2);
+            let package = away.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
+            third.take(&package);
+            assert!(race_of(&third, at_third, 2).is_some());
+        }
+        delete_race(home, season.series, 2);
+        let less = home.table(season.series);
+        let package = home.write_at(season.series, at("2027-01-03T10:00:00Z"));
+        let package = package.unwrap();
+        for (club, series) in [(&away, series), (&third, at_third)] {
+            let preview = club.preview(&package, &none());
+            assert_ne!(preview.days[2].status, ItemStatus::Conflict);
+            club.take(&package);
+            assert_eq!(race_of(club, series, 2), None);
+            assert_eq!(club.table(series), less, "deleted before: {before}");
+            assert_settled(club, &package);
+        }
+        // What was written before it brings nothing back.
+        third.take(&first);
+        assert_eq!(race_of(&third, at_third, 2), None);
+    }
+}
+
+#[test]
+fn which_race_counts_is_no_question_where_the_name_of_the_day_is_one() {
+    let rename = |club: &Club, day, name: &str| {
+        let input = EveningInput {
+            name: name.to_owned(),
+            ..EveningInput::default()
+        };
+        club.db.update_day(day, &input).unwrap();
+    };
+    // Deleted where it was driven, or elsewhere.
+    for (at_home, side) in [
+        (true, Side::Here),
+        (true, Side::There),
+        (false, Side::Here),
+        (false, Side::There),
+    ] {
+        let season = Season::new();
+        let (home, away) = (&season.club, other_club());
+        home.race(season.days[2], "home-run", &[season.zora, season.anna]);
+        let first = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+        let series = away.take(&first.unwrap());
+        let mine = (home, season.series, season.days[2]);
+        let theirs = (&away, series, away.days(series)[2]);
+        let (from, to) = match at_home {
+            true => (mine, theirs),
+            false => (theirs, mine),
+        };
+        delete_race(from.0, from.1, 2);
+        rename(from.0, from.2, "Theirs");
+        rename(to.0, to.2, "Ours");
+        let package = from.0.write_at(from.1, at("2027-01-02T10:00:00Z")).unwrap();
+        let mut choices = none();
+        choices.conflicts.insert(package.says.days[2].uuid, side);
+        let mut preview = to.0.preview(&package, &choices);
+        assert_eq!(still_counting(&preview), usize::from(!at_home));
+        let day = preview.days.swap_remove(2);
+        assert_eq!(day.status, ItemStatus::Conflict);
+        assert!(fields(&day).contains(&PackageField::Name));
+        assert!(!fields(&day).contains(&PackageField::Race));
+        assert_eq!(day.conflict.unwrap().side, side);
+        to.0.take_with(&package, &choices);
+        assert_eq!(race_of(to.0, to.1, 2).is_none(), at_home);
+        let name = to.0.db.evening(to.2).unwrap().unwrap().name;
+        assert_eq!(name, if side == Side::Here { "Ours" } else { "Theirs" });
+        // The other side takes the answer unasked.
+        let back = to.0.write_at(to.1, at("2027-01-03T10:00:00Z")).unwrap();
+        let answered = from.0.preview(&back, &none());
+        assert_ne!(answered.days[2].status, ItemStatus::Conflict);
+        from.0.take(&back);
+        assert_eq!(from.0.db.evening(from.2).unwrap().unwrap().name, name);
+        assert_eq!(race_of(from.0, from.1, 2), None);
+        assert_settled(from.0, &back);
+    }
+}
+
+#[test]
+fn a_club_new_to_the_series_gets_a_race_deleted_on_the_way_from_where_it_was_driven() {
+    let season = Season::new();
+    let (home, away, third) = (&season.club, other_club(), other_club());
+    home.race(season.days[2], "home-run", &[season.zora, season.anna]);
+    let first = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+    let series = away.take(&first.unwrap());
+    delete_race(&away, series, 2);
+    let package = away.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
+    let at_third = third.take(&package);
+    assert_eq!(race_of(&third, at_third, 2), None);
+    home.take(&package);
+    let on = home.write_at(season.series, at("2027-01-03T10:00:00Z"));
+    let on = on.unwrap();
+    third.take(&on);
+    assert!(race_of(&third, at_third, 2).is_some());
+    assert_eq!(third.table(at_third), home.table(season.series));
+    assert_eq!(changed(&third.preview(&on, &none())), []);
+}
+
+#[test]
+fn a_race_assigned_by_hand_stays_where_it_was_driven() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let race = result(
+        ResultKind::Race,
+        &[(season.zora, None), (season.anna, None)],
+    );
+    let race = home.db.save_result("free-run", &race).unwrap();
+    let round = home.db.series(season.series).unwrap().unwrap().rounds[2].id;
+    let sql = "UPDATE series_rounds SET race_result = ?2 WHERE id = ?1";
+    home.db.conn().execute(sql, [round, race.0]).unwrap();
+    let full = home.table(season.series);
+    let first = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+    let series = away.take(&first.unwrap());
+    assert_eq!(away.table(series), full);
+    delete_race(&away, series, 2);
+    let package = away.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
+    let preview = home.preview(&package, &none());
+    assert_eq!(preview.days[2].reason, Some(KeptReason::DeletedThere));
+    home.take(&package);
+    assert_eq!(home.table(season.series), full);
+}
+
+/// Three clubs that each drive a race day, delete results and pass packages
+/// on as it happens. In the end a race counts at a club unless it was
+/// deleted there or where it was driven, and nobody is ever asked.
+#[test]
+fn whoever_deletes_a_race_only_the_club_that_drove_it_decides_for_all() {
+    for seed in 1..=2_u64 {
+        let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut dice = |limit: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % limit as u64) as usize
+        };
+        let season = Season::new();
+        let sections = EveningInput::default();
+        season.club.plan(season.series, sections.clone());
+        season.club.plan(season.series, sections);
+        let mut hour = 0;
+        let mut write = |club: &Club, series| {
+            hour += 1;
+            let stamp = format!("2027-01-{:02}T{:02}:00:00Z", 1 + hour / 24, hour % 24);
+            club.write_at(series, at(&stamp)).unwrap()
+        };
+        let first = write(&season.club, season.series);
+        let (away, third) = (other_club(), other_club());
+        let clubs = [
+            (&season.club, season.series),
+            (&away, away.take(&first)),
+            (&third, third.take(&first)),
+        ];
+        // Day 2, 4 and 5 are open: one for each club.
+        let days = [2, 4, 5];
+        for ((club, series), day) in clubs.iter().zip(days) {
+            let drivers = [club.named("Anna"), club.named("Bert")];
+            club.race(club.days(*series)[day], &format!("run-{day}"), &drivers);
+        }
+        let pass = |from: usize, to: usize, package: &Package| {
+            let (club, _) = clubs[to];
+            let preview = club.preview(package, &none());
+            let mut asked = preview.days.iter();
+            assert!(
+                asked.all(|day| day.status != ItemStatus::Conflict),
+                "seed {seed}: {from} to {to}"
+            );
+            club.take(package);
+        };
+        let everywhere = |write: &mut dyn FnMut(&Club, SeriesId) -> Package| {
+            for (from, (club, series)) in clubs.iter().enumerate() {
+                let package = write(club, *series);
+                for to in (0..3).filter(|to| *to != from) {
+                    pass(from, to, &package);
+                }
+            }
+        };
+        everywhere(&mut write);
+        everywhere(&mut write);
+
+        let mut deleted = [[false; 3]; 3];
+        for _ in 0..8 {
+            let (by, of) = (dice(3), dice(3));
+            if race_of(clubs[by].0, clubs[by].1, days[of]).is_some() {
+                delete_race(clubs[by].0, clubs[by].1, days[of]);
+                deleted[by][of] = true;
+            }
+            let from = dice(3);
+            let package = write(clubs[from].0, clubs[from].1);
+            pass(from, (from + 1 + dice(2)) % 3, &package);
+        }
+        everywhere(&mut write);
+        everywhere(&mut write);
+        for (at, (club, series)) in clubs.iter().enumerate() {
+            for (of, day) in days.into_iter().enumerate() {
+                let counts = !deleted[at][of] && !deleted[of][of];
+                assert_eq!(
+                    race_of(club, *series, day).is_some(),
+                    counts,
+                    "seed {seed}: the race of {of} at {at}, {deleted:?}"
+                );
+            }
+        }
+        for (from, (club, series)) in clubs.iter().enumerate() {
+            let package = write(club, *series);
+            for to in (0..3).filter(|to| *to != from) {
+                assert_settled(clubs[to].0, &package);
+            }
+        }
+    }
 }
 
 #[test]

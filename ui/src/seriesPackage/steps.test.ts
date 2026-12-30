@@ -118,6 +118,17 @@ describe('the preview', () => {
     expect(boxes.map((box) => /disabled/.test(box))).toEqual([false, true]);
   });
 
+  it('says that a race deleted at another track still counts here', () => {
+    const work = workWith();
+    work.preview = packagePreview({
+      days: [packageItem('d', 'kept', { reason: 'deleted_there' })],
+      notes: [{ what: 'still_count', count: 1 }],
+    });
+    const body = shown(PreviewStep, work);
+    expect(body).toContain('1 result deleted at another track still counts here.');
+    expect(body).toContain(t('series_package.kept.deleted_there'));
+  });
+
   it('says when there is nothing to do', () => {
     const work = workWith();
     work.preview = packagePreview();

@@ -285,6 +285,7 @@ It builds this commit's service (`SLOTPILOT_SERVER_BINARY` may name one built al
 6. **On copies of the data:**
    - older packages that come late, and one that comes twice, change nothing;
    - two packages that cross bring both changes. Each club changed another heat of one race: nobody is asked, the overall result is that of the heats with both changes, and the next packages have nothing new for either;
+   - B deletes the race A drove: it goes on counting at A and nobody is asked, however often the packages go back and forth. B deletes one it drove itself, and it goes at A too;
    - a race day left out comes with the next import;
    - export, preview and import are refused while a race day of the series is under way, and the import once anything changed since the preview;
    - the service is killed (SIGKILL) twelve times in the middle of an import, of a new series and of one there already. After the restart all of it is there or nothing, all of it if the import was answered, and the next import brings all.

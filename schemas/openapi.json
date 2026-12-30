@@ -22102,6 +22102,7 @@
         "enum": [
           "newer_here",
           "driven_here",
+          "deleted_there",
           "not_in_series",
           "own_profile"
         ],
@@ -22149,7 +22150,8 @@
         "description": "What a note says.",
         "enum": [
           "similar_results",
-          "results_replaced"
+          "results_replaced",
+          "still_count"
         ],
         "type": "string"
       },

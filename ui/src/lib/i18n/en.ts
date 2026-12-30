@@ -3656,6 +3656,7 @@ const en: Record<keyof typeof de, Message> = {
   'series_package.changed': 'changed:',
   'series_package.kept.newer_here': 'stays: newer here',
   'series_package.kept.driven_here': 'stays: driven here already',
+  'series_package.kept.deleted_there': 'stays: result deleted there, still counts here',
   'series_package.kept.not_in_series': 'stays: not in this series here',
   'series_package.kept.own_profile': 'stays: set up differently here',
   'series_package.note.similar_results': {
@@ -3666,6 +3667,11 @@ const en: Record<keyof typeof de, Message> = {
   'series_package.note.results_replaced': {
     one: '{count} result imported by itself before is replaced by the one of the package.',
     other: '{count} results imported by themselves before are replaced by those of the package.',
+  },
+  'series_package.note.still_count': {
+    one: '{count} result deleted at another track still counts here. Only the track that drove it decides for all.',
+    other:
+      '{count} results deleted at another track still count here. Only the track that drove them decides for all.',
   },
   'series_package.field.photo': 'Picture',
   'series_package.field.melody': 'Winner melody',

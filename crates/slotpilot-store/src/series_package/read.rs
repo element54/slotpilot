@@ -167,6 +167,7 @@ pub(super) struct ResultHead {
     pub started_at: String,
     pub race_profile: String,
     pub track: String,
+    pub track_uuid: Option<Uuid>,
     /// What it counts as on a race day.
     pub slot: Option<RoundSlot>,
 }
@@ -291,6 +292,7 @@ impl ReadPackage {
                 started_at: result.started_at,
                 race_profile: result.race_profile.name,
                 track: result.track.name,
+                track_uuid: result.track.uuid,
             };
             heads.push(head);
         }

@@ -488,6 +488,13 @@ impl SeriesPackage {
             && self.race_profiles.len() <= MAX_PACKAGE_RACE_PROFILES
     }
 
+    /// Whether the track `uuid` is one of the installation that wrote it.
+    /// Only those are as of when it was written.
+    fn has_track_of_writer(&self, uuid: Uuid) -> bool {
+        let mut tracks = self.tracks.iter();
+        tracks.any(|track| track.uuid == uuid && track.as_of.as_ref() == Some(&self.created_at))
+    }
+
     /// `package.json`.
     pub fn to_json(&self) -> String {
         let mut json = serde_json::to_string_pretty(self).expect("a package serializes");

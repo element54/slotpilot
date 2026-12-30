@@ -363,6 +363,9 @@ pub enum KeptReason {
     NewerHere,
     /// The race day was driven here and is only planned there.
     DrivenHere,
+    /// The result that counts for the race day was deleted there, but was
+    /// driven here or at a third track: it goes on counting here.
+    DeletedThere,
     /// The race day is of another series here, or was taken out of this one.
     NotInSeries,
     /// A race profile of another content: only what is planned drives by it,
@@ -503,4 +506,7 @@ pub enum PackageNoteKind {
     /// Results brought in one by one before 0.4.0 that are ones of the
     /// package: those take their place.
     ResultsReplaced,
+    /// Results deleted there that go on counting for their race days here,
+    /// as they were driven here or at a third track.
+    StillCount,
 }

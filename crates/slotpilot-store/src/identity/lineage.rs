@@ -257,6 +257,21 @@ impl Database {
         Ok(Lineage::compare(here.as_ref(), now, theirs, there))
     }
 
+    /// Whether `item`, now with the hash `now`, went on from the state of
+    /// another installation with the versions `theirs`, so that theirs is an
+    /// old one.
+    pub(crate) fn is_newer_here<I: Item>(
+        &self,
+        item: I,
+        now: &str,
+        theirs: &Versions,
+    ) -> Result<bool, UuidError> {
+        let uuid = self.uuid(item)?.ok_or(UuidError::UnknownItem)?;
+        let here = self.lineage(I::KIND, uuid)?.unwrap_or_default();
+        let same = here.versions.latest() == theirs.latest() && here.hash == now;
+        Ok(here.versions.latest_is_beyond(theirs) && !same)
+    }
+
     /// Whether `item` and another with the versions `theirs` ever had a
     /// state in common. Not so for two made apart.
     pub(crate) fn have_met<I: Item>(&self, item: I, theirs: &Versions) -> Result<bool, DbError> {

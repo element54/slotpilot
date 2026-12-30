@@ -985,7 +985,11 @@ async function story() {
         newest(),
       ]),
     ),
-    step('6. two packages cross', (see) => crossing(see, aCrossing, bCrossing)),
+    step('6. two packages cross', (see) => crossing(see, aCrossing, bCrossing)).then(() =>
+      step('6. a race deleted elsewhere, then where it was driven', (see) =>
+        raceDeleted(see, aCrossing, bCrossing),
+      ),
+    ),
     step('6. refused while a race day of the series is under way', (see) =>
       busy(see, bBusy, newest()),
     ),
@@ -1511,6 +1515,36 @@ async function crossing(see: Checks, a: Club, b: Club) {
       [],
     );
   }
+  await Promise.all([a.stop(), b.stop()]);
+}
+
+/** B deletes the race A drove, which goes on counting at A. Then each deletes
+ * the race B drove: that goes from the table of A too. */
+async function raceDeleted(see: Checks, a: Club, b: Club) {
+  await Promise.all([a.restart(), b.restart()]);
+  const table = async (club: Club) => (await seriesOf(club)).table;
+  const drop = async (club: Club, day: string) =>
+    call(club.api, 'DELETE', `/api/results/${(await club.round(day)).race}`);
+  const full = await table(a);
+  await drop(b, 'Opening');
+  const less = await table(b);
+  see.ok('the points are gone at B', differences(full, less).length > 0);
+  for (const turn of [1, 2]) {
+    const preview = await takeOverUnasked(see, a, await b.export(`race-deleted-b${turn}`));
+    see.equal(
+      `A is told, time ${turn}`,
+      [preview.days.find(({ name }) => name === 'Opening')?.reason, preview.notes],
+      ['deleted_there', [{ what: 'still_count', count: 1 }]],
+    );
+    see.equal(`nothing changes at A, time ${turn}`, changing(preview), []);
+    see.equal(`the table of A stays, time ${turn}`, await table(a), full);
+    await takeOverUnasked(see, b, await a.export(`race-deleted-a${turn}`));
+    see.equal(`the table of B stays, time ${turn}`, await table(b), less);
+  }
+  await drop(b, 'Second day');
+  await takeOverUnasked(see, a, await b.export('race-deleted-own'));
+  see.equal('what B drove and deleted counts nowhere', (await a.round('Second day')).race, null);
+  see.ok('what A drove still counts there', (await a.round('Opening')).race !== null);
   await Promise.all([a.stop(), b.stop()]);
 }
 

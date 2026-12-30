@@ -9,6 +9,7 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 - `read.rs` and `check.rs`: reading one that was uploaded, trusting nothing in it;
 - `matching.rs`: who of it is whom here;
 - `plan.rs` and `differences.rs`: what taking it over changes here, and what differs where a choice is needed;
+- `plan/counted.rs`: which results count for a race day where one was deleted;
 - `in_heats.rs`: what of the results of a race in heats only follows from its heats;
 - `apply.rs` and `pending.rs`: taking it over, and the files that change with the database;
 - `answers.rs`: what the API says about all that.
@@ -110,10 +111,31 @@ A match stays: the UUIDs there become further ones of the item here. `DELETE /ap
 - **What goes together**: a result comes with its race day, and is left out with it. Whoever a field or a result taken over names comes along, and so do the drivers of a team and the usual car of a driver; they are `required`, and leaving them out has no effect.
 - **Somebody deleted here** and not taken back is left out of the fields and teams of the package, as everywhere. Results go on naming them, by the id they had. Taken back they get that id again (`create_driver_as`).
 - **A race day** knows how far it is: driven, with a race assigned, or planned. The further one wins (`driven_here`), only two equally far are compared. One that is of another series here, or was taken out of this one, stays as it is (`not_in_series`).
+- **Which result counts** for a day, once one was deleted, is decided where it was driven ([Deleted results](#deleted-results)).
 - **A race profile** with a UUID known here is never changed. One not known but with the content of one here becomes that one (`profile_aliases`), so both keep their UUID and the plans of the series still compare as the same. Else it is a new file, under a free name and id; until it is taken over, plans name it by its UUID.
 - **Results**: a new one is saved as imported, under the run it is of. One driven here stays one of here when a correction made elsewhere is taken: it keeps its track, its race profile and who gave which command. It is found by its UUID, else by its run, kind, heat and start.
 - **Results of before 0.4.0, brought in one by one**, have a run of their own (`import-…`). One is taken for a result of the package only if it is the same but for the names and ids bringing it in replaced (`same_run`); it then takes the place of a new one (`results_replaced`). One of the same kind and start that is not is left alone and told of (`similar_results`).
 - **Two copies of a data folder made before 0.4.0** each gave the same series other UUIDs. A series of the same name with a run of the package is therefore the same one, and so are its days with the same runs, or while planned with the same name and date.
+
+### Deleted results
+
+A package does not say that a result was deleted: it is missing, though its day names the run, and no longer counts for the day. Taken as a change like any other, a deletion at one club would take the points at all of them. So `counted` settles the race and the qualifying of a day before its two states are compared, by where the result was driven:
+
+| The result that counts here is missing there, and was driven | What happens |
+|---|---|
+| here | it goes on counting here |
+| at a third track | the same: the package cannot say what was decided there |
+| where the package was written | it counts no more here either, unless the package is an old one (`is_newer_here`) |
+
+- **Told**: the day is `kept` (`deleted_there`), or takes what else changed of it, and the note `still_count` counts such results. Nobody is asked about it.
+- **The versions** go on as if both had the same day, since every club puts its own in the place again. So the day settles in both directions, and one version of a day may have a result that counts at one club and not at another.
+- **Who wrote the package** is told by its tracks: those with a profile there are as of when it was written (`has_track_of_writer`). A result whose track nobody knows goes by the versions.
+- **A club that never had the result**, because the day came from where it was deleted, gets it from the package of the club that drove it.
+- **Deleted here** it stays so, whoever sends it, until somebody takes it back. The result itself stays wherever it was, when only its day no longer counts it.
+- **Taken out of the series by hand**, and not deleted, it is still in the package, and that goes to all as any other change.
+- **A limit**: a third club that hears of a deletion at the track that drove it only through one that deleted the result too, keeps it until a package comes from that track itself. With four clubs there may be a conflict instead, if the third one knows of another deletion than the club between.
+
+`whoever_deletes_a_race_only_the_club_that_drove_it_decides_for_all` has three clubs delete results and pass packages on at random.
 
 ### Races in heats
 

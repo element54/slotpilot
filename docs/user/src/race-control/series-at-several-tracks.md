@@ -73,6 +73,8 @@ The first line sums up what comes, e.g. "1 new result, 3 changes, 1 conflict". B
 
 What only one track changed is not asked about: the change is kept. If both gave penalties in a race in heats, but in different heats, both count, and SlotPilot works out the overall result anew. A race day already driven here stays as it is, and results come with their race day.
 
+Whether a result counts is decided by the track that drove it. If it deletes the result, the points go at every track with the next package. If another track deletes it, they go only there, and the preview here says that it still counts. The tables then differ until it is deleted here too.
+
 What you chose goes along with your next package, and the other track gets it without being asked.
 
 ## What is where afterwards

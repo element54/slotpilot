@@ -3701,6 +3701,7 @@ const de = {
   'series_package.changed': 'geändert:',
   'series_package.kept.newer_here': 'bleibt: hier neuer',
   'series_package.kept.driven_here': 'bleibt: hier schon gefahren',
+  'series_package.kept.deleted_there': 'bleibt: Ergebnis dort gelöscht, zählt hier weiter',
   'series_package.kept.not_in_series': 'bleibt: hier nicht in dieser Serie',
   'series_package.kept.own_profile': 'bleibt: hier anders eingestellt',
   'series_package.note.similar_results': {
@@ -3711,6 +3712,11 @@ const de = {
   'series_package.note.results_replaced': {
     one: '{count} früher einzeln importiertes Ergebnis wird durch das aus dem Paket ersetzt.',
     other: '{count} früher einzeln importierte Ergebnisse werden durch die aus dem Paket ersetzt.',
+  },
+  'series_package.note.still_count': {
+    one: '{count} auf einer anderen Bahn gelöschtes Ergebnis zählt hier weiter. Für alle entscheidet nur die Bahn, auf der es gefahren wurde.',
+    other:
+      '{count} auf einer anderen Bahn gelöschte Ergebnisse zählen hier weiter. Für alle entscheidet nur die Bahn, auf der sie gefahren wurden.',
   },
   'series_package.field.photo': 'Bild',
   'series_package.field.melody': 'Siegermelodie',
