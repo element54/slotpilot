@@ -269,6 +269,7 @@ const MIGRATIONS: &[&str] = &[
     crate::lap_log::LAPS_OFF_PACE,
     crate::evening_plan::PLANNED_EVENINGS,
     crate::evening_plan::NAMES_OF_ROUNDS,
+    crate::evening_plan::EVENINGS_ASSIGNED_BY_HAND,
 ];
 
 /// What the service keeps of an extension package beside its files: on or
@@ -750,7 +751,7 @@ pub(crate) mod tests {
     fn a_new_database_gets_every_migration() {
         let db = Database::open_in_memory().unwrap();
         assert_eq!(db.schema_version().unwrap(), LATEST_VERSION as i64);
-        assert_eq!(LATEST_VERSION, 22);
+        assert_eq!(LATEST_VERSION, 23);
     }
 
     #[test]

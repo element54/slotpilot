@@ -602,7 +602,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 22));
+    assert_eq!((pending.from, pending.to), (12, 23));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
@@ -621,7 +621,7 @@ fn the_database_of_version_0_3_0_gets_the_schema_of_a_new_one() {
     let path = folder.path().join("slotpilot.db");
     write_installed(&path, "0.3.0");
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (19, 22));
+    assert_eq!((pending.from, pending.to), (19, 23));
     drop(Database::open(&path).unwrap());
     assert_eq!(schema_of(&path), new_schema());
 }
@@ -673,9 +673,10 @@ fn series_and_evenings_of_installed_versions_stay() {
         let driven = "SELECT json_array(id, name, started_at, finished_at, state)
             FROM evenings WHERE started_at IS NOT NULL ORDER BY id";
         let mut before = (rows_of(&path, rounds), rows_of(&path, driven));
-        assert_eq!((before.0.len(), before.1.len()), (6, 5));
+        assert_eq!((before.0.len(), before.1.len()), (7, 6));
         // One without a name takes its evening's: both are called the same.
         before.0[4] = before.0[4].replace(r#"6,1,"""#, r#"6,1,"Third night""#);
+        before.0[6] = before.0[6].replace(r#"8,3,"""#, r#"8,3,"Autumn night""#);
 
         let db = Database::open(&path).unwrap();
         assert_eq!(
@@ -730,6 +731,16 @@ fn series_and_evenings_of_installed_versions_stay() {
             assert_eq!(evening.day.round, None);
             assert_eq!(evening.status(), EveningStatus::Done);
         }
+        // One whose race was assigned by hand is its round's too, and its
+        // points stay.
+        let autumn = db.series(SeriesId(3)).unwrap().unwrap();
+        let round = &autumn.rounds[0];
+        assert_eq!((autumn.rounds.len(), round.evening), (1, Some(6)));
+        assert_eq!(round.name, "Autumn night");
+        let totals: Vec<_> = (db.table_of(&autumn).unwrap().rows.iter())
+            .map(|row| (row.competitor.name.clone(), row.total))
+            .collect();
+        assert_eq!(totals, [("Anna".to_owned(), 10), ("Bert".to_owned(), 8)]);
         // The last to drive first, then what is planned, then what is done.
         let shown: Vec<_> = db
             .all_evenings()
@@ -750,6 +761,7 @@ fn series_and_evenings_of_installed_versions_stay() {
                 ("Fourth night", Some("2026-11-21")),
                 ("Third night", Some("2026-11-20")),
                 ("", Some("2026-10-30")),
+                ("Autumn night", Some("2026-10-15")),
                 ("Second night", Some("2026-10-09")),
                 ("Opening", Some("2026-10-02")),
                 ("", Some("2026-01-05")),

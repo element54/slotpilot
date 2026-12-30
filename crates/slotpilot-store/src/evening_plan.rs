@@ -108,6 +108,56 @@ FROM (
 WHERE own.round_id = series_rounds.id AND series_rounds.name = '' AND own.name <> '';
 ";
 
+/// Until 0.3.0 a result could be assigned to a round once its evening was
+/// over; only the run says then that the evening is the round's, and
+/// [`PLANNED_EVENINGS`] gave the round an empty one beside it. Where the race
+/// of a round is a run of a finished evening of no round, that evening
+/// becomes the round's and the empty one goes. What the results count for
+/// stays as it is, and so does the round's date, which orders the table; a
+/// round without a name takes the evening's as in [`NAMES_OF_ROUNDS`].
+///
+/// Left alone: an evening with results in several rounds, a round whose own
+/// evening began or has drivers or a plan of its own, and an evening still
+/// open, whose final race is to come and would take the round.
+pub(crate) const EVENINGS_ASSIGNED_BY_HAND: &str = "
+CREATE TEMP TABLE joined AS
+WITH runs AS (
+    SELECT DISTINCT evenings.id AS evening, json_extract(state, section.fullkey || '.run') AS run
+    FROM evenings,
+        json_each(CASE WHEN json_valid(state) THEN state ELSE '{}' END, '$.sections') AS section
+    WHERE json_extract(state, section.fullkey || '.status') = 'done'
+),
+held AS (
+    SELECT DISTINCT runs.evening, round.id AS round, results.id = round.race_result AS race
+    FROM series_rounds AS round
+    JOIN results ON results.id IN (round.race_result, round.qualifying_result)
+    JOIN runs ON runs.run = results.run
+)
+SELECT held.round, driven.id AS driven, own.id AS own, own.date, own.track_id
+FROM held
+JOIN evenings AS driven ON driven.id = held.evening
+JOIN evenings AS own ON own.round_id = held.round
+WHERE held.race
+    AND driven.finished_at IS NOT NULL AND driven.round_id IS NULL
+    AND own.started_at IS NULL AND NOT own.cancelled
+    AND own.entrants IS NULL AND own.plan IS NULL
+    AND (SELECT count(DISTINCT round) FROM held AS other
+         WHERE other.evening = held.evening) = 1
+    AND (SELECT count(DISTINCT evening) FROM held AS other
+         WHERE other.round = held.round AND other.race) = 1;
+
+DELETE FROM evenings WHERE id IN (SELECT own FROM joined);
+UPDATE evenings SET round_id = joined.round, date = coalesce(evenings.date, joined.date),
+    track_id = coalesce(evenings.track_id, joined.track_id)
+FROM joined WHERE evenings.id = joined.driven;
+UPDATE series_rounds SET name = driven.name
+FROM joined JOIN evenings AS driven ON driven.id = joined.driven
+WHERE series_rounds.id = joined.round AND series_rounds.name = ''
+    AND driven.name NOT IN (SELECT name FROM evening_templates)
+    AND (SELECT count(*) FROM evenings WHERE name = driven.name) = 1;
+DROP TABLE joined;
+";
+
 /// The most evenings planned in one step.
 pub const MAX_EVENINGS_AT_ONCE: usize = 100;
 
@@ -1633,7 +1683,7 @@ mod tests {
             assert_eq!(evenings[..2], [1, 3], "{version}");
             let count =
                 |sql: &str| -> i64 { db.conn().query_row(sql, [], |row| row.get(0)).unwrap() };
-            assert_eq!(count("SELECT count(*) FROM evenings"), 5 + 4, "{version}");
+            assert_eq!(count("SELECT count(*) FROM evenings"), 6 + 4, "{version}");
             assert_eq!(count("SELECT count(*) FROM evenings WHERE state = '{'"), 1);
             assert_eq!(count("SELECT count(*) FROM pragma_foreign_key_check"), 0);
         }
@@ -1668,5 +1718,91 @@ mod tests {
         db.put_in_series(EveningId(4), SeriesId(1), Some(RoundId(5)))
             .unwrap();
         assert_eq!(named(4), both("Fourth night"));
+    }
+
+    /// Evening 6 and round 8 of the test data, told together only by the
+    /// run, from the version of 0.3.0 and from that before the migration.
+    #[test]
+    fn an_evening_whose_race_was_assigned_by_hand_becomes_the_rounds() {
+        let fill = include_str!("../tests/data/series-and-evenings.sql");
+        let before = crate::db::tests::version_before(EVENINGS_ASSIGNED_BY_HAND);
+        assert_eq!(before, 22);
+        // What the update to 22 left of round 8.
+        let own = "INSERT INTO evenings (id, name, state, round_id) VALUES (20, '', '{}', 8);";
+        let another = "INSERT INTO series_rounds (id, series_id, name) VALUES (10, 1, '');";
+        let open = |version: usize, more: &str| {
+            let folder = tempfile::tempdir().unwrap();
+            let path = folder.path().join(FILE_NAME);
+            let own = if version == before { own } else { "" };
+            write_version(&path, version, &format!("{fill}{own}{another}{more}"));
+            Database::open(&path).unwrap()
+        };
+        let of_round = |db: &Database, id: i64| {
+            let evening = db.evening_of_round(RoundId(id)).unwrap();
+            evening.map(|evening| (evening.id, evening.name, evening.day.date))
+        };
+        let day = |date: &str| Some(date.to_owned());
+        for version in [19, before] {
+            let db = open(version, "");
+            let named = "Autumn night".to_owned();
+            assert_eq!(of_round(&db, 8), Some((6, named, day("2026-10-15"))));
+            let of_series = |evening: &&Evening| {
+                let round = evening.day.round.as_ref();
+                round.is_some_and(|round| round.series == 3)
+            };
+            let all = db.all_evenings().unwrap();
+            assert_eq!(all.iter().filter(of_series).count(), 1, "{version}");
+
+            // The round's own name stays, and one several evenings have says
+            // nothing.
+            let db = open(
+                version,
+                "UPDATE series_rounds SET name = 'Final' WHERE id = 8;",
+            );
+            assert_eq!(of_round(&db, 8).unwrap().1, "Final");
+            let twice = "UPDATE evenings SET name = 'Autumn night' WHERE id = 2;";
+            assert_eq!(of_round(&open(version, twice), 8).unwrap().1, "");
+
+            for more in [
+                // Another round has its race, or its qualifying.
+                "UPDATE series_rounds SET race_result = 109 WHERE id = 10;",
+                "UPDATE series_rounds SET qualifying_result = 109 WHERE id = 10;",
+                // It is still open.
+                "UPDATE evenings SET finished_at = '2026-12-29T20:00:00Z' WHERE id = 5;
+                 UPDATE evenings SET finished_at = NULL WHERE id = 6;",
+                // It cannot be read.
+                "UPDATE evenings SET state = '{' WHERE id = 6;",
+                r#"UPDATE evenings SET state = '{"sections":["x",3]}' WHERE id = 6;"#,
+                // The race was driven again, and does not count.
+                "UPDATE evenings SET state = replace(state, 'final-6', 'again') WHERE id = 6;",
+            ] {
+                let db = open(version, more);
+                let count =
+                    |sql: &str| -> i64 { db.conn().query_row(sql, [], |row| row.get(0)).unwrap() };
+                let own = "SELECT count(*) FROM evenings WHERE round_id = 8 AND started_at IS NULL";
+                assert_eq!(count(own), 1, "{version}: {more}");
+                let alone = "SELECT count(*) FROM evenings WHERE id = 6 AND round_id IS NULL";
+                assert_eq!(count(alone), 1, "{version}: {more}");
+            }
+        }
+        // Only since 22: the evening of the round has something of its own,
+        // or the evening driven is another round's.
+        for more in [
+            "UPDATE evenings SET plan = '[]' WHERE id = 20;",
+            "UPDATE evenings SET entrants = '[]' WHERE id = 20;",
+            "UPDATE evenings SET cancelled = 1 WHERE id = 20;",
+            "UPDATE evenings SET started_at = '2026-10-15T16:00:00Z' WHERE id = 20;",
+            "UPDATE evenings SET round_id = 10 WHERE id = 6;",
+        ] {
+            assert_eq!(of_round(&open(before, more), 8).unwrap().0, 20, "{more}");
+        }
+        // A day and a track planned for either stay, those of the evening
+        // driven first.
+        let planned = "UPDATE evenings SET date = '2026-10-14', track_id = 'away' WHERE id = 20;
+            UPDATE evenings SET track_id = 'club' WHERE id = 6;";
+        let evening = open(before, planned).evening(EveningId(6)).unwrap();
+        let shown = evening.unwrap().day;
+        assert_eq!(shown.date, day("2026-10-14"));
+        assert_eq!(shown.track.as_deref(), Some("club"));
     }
 }

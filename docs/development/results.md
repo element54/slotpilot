@@ -683,6 +683,7 @@ At most one evening is open (`AlreadyOpen`).
   | `delete_round`, `delete_series` | stands alone if it began, else goes | goes |
 
 - **Migration** (`PLANNED_EVENINGS`, schema version 21): the table is made anew, since SQLite cannot make `started_at` optional; nothing refers to it, so foreign keys stay on. A round gets the evening whose `state.series.round` names it (of several the one whose race counts, else the last), any other round one that never began. The rounds themselves are not touched, so the tables stay the same.
+- **Migration** (`EVENINGS_ASSIGNED_BY_HAND`, schema version 23): up to 0.3.0 a race assigned to a round by hand left no trace of the round in its evening, so the round got an empty one beside the evening driven. A finished evening of no round takes the round whose `race_result` is of one of its runs, and the empty evening goes. The date, the track and the name of the round stay (one without a name takes the evening's, as in `NAMES_OF_ROUNDS`), and so do its results, so the table says the same. What is ambiguous stays as it was: results of one evening in several rounds, an evening still open, a round's own evening with drivers, a plan or a start of its own.
 
 ### State machine
 
