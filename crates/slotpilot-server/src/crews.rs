@@ -177,24 +177,15 @@ impl Crews {
             .collect()
     }
 
-    /// `entries` with the driver at the controller of each team lane.
-    pub fn applied(&self, entries: &[LaneEntry]) -> Vec<LaneEntry> {
-        entries
-            .iter()
-            .enumerate()
-            .map(|(lane, entry)| {
-                let mut entry = entry.clone();
-                if let Some(driver) = self.of(lane).last().and_then(|change| {
-                    entry
-                        .drivers
-                        .iter()
-                        .find(|driver| driver.id == change.driver)
-                }) {
-                    entry.driver = Some(driver.clone());
-                }
-                entry
-            })
-            .collect()
+    /// `entry` of `lane` with the driver at the controller, if it is a
+    /// team's.
+    pub fn applied(&self, lane: usize, entry: &LaneEntry) -> LaneEntry {
+        let mut entry = entry.clone();
+        let last = self.of(lane).last();
+        if let Some(driver) = last.and_then(|change| team_driver(&entry, change.driver).cloned()) {
+            entry.driver = Some(driver);
+        }
+        entry
     }
 }
 
@@ -378,7 +369,10 @@ mod tests {
                 driver: 8,
             },
         );
-        let shown = crews.applied(&[entry.clone(), LaneEntry::default()]);
+        let shown = [
+            crews.applied(0, &entry),
+            crews.applied(1, &LaneEntry::default()),
+        ];
         assert_eq!(shown[0].driver, Some(driver(8)));
         assert_eq!(shown[1], LaneEntry::default());
         assert_eq!(team_driver(&entry, 8), Some(&driver(8)));

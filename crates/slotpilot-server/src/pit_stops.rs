@@ -100,6 +100,14 @@ impl PitStops {
         self.stands.iter_mut().for_each(|stand| *stand = None);
     }
 
+    /// Ends the stand under way on `lane` without a stop: another drives
+    /// there now.
+    pub fn interrupt_lane(&mut self, lane: usize) {
+        if let Some(stand) = self.stands.get_mut(lane) {
+            *stand = None;
+        }
+    }
+
     /// Forgets everything of the drivers `gone`, who drive again.
     pub fn drop(&mut self, gone: impl Fn(Driver) -> bool) {
         self.stops.retain(|driver, _| !gone(*driver));

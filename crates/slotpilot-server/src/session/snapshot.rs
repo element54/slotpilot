@@ -38,16 +38,26 @@ impl Session {
                             finished: s.finished,
                             ..empty_standing(s.lane)
                         };
-                        let laps = practice.laps(s.lane);
+                        // The laps of all their stints; the lap under way
+                        // is of the last, the best sectors of the best.
+                        let race = practice.race();
+                        let laps: Vec<Duration> = (practice.stints_of(s.driver).into_iter())
+                            .flat_map(|stint| race.laps(stint))
+                            .collect();
                         let standing = with_laps(standing, &laps, &[]);
-                        let standing = with_ghost(
-                            standing,
-                            &self.timing,
-                            (None, s.lane),
-                            &laps,
-                            Some(s.lane),
-                            (now, state == RaceStatus::Running),
-                        );
+                        let running = (now, state == RaceStatus::Running);
+                        let ghost_of = |stint: usize, lane: Option<usize>| {
+                            let driver = (None, stint);
+                            let laps = race.laps(stint);
+                            let standing = standing.clone();
+                            with_ghost(standing, &self.timing, driver, &laps, lane, running)
+                        };
+                        let now_on = practice.stint_on(s.lane).unwrap_or(s.lane);
+                        let standing = StandingDto {
+                            best_sectors_ms: ghost_of(s.best_stint.unwrap_or(now_on), None)
+                                .best_sectors_ms,
+                            ..ghost_of(now_on, Some(s.lane))
+                        };
                         let standing = with_tires(standing, practice.tires(s.lane, now));
                         with_fuel(standing, practice.fuel(s.lane, now))
                     })
@@ -206,6 +216,7 @@ impl Session {
                     PracticeEnd::Open => None,
                     PracticeEnd::TimeLimit(limit) => Some(saturating_millis(limit)),
                 },
+                standings: self.practice_standings(),
             },
             qualifying: QualifyingDto {
                 length: match profile.qualifying.length {
@@ -549,7 +560,9 @@ impl Session {
                 // since: driven again, it begins with the starters.
                 let begun = heat.is_some_and(|heat| meeting.heat_race_of(heat).is_some());
                 if begun && heat == self.crews_heat {
-                    self.crews.applied(&entries)
+                    (entries.iter().enumerate())
+                        .map(|(lane, entry)| self.crews.applied(lane, entry))
+                        .collect()
                 } else {
                     entries
                 }
@@ -574,7 +587,11 @@ impl Session {
             _ if self.run.is_some() => self
                 .run
                 .as_ref()
-                .map(|run| self.crews.applied(&run.lanes))
+                .map(|run| {
+                    (run.lanes.iter().enumerate())
+                        .map(|(lane, entry)| self.crews.applied(self.crew_row(lane), entry))
+                        .collect()
+                })
                 .unwrap_or_default(),
             _ => self.lane_entries.clone(),
         }

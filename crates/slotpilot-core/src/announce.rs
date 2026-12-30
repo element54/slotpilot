@@ -151,6 +151,36 @@ impl Announcement {
         }
     }
 
+    /// The event with the lane it belongs to replaced by `of` it: for a
+    /// practice, whose race counts its stints as lanes.
+    pub(crate) fn on_lane(mut self, of: impl Fn(usize) -> usize) -> Self {
+        match &mut self {
+            Announcement::RaceStarted
+            | Announcement::RaceRestarted
+            | Announcement::RacePaused
+            | Announcement::RaceResumed
+            | Announcement::RaceDiscarded
+            | Announcement::TimeUp
+            | Announcement::RaceOver { .. }
+            | Announcement::WeatherWarning { .. }
+            | Announcement::WeatherChanged { .. } => {}
+            Announcement::LapCompleted { lane, .. }
+            | Announcement::PersonalBest { lane, .. }
+            | Announcement::FastestLap { lane, .. }
+            | Announcement::LeadChange { lane }
+            | Announcement::FinalLap { lane }
+            | Announcement::Finished { lane, .. }
+            | Announcement::FuelLow { lane, .. }
+            | Announcement::FuelEmpty { lane, .. }
+            | Announcement::TiresLow { lane, .. }
+            | Announcement::TiresWorn { lane }
+            | Announcement::TiresChanged { lane, .. }
+            | Announcement::KnockoutWarning { lane, .. }
+            | Announcement::KnockedOut { lane, .. } => *lane = of(*lane),
+        }
+        self
+    }
+
     /// When the event happened, for events noticed after the moment they
     /// happened (the weather and tire changes); `None` for the others,
     /// which happen when they are noticed.

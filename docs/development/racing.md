@@ -126,6 +126,21 @@ A `Qualifiers` comes in two kinds:
 - `HeatScreen.svelte` is the screen between them: the run from `heat_podium` with the standings of all (`qualifyingSoFar`); after a single driver, whose own podium tells nothing, the standings stand large instead.
 - In the race views `fastestTime` and `fastestOfRun` (`ui/src/lib/views/standings.ts`) take the fastest lap over all runs, and a driver alone on the track has the place among all (`placeAlone`); a group keeps its own places.
 
+### Practice in turns
+
+While a practice is driven, race control changes who drives with the commands of [the field](drivers-cars-teams.md#the-field) (`session/practice_lanes.rs`). A time on a lane is a **stint** (`Practice::take_over` in core).
+
+- **Stints are lanes of the practice's `Race`.** The first stint of each lane has the lane's number; every change of a lane adds one after the last. `Practice::stint_on` says which is under way on a lane, `lane_of` where a stint was. So everything measured (times, pit stops, tires, fuel, driver changes of a team) is kept by stint, and a practice nobody changed has the same numbers, journal and result as before there were stints.
+- **A new stint** starts as a car added at the start does, with a full tank and new tires fitting the weather, but its first lap begins at its first pass (`FirstPass::StartsTiming`). The lap under way at the change counts for nobody.
+- **Who comes back** goes on: `take_over` is given their first stint, and `Practice::everyone` and `standings` have the laps of all their stints together. Who is the same is decided by the driver, the saved team, or for a team put together for the run by its drivers (`same_entrant`). A lane nobody has goes on timing for nobody, each lane for itself.
+- **Another car** on a lane is a new stint too, so that each lap keeps its car. A renamed driver or car is none.
+- **When:** while the practice runs or is paused, chaos included, until its time is up or it is over (`Practice::closed_to_changes`, `Session::field_open`). After that and in any other run the commands are `not_allowed`.
+- **The field** does only what race control says (`Field::while_driven`): who is added waits, a lane that becomes free stays free, and who makes way waits.
+- **Journal:** `PracticeLanes` has the field after the change, as `Begin` has it, and which lanes changed. `RULES_VERSION` did not rise, since no older journal has the entry.
+- **Log:** `put_on_lane` and `taken_off_lane` in the event log with the driver, and one entry per lane in the log of commands. Once a driver changed, each event on a lane has its stint in `run`.
+- **Snapshot:** `standings` keep one row per lane, with all laps of who drives there now. `practice.standings` has everyone who drove, also without a lane now; it is empty until the first change.
+- **Announcements** are made by lane, so `race_over` names no winner if the best driver has no lane at the end. Personal bests go by the driver over all their stints.
+
 ### Race events
 
 After each change the server sends the snapshot and then, if any, an `announcements` message with the race events; `ui/src/lib/announcements.ts` turns them into text.

@@ -88,6 +88,12 @@ impl Session {
                 marks_per_lap: self.track.marks_per_lap,
             },
             lanes: self.lane_entries.clone(),
+            stints: match kind {
+                SessionKind::Practice => (self.lane_entries.iter().cloned().enumerate())
+                    .map(|(lane, entry)| PracticeStint::first(lane, entry))
+                    .collect(),
+                _ => Vec::new(),
+            },
             length,
             saved: false,
             heats_saved: Vec::new(),

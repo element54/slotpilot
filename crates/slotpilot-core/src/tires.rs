@@ -330,6 +330,17 @@ impl Tires {
         }
     }
 
+    /// New tires of the type for the weather as it is at `at`: rain tires
+    /// if the track is `wet`.
+    pub fn fitted(rules: TireRules, wet: bool, at: Timestamp) -> Self {
+        Self {
+            tire_type: TireType::for_weather(wet),
+            wet,
+            turned_at: Some(at),
+            ..Self::new(rules)
+        }
+    }
+
     /// The level, without a change under way.
     pub fn level(&self) -> f64 {
         self.level

@@ -240,6 +240,7 @@ impl Session {
                 qualifiers,
                 ..
             }) => qualifiers.entry_at(qualifying, (of, row)).cloned(),
+            Some(Heat::Practice { .. }) => run.stints.get(row).map(|stint| stint.entry.clone()),
             _ => run.lanes.get(row).cloned(),
         };
         // The runs of a qualifying are one drive of the log: whoever drives
@@ -276,7 +277,7 @@ impl Session {
             .filter(|_| counted && !matches!(self.heat, Some(Heat::Qualifying { .. })))
             .map(|on| {
                 let starting = on.on.driver.as_ref().map(|driver| driver.id);
-                self.crews.current(passed.lane, starting)
+                self.crews.current(self.crew_row(passed.lane), starting)
             });
         self.lap_notes.pass(passed, on, place);
         if let (Some(driver), Some(entry)) = (driver, entry) {
@@ -290,7 +291,8 @@ impl Session {
     fn place_of(&self, lane: usize, heat: Option<usize>) -> Option<usize> {
         let at = match self.heat.as_ref()? {
             Heat::Practice { practice, .. } => {
-                practice.standings().iter().position(|s| s.lane == lane)
+                let everyone = practice.everyone();
+                everyone.iter().position(|s| s.on_lane && s.lane == lane)
             }
             Heat::Qualifying { qualifying, .. } => {
                 let seats = qualifying.seats(qualifying.latest_run()?);

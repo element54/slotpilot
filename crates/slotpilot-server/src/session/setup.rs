@@ -74,11 +74,14 @@ impl Session {
     }
 
     /// Makes `change` to who is in the field or in which order. Only in
-    /// setup.
+    /// setup, and while a practice is driven.
     fn change_field(
         &mut self,
         change: impl FnOnce(&mut Field) -> Result<(), SessionError>,
     ) -> Result<(), SessionError> {
+        if self.heat.is_some() {
+            return self.change_practice_field(change);
+        }
         self.ensure_setup()?;
         change(&mut self.field)?;
         if self.heats_next() || self.qualifying_draw_begun().is_some() {
@@ -100,34 +103,39 @@ impl Session {
     }
 
     /// Chooses who drives, in race control's order; nobody twice. Who was
-    /// in the field keeps their lane, the others get the free ones. Only in
-    /// setup.
+    /// in the field keeps their lane, the others get the free ones; while a
+    /// practice is driven they wait. Only in setup and then.
     pub fn set_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
         self.change_field(|field| field.set(entrants))
     }
 
     /// Adds `entrants` at the end of the field; drivers who are in it stay
-    /// as they are. Only in setup.
+    /// as they are. Only in setup and while a practice is driven, when they
+    /// wait.
     pub fn add_entrants(&mut self, entrants: Vec<EntrantDto>) -> Result<(), SessionError> {
         self.change_field(|field| field.add(entrants))
     }
 
     /// Takes driver `id`, or the team they start for, out of the field.
-    /// Only in setup.
+    /// Only in setup and while a practice is driven, which keeps what they
+    /// drove.
     pub fn remove_entrant(&mut self, id: i64) -> Result<(), SessionError> {
         self.change_field(|field| field.remove(id))
     }
 
     /// Puts driver `id`, or the team they start for, at place `to` of the
-    /// field, from 0. Only in setup.
+    /// field, from 0. Only in setup and while a practice is driven.
     pub fn move_entrant(&mut self, id: i64, to: usize) -> Result<(), SessionError> {
         self.change_field(|field| field.reorder(id, to))
     }
 
     /// Gives driver `id` of the field, or the team they start for, `lane`,
     /// changing places with who has it; without one they wait. Only in
-    /// setup.
+    /// setup, and while a practice is driven.
     pub fn place_entrant(&mut self, id: i64, lane: Option<usize>) -> Result<(), SessionError> {
+        if self.heat.is_some() {
+            return self.change_practice_field(|field| field.place(id, lane));
+        }
         self.ensure_setup()?;
         self.field.place(id, lane)?;
         self.show_field();
@@ -135,13 +143,17 @@ impl Session {
     }
 
     /// Puts `entrant` on `lane`, or only `car` for nobody, which changes the
-    /// field with it ([`Field::assign`]). Only in setup.
+    /// field with it ([`Field::assign`]). Only in setup, and while a
+    /// practice is driven.
     pub fn assign_lane(
         &mut self,
         lane: usize,
         entrant: Option<EntrantDto>,
         car: Option<CarRef>,
     ) -> Result<(), SessionError> {
+        if self.heat.is_some() {
+            return self.change_practice_field(|field| field.assign(lane, entrant, car));
+        }
         self.ensure_setup()?;
         self.field.assign(lane, entrant, car)?;
         self.draw_newcomers();

@@ -21,7 +21,7 @@ function snapshot(change: Partial<Snapshot>): Snapshot {
     elapsed_ms: 0,
     race_clock_running: true,
     standings: [],
-    practice: { ranking: 'best_lap', time_limit_ms: null },
+    practice: { ranking: 'best_lap', time_limit_ms: null, standings: [] },
     qualifying: { length: { kind: 'time', duration_ms: 120_000 }, lane: null, run: [] },
     meeting: null,
     start_lights: null,
@@ -116,7 +116,7 @@ describe('raceClock', () => {
     const limited = raceClock(
       snapshot({
         kind: 'practice',
-        practice: { ranking: 'laps', time_limit_ms: 300_000 },
+        practice: { ranking: 'laps', time_limit_ms: 300_000, standings: [] },
         elapsed_ms: 60_000,
       }),
     );

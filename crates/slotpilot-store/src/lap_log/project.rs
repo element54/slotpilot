@@ -112,15 +112,24 @@ pub(super) fn project(result: &RaceResult, notes: &LapNotes) -> Rows {
     let mut free: Vec<&LapStint> = notes.stints.iter().collect();
     let mut taken: HashSet<usize> = notes.stints.iter().map(|stint| stint.entry).collect();
     let of_entries = result.entries.iter().enumerate();
-    // The runs of a qualifying of several each count for themselves.
+    // The runs of a qualifying of several and the stints of a practice each
+    // count for themselves.
     for (index, entry, own) in of_entries
         .flat_map(|(index, entry)| entry.stints().into_iter().map(move |s| (index, entry, s)))
     {
         let raw = laps_as_timed(result, index, &own);
-        let stint = take_stint(&mut free, entry, &own, &raw);
+        // The notes number the stints of a practice as its result does.
+        let numbered = own.run.filter(|_| result.kind == ResultKind::Practice);
+        let stint = match numbered {
+            Some(number) => (free.iter())
+                .position(|stint| stint.entry == number)
+                .map(|index| free.remove(index)),
+            None => take_stint(&mut free, entry, &own, &raw),
+        };
         let number = stint.map_or_else(
             || {
-                let wanted = own.lane.filter(|lane| !taken.contains(lane));
+                let wanted = numbered.or(own.lane);
+                let wanted = wanted.filter(|number| !taken.contains(number));
                 let number =
                     wanted.unwrap_or_else(|| taken.iter().max().map_or(1, |most| most + 1));
                 taken.insert(number);
@@ -316,7 +325,7 @@ impl Entry<'_> {
             lane: self.own.lane,
             laps: 1,
             team: self.entry.team.as_ref().and_then(|team| team.id),
-            car: self.entry.car.as_ref().map(|car| car.id),
+            car: self.entry.car_in(self.own.run).map(|car| car.id),
             scale: self.entry.scale,
             length_mm: self.length_mm,
             disqualified: self.entry.disqualified,
@@ -348,7 +357,7 @@ impl Entry<'_> {
         let timing = driven.and_then(|driven| {
             let found = entry
                 .lap_timing
-                .binary_search_by_key(&(self.own.timed.start + driven), |lap| lap.lap);
+                .binary_search_by_key(&(self.driven_before() + driven), |lap| lap.lap);
             found.ok().map(|index| &entry.lap_timing[index])
         });
         LapRow {
@@ -370,7 +379,7 @@ impl Entry<'_> {
             device: note.and_then(|note| note.device.clone()),
             place: note.and_then(|note| note.place),
             penalised: note.map(|note| note.penalised),
-            off_pace: entry.is_off_pace(at),
+            off_pace: entry.is_off_pace(self.own.laps.start + at),
             ..self.blank()
         }
     }
@@ -422,9 +431,21 @@ impl Entry<'_> {
         }
     }
 
+    /// How many laps the entry drove before these, as they are numbered in
+    /// what was measured of them. Practice, which is never corrected, keeps
+    /// no laps as timed.
+    fn driven_before(&self) -> usize {
+        if self.entry.timed_laps.is_empty() {
+            self.own.laps.start
+        } else {
+            self.own.timed.start
+        }
+    }
+
     /// Fuel, tires, rain and pit stops of the laps.
     fn circumstances(&self, laps: &mut [LapRow]) {
         let entry = self.entry;
+        let before = self.driven_before();
         let gauges = entry.levels.as_ref().map_or(&[][..], |levels| &levels.laps);
         let stops: HashSet<usize> = entry.pit_stops.iter().map(|stop| stop.lap + 1).collect();
         // A lap without a pass goes with the one after it.
@@ -433,7 +454,7 @@ impl Entry<'_> {
             driven = lap.driven.or(driven);
             if let Some(driven) = driven {
                 lap.tire_type = entry.tires.as_ref().map(|tires| {
-                    let put_on = tires.changes.iter().rev().find(|c| c.lap < driven);
+                    let put_on = tires.changes.iter().rev().find(|c| c.lap < before + driven);
                     match put_on.map(|change| change.tires) {
                         Some(TireKind::Rain) => "rain",
                         Some(TireKind::Slick) | None => "slick",
@@ -442,7 +463,7 @@ impl Entry<'_> {
             }
             lap.pit_stop = lap
                 .driven
-                .map(|driven| stops.contains(&(self.own.timed.start + driven)));
+                .map(|driven| stops.contains(&(self.driven_before() + driven)));
             let Some(clock) = lap.clock_ms else { continue };
             if lap.driven.is_some() {
                 let from = gauges.partition_point(|gauge| millis(gauge.at_s) + 1 < clock);

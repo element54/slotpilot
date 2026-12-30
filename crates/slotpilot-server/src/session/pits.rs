@@ -94,7 +94,13 @@ impl Session {
         let over = matches!(state, RaceStatus::Over | RaceStatus::BetweenRuns);
         for standing in &mut standings {
             // In setup the stops of the run before are no one's.
-            let count = match self.heat {
+            let count = match &self.heat {
+                Some(Heat::Practice { practice, .. }) => (practice.stint_on(standing.lane))
+                    .and_then(|stint| practice.driver_of(stint))
+                    .map_or_else(Vec::new, |driver| practice.stints_of(driver))
+                    .into_iter()
+                    .map(|stint| self.pits.count((heat, stint)))
+                    .sum(),
                 Some(_) => self.pits.count((heat, standing.lane)),
                 None => 0,
             };
@@ -143,10 +149,8 @@ impl Session {
         };
         let moment = self.moment(at);
         self.log.pit_stop(lane, &stop, place, &moment);
-        // Named as other race events: in qualifying by the lane whose
-        // driver it is.
         self.say_now(AnnouncementDto::PitStop {
-            lane: driver.1,
+            lane: self.row_of_driver(driver, lane),
             stood_ms: saturating_millis(stop.stood),
         });
         self.change_at_pit(lane, at);

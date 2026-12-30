@@ -1,4 +1,11 @@
 //! Practice: free driving on all lanes at once, with lap times per lane.
+//!
+//! Drivers may take turns on the lanes as they like
+//! ([`Practice::take_over`]): what one of them drives on a lane, from when
+//! they have it until they leave it, is a *stint*. Each lane begins with a
+//! stint of its own, numbered as the lane; every change adds one. A driver
+//! is known by the number of their first stint, and stands with the laps of
+//! all of theirs.
 
 use std::time::Duration;
 
@@ -52,25 +59,51 @@ pub struct PracticeRules {
     pub driving_style: Option<DrivingStyle>,
 }
 
-/// One row of the practice standings.
+/// One row of the practice standings: a driver on a lane, or one who drove
+/// before, with the laps of all their stints.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PracticeStanding {
-    /// Lane index, counting from 0.
+    /// The lane they have, counting from 0; that of their last stint for
+    /// somebody without one.
     pub lane: usize,
+    /// The driver, as the number of their first stint.
+    pub driver: usize,
+    /// They have the lane now.
+    pub on_lane: bool,
     pub laps: usize,
     pub last_lap: Option<Duration>,
     pub best_lap: Option<Duration>,
-    /// The lane completed its last lap after the time limit.
+    /// The stint of the best lap.
+    pub best_stint: Option<usize>,
+    /// They completed their last lap after the time limit.
     pub finished: bool,
 }
 
-/// What practice keeps per lane on top of the lane's timer.
-#[derive(Debug, Clone, Copy, Default)]
-struct LaneLog {
-    /// The lane has had a counted pass.
+/// What practice keeps per stint on top of its timer.
+#[derive(Debug, Clone, Copy)]
+struct StintLog {
+    /// The track lane.
+    lane: usize,
+    /// The number of the driver's first stint.
+    driver: usize,
+    /// Somebody else has the lane now.
+    ended: bool,
+    /// There was a counted pass.
     driven: bool,
     /// The best lap so far and when it was first set.
     best: Option<(Duration, Timestamp)>,
+}
+
+impl StintLog {
+    fn new(lane: usize, driver: usize) -> Self {
+        Self {
+            lane,
+            driver,
+            ended: false,
+            driven: false,
+            best: None,
+        }
+    }
 }
 
 /// Free driving on all lanes of a track, each lap timed per lane with the
@@ -82,15 +115,18 @@ struct LaneLog {
 /// its running lap, which still counts, and ends practice for that lane
 /// ([`RacePass::Finished`]); its later passes are rejected. The practice is
 /// over once every lane that has had a counted pass has finished; lanes
-/// nobody drove are not waited for. Race control can end it at any time.
+/// nobody drove are not waited for, nor is a driver whose lane another has
+/// taken over. Race control can end it at any time.
 #[derive(Debug, Clone)]
 pub struct Practice {
     ranking: PracticeRanking,
     limit: Option<Duration>,
     /// Does the timing, pausing and time keeping, as a time race without a
-    /// goal when the practice is open-ended.
+    /// goal when the practice is open-ended. Its lanes are the stints.
     race: Race,
-    lanes: Vec<LaneLog>,
+    stints: Vec<StintLog>,
+    /// The stint under way on each track lane.
+    on: Vec<usize>,
 }
 
 impl Practice {
@@ -114,13 +150,82 @@ impl Practice {
             tires: rules.tires,
             rain: rules.rain,
         };
-        let lanes = vec![LaneLog::default(); track.lanes.len()];
+        let lanes = track.lanes.len();
         Self {
             ranking: rules.ranking,
             limit,
             race: Race::start(track, race_rules, start),
-            lanes,
+            stints: (0..lanes).map(|lane| StintLog::new(lane, lane)).collect(),
+            on: (0..lanes).collect(),
         }
+    }
+
+    /// Somebody else takes over `lane` at `at`: the driver of the stint
+    /// `driver`, who comes back, or somebody new (`None`; also nobody, who
+    /// then has the lane). The lap under way counts for nobody; the new
+    /// stint starts with a full tank and new tires for the weather, and its
+    /// first pass starts its first lap. A stint of the driver on another
+    /// lane goes on until that lane is taken over too. Returns the number
+    /// of the stint; `None` once the practice is over or its time is up, on
+    /// an unknown lane and for an unknown stint.
+    pub fn take_over(
+        &mut self,
+        lane: usize,
+        driver: Option<usize>,
+        at: Timestamp,
+    ) -> Option<usize> {
+        let before = *self.on.get(lane)?;
+        let driver = match driver {
+            Some(stint) => Some(self.stints.get(stint)?.driver),
+            None => None,
+        };
+        if self.closed_to_changes(at) {
+            return None;
+        }
+        self.stints[before].ended = true;
+        let stint = self.race.hand_over(before, at);
+        self.stints
+            .push(StintLog::new(lane, driver.unwrap_or(stint)));
+        self.on[lane] = stint;
+        Some(stint)
+    }
+
+    /// Whether nobody may take over a lane at `now`: the practice is over,
+    /// or its time is up and everyone only drives their last lap.
+    pub fn closed_to_changes(&self, now: Timestamp) -> bool {
+        self.is_over() || self.remaining(now) == Some(Duration::ZERO)
+    }
+
+    /// The stint under way on `lane`, or the last one there.
+    pub fn stint_on(&self, lane: usize) -> Option<usize> {
+        self.on.get(lane).copied()
+    }
+
+    /// Whether somebody has taken over the lane of `stint` since.
+    pub(crate) fn has_ended(&self, stint: usize) -> bool {
+        self.stints.get(stint).is_some_and(|stint| stint.ended)
+    }
+
+    /// The track lane of `stint`.
+    pub fn lane_of(&self, stint: usize) -> Option<usize> {
+        self.stints.get(stint).map(|stint| stint.lane)
+    }
+
+    /// The driver of `stint`, as the number of their first.
+    pub fn driver_of(&self, stint: usize) -> Option<usize> {
+        self.stints.get(stint).map(|stint| stint.driver)
+    }
+
+    /// The stints of the driver whose first is `driver`, in order.
+    pub fn stints_of(&self, driver: usize) -> Vec<usize> {
+        (0..self.stints.len())
+            .filter(|&stint| self.stints[stint].driver == driver)
+            .collect()
+    }
+
+    /// Whether anybody took over a lane.
+    pub fn changed(&self) -> bool {
+        self.stints.len() > self.on.len()
     }
 
     pub fn state(&self) -> RaceState {
@@ -167,10 +272,11 @@ impl Practice {
 
     /// Records a pass at start/finish on `lane` (counting from 0).
     pub fn record(&mut self, lane: usize, at: Timestamp) -> RacePass {
-        let pass = self.race.record(lane, at);
+        let stint = self.race_lane(lane);
+        let pass = self.race.record(stint, at);
         let log = match pass {
             RacePass::Rejected(_) => return pass,
-            _ => &mut self.lanes[lane],
+            _ => &mut self.stints[stint],
         };
         log.driven = true;
         if let RacePass::Lap(lap) | RacePass::Finished(lap) = pass
@@ -188,29 +294,29 @@ impl Practice {
     /// The car on `lane` left the start/finish sensor at `at`, see
     /// [`Race::leave`].
     pub fn leave(&mut self, lane: usize, at: Timestamp) {
-        self.race.leave(lane, at);
+        self.race.leave(self.race_lane(lane), at);
     }
 
     /// The car on `lane` reached its refuel point apart from start/finish
     /// at `at`.
     pub fn enter_refuel_point(&mut self, lane: usize, at: Timestamp) {
-        self.race.enter_refuel_point(lane, at);
+        self.race.enter_refuel_point(self.race_lane(lane), at);
     }
 
     /// The car on `lane` left its refuel point apart from start/finish at
     /// `at`.
     pub fn leave_refuel_point(&mut self, lane: usize, at: Timestamp) {
-        self.race.leave_refuel_point(lane, at);
+        self.race.leave_refuel_point(self.race_lane(lane), at);
     }
 
     /// What the tank of `lane` shows at `now`; `None` without fuel.
     pub fn fuel(&self, lane: usize, now: Timestamp) -> Option<FuelGauge> {
-        self.race.fuel(lane, now)
+        self.race.fuel(self.race_lane(lane), now)
     }
 
     /// What the tires of `lane` show at `now`; `None` without tire wear.
     pub fn tires(&self, lane: usize, now: Timestamp) -> Option<TireGauge> {
-        self.race.tires(lane, now)
+        self.race.tires(self.race_lane(lane), now)
     }
 
     /// Works out the weather and tire changes up to `now`, see
@@ -225,7 +331,7 @@ impl Practice {
     }
 
     /// The race that times the practice, e.g. for its weather and tire
-    /// changes.
+    /// changes. Its lanes are the stints.
     pub fn race(&self) -> &Race {
         &self.race
     }
@@ -233,50 +339,91 @@ impl Practice {
     /// When `lane` completed its last lap after the time limit; `None`
     /// while it still drives.
     pub fn finished_at(&self, lane: usize) -> Option<Timestamp> {
-        self.race.finished_at(lane)
+        self.race.finished_at(self.race_lane(lane))
+    }
+
+    /// The lane of the race that a pass on track lane `lane` is for: the
+    /// stint under way; an unknown one for an unknown lane.
+    fn race_lane(&self, lane: usize) -> usize {
+        self.stint_on(lane).unwrap_or(usize::MAX)
     }
 
     /// Whether every lane that has driven has finished.
     fn all_done(&self) -> bool {
-        self.race
-            .standings()
+        self.stints
             .iter()
-            .all(|s| s.finished || !self.lanes[s.lane].driven)
+            .enumerate()
+            .all(|(stint, log)| log.ended || !log.driven || self.race.finished_at(stint).is_some())
     }
 
-    /// The times of the laps `lane` has completed, in order.
+    /// The times of the laps completed in the stint under way on `lane`, in
+    /// order.
     pub fn laps(&self, lane: usize) -> Vec<Duration> {
-        self.race.laps(lane)
+        self.race.laps(self.race_lane(lane))
     }
 
-    /// The race clock at the end of each lap `lane` has completed.
-    pub fn lap_clocks(&self, lane: usize) -> Vec<Duration> {
-        self.race.lap_clocks(lane)
-    }
-
-    /// Current standings, ordered by the ranking of the rules. Lane order
-    /// breaks the remaining ties.
+    /// Current standings of those who have a lane, one row for each lane,
+    /// ordered by the ranking of the rules. Lane order breaks the remaining
+    /// ties.
     pub fn standings(&self) -> Vec<PracticeStanding> {
-        // The race already orders by laps, then by who got there first.
-        let mut standings: Vec<_> = self
-            .race
-            .standings()
-            .into_iter()
-            .map(|s| PracticeStanding {
-                lane: s.lane,
-                laps: s.laps,
-                last_lap: s.last_lap,
-                best_lap: s.best_lap,
-                finished: s.finished,
-            })
-            .collect();
-        if self.ranking == PracticeRanking::BestLap {
-            standings.sort_by_key(|s| {
-                let best = self.lanes[s.lane].best;
-                (best.is_none(), best, s.lane)
-            });
-        }
+        let mut standings = self.everyone();
+        standings.retain(|standing| standing.on_lane);
         standings
+    }
+
+    /// [`Self::standings`] with those who drove before and have no lane
+    /// now.
+    pub fn everyone(&self) -> Vec<PracticeStanding> {
+        let mut rows: Vec<_> = (0..self.stints.len())
+            .filter(|&stint| self.stints[stint].driver == stint)
+            .map(|driver| self.standing_of(driver))
+            .collect();
+        match self.ranking {
+            PracticeRanking::BestLap => {
+                rows.sort_by_key(|(s, best, _)| (best.is_none(), *best, s.lane, s.driver));
+            }
+            PracticeRanking::Laps => rows.sort_by_key(|(s, _, crossed)| {
+                let laps = std::cmp::Reverse(s.laps);
+                (laps, crossed.is_none(), *crossed, s.lane, s.driver)
+            }),
+        }
+        rows.into_iter().map(|(standing, ..)| standing).collect()
+    }
+
+    /// Where `driver` stands, with their best lap and when they set it, and
+    /// when they completed their last.
+    fn standing_of(
+        &self,
+        driver: usize,
+    ) -> (
+        PracticeStanding,
+        Option<(Duration, Timestamp)>,
+        Option<Timestamp>,
+    ) {
+        let stints = self.stints_of(driver);
+        let now = stints.iter().copied().find(|&s| !self.stints[s].ended);
+        let best = stints
+            .iter()
+            .filter_map(|&stint| Some((self.stints[stint].best?, stint)))
+            .min();
+        let drove = |stint: &&usize| !self.race.laps(**stint).is_empty();
+        let last = stints.iter().rfind(drove).copied();
+        let lane = now.or(stints.last().copied()).unwrap_or(driver);
+        let standing = PracticeStanding {
+            lane: self.stints[lane].lane,
+            driver,
+            on_lane: now.is_some(),
+            laps: stints
+                .iter()
+                .map(|&stint| self.race.laps(stint).len())
+                .sum(),
+            last_lap: last.and_then(|stint| self.race.laps(stint).last().copied()),
+            best_lap: best.map(|((lap, _), _)| lap),
+            best_stint: best.map(|(_, stint)| stint),
+            finished: now.is_some_and(|stint| self.race.finished_at(stint).is_some()),
+        };
+        let crossed = last.and_then(|stint| self.race.crossed(stint));
+        (standing, best.map(|(best, _)| best), crossed)
     }
 }
 
@@ -459,6 +606,9 @@ mod tests {
             practice.standings(),
             [PracticeStanding {
                 lane: 0,
+                driver: 0,
+                on_lane: true,
+                best_stint: Some(0),
                 laps: 3,
                 last_lap: Some(ms(4_100)),
                 best_lap: Some(ms(3_800)),
@@ -755,5 +905,176 @@ mod tests {
             practice.leave(0, t(at + 10));
         }
         assert_eq!(practice.fuel(0, t(8_000)).map(|g| g.level), Some(75.0));
+    }
+
+    /// Everyone as (lane, driver, on a lane, laps, best lap in ms).
+    fn everyone(practice: &Practice) -> Vec<(usize, usize, bool, usize, Option<u128>)> {
+        let row = |s: PracticeStanding| {
+            let best = s.best_lap.map(|lap| lap.as_millis());
+            (s.lane, s.driver, s.on_lane, s.laps, best)
+        };
+        practice.everyone().into_iter().map(row).collect()
+    }
+
+    #[test]
+    fn a_driver_who_takes_over_a_lane_begins_with_their_first_pass() {
+        let mut practice = open(1);
+        practice.record(0, t(5_000));
+        // Within the second lap, which is nobody's.
+        assert_eq!(practice.take_over(0, None, t(7_000)), Some(1));
+        assert_eq!(practice.laps(0), []);
+        assert_eq!(practice.record(0, t(9_000)), RacePass::Started);
+        assert_eq!(practice.record(0, t(13_000)), RacePass::Lap(ms(4_000)));
+        assert_eq!(practice.laps(0), [ms(4_000)]);
+        assert_eq!(practice.race().laps(0), [ms(5_000)]);
+        assert_eq!(
+            everyone(&practice),
+            [(0, 1, true, 1, Some(4_000)), (0, 0, false, 1, Some(5_000))]
+        );
+        assert_eq!(practice.standings().len(), 1, "one row for each lane");
+        assert!(practice.changed());
+    }
+
+    #[test]
+    fn a_pass_from_before_the_change_does_not_start_a_lap() {
+        let mut practice = open(1);
+        practice.take_over(0, None, t(7_000));
+        assert_eq!(
+            practice.record(0, t(6_990)),
+            RacePass::Rejected(RaceRejection::Lane(Rejection::OutOfOrder))
+        );
+    }
+
+    #[test]
+    fn a_driver_who_comes_back_goes_on_with_their_laps_also_on_another_lane() {
+        let mut practice = open(2);
+        practice.record(0, t(5_000));
+        practice.record(1, t(6_000));
+        practice.take_over(0, None, t(7_000)); // Stint 2.
+        practice.record(0, t(8_000));
+        practice.record(0, t(12_500));
+        // Driver 0 relieves driver 1.
+        assert_eq!(practice.take_over(1, Some(0), t(13_000)), Some(3));
+        practice.record(1, t(14_000));
+        practice.record(1, t(18_000));
+        practice.record(1, t(22_700));
+        assert_eq!(
+            everyone(&practice),
+            [
+                (1, 0, true, 3, Some(4_000)),
+                (0, 2, true, 1, Some(4_500)),
+                (1, 1, false, 1, Some(6_000)),
+            ]
+        );
+        let first = &practice.everyone()[0];
+        assert_eq!(first.best_stint, Some(3));
+        assert_eq!(first.last_lap, Some(ms(4_700)));
+        assert_eq!(practice.stints_of(0), [0, 3]);
+        assert_eq!(practice.lane_of(3), Some(1));
+        // Whoever comes back is known by any of their stints.
+        assert_eq!(practice.take_over(0, Some(3), t(23_000)), Some(4));
+        assert_eq!(practice.stints_of(0), [0, 3, 4]);
+    }
+
+    #[test]
+    fn two_drivers_swap_their_lanes() {
+        let mut practice = open(2);
+        practice.record(0, t(5_000));
+        practice.record(1, t(4_000));
+        practice.take_over(0, Some(1), t(6_000));
+        practice.take_over(1, Some(0), t(6_000));
+        assert_eq!(
+            everyone(&practice),
+            [(0, 1, true, 1, Some(4_000)), (1, 0, true, 1, Some(5_000))]
+        );
+    }
+
+    #[test]
+    fn of_two_with_as_many_laps_whoever_had_them_first_leads() {
+        let mut practice = practice_with(1, PracticeRanking::Laps, PracticeEnd::Open);
+        practice.record(0, t(5_000));
+        practice.take_over(0, None, t(6_000));
+        practice.record(0, t(7_000));
+        practice.record(0, t(9_000));
+        let drivers = |practice: &Practice| -> Vec<usize> {
+            practice.everyone().iter().map(|s| s.driver).collect()
+        };
+        assert_eq!(drivers(&practice), [0, 1]);
+        practice.record(0, t(11_000));
+        assert_eq!(drivers(&practice), [1, 0]);
+    }
+
+    #[test]
+    fn a_lane_can_be_taken_over_in_a_pause() {
+        let mut practice = open(1);
+        practice.pause(t(5_000)).unwrap();
+        assert_eq!(practice.take_over(0, None, t(6_000)), Some(1));
+        assert_eq!(practice.state(), RaceState::Paused);
+        practice.resume(t(8_000)).unwrap();
+        assert_eq!(practice.record(0, t(9_000)), RacePass::Started);
+        assert_eq!(practice.record(0, t(12_000)), RacePass::Lap(ms(3_000)));
+    }
+
+    #[test]
+    fn nobody_takes_over_a_lane_once_the_time_is_up_or_practice_over() {
+        let mut practice = timed(2, 10_000);
+        practice.record(0, t(5_000));
+        assert_eq!(practice.take_over(2, None, t(6_000)), None, "no such lane");
+        assert_eq!(practice.take_over(0, Some(9), t(6_000)), None);
+        assert_eq!(practice.take_over(0, None, t(10_000)), None);
+        practice.end(t(11_000)).unwrap();
+        assert_eq!(practice.take_over(0, None, t(12_000)), None);
+        assert!(!practice.changed());
+    }
+
+    #[test]
+    fn a_driver_relieved_is_not_waited_for_at_the_end() {
+        let mut practice = timed(2, 10_000);
+        practice.record(0, t(5_000));
+        practice.record(1, t(5_000));
+        // Nobody drives on lane 1 from here on.
+        practice.take_over(1, None, t(6_000));
+        practice.record(0, t(11_000));
+        assert!(practice.is_over());
+        assert!(!practice.everyone()[1].finished);
+    }
+
+    #[test]
+    fn whoever_takes_over_starts_with_a_full_tank_and_new_tires() {
+        let rules = PracticeRules {
+            tires: Some(TireRules::without_wear(ms(5_000), ms(1_000))),
+            rain: Some(RainRules {
+                random: None,
+                grid: None,
+                warning: ms(0),
+                seed: 0,
+            }),
+            fuel: Some(FuelRules {
+                consumption_per_lap: 10.0,
+                ..FuelRules::default()
+            }),
+            driving_style: None,
+            ranking: PracticeRanking::BestLap,
+            end: PracticeEnd::Open,
+            pause: CONTINUE,
+        };
+        let mut practice = Practice::start(track(1, FirstPass::CompletesLap), rules, START);
+        practice.record(0, t(5_000));
+        practice.leave(0, t(5_100));
+        practice.record(0, t(10_000));
+        practice.leave(0, t(10_100));
+        assert!(practice.fuel(0, t(10_100)).unwrap().level < 90.0);
+        practice.call_weather(true, t(11_000)).unwrap();
+        practice.take_over(0, None, t(12_000));
+        assert_eq!(practice.fuel(0, t(12_000)).unwrap().level, 100.0);
+        let tires = practice.tires(0, t(12_000)).unwrap();
+        assert_eq!(tires.tire_type, crate::tires::TireType::Rain);
+        assert_eq!(practice.race().tire_changes(1), [], "no stop of theirs");
+        // Dry again, they are the wrong ones, as anybody's.
+        practice.call_weather(false, t(13_000)).unwrap();
+        practice.record(0, t(14_000));
+        practice.advance(t(20_000));
+        let tires = practice.tires(0, t(20_000)).unwrap();
+        assert_eq!(tires.tire_type, crate::tires::TireType::Slick);
     }
 }

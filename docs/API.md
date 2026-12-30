@@ -103,12 +103,20 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - The log of commands (`GET /api/command-log`) names the button of such a start, resume or refusal in `button` (`device`, its name then, `input`, `null` for a press the simulator played without a start button in the profile, and `refused`, the reason or `null`); `by` is then `null`. Entries without a button have `button` `null`.
 - With the simulator, race control presses one with `{"type": "sim_start_button", "button": 0}` (counting the profile's start buttons on the simulator from 0; without one there, a button of the simulator's own).
 
-**Who drives next.** One list of drivers, the field, holds for every kind of run and stays when another kind, race profile or track is chosen. The status has it in `field` (component `FieldEntry`): in race control's order each entry with its `driver`, `car`, `team` and `drivers`, and the `lane` it has (counting from 0; `null`: it waits). A race in heats and a qualifying take everyone in it; every other run those on the lanes. These commands change it, only in setup:
+**Who drives next.** One list of drivers, the field, holds for every kind of run and stays when another kind, race profile or track is chosen. The status has it in `field` (component `FieldEntry`): in race control's order each entry with its `driver`, `car`, `team` and `drivers`, and the `lane` it has (counting from 0; `null`: it waits). A race in heats and a qualifying take everyone in it; every other run those on the lanes. These commands change it, only in setup and while a practice is driven (see below):
 
 - `assign_lane` puts a driver (or a team) on a lane and into the field. Whoever is in the field already moves there and changes places with the driver on it; anyone else comes in for them. With `driver` `null` the driver on the lane leaves the field, or waits if others are waiting.
 - `add_entrants` adds at the end (who is in it already stays as they are), `remove_entrant` takes one out, `move_entrant` changes the order, `place_entrant` gives a lane or none, and `set_entrants` sets the whole list. Lanes that are free go to the new entries, and a lane that becomes free to the first who waits.
 - Nobody can be in it twice (`driver_twice`).
 - A race without heats and a mini race do not start while someone has no lane: `start` is refused with `drivers_without_lane`, and the snapshot names them in `drivers_without_lane` (missing when there are none). Practice starts with those on the lanes.
+
+**Changing drivers during practice.** While a practice runs or is paused, until its time is up, the same commands change who drives; in any other run they are refused with `not_allowed`. `place_entrant` puts a waiting driver on a lane, free or taken, moves or swaps two, and with `lane` `null` takes one off.
+
+- Nobody gets a lane who is not named: who is added waits, a lane that becomes free stays free, and who makes way for another waits.
+- The lap under way counts for nobody. The first lap of whoever gets the lane begins at their first pass at start/finish, with a full tank and new tires.
+- Who comes back goes on with their laps, on whatever lane. Whoever leaves the field keeps what they drove in the result.
+- The snapshot's `standings` stay those of the lanes, with all laps of who drives there now. `practice.standings` (component `PracticeStanding`) has everyone who drove, best first: `driver`, `car`, `team`, `on_lane` (`null`: none now), `laps`, `last_lap_ms`, `best_lap_ms`, the `lane` of the best lap and `finished`. It is empty until a lane changes its driver for the first time.
+- The result has one entry per driver or team, with their stints in `runs` (`run`, `lane`, `laps`, and `car` where it is not the entry's) and as `lane` that of the best lap. Its events on a lane name their stint in `run`; `put_on_lane` and `taken_off_lane` say who got or left a lane.
 
 **A qualifying by turns.** When somebody in the field has no lane, or the race profile's `qualifying.format` is `every_lane` (everyone once on every lane; `simultaneous`: everyone once, `one_at_a_time`: all on one lane), the drivers of a qualifying take turns, in runs. In a qualifying where everyone has a lane and drives once, nothing of this is there.
 

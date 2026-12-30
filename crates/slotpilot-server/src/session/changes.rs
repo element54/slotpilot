@@ -11,8 +11,17 @@ impl Session {
             .unwrap_or(&self.crews)
     }
 
+    /// Under which number `crews` keeps the driver changes on track lane
+    /// `lane`: the lane, in practice the stint under way there.
+    pub(super) fn crew_row(&self, lane: usize) -> usize {
+        match &self.heat {
+            Some(Heat::Practice { practice, .. }) => practice.stint_on(lane).unwrap_or(lane),
+            _ => lane,
+        }
+    }
+
     /// Who drives on track lane `lane` in the run or heat under way, as it
-    /// began (the starting driver of a team).
+    /// (in practice their stint) began: the starting driver of a team.
     pub(super) fn team_entry(&self, lane: usize) -> Option<LaneEntry> {
         match &self.heat {
             Some(Heat::Meeting {
@@ -318,12 +327,13 @@ impl Session {
         let Some(taking_over) = crews::team_driver(entry, driver).cloned() else {
             return Err(SessionError::UnknownDriver);
         };
-        if self.crews.current(lane, starting) == Some(driver) {
+        let row = self.crew_row(lane);
+        if self.crews.current(row, starting) == Some(driver) {
             return Err(SessionError::NotAllowed);
         }
         let moment = self.moment(at);
         self.crews.change(
-            lane,
+            row,
             DriverChange {
                 at: Duration::from_millis(moment.elapsed_ms),
                 lap: driven + 1,

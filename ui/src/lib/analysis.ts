@@ -55,7 +55,8 @@ export function analysisEntries(entries: ResultEntry[], lanes: number[] | null):
 }
 
 /** The entry whose driver drove on track lane `lane` (0-based), in a
- * qualifying of several runs in the run `run` (from 1) of an event. */
+ * qualifying of several runs in the run `run` (from 1) of an event, in a
+ * practice whose drivers changed in its stint. */
 export function entryOn(
   entries: readonly ResultEntry[],
   lane: number,
@@ -151,6 +152,8 @@ const RACE_EVENTS: readonly ResultEvent['kind'][] = [
   'top_speed',
   'pit_stop',
   'driver_change',
+  'put_on_lane',
+  'taken_off_lane',
   'stint_too_long',
   'too_few_changes',
   'driving_share_short',

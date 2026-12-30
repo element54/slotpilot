@@ -138,13 +138,7 @@ impl Session {
         self.kind = *kind;
         let count = self.track.lanes.len();
         self.field = match places {
-            Some(places) => {
-                let cars = lanes
-                    .iter()
-                    .map(|entry| entry.car.clone().filter(|_| entry.driver.is_none()))
-                    .collect();
-                Field::restored(entrants.clone(), places, cars, count)
-            }
+            Some(places) => self.field_of(lanes, entrants, places),
             // Begun when a race in heats had drivers of its own: the field
             // is who drives in the run.
             None if self.heats_next() => {
@@ -177,6 +171,21 @@ impl Session {
             replay.track_record = true;
         }
         Ok(())
+    }
+
+    /// The field of `entrants` on their `places`, with the cars of the
+    /// `lanes` nobody has, as journaled.
+    fn field_of(
+        &self,
+        lanes: &[LaneEntry],
+        entrants: &[EntrantDto],
+        places: &[Option<usize>],
+    ) -> Field {
+        let cars = lanes
+            .iter()
+            .map(|entry| entry.car.clone().filter(|_| entry.driver.is_none()))
+            .collect();
+        Field::restored(entrants.to_vec(), places, cars, self.track.lanes.len())
     }
 
     /// Rebuilds a run from its journal, without new journal entries,
@@ -399,6 +408,21 @@ impl Session {
                     let at = Timestamp::from_millis(*at_ms);
                     last = last.max(at);
                     let _ = self.acting_as(by.clone(), |s| s.change_driver_at(*lane, *driver, at));
+                }
+                JournalEntry::PracticeLanes {
+                    lanes,
+                    entrants,
+                    places,
+                    changed,
+                    at_ms,
+                    by,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    self.field = self.field_of(lanes, entrants, places);
+                    // As they were, whatever the field makes of them.
+                    self.lane_entries = lanes.clone();
+                    self.acting_as(by.clone(), |s| s.hand_over_lanes(changed, at));
                 }
                 JournalEntry::Logged {
                     kind,

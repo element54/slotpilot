@@ -326,7 +326,10 @@ fn laps_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                     .index
                     .map_or(entry.lane, |index| entry.lane_of_lap(index)),
                 driver: lap.driver.cloned(),
-                car: entry.car.clone(),
+                car: lap
+                    .index
+                    .map_or(entry.car.as_ref(), |index| entry.car_of_lap(index))
+                    .cloned(),
                 lap: lap.index.map(|index| index + 1),
                 result: saved.id.0,
                 kind: result.kind,
@@ -355,7 +358,7 @@ fn timing_of(saved: &SavedResult) -> impl Iterator<Item = RecordLap> + '_ {
                     time_s,
                     lane: entry.lane_of_driven_lap(lap.lap),
                     driver: entry.driver_of_driven_lap(lap.lap).cloned(),
-                    car: entry.car.clone(),
+                    car: entry.car_of_driven_lap(lap.lap).cloned(),
                     lap: Some(lap.lap),
                     result: saved.id.0,
                     kind: result.kind,
@@ -903,6 +906,7 @@ mod tests {
             lane,
             laps,
             timed_laps: 0,
+            car: None,
         };
         result.entries[0].runs = vec![of(1, 1, 2), of(2, 2, 1)];
         result.entries[0].lane = Some(1);
@@ -911,5 +915,46 @@ mod tests {
             .map(|lane| (lane.lane.unwrap(), lane.time_s))
             .collect();
         assert_eq!(lanes, [(1, 3.8), (2, 3.9)]);
+    }
+
+    #[test]
+    fn a_lap_of_a_practice_counts_for_the_lane_and_car_of_its_stint() {
+        let mut result = run("home", &[4.0, 3.8, 3.9], &[]);
+        let entry = &mut result.entries[0];
+        entry.timed_laps = Vec::new();
+        entry.car = Some(crate::results::ResultCar {
+            id: 1,
+            name: "BMW".to_owned(),
+        });
+        let porsche = crate::results::ResultCar {
+            id: 2,
+            name: "Porsche".to_owned(),
+        };
+        let of = |run, lane, laps, car| crate::results::ResultRun {
+            run,
+            lane,
+            laps,
+            timed_laps: 0,
+            car,
+        };
+        entry.runs = vec![of(1, 1, 2, None), of(3, 2, 1, Some(porsche))];
+        entry.lane = Some(1);
+        entry.lap_timing = vec![crate::results::ResultLapTiming {
+            lap: 3,
+            sectors_s: vec![Some(1.5)],
+            top_speed_m_s: None,
+        }];
+        result.kind = crate::results::ResultKind::Practice;
+        let saved = [saved(1, result)];
+        let records = &track_records(&saved)[0];
+        let lanes: Vec<_> = (records.lanes.iter())
+            .map(|lane| (lane.lane, lane.time_s, lane.car.as_ref().map(|car| car.id)))
+            .collect();
+        assert_eq!(lanes, [(Some(1), 3.8, Some(1)), (Some(2), 3.9, Some(2))]);
+        let sector = timing_of(&saved[0]).next().unwrap();
+        assert_eq!(
+            (sector.lane, sector.car.map(|car| car.id)),
+            (Some(2), Some(2))
+        );
     }
 }

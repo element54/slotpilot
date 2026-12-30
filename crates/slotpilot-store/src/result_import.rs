@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use slotpilot_core::MAX_LANES;
 
-use crate::results::{RaceResult, ResultDriver, ResultDuelSide, ResultEntry};
+use crate::results::{RaceResult, ResultCar, ResultDriver, ResultDuelSide, ResultEntry, ResultRun};
 
 /// The most entries a result brought in may have, in `entries` and in
 /// `standings_after` each: a full track's drivers in as many heats as it
@@ -119,10 +119,26 @@ pub fn localize(mut result: RaceResult, map: &ImportMap<'_>) -> RaceResult {
         if let Some(team) = &mut entry.team {
             team.id = team.id.and((map.team)(&team.name));
         }
-        entry.car = entry.car.take().and_then(|mut car| {
-            car.id = (map.car)(&car.name)?;
-            Some(car)
-        });
+        let car = |car: Option<ResultCar>| {
+            car.and_then(|mut car| {
+                car.id = (map.car)(&car.name)?;
+                Some(car)
+            })
+        };
+        // A stint with a car not known here has none: not that of the entry
+        // either, which its other stints then name.
+        let own: Vec<bool> = entry.runs.iter().map(|run| run.car.is_some()).collect();
+        entry.car = car(entry.car.take());
+        for run in &mut entry.runs {
+            run.car = car(run.car.take());
+        }
+        let gone = |(run, own): (&ResultRun, &bool)| *own && run.car.is_none();
+        if entry.car.is_some() && entry.runs.iter().zip(&own).any(gone) {
+            let of_entry = entry.car.take();
+            for (run, _) in entry.runs.iter_mut().zip(&own).filter(|(_, own)| !**own) {
+                run.car = of_entry.clone();
+            }
+        }
     }
     for event in &mut result.events {
         event.driver = event.driver.and_then(local);
@@ -143,7 +159,7 @@ pub fn localize(mut result: RaceResult, map: &ImportMap<'_>) -> RaceResult {
 mod tests {
     use super::*;
     use crate::results::tests::sample;
-    use crate::results::{ResultCar, ResultDriverChange, ResultSharedPlace, ResultTeam};
+    use crate::results::{ResultDriverChange, ResultSharedPlace, ResultTeam};
 
     fn driver(id: i64, name: &str) -> ResultDriver {
         ResultDriver {
@@ -288,5 +304,39 @@ mod tests {
             })
         );
         assert_eq!(result.entries[1].team.as_ref().unwrap().id, None);
+    }
+
+    #[test]
+    fn the_cars_of_stints_become_those_of_here() {
+        let mut result = file();
+        let stint = |run, car: Option<&str>| ResultRun {
+            run,
+            lane: 1,
+            laps: 0,
+            timed_laps: 0,
+            car: car.map(|name| ResultCar {
+                id: 3,
+                name: name.to_owned(),
+            }),
+        };
+        result.entries[0].runs = vec![stint(1, None), stint(3, Some("GT4"))];
+        let cars = |known: &dyn Fn(&str) -> Option<i64>| {
+            let map = ImportMap {
+                drivers: &HashMap::new(),
+                team: &|_| None,
+                car: known,
+            };
+            let entry = localize(result.clone(), &map).entries.remove(0);
+            [1, 3].map(|run| entry.car_in(Some(run)).map(|car| car.id))
+        };
+        assert_eq!(cars(&|name| Some(name.len() as i64)), [Some(3), Some(3)]);
+        assert_eq!(
+            cars(&|name| (name == "GT3").then_some(42)),
+            [Some(42), None]
+        );
+        assert_eq!(
+            cars(&|name| (name == "GT4").then_some(43)),
+            [None, Some(43)]
+        );
     }
 }

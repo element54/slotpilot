@@ -66,7 +66,7 @@ use crate::pit_stops::PitStops;
 use crate::podium;
 use crate::qualifiers::{Place, Qualifiers};
 use crate::reaction_times::{Reaction, ReactionTimes};
-use crate::results::{self, RunInfo};
+use crate::results::{self, PracticeStint, RunInfo};
 use crate::run_log::{Moment, RunLog};
 
 mod announce;
@@ -85,6 +85,7 @@ mod metre_laps;
 mod penalties;
 mod pits;
 mod power;
+mod practice_lanes;
 mod qualifying;
 mod race_day;
 mod ready;
@@ -175,8 +176,11 @@ pub enum ResultChange {
 struct RunRecord {
     id: String,
     info: RunInfo,
-    /// Who drove on each lane when the run began.
+    /// Who drives on each lane: as the run began, in practice as it is now.
     lanes: Vec<LaneEntry>,
+    /// In practice, who drove in each stint (`slotpilot_core::Practice`):
+    /// those of the lanes first, in lane order.
+    stints: Vec<PracticeStint>,
     length: Option<ResultLength>,
     /// The result of the whole run is saved.
     saved: bool,
@@ -528,6 +532,21 @@ struct ControlUnitFuel {
     /// Per track lane, the level and the laps driven when the tank was last
     /// seen full or refilled, for the laps the fuel lasts.
     since: Vec<Option<(u8, usize)>>,
+}
+
+impl ControlUnitFuel {
+    /// Another drives on `lane`, whose laps are counted from 0: the laps
+    /// its fuel lasts are worked out from there.
+    fn laps_count_anew(&mut self, lane: usize) {
+        if let Some(since) = self.since.get_mut(lane) {
+            *since = self
+                .levels
+                .get(lane)
+                .copied()
+                .flatten()
+                .map(|level| (level, 0));
+        }
+    }
 }
 
 /// A penalty of the run: the heat of a race in heats (or the run of a

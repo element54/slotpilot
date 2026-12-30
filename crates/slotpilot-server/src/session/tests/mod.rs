@@ -40,6 +40,7 @@ mod penalties;
 mod pits;
 mod podium;
 mod power;
+mod practice_lanes;
 mod pursuit;
 mod qualifying;
 mod qualifying_groups;

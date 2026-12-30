@@ -5,6 +5,10 @@
 //! A race in heats seats the whole field heat by heat; everything else is
 //! driven by those who have a lane, and the others wait. Nobody is in the
 //! field twice, and a lane has one entry at most.
+//!
+//! While a practice is driven the drivers change as race control says and
+//! nobody else ([`Field::while_driven`]): who comes in waits, a lane left
+//! free stays so, and who makes way for another waits.
 
 use slotpilot_store::MAX_LANES;
 
@@ -23,6 +27,8 @@ pub(super) struct Field {
     lane_cars: Vec<Option<CarRef>>,
     /// How many lanes the chosen track has.
     lanes: usize,
+    /// The lanes are driven on: see [`Field::while_driven`].
+    driven: bool,
 }
 
 /// Every driver of an entrant, the one who starts first.
@@ -153,6 +159,15 @@ impl Field {
         field
     }
 
+    /// Makes `change` while the lanes are driven on: nobody gets a lane or
+    /// leaves the field but whom it names.
+    pub fn while_driven<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        self.driven = true;
+        let outcome = change(self);
+        self.driven = false;
+        outcome
+    }
+
     /// Everyone in the field, in race control's order, with the lane of the
     /// chosen track they have.
     pub fn entries(&self) -> Vec<FieldEntryDto> {
@@ -241,8 +256,12 @@ impl Field {
     /// Makes `change` to who is in the field or to the lanes there are,
     /// and gives those without a lane the lanes that became free by it, in
     /// order. A lane left free while others waited stays free: race
-    /// control wanted it so.
+    /// control wanted it so, and so does every lane while they are driven
+    /// on.
     fn rearrange(&mut self, change: impl FnOnce(&mut Self)) {
+        if self.driven {
+            return change(self);
+        }
         let waited = self.waiting().next().is_some();
         let kept_free = if waited {
             self.free_lanes()
@@ -353,7 +372,8 @@ impl Field {
     ///
     /// - who is in the field already moves there and changes places with
     ///   who is there; a driver taken from a team leaves it;
-    /// - who is not comes in for who is there, who leaves the field;
+    /// - who is not comes in for who is there, who leaves the field (or
+    ///   waits while the lanes are driven on);
     /// - nobody (`None`) frees the lane, which keeps `car`: who was there
     ///   leaves the field, or waits if others wait too, as then the field
     ///   is more than those on the lanes.
@@ -367,7 +387,7 @@ impl Field {
         let there = self.on(lane);
         let Some(entrant) = entrant else {
             if let Some(index) = there {
-                if self.waiting().next().is_some() {
+                if self.driven || self.waiting().next().is_some() {
                     self.entries[index].lane = None;
                 } else {
                     self.entries.remove(index);
@@ -410,6 +430,10 @@ impl Field {
             lane: Some(lane),
         };
         match there {
+            Some(index) if self.driven => {
+                self.entries[index].lane = None;
+                self.entries.push(entry);
+            }
             Some(index) => self.entries[index] = entry,
             None => self.entries.push(entry),
         }

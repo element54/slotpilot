@@ -5,8 +5,9 @@ use std::cmp::Reverse;
 use std::time::{Duration, SystemTime};
 
 use slotpilot_core::{
-    BracketView, DuelSide, Knockout, Meeting, MeetingStanding, ParticipantId, Practice, Qualifying,
-    Race, RaceMode, Ranking, Round, TimedLap, TireType, WeatherChange,
+    BracketView, DuelSide, Knockout, Meeting, MeetingStanding, ParticipantId, Practice,
+    PracticeStanding, Qualifying, Race, RaceMode, Ranking, Round, TimedLap, TireType,
+    WeatherChange,
 };
 use slotpilot_store::{
     RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultBracket, ResultCar, ResultDriver,
@@ -90,7 +91,8 @@ struct Row {
     /// In a race ending with the metre lap, the metre lap entered, in
     /// marks; in the overall result that of the driver's last heat.
     metre_lap: Option<u64>,
-    /// In a qualifying of several runs, those of the entry.
+    /// In a qualifying of several runs, those of the entry; in a practice
+    /// whose drivers changed, its stints.
     runs: Vec<ResultRun>,
 }
 
@@ -106,21 +108,22 @@ pub struct Measurements<'a> {
     pub start_gaps: &'a [Duration],
 }
 
-/// The driver changes of a team on `lane` and who completed each lap
-/// ending at the race clock `ends`; nothing for a single driver.
+/// The driver changes of the team `entry`, which `crews` keeps under `row`
+/// (its lane, or stint of a practice), and who completed each lap ending at
+/// the race clock `ends`; nothing for a single driver.
 fn crew(
     measured: Measurements,
-    lanes: &[LaneEntry],
-    lane: usize,
+    entry: Option<&LaneEntry>,
+    row: usize,
     ends: &[Duration],
 ) -> (Vec<DriverChange>, Vec<i64>) {
-    let Some(entry) = lanes.get(lane).filter(|entry| entry.team.is_some()) else {
+    let Some(entry) = entry.filter(|entry| entry.team.is_some()) else {
         return (Vec::new(), Vec::new());
     };
     let starting = entry.driver.as_ref().map(|driver| driver.id);
     (
-        measured.crews.of(lane).to_vec(),
-        measured.crews.lap_drivers(lane, starting, ends),
+        measured.crews.of(row).to_vec(),
+        measured.crews.lap_drivers(row, starting, ends),
     )
 }
 
@@ -407,49 +410,185 @@ fn entrant_entry(entrants: &[EntrantDto], participant: ParticipantId) -> Option<
         })
 }
 
+/// Who drove in a stint of a practice, where, and from when on the race
+/// clock.
+#[derive(Debug, Clone)]
+pub struct PracticeStint {
+    pub lane: usize,
+    pub entry: LaneEntry,
+    pub from: Duration,
+}
+
+impl PracticeStint {
+    /// `entry` on `lane` when the practice begins.
+    pub fn first(lane: usize, entry: LaneEntry) -> Self {
+        PracticeStint {
+            lane,
+            entry,
+            from: Duration::ZERO,
+        }
+    }
+}
+
+/// The result of `practice`, whose stints are `stints`: an entry for
+/// everyone with all their stints, which it names once a driver changed.
 pub fn practice_result(
     info: &RunInfo,
     practice: &Practice,
-    lanes: &[LaneEntry],
+    stints: &[PracticeStint],
     length: Option<ResultLength>,
     measured: Measurements,
 ) -> RaceResult {
     let rows = practice
-        .standings()
+        .everyone()
         .into_iter()
-        .map(|s| {
-            let (driver_changes, lap_drivers) =
-                crew(measured, lanes, s.lane, &practice.lap_clocks(s.lane));
-            Row {
-                runs: Vec::new(),
-                knocked_out: None,
-                lane: Some(s.lane),
-                entry: lane_entry(lanes, s.lane),
-                laps: s.laps,
-                time: None,
-                best_lap: s.best_lap,
-                penalty: Duration::ZERO,
-                finished: s.finished,
-                heats: None,
-                lap_times: practice.laps(s.lane),
-                off_pace: Vec::new(),
-                timed: Vec::new(),
-                laps_deducted: 0,
-                disqualified: false,
-                timing: lap_timing(measured.timing, (None, s.lane)),
-                pit_stops: pit_stops(measured, (None, s.lane)),
-                driver_changes,
-                lap_drivers,
-                tires: tires_of(practice.race(), s.lane, false),
-                levels: levels_of(practice.race(), s.lane),
-                reaction: None,
-                start_gap: None,
-                metre_lap: None,
-            }
-        })
+        .map(|standing| practice_row(practice, stints, &standing, measured))
         .collect();
     let result = result(info, ResultKind::Practice, None, length, rows);
     with_race(result, Some(practice.race()))
+}
+
+fn practice_row(
+    practice: &Practice,
+    stints: &[PracticeStint],
+    standing: &PracticeStanding,
+    measured: Measurements,
+) -> Row {
+    let race = practice.race();
+    let own = practice.stints_of(standing.driver);
+    let entry_of = |stint: usize| stints.get(stint).map(|stint| &stint.entry);
+    // Lane and car of the best lap; without one where they drove last.
+    let last = own.last().copied().unwrap_or(standing.driver);
+    let shown = standing.best_stint.unwrap_or(last);
+    let entry = entry_of(shown).cloned();
+    let mut row = Row {
+        runs: Vec::new(),
+        knocked_out: None,
+        lane: practice.lane_of(shown),
+        laps: standing.laps,
+        time: None,
+        best_lap: standing.best_lap,
+        penalty: Duration::ZERO,
+        finished: standing.finished,
+        heats: None,
+        lap_times: Vec::new(),
+        off_pace: Vec::new(),
+        timed: Vec::new(),
+        laps_deducted: 0,
+        disqualified: false,
+        timing: Vec::new(),
+        pit_stops: Vec::new(),
+        driver_changes: Vec::new(),
+        lap_drivers: Vec::new(),
+        tires: None,
+        levels: None,
+        reaction: None,
+        start_gap: None,
+        metre_lap: None,
+        entry,
+    };
+    let car = |entry: Option<&LaneEntry>| entry.and_then(|entry| entry.car.clone());
+    let car_id = |entry: Option<&LaneEntry>| car(entry).map(|car| car.id);
+    let mut at_the_wheel = None;
+    for &stint in &own {
+        let laps = race.laps(stint);
+        let on = entry_of(stint);
+        if practice.changed() {
+            row.runs.push(ResultRun {
+                run: stint + 1,
+                lane: practice.lane_of(stint).unwrap_or(stint) + 1,
+                laps: laps.len(),
+                timed_laps: 0,
+                car: car(on)
+                    .filter(|_| car_id(on) != car_id(row.entry.as_ref()))
+                    .map(|car| ResultCar {
+                        id: car.id,
+                        name: car.name,
+                    }),
+            });
+        }
+        // Laps count on over the stints.
+        let before = row.lap_times.len();
+        let team = on.filter(|entry| entry.team.is_some());
+        if let Some(starter) = team.and_then(|entry| entry.driver.as_ref()) {
+            // Whoever is on the lane as the team gets it again.
+            if at_the_wheel.is_some_and(|driver| driver != starter.id) {
+                row.driver_changes.push(DriverChange {
+                    at: stints[stint].from,
+                    lap: before + 1,
+                    driver: starter.id,
+                });
+            }
+            let (changes, drivers) = crew(measured, team, stint, &race.lap_clocks(stint));
+            at_the_wheel = Some(changes.last().map_or(starter.id, |change| change.driver));
+            let changes = changes.into_iter().map(|change| DriverChange {
+                lap: change.lap + before,
+                ..change
+            });
+            row.driver_changes.extend(changes);
+            row.lap_drivers.extend(drivers);
+        }
+        let timing = lap_timing(measured.timing, (None, stint)).into_iter();
+        row.timing.extend(timing.map(|timing| ResultLapTiming {
+            lap: timing.lap + before,
+            ..timing
+        }));
+        let stops = pit_stops(measured, (None, stint)).into_iter();
+        row.pit_stops.extend(stops.map(|stop| ResultPitStop {
+            lap: stop.lap + before,
+            ..stop
+        }));
+        let from = seconds(stints.get(stint).map_or(Duration::ZERO, |stint| stint.from));
+        row.tires = join_tires(row.tires, tires_of(race, stint, false), before, || {
+            let fitted = race.tires_at_start(stint)?;
+            Some((from, tire_kind(fitted)))
+        });
+        row.levels = join_levels(row.levels, levels_of(race, stint));
+        row.lap_times.extend(laps);
+    }
+    row
+}
+
+/// `tires` with those of the next stint, `more`, whose laps come after
+/// `before` others. `fitted` says when that stint began and on which tires:
+/// other ones than the last before count as a change.
+fn join_tires(
+    tires: Option<ResultTires>,
+    more: Option<ResultTires>,
+    before: usize,
+    fitted: impl FnOnce() -> Option<(f64, TireKind)>,
+) -> Option<ResultTires> {
+    let Some(mut tires) = tires else {
+        return more;
+    };
+    let more = more?;
+    let last = tires.changes.last().map_or(TireKind::Slick, |c| c.tires);
+    if let Some((at_s, fitted)) = fitted().filter(|(_, fitted)| *fitted != last) {
+        tires.changes.push(ResultTireChange {
+            lap: before,
+            at_s,
+            tires: fitted,
+        });
+    }
+    let changes = more.changes.into_iter().map(|change| ResultTireChange {
+        lap: change.lap + before,
+        ..change
+    });
+    tires.changes.extend(changes);
+    tires.penalty_s += more.penalty_s;
+    tires.worn_laps += more.worn_laps;
+    tires.wrong_type_laps += more.wrong_type_laps;
+    Some(tires)
+}
+
+/// `levels` with those of the next stint, `more`.
+fn join_levels(levels: Option<ResultLevels>, more: Option<ResultLevels>) -> Option<ResultLevels> {
+    let (Some(mut levels), Some(more)) = (levels.clone(), more.clone()) else {
+        return levels.or(more);
+    };
+    levels.laps.extend(more.laps);
+    levels.refuels.extend(more.refuels);
+    Some(levels)
 }
 
 /// The result of a qualifying of `qualifiers`: the laps of all their runs,
@@ -507,6 +646,7 @@ pub fn qualifying_result(
                         lane: drive.lane + 1,
                         laps: lap_times.len(),
                         timed_laps: timed.len(),
+                        car: None,
                     });
                 }
                 // Laps count on over the runs.
@@ -543,8 +683,12 @@ pub fn race_result(
         .standings()
         .into_iter()
         .map(|s| {
-            let (driver_changes, lap_drivers) =
-                crew(measured, lanes, s.lane, &race.lap_clocks(s.lane));
+            let (driver_changes, lap_drivers) = crew(
+                measured,
+                lanes.get(s.lane),
+                s.lane,
+                &race.lap_clocks(s.lane),
+            );
             Row {
                 runs: Vec::new(),
                 knocked_out: s.knocked_out,
@@ -644,9 +788,7 @@ pub fn heat_result(
             let entry = entrant_entry(entrants, r.participant);
             let (driver_changes, lap_drivers) = match (&entry, race) {
                 (Some(entry), Some(race)) => {
-                    let mut lanes = vec![LaneEntry::default(); r.lane + 1];
-                    lanes[r.lane] = entry.clone();
-                    crew(measured, &lanes, r.lane, &race.lap_clocks(seat))
+                    crew(measured, Some(entry), r.lane, &race.lap_clocks(seat))
                 }
                 _ => (Vec::new(), Vec::new()),
             };

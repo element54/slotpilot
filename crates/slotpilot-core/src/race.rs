@@ -379,6 +379,8 @@ struct Lane {
     tires: Option<Tires>,
     tire_tally: TireTally,
     tire_changes: Vec<TireChangeRecord>,
+    /// The type of the tires the car started on, with tires.
+    start_tires: Option<TireType>,
     /// The levels at the start (fuel, tires) and after every lap.
     start_levels: (Option<f64>, Option<f64>),
     lap_levels: Vec<LapLevel>,
@@ -418,6 +420,45 @@ struct Lane {
 }
 
 impl Lane {
+    /// A car on a lane with `settings` that begins at `at`, timed by
+    /// `timer`, with the fuel and tires `supplies`.
+    fn new(
+        settings: LaneSettings,
+        timer: LaneTimer,
+        (tank, tires): (Option<Tank>, Option<Tires>),
+        at: Timestamp,
+    ) -> Self {
+        Self {
+            timer,
+            finished_at: None,
+            start_tires: tires.as_ref().map(Tires::tire_type),
+            start_levels: (
+                tank.as_ref().map(|tank| tank.level(at)),
+                tires.as_ref().and_then(Tires::wear_level),
+            ),
+            lap_levels: Vec::new(),
+            tank,
+            tires,
+            tire_tally: TireTally::default(),
+            tire_changes: Vec::new(),
+            penalty: Duration::ZERO,
+            lap_clocks: Vec::new(),
+            refuel_point: settings.refuel_point,
+            at_refuel_point: false,
+            at_penalty_point: false,
+            stand_since: None,
+            refuel_barred: false,
+            style_best: None,
+            lap_disturbed: false,
+            left_out: false,
+            min_lap: settings.min_lap,
+            green: Duration::ZERO,
+            green_seen: true,
+            starts_within_lap: false,
+            owes_none: false,
+        }
+    }
+
     fn finished(&self) -> bool {
         self.finished_at.is_some()
     }
@@ -544,34 +585,8 @@ impl Race {
                 let tires = rules.tires.clone().map(|rules| {
                     Tires::worn_to(rules, tires.get(index).copied().unwrap_or(NEW_TIRES))
                 });
-                Lane {
-                    timer: LaneTimer::started_at(lane.min_lap, start, track.first_pass),
-                    finished_at: None,
-                    start_levels: (
-                        tank.as_ref().map(|tank| tank.level(start)),
-                        tires.as_ref().and_then(Tires::wear_level),
-                    ),
-                    lap_levels: Vec::new(),
-                    tank,
-                    tires,
-                    tire_tally: TireTally::default(),
-                    tire_changes: Vec::new(),
-                    penalty: Duration::ZERO,
-                    lap_clocks: Vec::new(),
-                    refuel_point: lane.refuel_point,
-                    at_refuel_point: false,
-                    at_penalty_point: false,
-                    stand_since: None,
-                    refuel_barred: false,
-                    style_best: None,
-                    lap_disturbed: false,
-                    left_out: false,
-                    min_lap: lane.min_lap,
-                    green: Duration::ZERO,
-                    green_seen: true,
-                    starts_within_lap: false,
-                    owes_none: false,
-                }
+                let timer = LaneTimer::started_at(lane.min_lap, start, track.first_pass);
+                Lane::new(*lane, timer, (tank, tires), start)
             })
             .collect();
         Self {
@@ -646,6 +661,45 @@ impl Race {
         if let Some(state) = self.lanes.get_mut(lane) {
             state.left_out = true;
         }
+    }
+
+    /// The type of the tires the car on `lane` started on; `None` in a race
+    /// without tires.
+    pub fn tires_at_start(&self, lane: usize) -> Option<TireType> {
+        self.lanes.get(lane)?.start_tires
+    }
+
+    /// The driver on `lane` makes way for another at `at`, with a car of
+    /// their own: `lane` keeps its laps and gets no more passes, and the
+    /// new driver goes on as a lane of their own, whose number is given
+    /// back. They start with a full tank and new tires for the weather, and
+    /// their first pass starts their first lap; the lap under way is
+    /// nobody's. Only for a practice, where nobody races the others.
+    pub(crate) fn hand_over(&mut self, lane: usize, at: Timestamp) -> usize {
+        self.advance(at);
+        let wet = self.wet();
+        let before = &mut self.lanes[lane];
+        before.left_out = true;
+        before.at_refuel_point = false;
+        before.at_penalty_point = false;
+        before.stand_since = None;
+        if let Some(tank) = &mut before.tank {
+            tank.leave(at);
+        }
+        if let Some(tires) = &mut before.tires {
+            tires.leave();
+        }
+        let settings = LaneSettings {
+            min_lap: before.min_lap,
+            refuel_point: before.refuel_point,
+        };
+        let supplies = (
+            self.rules.fuel.clone().map(Tank::full),
+            (self.rules.tires.clone()).map(|rules| Tires::fitted(rules, wet, at)),
+        );
+        let timer = LaneTimer::started_at(settings.min_lap, at, FirstPass::StartsTiming);
+        self.lanes.push(Lane::new(settings, timer, supplies, at));
+        self.lanes.len() - 1
     }
 
     /// A staggered start: each lane gets its own green `gaps` after the
@@ -2428,7 +2482,7 @@ impl Race {
     }
 
     /// When `lane` completed its last counted lap, with its penalties added.
-    fn crossed(&self, lane: usize) -> Option<Timestamp> {
+    pub(crate) fn crossed(&self, lane: usize) -> Option<Timestamp> {
         self.timed_laps(lane)
             .last()
             .map(|lap| lap.end + self.penalty(lane))

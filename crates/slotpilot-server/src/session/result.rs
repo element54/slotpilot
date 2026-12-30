@@ -110,7 +110,7 @@ impl Session {
         match heat {
             Heat::Practice { practice, .. } if practice.is_over() && !run.saved => {
                 save(
-                    results::practice_result(&run.info, practice, &run.lanes, run.length, timing),
+                    results::practice_result(&run.info, practice, &run.stints, run.length, timing),
                     None,
                 );
                 run.saved = true;
@@ -188,7 +188,7 @@ impl Session {
                 results::practice_result(
                     &run.info,
                     practice,
-                    &run.lanes,
+                    &run.stints,
                     run.length,
                     self.measurements(),
                 ),

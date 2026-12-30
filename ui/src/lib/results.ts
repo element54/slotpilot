@@ -185,19 +185,26 @@ export function runTitle(entries: readonly ResultEntry[], run: number, t: Transl
   return alone ? t('qualifying.run', { run }) : t('qualifying.group', { number: run });
 }
 
+type Driven = Pick<RaceResult, 'kind' | 'entries'>;
+
 /** The runs of `entry` to choose from for a penalty or a correction, by
  * number and with their lanes; none where it drove once, as then there is
- * nothing to choose. */
+ * nothing to choose. In practice its stints, counted for itself, with the
+ * car where it changed. */
 export function runChoices(
-  entries: readonly ResultEntry[],
+  { kind, entries }: Driven,
   entry: ResultEntry | undefined,
   t: Translate,
 ): { run: number; label: string }[] {
   const runs = entry?.runs ?? [];
   if (runs.length < 2) return [];
-  return runs.map(({ run, lane }) => ({
+  return runs.map(({ run, lane, car }, index) => ({
     run,
-    label: `${runTitle(entries, run, t)} · ${laneNumber(t, lane)}`,
+    label: [
+      kind === 'practice' ? t('results.stint', { number: index + 1 }) : runTitle(entries, run, t),
+      laneNumber(t, lane),
+      ...(car ? [car.name] : []),
+    ].join(' · '),
   }));
 }
 
@@ -205,11 +212,11 @@ export function runChoices(
  * title (`null` where it is the only one) and which of the entry's laps it
  * has, from `first` (counting from 1). */
 export function lapsByRun(
-  entries: readonly ResultEntry[],
+  driven: Driven,
   entry: ResultEntry,
   t: Translate,
 ): { title: string | null; first: number; laps: number }[] {
-  const choices = runChoices(entries, entry, t);
+  const choices = runChoices(driven, entry, t);
   if (choices.length === 0) return [{ title: null, first: 1, laps: entry.lap_times_s.length }];
   let first = 1;
   return (entry.runs ?? []).map(({ laps }, index) => {

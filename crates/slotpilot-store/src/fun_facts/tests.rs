@@ -718,6 +718,7 @@ fn drive(run: usize, lane: usize, laps: usize) -> crate::results::ResultRun {
         lane,
         laps,
         timed_laps: laps,
+        car: None,
     }
 }
 

@@ -7464,6 +7464,8 @@ export interface components {
       | 'recover_run'
       | 'discard_recovery'
       | 'change_driver'
+      | 'put_on_lane'
+      | 'take_off_lane'
       | 'weather'
       | 'give_penalty'
       | 'revoke_penalty'
@@ -12290,6 +12292,14 @@ export interface components {
     Practice: {
       ranking: components['schemas']['PracticeRanking'];
       /**
+       * @description Where everyone who drove in the practice under way stands, best
+       *     first, also those without a lane now, once race control changed the
+       *     driver of a lane; empty until then, as the snapshot's `standings`
+       *     say it all. Those have a row for each lane, with the laps of who
+       *     drives there now in all their stints.
+       */
+      standings: components['schemas']['PracticeStanding'][];
+      /**
        * Format: int64
        * @description `None`: open-ended, race control ends it.
        */
@@ -12297,6 +12307,27 @@ export interface components {
     };
     /** @enum {string} */
     PracticeRanking: 'best_lap' | 'laps';
+    /** @description Where a driver or a team stands in a practice whose drivers changed. */
+    PracticeStanding: {
+      /** Format: int64 */
+      best_lap_ms: number | null;
+      car: components['schemas']['CarRef'] | null;
+      driver: components['schemas']['DriverRef'] | null;
+      /** @description They completed their last lap after the time limit. */
+      finished: boolean;
+      /** @description The lane of the best lap; without one the lane they drove on last. */
+      lane: number;
+      /** @description In all their stints, on whatever lanes. */
+      laps: number;
+      /** Format: int64 */
+      last_lap_ms: number | null;
+      /**
+       * @description The lane they drive on now (counting from 0); `None`: they wait, or
+       *     left the field.
+       */
+      on_lane: number | null;
+      team: components['schemas']['TeamRef'] | null;
+    };
     /** @description A text to prepare; the speech table says who speaks it. */
     PrepareItem: {
       language: string;
@@ -13437,15 +13468,20 @@ export interface components {
       position: number;
       /** @description The reaction time of the start: from the green (in a pursuit race the lane's own green) to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept. */
       reaction_s?: components['schemas']['RaceResultSeconds'];
-      /** @description In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. Missing in any other run and in results saved before. */
+      /** @description In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. In a practice whose drivers changed, the stints of the entry: each from when they got a lane until another did, with their laps likewise; lane and car are those of the best lap, without one of the last stint. Missing in any other run and in results saved before. */
       runs?: {
+        /** @description The car driven, where it is not that of the entry. Missing: the entry's. */
+        car?: {
+          id: number;
+          name: string;
+        };
         /** @description The lane driven on, counting from 1. */
         lane: number;
         /** @description How many of lap_times_s are of it. */
         laps: number;
-        /** @description Which run (group), counting from 1 in driving order. */
+        /** @description Which run (group), counting from 1 in driving order; in practice which stint of all drivers: those of the lanes at the start first, then one for every change of a lane. */
         run: number;
-        /** @description How many of timed_laps are of it. */
+        /** @description How many of timed_laps are of it; 0 in practice, which has none. */
         timed_laps: number;
       }[];
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
@@ -13490,7 +13526,7 @@ export interface components {
     RaceResultEvent: {
       /** @description The race clock when it happened: since the start of the run, of the heat or of the qualifying run; negative before the start, e.g. while the start lights count down. */
       at_s: number;
-      /** @description Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos). */
+      /** @description Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, put_on_lane, taken_off_lane, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos). */
       by?: {
         name: string;
         /**
@@ -13506,12 +13542,12 @@ export interface components {
         id: string;
         name: string;
       };
-      /** @description The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time. */
+      /** @description The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time. In practice also who got or left the lane (of a team who starts). */
       driver?: number;
       /** @description How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts. */
       duration_s: components['schemas']['RaceResultOptionalSeconds'];
       /**
-       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_interrupted: it broke and is being made again while the run goes on; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.
+       * @description pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_interrupted: it broke and is being made again while the run goes on; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; put_on_lane: in practice race control put a driver on the lane, who drives there from then on (run: their stint); taken_off_lane: it took the driver off, and nobody has the lane from then on (run: the stint that ended); discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.
        * @enum {unknown}
        */
       kind:
@@ -13540,6 +13576,8 @@ export interface components {
         | 'top_speed'
         | 'pit_stop'
         | 'driver_change'
+        | 'put_on_lane'
+        | 'taken_off_lane'
         | 'stint_too_long'
         | 'too_few_changes'
         | 'driving_share_short'
@@ -13608,7 +13646,7 @@ export interface components {
       place?: 'start_finish' | 'sensor' | 'zone';
       /** @description The position a lane finished in; null otherwise. */
       position: number | null;
-      /** @description The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own. Missing in any other run and in results saved before. */
+      /** @description The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own; in a practice whose drivers changed, the stint an event on a lane belongs to, whose laps lap counts. Missing in any other run and in results saved before. */
       run?: number;
       /** @description Only for sector: the timing point the car passed, counting from 1 in the direction of travel, start/finish not among them. For sector_time: the sector timed, sector n ending at timing point n and the last at start/finish. */
       sector?: number;

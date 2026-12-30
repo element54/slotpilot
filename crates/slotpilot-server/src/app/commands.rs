@@ -242,7 +242,7 @@ impl App {
                     team,
                     co_drivers,
                 });
-                return self.assign_lane(lane, entrant, car);
+                return self.assign_lane(lane, entrant, car, sender);
             }
             ClientMessage::SelectKind { kind } => {
                 return self.change(|session| session.select_kind(kind));
@@ -257,20 +257,20 @@ impl App {
             }
             ClientMessage::SetEntrants { entrants } => {
                 let entrants = self.wanted_entrants(&entrants)?;
-                return self.change(|session| session.set_entrants(entrants));
+                return self.change_field(sender, |session| session.set_entrants(entrants));
             }
             ClientMessage::AddEntrants { entrants } => {
                 let entrants = self.wanted_entrants(&entrants)?;
-                return self.change(|session| session.add_entrants(entrants));
+                return self.change_field(sender, |session| session.add_entrants(entrants));
             }
             ClientMessage::RemoveEntrant { driver } => {
-                return self.change(|session| session.remove_entrant(driver));
+                return self.change_field(sender, |session| session.remove_entrant(driver));
             }
             ClientMessage::MoveEntrant { driver, to } => {
-                return self.change(|session| session.move_entrant(driver, to));
+                return self.change_field(sender, |session| session.move_entrant(driver, to));
             }
             ClientMessage::PlaceEntrant { driver, lane } => {
-                return self.change(|session| session.place_entrant(driver, lane));
+                return self.change_field(sender, |session| session.place_entrant(driver, lane));
             }
             ClientMessage::SetStartOrder { order } => {
                 return self.change(|session| session.set_start_order(order));

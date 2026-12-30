@@ -786,6 +786,7 @@ mod tests {
                     lane: *lane,
                     laps: laps.len(),
                     timed_laps: laps.len(),
+                    car: None,
                 })
                 .collect();
             entry.timed_laps = Vec::new();

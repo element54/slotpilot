@@ -205,10 +205,12 @@ pub struct ResultEntry {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub laps_off_pace: Vec<usize>,
     /// In a qualifying of several runs (groups, or one after another), the
-    /// runs the entry was to drive in, in order: `lap_times_s` and `timed_laps`
-    /// have the laps of all of them one after the other. `lane` is then
-    /// that of the best lap. Missing in any other run and in results saved
-    /// before.
+    /// runs the entry was to drive in, in order; in a practice whose drivers
+    /// changed, the entry's stints, each from when they got a lane until
+    /// another did. `lap_times_s` and `timed_laps` have the laps of all of
+    /// them one after the other. `lane` is then that of the best lap (and
+    /// without one that of the last stint in practice). Missing in any
+    /// other run and in results saved before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<ResultRun>,
     /// In a result taken over from another race program: how many laps it
@@ -416,8 +418,9 @@ impl ResultEntry {
             .or_else(|| self.best_lap_s.filter(|&best| laps.all(|lap| best < lap)))
     }
 
-    /// The laps that are corrected and struck together: those of each run
-    /// of a qualifying, else all of them.
+    /// The laps that belong together, and are corrected and struck together:
+    /// those of each run of a qualifying and each stint of a practice, else
+    /// all of them.
     pub(crate) fn stints(&self) -> Vec<Stint> {
         if self.runs.is_empty() {
             return vec![Stint {
@@ -454,10 +457,41 @@ impl ResultEntry {
     /// The lane lap `lap` (from 1) as driven, before corrections, was
     /// driven on.
     pub fn lane_of_driven_lap(&self, lap: usize) -> Option<usize> {
-        let mut stints = self.stints().into_iter();
-        stints
-            .find(|stint| stint.timed.contains(&(lap.saturating_sub(1))))
+        self.stint_of_driven_lap(lap)
             .map_or(self.lane, |stint| stint.lane)
+    }
+
+    /// The stint of lap `lap` (from 1) as driven, before corrections.
+    fn stint_of_driven_lap(&self, lap: usize) -> Option<Stint> {
+        let index = lap.checked_sub(1)?;
+        // Practice, which is never corrected, keeps no laps as timed.
+        let as_counted = self.timed_laps.is_empty();
+        self.stints().into_iter().find(|stint| {
+            let laps = if as_counted {
+                &stint.laps
+            } else {
+                &stint.timed
+            };
+            laps.contains(&index)
+        })
+    }
+
+    /// The car lap `index` (from 0) of `lap_times_s` was driven with.
+    pub fn car_of_lap(&self, index: usize) -> Option<&ResultCar> {
+        let stint = self.stints().into_iter().find(|s| s.laps.contains(&index));
+        self.car_in(stint.and_then(|stint| stint.run))
+    }
+
+    /// The car lap `lap` (from 1) as driven, before corrections, was driven
+    /// with.
+    pub fn car_of_driven_lap(&self, lap: usize) -> Option<&ResultCar> {
+        self.car_in(self.stint_of_driven_lap(lap).and_then(|stint| stint.run))
+    }
+
+    /// The car driven in run (or stint) `run`.
+    pub(crate) fn car_in(&self, run: Option<usize>) -> Option<&ResultCar> {
+        let own = self.runs.iter().find(|r| Some(r.run) == run);
+        own.and_then(|run| run.car.as_ref()).or(self.car.as_ref())
     }
 
     /// The entry in run `run` of a qualifying of several, alone: its laps
@@ -655,25 +689,33 @@ pub struct ResultTimedLap {
     pub off_pace: bool,
 }
 
-/// The laps of an entry in one run of a qualifying of several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The laps of an entry in one run of a qualifying of several, or in one
+/// stint of a practice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ResultRun {
-    /// Which run (group), counting from 1 in driving order.
+    /// Which run (group), counting from 1 in driving order. In practice,
+    /// which stint of all drivers: those of the lanes at the start first,
+    /// then one for every change of a lane.
     pub run: usize,
     /// The lane driven on, counting from 1.
     pub lane: usize,
     /// How many of `lap_times_s` are of it.
     pub laps: usize,
-    /// How many of `timed_laps` are of it.
+    /// How many of `timed_laps` are of it; 0 in practice, which keeps none.
     pub timed_laps: usize,
+    /// The car driven, where it is not the entry's: in practice, whose
+    /// entries have the car of their best lap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub car: Option<ResultCar>,
 }
 
 /// The laps of an entry that belong together, see [`ResultEntry::stints`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Stint {
-    /// Of a qualifying of several, counting from 1.
+    /// Of a qualifying of several or a practice whose drivers changed,
+    /// counting from 1.
     pub run: Option<usize>,
     pub lane: Option<usize>,
     /// Which of `lap_times_s`.
@@ -826,6 +868,12 @@ pub enum ResultEventKind {
     KnockoutWarning,
     /// In a knock-out race the lane was knocked out.
     KnockedOut,
+    /// In practice, race control put a driver (`driver`) on the lane: they
+    /// drive on it from here on, with the stint `run`.
+    PutOnLane,
+    /// In practice, race control took the driver (`driver`) off the lane,
+    /// and nobody has it from here on.
+    TakenOffLane,
     /// The driver of the lane passed start/finish or a timing point for
     /// the first time after the green of a start through a start mode;
     /// `time_s` is the reaction time.
@@ -958,8 +1006,9 @@ pub struct ResultEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tires: Option<TireKind>,
     /// The run it belongs to, counting from 1, in a qualifying of several,
-    /// each with a race clock of its own; missing in any other run and in
-    /// results saved before.
+    /// each with a race clock of its own; in a practice whose drivers
+    /// changed, the stint an event on a lane belongs to, whose laps `lap`
+    /// counts. Missing in any other run and in results saved before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<usize>,
 }
@@ -993,6 +1042,8 @@ impl ResultEventKind {
                 | Self::Countdown
                 | Self::CountdownAborted
                 | Self::DriverChange
+                | Self::PutOnLane
+                | Self::TakenOffLane
                 | Self::Penalty
                 | Self::PenaltyRevoked
                 | Self::Correction
@@ -1608,6 +1659,9 @@ impl RaceResult {
     /// driving order; none in any other result, and in one saved before
     /// events said their run.
     pub fn runs_driven(&self) -> Vec<usize> {
+        if self.kind != ResultKind::Qualifying {
+            return Vec::new();
+        }
         let mut runs: Vec<usize> = (self.events.iter())
             .filter(|event| event.kind == ResultEventKind::Start)
             .filter_map(|event| event.run)
@@ -1664,6 +1718,38 @@ impl RaceResult {
             }
         }
         result
+    }
+
+    /// A practice whose drivers changed with an entry for each stint
+    /// ([`ResultEntry::runs`]), in the order they began, and nothing else
+    /// changed: who drove on which lane when, for a replay. `None` for any
+    /// other result.
+    pub fn by_stint(&self) -> Option<RaceResult> {
+        let changed = self.entries.iter().any(|entry| !entry.runs.is_empty());
+        if self.kind != ResultKind::Practice || !changed {
+            return None;
+        }
+        let mut stints: Vec<(usize, ResultEntry)> = Vec::new();
+        for entry in &self.entries {
+            for run in &entry.runs {
+                let Some(stint) = entry.of_run(run.run) else {
+                    continue;
+                };
+                stints.push((
+                    run.run,
+                    ResultEntry {
+                        car: entry.car_in(Some(run.run)).cloned(),
+                        runs: vec![run.clone()],
+                        ..stint
+                    },
+                ));
+            }
+        }
+        stints.sort_by_key(|(run, _)| *run);
+        Some(RaceResult {
+            entries: stints.into_iter().map(|(_, entry)| entry).collect(),
+            ..self.clone()
+        })
     }
 
     /// The result as a JSON file, without the name of its run.

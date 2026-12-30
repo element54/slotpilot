@@ -311,6 +311,20 @@ pub enum JournalEntry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CommandGiver>,
     },
+    /// Race control changed who drives in the practice under way: the field
+    /// from then on, as `Begin` has it, and the lanes that got another
+    /// driver, or nobody (none if only those waiting changed).
+    PracticeLanes {
+        lanes: Vec<LaneEntry>,
+        entrants: Vec<EntrantDto>,
+        /// The lane of each of `entrants`, if they have one.
+        places: Vec<Option<usize>>,
+        changed: Vec<usize>,
+        at_ms: u64,
+        /// Who gave it, for the event log; `None` without a login.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<CommandGiver>,
+    },
     /// `kind` was logged for the run's event log on `lane` (from 0) or the
     /// whole race, about `device` if any: what replaying the other entries
     /// does not rebuild, such as the start lights.

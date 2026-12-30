@@ -2255,6 +2255,49 @@ fn corrected_sample() -> slotpilot_store::RaceResult {
 }
 
 #[test]
+fn the_result_of_a_practice_whose_drivers_changed_matches_the_schema() {
+    let mut result = result_sample();
+    result.kind = slotpilot_store::ResultKind::Practice;
+    result.heat = None;
+    let stint = |run, laps, car| slotpilot_store::ResultRun {
+        run,
+        lane: 2,
+        laps,
+        timed_laps: 0,
+        car,
+    };
+    let other = slotpilot_store::ResultCar {
+        id: 5,
+        name: "Another".to_owned(),
+    };
+    let laps = result.entries[0].lap_times_s.len();
+    result.entries[0].timed_laps = Vec::new();
+    result.entries[0].runs = vec![stint(1, laps, None), stint(4, 0, Some(other))];
+    let template = result.events[0].clone();
+    for kind in [
+        slotpilot_store::ResultEventKind::PutOnLane,
+        slotpilot_store::ResultEventKind::TakenOffLane,
+    ] {
+        result.events.push(slotpilot_store::ResultEvent {
+            kind,
+            lane: Some(2),
+            driver: Some(7),
+            run: Some(4),
+            ..template.clone()
+        });
+    }
+    let json: Value = serde_json::from_str(&result.to_json()).unwrap();
+    let validator = validator(RESULT_SCHEMA);
+    let errors: Vec<_> = validator
+        .iter_errors(&json)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+    let (read, _) = slotpilot_store::RaceResult::from_file(&json).unwrap();
+    assert_eq!(read, result);
+}
+
+#[test]
 fn the_result_of_a_qualifying_of_several_runs_matches_the_schema() {
     let mut result = corrected_sample();
     result.kind = slotpilot_store::ResultKind::Qualifying;
@@ -2263,6 +2306,7 @@ fn the_result_of_a_qualifying_of_several_runs_matches_the_schema() {
         lane: 2,
         laps: result.entries[0].lap_times_s.len(),
         timed_laps: result.entries[0].timed_laps.len(),
+        car: None,
     }];
     for correction in &mut result.corrections {
         correction.run = Some(2);

@@ -176,6 +176,7 @@ fn writes_snapshots() {
         practice: PracticeDto {
             ranking: RankingDto::BestLap,
             time_limit_ms: None,
+            standings: Vec::new(),
         },
         qualifying: QualifyingDto {
             plan: None,
@@ -340,7 +341,7 @@ fn writes_snapshots() {
                  "knocked_out": {"lap": 1, "at_ms": 5000}, "in_danger": true,
                  "reaction_ms": 480},
             ],
-            "practice": {"ranking": "best_lap", "time_limit_ms": null},
+            "practice": {"ranking": "best_lap", "time_limit_ms": null, "standings": []},
             "qualifying": {
                 "length": {"kind": "time", "duration_ms": 120000},
                 "lane": 0,

@@ -147,6 +147,16 @@ impl LapTiming {
         self.under_way.iter_mut().for_each(|lap| *lap = None);
     }
 
+    /// Forgets where the car on `lane` was: another drives there now.
+    pub fn interrupt_lane(&mut self, lane: usize) {
+        if let Some(mark) = self.marks.get_mut(lane) {
+            *mark = None;
+        }
+        if let Some(lap) = self.under_way.get_mut(lane) {
+            *lap = None;
+        }
+    }
+
     /// Forgets everything of the drivers `gone`, who drive again.
     pub fn drop(&mut self, gone: impl Fn(Driver) -> bool) {
         self.laps.retain(|driver, _| !gone(*driver));

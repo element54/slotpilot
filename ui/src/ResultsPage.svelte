@@ -257,7 +257,7 @@
 
   /** The runs of a qualifying by turns that entry `index` drove in. */
   const runsOf = (index: number) =>
-    runChoices(open?.result.entries ?? [], open?.result.entries[index], t);
+    open ? runChoices(open.result, open.result.entries[index], t) : [];
   /** In which run of a qualifying something was given, for its line. */
   const inRun = (run: number | undefined) =>
     run === undefined ? [] : [runTitle(open?.result.entries ?? [], run, t)];
@@ -920,7 +920,7 @@
                     {entry.position}. {captionOf(entry)}
                   </caption>
                   <tbody>
-                    {#each lapsByRun(result.entries, entry, t) as run (run.first + (run.title ?? ''))}
+                    {#each lapsByRun(result, entry, t) as run (run.title)}
                       {#if run.title}
                         <tr><th colspan="2">{run.title}</th></tr>
                       {/if}

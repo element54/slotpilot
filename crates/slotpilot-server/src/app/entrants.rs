@@ -45,25 +45,27 @@ impl App {
     }
 
     /// The drivers, teams and cars of `wanted`, after checking they exist;
-    /// only in setup, where the field may change.
+    /// only in setup and while a practice is driven, where the field may
+    /// change.
     pub(super) fn wanted_entrants(
         &self,
         wanted: &[EntrantInput],
     ) -> Result<Vec<EntrantDto>, ErrorCode> {
-        if !self.session().in_setup() {
+        if !self.session().field_open() {
             return Err(ErrorCode::NotAllowed);
         }
         self.roster.entrants(wanted, false).map_err(entrant_error)
     }
 
-    /// Puts `entrant` on `lane`, or only `car` for nobody.
+    /// Puts `entrant` on `lane`, or only `car` for nobody, as `sender` said.
     pub(super) fn assign_lane(
         &self,
         lane: usize,
         entrant: Option<EntrantInput>,
         car: Option<i64>,
+        sender: &Sender,
     ) -> Result<(), ErrorCode> {
-        if !self.session().in_setup() {
+        if !self.session().field_open() {
             return Err(ErrorCode::NotAllowed);
         }
         let entrant = match entrant {
@@ -79,7 +81,16 @@ impl App {
             ),
             None => None,
         };
-        self.change(|session| session.assign_lane(lane, entrant, car))
+        self.change_field(sender, |session| session.assign_lane(lane, entrant, car))
+    }
+
+    /// Applies `change` to who drives, as `sender` said.
+    pub(super) fn change_field(
+        &self,
+        sender: &Sender,
+        change: impl FnOnce(&mut Session) -> Result<(), SessionError>,
+    ) -> Result<(), ErrorCode> {
+        self.change(|session| session.field_given_by(sender.giver.clone(), change))
     }
 }
 

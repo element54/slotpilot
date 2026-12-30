@@ -1,9 +1,13 @@
 //! Which moments of a practice are worth announcing: the start, pauses,
 //! best laps, fuel, the time running out and the end.
 //!
+//! Drivers may change the lanes; what they drove before counts for their
+//! best laps.
+//!
 //! Practice announces less than a race: no lap times, lead changes or
 //! final laps, only what is worth hearing while drivers find their pace.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::announce::{Announcement, SimWatch, fuel_announcement};
@@ -22,10 +26,10 @@ use crate::time::Timestamp;
 /// - The start, a restart, pauses, resuming and discarding are announced
 ///   as in a race.
 /// - [`Announcement::PersonalBest`]: a lap strictly faster than the
-///   lane's best so far; never on the lane's first lap.
+///   driver's best so far; never on their first lap.
 /// - [`Announcement::FastestLap`]: a lap strictly faster than every lap of
 ///   the practice so far; the very first lap only sets the mark, but a
-///   lane's first lap may beat it.
+///   driver's first lap may beat it.
 /// - Fuel as in a race: the reminder levels, and an empty tank at every
 ///   lap until the car has refuelled. Tires and rain as in a race.
 /// - [`Announcement::TimeUp`] once the time limit has run out, if there is
@@ -35,9 +39,11 @@ use crate::time::Timestamp;
 ///   one with the most), if anyone has completed a lap.
 #[derive(Debug, Clone)]
 pub struct PracticeAnnouncer {
-    /// The laps and best lap last seen of each lane, in lane order.
-    lanes: Vec<(usize, Option<Duration>)>,
-    tanks: Vec<FuelWatch>,
+    /// The laps and best lap last seen of each driver, by their first
+    /// stint.
+    drivers: BTreeMap<usize, (usize, Option<Duration>)>,
+    /// By stint.
+    tanks: BTreeMap<usize, FuelWatch>,
     state: RaceState,
     fastest_lap: Option<Duration>,
     time_up: bool,
@@ -59,8 +65,8 @@ impl PracticeAnnouncer {
 
     fn new(practice: &Practice) -> Self {
         Self {
-            lanes: vec![(0, None); practice.standings().len()],
-            tanks: vec![FuelWatch::default(); practice.standings().len()],
+            drivers: BTreeMap::new(),
+            tanks: BTreeMap::new(),
             state: practice.state(),
             fastest_lap: None,
             time_up: false,
@@ -91,13 +97,11 @@ impl PracticeAnnouncer {
         if was == RaceState::Paused && state == RaceState::Running {
             events.push(Announcement::RaceResumed);
         }
-        let mut standings = practice.standings();
+        let standings = practice.standings();
         let mut by_lane: Vec<&PracticeStanding> = standings.iter().collect();
         by_lane.sort_by_key(|s| s.lane);
         for standing in by_lane {
-            let Some((laps, best)) = self.lanes.get_mut(standing.lane) else {
-                continue;
-            };
+            let (laps, best) = self.drivers.entry(standing.driver).or_default();
             if standing.laps <= *laps {
                 continue;
             }
@@ -114,22 +118,33 @@ impl PracticeAnnouncer {
             *laps = standing.laps;
             *best = standing.best_lap;
         }
-        for (lane, tank) in self.tanks.iter_mut().enumerate() {
+        let done = |stint: usize| {
+            practice.has_ended(stint) || practice.race().finished_at(stint).is_some()
+        };
+        for lane in 0.. {
+            let Some(stint) = practice.stint_on(lane) else {
+                break;
+            };
+            let tank = self.tanks.entry(stint).or_default();
             let notice = practice.fuel(lane, now).and_then(|gauge| tank.see(&gauge));
-            if !standings.iter().any(|s| s.lane == lane && s.finished) {
+            if !done(stint) {
                 events.extend(notice.map(|notice| fuel_announcement(lane, notice)));
             }
         }
-        let done = |lane: usize| standings.iter().any(|s| s.lane == lane && s.finished);
-        self.sim.observe(practice.race(), now, done, &mut events);
+        let mut of_stints = Vec::new();
+        self.sim.observe(practice.race(), now, done, &mut of_stints);
+        let lane = |stint: usize| practice.lane_of(stint).unwrap_or(stint);
+        events.extend(of_stints.into_iter().map(|event| event.on_lane(lane)));
         if was == RaceState::Running && state == RaceState::Paused {
             events.push(Announcement::RacePaused);
         }
         if practice.is_over() {
             self.over = true;
-            standings.retain(|s| s.laps > 0);
+            let mut everyone = practice.everyone();
+            everyone.retain(|s| s.laps > 0);
             events.push(Announcement::RaceOver {
-                winner: standings.first().map(|s| s.lane),
+                // Announced by lane: nobody is named who has none now.
+                winner: everyone.first().filter(|s| s.on_lane).map(|s| s.lane),
             });
         }
         events
@@ -376,5 +391,76 @@ mod tests {
         let p = practice(1, PracticeRanking::BestLap, PracticeEnd::Open);
         let (mut a, _) = PracticeAnnouncer::start(&p);
         assert_eq!(a.observe(&p, t(1_000_000_000)), []);
+    }
+
+    #[test]
+    fn a_drivers_laps_are_compared_with_their_own_before() {
+        let practice = practice(1, PracticeRanking::BestLap, PracticeEnd::Open);
+        let (mut announcer, _) = PracticeAnnouncer::start(&practice);
+        let mut practice = practice;
+        let mut pass = |practice: &mut Practice, at: u64| {
+            practice.record(0, t(at));
+            announcer.observe(practice, t(at))
+        };
+        pass(&mut practice, 5_000);
+        practice.take_over(0, None, t(6_000));
+        assert_eq!(pass(&mut practice, 7_000), []);
+        // Slower than the first driver, and their own first.
+        assert_eq!(pass(&mut practice, 13_000), []);
+        practice.take_over(0, Some(0), t(14_000));
+        assert_eq!(pass(&mut practice, 15_000), []);
+        assert_eq!(
+            pass(&mut practice, 19_500),
+            [
+                Announcement::PersonalBest {
+                    lane: 0,
+                    time: ms(4_500)
+                },
+                Announcement::FastestLap {
+                    lane: 0,
+                    time: ms(4_500)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_fresh_tank_is_reminded_of_again() {
+        let practice = practice_with(
+            1,
+            PracticeRanking::BestLap,
+            PracticeEnd::Open,
+            Some(FuelRules {
+                consumption_per_lap: 25.0,
+                ..FuelRules::default()
+            }),
+        );
+        let (mut announcer, _) = PracticeAnnouncer::start(&practice);
+        let mut practice = practice;
+        let mut low = Vec::new();
+        for (from, change) in [(0, true), (40_000, false)] {
+            for lap in 1..=8 {
+                let at = t(from + lap * 4_000);
+                practice.record(0, at);
+                practice.leave(0, at + ms(100));
+                let events = announcer.observe(&practice, at + ms(100));
+                low.extend(events.into_iter().filter(|event| {
+                    matches!(
+                        event,
+                        Announcement::FuelLow { .. } | Announcement::FuelEmpty { .. }
+                    )
+                }));
+            }
+            if change {
+                practice.take_over(0, None, t(39_000));
+                assert_eq!(announcer.observe(&practice, t(39_000)), []);
+            }
+        }
+        let first = Announcement::FuelEmpty {
+            lane: 0,
+            again: false,
+        };
+        let firsts = low.iter().filter(|event| **event == first).count();
+        assert_eq!(firsts, 2, "{low:?}");
     }
 }

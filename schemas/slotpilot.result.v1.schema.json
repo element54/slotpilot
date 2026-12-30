@@ -391,7 +391,7 @@
           "items": { "type": "integer", "minimum": 1 }
         },
         "runs": {
-          "description": "In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. Missing in any other run and in results saved before.",
+          "description": "In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. In a practice whose drivers changed, the stints of the entry: each from when they got a lane until another did, with their laps likewise; lane and car are those of the best lap, without one of the last stint. Missing in any other run and in results saved before.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -399,10 +399,20 @@
             "additionalProperties": false,
             "required": ["run", "lane", "laps", "timed_laps"],
             "properties": {
-              "run": { "description": "Which run (group), counting from 1 in driving order.", "type": "integer", "minimum": 1 },
+              "run": { "description": "Which run (group), counting from 1 in driving order; in practice which stint of all drivers: those of the lanes at the start first, then one for every change of a lane.", "type": "integer", "minimum": 1 },
               "lane": { "description": "The lane driven on, counting from 1.", "type": "integer", "minimum": 1, "maximum": 16 },
               "laps": { "description": "How many of lap_times_s are of it.", "type": "integer", "minimum": 0 },
-              "timed_laps": { "description": "How many of timed_laps are of it.", "type": "integer", "minimum": 0 }
+              "timed_laps": { "description": "How many of timed_laps are of it; 0 in practice, which has none.", "type": "integer", "minimum": 0 },
+              "car": {
+                "description": "The car driven, where it is not that of the entry. Missing: the entry's.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "name"],
+                "properties": {
+                  "id": { "type": "integer" },
+                  "name": { "type": "string" }
+                }
+              }
             }
           }
         },
@@ -750,7 +760,7 @@
       "required": ["kind", "at_s", "lap", "lane", "time_s", "duration_s", "position"],
       "properties": {
         "kind": {
-          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_interrupted: it broke and is being made again while the run goes on; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.",
+          "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_interrupted: it broke and is being made again while the run goes on; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; put_on_lane: in practice race control put a driver on the lane, who drives there from then on (run: their stint); taken_off_lane: it took the driver off, and nobody has the lane from then on (run: the stint that ended); discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.",
           "enum": [
             "pause",
             "chaos",
@@ -777,6 +787,8 @@
             "top_speed",
             "pit_stop",
             "driver_change",
+            "put_on_lane",
+            "taken_off_lane",
             "stint_too_long",
             "too_few_changes",
             "driving_share_short",
@@ -871,7 +883,7 @@
           "minimum": 0
         },
         "driver": {
-          "description": "The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time.",
+          "description": "The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time. In practice also who got or left the lane (of a team who starts).",
           "type": "integer"
         },
         "device": {
@@ -885,7 +897,7 @@
           }
         },
         "by": {
-          "description": "Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos).",
+          "description": "Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, put_on_lane, taken_off_lane, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos).",
           "type": "object",
           "additionalProperties": false,
           "required": ["name"],
@@ -899,7 +911,7 @@
           }
         },
         "run": {
-          "description": "The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own. Missing in any other run and in results saved before.",
+          "description": "The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own; in a practice whose drivers changed, the stint an event on a lane belongs to, whose laps lap counts. Missing in any other run and in results saved before.",
           "type": "integer",
           "minimum": 1
         },

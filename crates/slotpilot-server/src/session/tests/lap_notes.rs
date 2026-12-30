@@ -202,8 +202,8 @@ impl Log {
 /// A row of the lap log: result, lane, time, laps and driver.
 type Counted = (i64, Option<usize>, Option<i64>, i64, Option<i64>);
 
-/// The counted laps of `entry` in a qualifying of several runs, whose laps
-/// count run by run.
+/// The counted laps of `entry` in a qualifying of several runs or a
+/// practice whose drivers changed, whose laps count run by run.
 fn laps_of_runs(
     id: i64,
     result: &RaceResult,
@@ -245,8 +245,9 @@ fn laps_of_runs(
 fn ignored(_: Result<(), SessionError>) {}
 
 /// What the random runs are of.
-const KINDS: [&str; 9] = [
+const KINDS: [&str; 10] = [
     "practice",
+    "practice in turns",
     "qualifying",
     "groups",
     "every lane",
@@ -293,12 +294,17 @@ fn setup_of(kind: &str) -> Setup {
                 .set_entrants((1..=drivers).map(entrant).collect())
                 .unwrap();
         }
+        "practice in turns" => {
+            session
+                .set_entrants((1..=5).map(entrant).collect())
+                .unwrap();
+        }
         "teams" => session.set_lane_entries(vec![team(0), driver(1), team(2)]),
         _ => session.set_lane_entries(vec![driver(0), driver(1), driver(2)]),
     }
     session
         .select_kind(match kind {
-            "practice" => SessionKind::Practice,
+            "practice" | "practice in turns" => SessionKind::Practice,
             "qualifying" | "groups" | "every lane" | "one at a time" => SessionKind::Qualifying,
             "mini" => SessionKind::Mini,
             _ => SessionKind::Race,
@@ -324,7 +330,7 @@ fn passes_counted(session: &Session, heat: Option<usize>) -> i64 {
 fn the_counted_laps_are_those_of_the_results_whatever_happens_in_a_run() {
     let mut dice = Dice(0x5107_0002);
     let mut seen = std::collections::BTreeSet::new();
-    for round in 0..90 {
+    for round in 0..100 {
         let kind = KINDS[round % KINDS.len()];
         let mut log = Log::new();
         let mut setup = setup_of(kind);
@@ -340,6 +346,11 @@ fn the_counted_laps_are_those_of_the_results_whatever_happens_in_a_run() {
             let heat = setup.session.heat_logged();
             // A qualifying has one log for all its runs.
             let logged = heat.filter(|_| kind == "heats");
+            if kind == "practice in turns" && dice.below(8) == 0 {
+                let driver = 1 + dice.below(6) as i64;
+                let to = [None, Some(lane)][dice.below(4).min(1) as usize];
+                ignored(setup.session.place_entrant(driver, to));
+            }
             match dice.below(60) {
                 0 => ignored(setup.session.command(Command::Pause)),
                 1..=4 => ignored(setup.session.command(Command::Resume)),

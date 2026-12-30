@@ -92,6 +92,10 @@ A [data import](data-import.md) brings results this track saw before SlotPilot. 
   - A penalty or correction there belongs to one run (`run`, with the lane of that run): laps are counted, corrected and struck within it. Named without a run, the entry's last is meant (`PenaltyTarget`); the entry is told by its driver, not by its lane. Disqualified in one run is disqualified.
   - Events have their `run` too, as every run has a race clock of its own.
   - The laps of a run count for the lane driven on, in the records (`lane_of_lap`) and in the lap log (one stint per run).
+- **A practice whose drivers changed** ([Practice in turns](racing.md#practice-in-turns)) has one entry for everyone who had a lane, with their stints in `runs` (`run` counts the stints of all drivers) and `timed_laps` 0, as practice keeps none.
+  - `lane` and `car` are those of the best lap, without one those of the last stint. A stint with another car says it (`ResultRun::car`), and records and the lap log take each lap's own (`car_of_lap`). The statistics of a car count the entry's laps for the entry's car.
+  - A team's starter drives again when the team gets a lane once more; if another drove last, that is a change in `driver_changes`.
+  - A practice nobody changed has no `runs`, and its result is as before.
 
 ### The lap log
 
@@ -289,6 +293,7 @@ The server's `replay.rs` builds, purely from a saved result:
 - **Segments.**
   - A qualifying [by turns](racing.md#qualifying-by-turns) plays one part per run driven, as a race in heats its heats: each is a result of its own (`RaceResult::of_run`), with the run's drivers on their lanes. Between the runs the state is `between_runs` with `heat_podium`, 10 s after a group and 5 s after a single driver, and at the end the overall podium. `TurnsContext` makes `qualifying.plan` with the standings over all runs so far and announces the end of each group.
   - One after another where every driver has a lane of the track plays one segment after another, with everyone in the standings; each entry's `runs` say in which it drove. Results of up to 0.3.0 name no runs and play as before.
+  - A practice whose drivers changed plays as one part. `RaceResult::by_stint` gives an entry for every stint, `stint_times` takes from the log from when to when each had its lane, and every lane shows the stint under way there (`Part::row_on`) with all laps of its driver.
   - The overall result of a race in heats plays its heats in order with the heat's finish screen between (`HEAT_SCREEN_MS`, state `between_runs` with `heat_podium` and `meeting`) and the overall podium at the end (`END_SCREEN_MS`).
   - A heat alone plays as a race.
 - **Imported results** of a [data import](data-import.md):

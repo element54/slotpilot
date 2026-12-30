@@ -4601,7 +4601,7 @@
             "type": "object"
           },
           {
-            "description": "Put a driver and a car on `lane` of the chosen track (counting from\n0) for the next runs. A team drives with `team` (a saved one) or\n`co_drivers` (the other drivers, in the order offered; also without\na saved team); `driver` starts. Whoever is put on a lane is in the\nfield: a driver who is in it already moves there and changes places\nwith who has the lane, a new one comes in for who has it. `null`\nleaves the lane without a driver: who had it leaves the field, or\nwaits without a lane if others wait already.\n\nRole: race control.",
+            "description": "Put a driver and a car on `lane` of the chosen track (counting from\n0) for the next runs. A team drives with `team` (a saved one) or\n`co_drivers` (the other drivers, in the order offered; also without\na saved team); `driver` starts. Whoever is put on a lane is in the\nfield: a driver who is in it already moves there and changes places\nwith who has the lane, a new one comes in for who has it. `null`\nleaves the lane without a driver: who had it leaves the field, or\nwaits without a lane if others wait already.\n\nLike `set_entrants`, `add_entrants`, `remove_entrant`,\n`move_entrant` and `place_entrant` also while a practice is driven\nor paused, until its time is up: whoever gets a lane then drives\nthere from their next pass at start/finish on, the lap under way\ncounts for nobody, and whoever makes way or leaves a lane waits. No\nlane is given to anyone who is not named.\n\nRole: race control.",
             "properties": {
               "car": {
                 "format": "int64",
@@ -4693,7 +4693,7 @@
             "type": "object"
           },
           {
-            "description": "Who drives, each with a car, in the order race control chose: the\nfield, one list for every kind of run (the status's `field`).\nReplaces the whole list. Who was in it keeps their lane; the others\nget the lanes that are free.\n\nRole: race control.",
+            "description": "Who drives, each with a car, in the order race control chose: the\nfield, one list for every kind of run (the status's `field`).\nReplaces the whole list. Who was in it keeps their lane; the others\nget the lanes that are free (during practice they wait, see\n`assign_lane`).\n\nRole: race control.",
             "properties": {
               "entrants": {
                 "items": {
@@ -4715,7 +4715,7 @@
             "type": "object"
           },
           {
-            "description": "Add drivers or teams at the end of the field, on the lanes that are\nfree unless others wait without one already. Drivers who are in it\nalready stay as they are; a team with one of them is refused\n(`driver_twice`).\n\nRole: race control.",
+            "description": "Add drivers or teams at the end of the field, on the lanes that are\nfree unless others wait without one already; during practice they\nwait (see `assign_lane`). Drivers who are in it\nalready stay as they are; a team with one of them is refused\n(`driver_twice`).\n\nRole: race control.",
             "properties": {
               "entrants": {
                 "items": {
@@ -4737,7 +4737,7 @@
             "type": "object"
           },
           {
-            "description": "Take driver `driver`, or the team they start for, out of the field.\nTheir lane goes to the first who waits without one.\n\nRole: race control.",
+            "description": "Take driver `driver`, or the team they start for, out of the field.\nTheir lane goes to the first who waits without one; during practice\nit stays free, and what they drove stays in the result.\n\nRole: race control.",
             "properties": {
               "driver": {
                 "format": "int64",
@@ -4782,7 +4782,7 @@
             "type": "object"
           },
           {
-            "description": "Give driver `driver` of the field, or the team they start for,\n`lane` of the chosen track (counting from 0), changing places with\nwho has it; `null`: they wait without a lane.\n\nRole: race control.",
+            "description": "Give driver `driver` of the field, or the team they start for,\n`lane` of the chosen track (counting from 0), changing places with\nwho has it; `null`: they wait without a lane. During practice they\ndrive there from then on (see `assign_lane`).\n\nRole: race control.",
             "properties": {
               "driver": {
                 "format": "int64",
@@ -5151,6 +5151,8 @@
           "recover_run",
           "discard_recovery",
           "change_driver",
+          "put_on_lane",
+          "take_off_lane",
           "weather",
           "give_penalty",
           "revoke_penalty",
@@ -16024,6 +16026,13 @@
           "ranking": {
             "$ref": "#/components/schemas/PracticeRanking"
           },
+          "standings": {
+            "description": "Where everyone who drove in the practice under way stands, best\nfirst, also those without a lane now, once race control changed the\ndriver of a lane; empty until then, as the snapshot's `standings`\nsay it all. Those have a row for each lane, with the laps of who\ndrives there now in all their stints.",
+            "items": {
+              "$ref": "#/components/schemas/PracticeStanding"
+            },
+            "type": "array"
+          },
           "time_limit_ms": {
             "description": "`None`: open-ended, race control ends it.",
             "format": "int64",
@@ -16036,7 +16045,8 @@
         },
         "required": [
           "ranking",
-          "time_limit_ms"
+          "time_limit_ms",
+          "standings"
         ],
         "type": "object"
       },
@@ -16046,6 +16056,93 @@
           "laps"
         ],
         "type": "string"
+      },
+      "PracticeStanding": {
+        "description": "Where a driver or a team stands in a practice whose drivers changed.",
+        "properties": {
+          "best_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "car": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CarRef",
+                "description": "The car they drive, or drove last."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "driver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DriverRef",
+                "description": "`None` for laps driven on a lane nobody had."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "finished": {
+            "description": "They completed their last lap after the time limit.",
+            "type": "boolean"
+          },
+          "lane": {
+            "description": "The lane of the best lap; without one the lane they drove on last.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "laps": {
+            "description": "In all their stints, on whatever lanes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "last_lap_ms": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "on_lane": {
+            "description": "The lane they drive on now (counting from 0); `None`: they wait, or\nleft the field.",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "team": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TeamRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "driver",
+          "car",
+          "team",
+          "on_lane",
+          "laps",
+          "last_lap_ms",
+          "best_lap_ms",
+          "lane",
+          "finished"
+        ],
+        "type": "object"
       },
       "PrepareItem": {
         "additionalProperties": false,
@@ -19034,10 +19131,27 @@
             "description": "The reaction time of the start: from the green (in a pursuit race the lane's own green) to the driver's first pass at start/finish or a timing point. Only after a start through a start mode of the start lights (a race, a heat, a qualifying run, a mini race), never after a resume. Missing without one, in practice, in the overall result of a race in heats and in results saved before reaction times were kept."
           },
           "runs": {
-            "description": "In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. Missing in any other run and in results saved before.",
+            "description": "In a qualifying of several runs (groups, or one after another), the runs the entry was to drive in, in order: lap_times_s and timed_laps have the laps of all of them one after the other, and so count lap_timing and pit_stops; lane is that of the best lap. In a practice whose drivers changed, the stints of the entry: each from when they got a lane until another did, with their laps likewise; lane and car are those of the best lap, without one of the last stint. Missing in any other run and in results saved before.",
             "items": {
               "additionalProperties": false,
               "properties": {
+                "car": {
+                  "additionalProperties": false,
+                  "description": "The car driven, where it is not that of the entry. Missing: the entry's.",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name"
+                  ],
+                  "type": "object"
+                },
                 "lane": {
                   "description": "The lane driven on, counting from 1.",
                   "maximum": 16,
@@ -19050,12 +19164,12 @@
                   "type": "integer"
                 },
                 "run": {
-                  "description": "Which run (group), counting from 1 in driving order.",
+                  "description": "Which run (group), counting from 1 in driving order; in practice which stint of all drivers: those of the lanes at the start first, then one for every change of a lane.",
                   "minimum": 1,
                   "type": "integer"
                 },
                 "timed_laps": {
-                  "description": "How many of timed_laps are of it.",
+                  "description": "How many of timed_laps are of it; 0 in practice, which has none.",
                   "minimum": 0,
                   "type": "integer"
                 }
@@ -19227,7 +19341,7 @@
           },
           "by": {
             "additionalProperties": false,
-            "description": "Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos).",
+            "description": "Who gave the command the event is about (start, pause, resume, end, discarded, restarted, heat_discarded, countdown, countdown_aborted, driver_change, put_on_lane, taken_off_lane, penalty, penalty_revoked, correction, correction_revoked): the name the user, or with token the API token, had then. Missing for events no command made and for commands without a login (chaos).",
             "properties": {
               "name": {
                 "type": "string"
@@ -19267,7 +19381,7 @@
             "type": "object"
           },
           "driver": {
-            "description": "The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time.",
+            "description": "The driver (by id) of a team the event is about: who took over at a driver change, who drove too little of the team's time. In practice also who got or left the lane (of a team who starts).",
             "type": "integer"
           },
           "duration_s": {
@@ -19275,7 +19389,7 @@
             "description": "How long a pause lasted or a car stood to refuel; null otherwise, or while it lasts."
           },
           "kind": {
-            "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_interrupted: it broke and is being made again while the run goes on; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.",
+            "description": "pause: race control paused the run; chaos: a chaos button or switch did; chaos_off: a chaos switch was switched off again; connection_lost: the connection to the track controller broke; connection_interrupted: it broke and is being made again while the run goes on; connection_restored: it is back; refuel: a car stood at its lane's refuel point and took fuel (see place); refuel_enter, refuel_exit: a car reached or left its lane's refuel point apart from start/finish (a refuel sensor or a refuel zone); pass: a car passed start/finish (see pass); sensor_bounce: the lane's start/finish sensor seems to bounce, more of its passes were rejected as too soon within a few laps than the track profile allows (logged once per bout); sector: a car passed a timing point between start/finish and start/finish (see sector); sector_time: a sector of a lap was timed (sector, time_s); speed: a car's speed was measured in its lane's speed trap (speed_m_s); top_speed: a car set the highest speed of the run so far (speed_m_s); pit_stop: a car made a pit stop at its lane's refuel point (place), standing duration_s from at_s; start, resume, end: race control started, resumed or ended the run, the heat or the qualifying run; put_on_lane: in practice race control put a driver on the lane, who drives there from then on (run: their stint); taken_off_lane: it took the driver off, and nobody has the lane from then on (run: the stint that ended); discarded, restarted, heat_discarded: race control threw a run or heat away before this one began; countdown, lights_out, countdown_aborted: the start lights began to count down, went out, or were called off; power_on, power_off: the track power was switched; penalty, penalty_revoked: a driver got a penalty or race control took one back, stop_and_go_served: a driver served a stop-and-go, stop_and_go_replaced: one was not served in time and became a time penalty (see penalty); correction, correction_revoked: race control corrected a lane's laps or took a correction back (see correction); track_record: a lane's lap (time_s) beat the fastest lap of every run saved before on the track profile; tires_low: a lane's tires wore down to a reminder level of the race profile; tires_worn: they wore below its worn level; tire_change: a car got new tires (see tires) at its lane's refuel point; rain_warning: rain (tires rain) or dry weather (tires slick) comes in duration_s; rain_start, rain_end: rain began or ended; reaction: the driver of a lane passed start/finish or a timing point for the first time after their green (in a pursuit race the lane's own) of a start through a start mode (time_s, the reaction time); lane_green: in a pursuit race the lane got its own green, after its start gap. The others are the race events of the same name.",
             "enum": [
               "pause",
               "chaos",
@@ -19302,6 +19416,8 @@
               "top_speed",
               "pit_stop",
               "driver_change",
+              "put_on_lane",
+              "taken_off_lane",
               "stint_too_long",
               "too_few_changes",
               "driving_share_short",
@@ -19404,7 +19520,7 @@
             ]
           },
           "run": {
-            "description": "The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own. Missing in any other run and in results saved before.",
+            "description": "The run it belongs to, counting from 1, in a qualifying of several (groups, or one after another), each with a race clock of its own; in a practice whose drivers changed, the stint an event on a lane belongs to, whose laps lap counts. Missing in any other run and in results saved before.",
             "minimum": 1,
             "type": "integer"
           },

@@ -57,6 +57,10 @@ pub enum CommandAction {
     DiscardRecovery,
     /// A team's car was handed to another driver.
     ChangeDriver,
+    /// A driver was put on a lane during practice, or moved to another.
+    PutOnLane,
+    /// A driver was taken off a lane during practice, which nobody has now.
+    TakeOffLane,
     /// Race control called rain or dry weather.
     Weather,
     GivePenalty,

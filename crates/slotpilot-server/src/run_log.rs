@@ -40,7 +40,10 @@ pub struct Moment {
     pub heat: Option<usize>,
     /// The run of a qualifying of several it belongs to, by index.
     pub run: Option<usize>,
-    /// Laps so far of who drives on each track lane counting from 0, or
+    /// In practice, the stint under way on each track lane; empty in any
+    /// other run.
+    pub stints: Vec<usize>,
+    /// Laps so far (in practice of the stint) of who drives on each track lane counting from 0, or
     /// drove there last while nobody does.
     pub laps: Vec<usize>,
     /// Laps so far, by standings row: the track lane, in qualifying the
@@ -65,6 +68,7 @@ impl Moment {
             elapsed_ms: 0,
             heat: None,
             run: None,
+            stints: Vec::new(),
             laps: Vec::new(),
             row_laps: Vec::new(),
             fuel: Vec::new(),
@@ -105,6 +109,8 @@ struct Stop {
 struct Entry {
     heat: Option<usize>,
     run: Option<usize>,
+    /// In practice, the stint of its lane.
+    stint: Option<usize>,
     /// The start it came after, by [`RunLog::starts`].
     start: usize,
     at: Timestamp,
@@ -128,6 +134,9 @@ pub struct RunLog {
     entered: BTreeSet<usize>,
     /// The track power as last logged; `None` until first seen.
     power: Option<bool>,
+    /// In practice, a lane got another driver: from then on events say
+    /// their stint.
+    handed_over: bool,
 }
 
 fn seconds(duration: Duration) -> f64 {
@@ -174,9 +183,11 @@ impl RunLog {
     }
 
     fn push(&mut self, moment: &Moment, open: bool, event: ResultEvent) {
+        let lane = event.lane.and_then(|lane| lane.checked_sub(1));
         self.entries.push(Entry {
             heat: moment.heat,
             run: moment.run,
+            stint: lane.and_then(|lane| moment.stints.get(lane).copied()),
             start: self.starts,
             at: moment.at,
             open,
@@ -222,6 +233,7 @@ impl RunLog {
             stops: Vec::new(),
             entered: BTreeSet::new(),
             power: self.power,
+            handed_over: false,
         }
     }
 
@@ -242,6 +254,16 @@ impl RunLog {
             entry.heat = moment.heat;
             entry.run = moment.run;
             entry.event.at_s = millis_to_seconds(moment.elapsed_ms) - seconds(before);
+        }
+    }
+
+    /// In practice, another driver, or nobody, has track lane `lane` now: a
+    /// stop under way there is no more.
+    pub fn handed_over(&mut self, lane: usize) {
+        self.handed_over = true;
+        self.entered.remove(&lane);
+        if let Some(stop) = self.stops.get_mut(lane) {
+            *stop = None;
         }
     }
 
@@ -298,8 +320,8 @@ impl RunLog {
         self.push(moment, false, event);
     }
 
-    /// `kind` happened on track lane `lane` at `moment`, about team driver
-    /// `driver` if any.
+    /// `kind` happened on track lane `lane` at `moment`, about `driver` if
+    /// any: one of a team, or in practice who got or left the lane.
     pub fn note_driver(
         &mut self,
         kind: ResultEventKind,
@@ -704,7 +726,8 @@ impl RunLog {
 
     /// The events so far: all of them, or those of heat `heat` of a race in
     /// heats. In the order of the race clock, those of a qualifying run by
-    /// run, as each has a clock of its own, and each with its run.
+    /// run, as each has a clock of its own, and each with its run. Those on
+    /// a lane of a practice whose drivers changed say their stint instead.
     pub fn events(&self, heat: Option<usize>) -> Vec<ResultEvent> {
         let mut entries: Vec<&Entry> = self
             .entries
@@ -720,7 +743,10 @@ impl RunLog {
         entries
             .into_iter()
             .map(|entry| ResultEvent {
-                run: entry.run.map(|run| run + 1),
+                run: entry
+                    .run
+                    .or(entry.stint.filter(|_| self.handed_over))
+                    .map(|run| run + 1),
                 ..entry.event.clone()
             })
             .collect()
@@ -737,6 +763,7 @@ mod tests {
             elapsed_ms: at_ms,
             heat: None,
             run: None,
+            stints: Vec::new(),
             laps: laps.to_vec(),
             row_laps: laps.to_vec(),
             fuel: Vec::new(),
@@ -1044,6 +1071,7 @@ mod tests {
         let mut log = log.next_run();
         let start = Moment {
             run: None,
+            stints: Vec::new(),
             at: Timestamp::from_millis(106_250),
             elapsed_ms: 0,
             heat: Some(2),

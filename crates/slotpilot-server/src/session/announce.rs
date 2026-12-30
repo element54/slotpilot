@@ -152,6 +152,17 @@ impl Session {
             fuel[standing.lane] = standing.fuel.map(|f| f.percent);
             penalties[standing.lane] = standing.penalty_ms;
         }
+        let mut stints = Vec::new();
+        if let Some(Heat::Practice { practice, .. }) = &self.heat {
+            // A driver's rows count all their stints; what is logged
+            // belongs to a lap of the one under way.
+            for (lane, laps) in row_laps.iter_mut().enumerate() {
+                *laps = practice.laps(lane).len();
+            }
+            stints = (0..lanes)
+                .map_while(|lane| practice.stint_on(lane))
+                .collect();
+        }
         let laps = (0..lanes)
             .map(|lane| {
                 let row = self.row_logged(lane);
@@ -164,6 +175,7 @@ impl Session {
             // Of a qualifying the run says it.
             heat: heat.filter(|_| matches!(self.heat, Some(Heat::Meeting { .. }))),
             run,
+            stints,
             laps,
             row_laps,
             fuel,

@@ -172,10 +172,14 @@ impl Session {
     }
 
     /// Who drives on track lane `lane` in the run under way, for sector
-    /// times and top speeds, and how many laps they have driven as timed.
+    /// times and top speeds, and how many laps they have driven as timed:
+    /// the lane, in practice the stint, in qualifying the participant.
     pub(super) fn driving(&self, lane: usize) -> Option<(lap_timing::Driver, usize)> {
         match self.heat.as_ref()? {
-            Heat::Practice { practice, .. } => Some(((None, lane), practice.laps(lane).len())),
+            Heat::Practice { practice, .. } => {
+                let stint = practice.stint_on(lane)?;
+                Some(((None, stint), practice.laps(lane).len()))
+            }
             Heat::Race { race, .. } => Some(((None, lane), race.raw_laps(lane).len())),
             Heat::Qualifying {
                 qualifying,
@@ -244,6 +248,15 @@ impl Session {
             .collect()
     }
 
+    /// The standings row that race events name for `driver`, who drives on
+    /// track lane `lane`: in qualifying the lane whose driver it is.
+    pub(super) fn row_of_driver(&self, driver: lap_timing::Driver, lane: usize) -> usize {
+        match &self.heat {
+            Some(Heat::Practice { .. }) => lane,
+            _ => driver.1,
+        }
+    }
+
     /// Logs sector times and speeds just measured on track lane `lane`,
     /// and announces the highest speed of the run (of the heat) when it
     /// beats an earlier one.
@@ -274,14 +287,13 @@ impl Session {
                 }
                 Measured::Speed { lap, mm_per_s } => {
                     self.log.speed(lane, lap, mm_per_s, device.clone(), moment);
-                    // Named as other race events: in qualifying by the
-                    // lane whose driver it is.
                     if self.timing.beats_best_speed(driver.0, mm_per_s) {
-                        let car = self.entry_of_row(driver.1).and_then(|entry| entry.car);
+                        let row = self.row_of_driver(driver, lane);
+                        let car = self.entry_of_row(row).and_then(|entry| entry.car);
                         let scale = self.profile().scale.or(car.and_then(|car| car.scale));
                         self.say(
                             AnnouncementDto::TopSpeed {
-                                lane: driver.1,
+                                lane: row,
                                 speed_mm_s: mm_per_s,
                                 scale,
                             },

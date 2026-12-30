@@ -42,7 +42,8 @@ fn practice_ranks_by_best_lap_and_runs_until_race_control_ends_it() {
         snapshot.practice,
         PracticeDto {
             ranking: RankingDto::BestLap,
-            time_limit_ms: None
+            time_limit_ms: None,
+            standings: Vec::new(),
         }
     );
     setup.command_at(12_000, Command::End).unwrap();

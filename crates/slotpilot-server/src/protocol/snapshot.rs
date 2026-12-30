@@ -313,6 +313,40 @@ pub struct PracticeDto {
     /// `None`: open-ended, race control ends it.
     #[schema(required = true)]
     pub time_limit_ms: Option<u64>,
+    /// Where everyone who drove in the practice under way stands, best
+    /// first, also those without a lane now, once race control changed the
+    /// driver of a lane; empty until then, as the snapshot's `standings`
+    /// say it all. Those have a row for each lane, with the laps of who
+    /// drives there now in all their stints.
+    pub standings: Vec<PracticeStandingDto>,
+}
+
+/// Where a driver or a team stands in a practice whose drivers changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[schema(as = PracticeStanding)]
+pub struct PracticeStandingDto {
+    /// `None` for laps driven on a lane nobody had.
+    #[schema(required = true)]
+    pub driver: Option<DriverRef>,
+    /// The car they drive, or drove last.
+    #[schema(required = true)]
+    pub car: Option<CarRef>,
+    #[schema(required = true)]
+    pub team: Option<TeamRef>,
+    /// The lane they drive on now (counting from 0); `None`: they wait, or
+    /// left the field.
+    #[schema(required = true)]
+    pub on_lane: Option<usize>,
+    /// In all their stints, on whatever lanes.
+    pub laps: usize,
+    #[schema(required = true)]
+    pub last_lap_ms: Option<u64>,
+    #[schema(required = true)]
+    pub best_lap_ms: Option<u64>,
+    /// The lane of the best lap; without one the lane they drove on last.
+    pub lane: usize,
+    /// They completed their last lap after the time limit.
+    pub finished: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]

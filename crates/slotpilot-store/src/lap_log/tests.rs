@@ -1094,6 +1094,7 @@ fn a_qualifying_in_groups_keeps_the_laps_with_the_lane_of_each_run() {
         lane,
         laps,
         timed_laps: laps,
+        car: None,
     };
     result.entries[0].runs = vec![of(1, 1, 2), of(2, 2, 1)];
     result.entries[0].timed_laps[2].end_s = 3.9;
@@ -1122,4 +1123,57 @@ fn a_qualifying_in_groups_keeps_the_laps_with_the_lane_of_each_run() {
         )
     };
     assert_eq!((number(&db, &sql(1)), number(&db, &sql(2))), (2, 1));
+}
+
+#[test]
+fn a_practice_whose_drivers_changed_keeps_the_laps_with_the_lane_of_each_stint() {
+    let db = database();
+    let mut result = run(
+        ResultKind::Practice,
+        &[vec![4_000, 4_100, 3_900], vec![4_200]],
+        false,
+    );
+    let mut noted = notes(&result);
+    // Driver 10 left lane 1 after two laps, sat on it once more without
+    // a lap, and then drove on it again.
+    let of = |run, lane, laps| crate::results::ResultRun {
+        run,
+        lane,
+        laps,
+        timed_laps: 0,
+        car: None,
+    };
+    for entry in &mut result.entries {
+        entry.timed_laps = Vec::new();
+    }
+    result.entries[0].runs = vec![of(1, 1, 2), of(3, 1, 0), of(4, 1, 1)];
+    result.entries[0].lap_timing = vec![crate::results::ResultLapTiming {
+        lap: 3,
+        sectors_s: vec![Some(1.5)],
+        top_speed_m_s: None,
+    }];
+    result.entries[1].runs = vec![of(2, 2, 1)];
+    let mut later = noted.stints[0].clone();
+    later.laps = later.laps.split_off(2);
+    for (number, lap) in later.laps.iter_mut().enumerate() {
+        lap.number = number + 1;
+    }
+    later.entry = 4;
+    noted.stints[0].laps.truncate(2);
+    noted.stints.push(later);
+    let saved = db.save_run_result("run", &result, Some(&noted)).unwrap();
+    saved.laps.unwrap();
+    let laps = |entry: usize| {
+        number(
+            &db,
+            &format!("SELECT coalesce(sum(laps), 0) FROM lap_log WHERE entry = {entry}"),
+        )
+    };
+    assert_eq!([laps(1), laps(2), laps(3), laps(4)], [2, 1, 0, 1]);
+    // The stint's one lap ended when its pass was, and has its sector.
+    let found = number(
+        &db,
+        "SELECT count(*) FROM lap_log WHERE entry = 4 AND time_known AND sectors_ms = '[1500]'",
+    );
+    assert_eq!(found, 1);
 }

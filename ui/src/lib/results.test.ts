@@ -208,17 +208,32 @@ describe('the runs of a qualifying by turns', () => {
       runs: runs.map(([run, lane, laps]) => ({ run, lane, laps, timed_laps: laps })),
     }) as unknown as ResultEntry;
 
+  const groups = (entries: ResultEntry[]) => ({ kind: 'qualifying' as const, entries });
+
+  it('are the stints of a practice whose drivers changed', () => {
+    const mia = entry([
+      [1, 1, 3],
+      [4, 1, 2],
+    ]);
+    mia.runs![1].car = { id: 8, name: 'Porsche' };
+    const entries = [mia, entry([[2, 2, 1]])];
+    expect(lapsByRun({ kind: 'practice', entries }, mia, t)).toEqual([
+      { title: 'Stint 1 · Lane 1', first: 1, laps: 3 },
+      { title: 'Stint 2 · Lane 1 · Porsche', first: 4, laps: 2 },
+    ]);
+  });
+
   it('split the laps of a driver who drove several, each by its group and lane', () => {
     const anna = entry([
       [1, 1, 3],
       [3, 2, 2],
     ]);
     const entries = [anna, entry([[1, 2, 3]]), entry([[2, 1, 3]])];
-    expect(runChoices(entries, anna, t)).toEqual([
+    expect(runChoices(groups(entries), anna, t)).toEqual([
       { run: 1, label: 'Group 1 · Lane 1' },
       { run: 3, label: 'Group 3 · Lane 2' },
     ]);
-    expect(lapsByRun(entries, anna, t)).toEqual([
+    expect(lapsByRun(groups(entries), anna, t)).toEqual([
       { title: 'Group 1 · Lane 1', first: 1, laps: 3 },
       { title: 'Group 3 · Lane 2', first: 4, laps: 2 },
     ]);
@@ -226,10 +241,10 @@ describe('the runs of a qualifying by turns', () => {
 
   it('leave nothing to choose where everyone drove once', () => {
     const entries = [entry([[1, 1, 3]]), entry([[2, 1, 3]])];
-    expect(runChoices(entries, entries[1], t)).toEqual([]);
-    expect(lapsByRun(entries, entries[1], t)).toEqual([{ title: null, first: 1, laps: 3 }]);
+    expect(runChoices(groups(entries), entries[1], t)).toEqual([]);
+    expect(lapsByRun(groups(entries), entries[1], t)).toEqual([{ title: null, first: 1, laps: 3 }]);
     const before = { lap_times_s: [4, 4] } as ResultEntry;
-    expect(lapsByRun([before], before, t)).toEqual([{ title: null, first: 1, laps: 2 }]);
+    expect(lapsByRun(groups([before]), before, t)).toEqual([{ title: null, first: 1, laps: 2 }]);
     // One after another there is no group.
     expect(runTitle(entries, 2, t)).toBe('Run 2');
   });

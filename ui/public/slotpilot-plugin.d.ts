@@ -1686,6 +1686,14 @@ export type PodiumSeriesRow = {
 export type Practice = {
   ranking: PracticeRanking;
   /**
+   * @description Where everyone who drove in the practice under way stands, best
+   *     first, also those without a lane now, once race control changed the
+   *     driver of a lane; empty until then, as the snapshot's `standings`
+   *     say it all. Those have a row for each lane, with the laps of who
+   *     drives there now in all their stints.
+   */
+  standings: PracticeStanding[];
+  /**
    * Format: int64
    * @description `None`: open-ended, race control ends it.
    */
@@ -1694,6 +1702,28 @@ export type Practice = {
 
 /** @enum {string} */
 export type PracticeRanking = 'best_lap' | 'laps';
+
+/** @description Where a driver or a team stands in a practice whose drivers changed. */
+export type PracticeStanding = {
+  /** Format: int64 */
+  best_lap_ms: number | null;
+  car: CarRef | null;
+  driver: DriverRef | null;
+  /** @description They completed their last lap after the time limit. */
+  finished: boolean;
+  /** @description The lane of the best lap; without one the lane they drove on last. */
+  lane: number;
+  /** @description In all their stints, on whatever lanes. */
+  laps: number;
+  /** Format: int64 */
+  last_lap_ms: number | null;
+  /**
+   * @description The lane they drive on now (counting from 0); `None`: they wait, or
+   *     left the field.
+   */
+  on_lane: number | null;
+  team: TeamRef | null;
+};
 
 export type ProfileLists = {
   races: ProfileRef[];

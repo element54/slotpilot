@@ -41,11 +41,11 @@ use crate::podium::{self, Known as PodiumKnown};
 use crate::protocol::{
     AnnouncementDto, CarRef, ConsumptionDto, DriverRef, EntrantDto, ErrorCode, FuelDto, GapDto,
     HeatDto, LaneDto, MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking,
-    PracticeDto, ProfileRef, QualifyingDto, QualifyingPlanDto, QualifyingRunDto, QualifyingSeatDto,
-    QualifyingStandingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto, ReplayDto, ReplayScope,
-    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, StandingDto, StartLightsDto,
-    StartModeDto, StartOrder, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
-    WeatherComingDto, WeatherDto, lap_number,
+    PracticeDto, PracticeStandingDto, ProfileRef, QualifyingDto, QualifyingPlanDto,
+    QualifyingRunDto, QualifyingSeatDto, QualifyingStandingDto, RECENT_LAPS, RaceStatus,
+    RankingDto, RefuelDto, ReplayDto, ReplayScope, RoundDto, RoundStandingsDto, SeatDto,
+    SessionKind, Snapshot, StandingDto, StartLightsDto, StartModeDto, StartOrder, TeamRef,
+    ThirstDto, TireRulesDto, TiresDto, TrackDto, WeatherComingDto, WeatherDto, lap_number,
 };
 
 /// The speeds a replay plays at.
@@ -167,7 +167,8 @@ pub fn people_of<'a>(
         for entry in &result.entries {
             drivers.extend(entry.driver.iter().map(|driver| driver.id));
             drivers.extend(entry.drivers.iter().map(|driver| driver.id));
-            cars.extend(entry.car.iter().map(|car| car.id));
+            let stints = entry.runs.iter().filter_map(|run| run.car.as_ref());
+            cars.extend(entry.car.iter().chain(stints).map(|car| car.id));
             teams.extend(entry.team.as_ref().and_then(|team| team.id));
         }
     }
@@ -780,6 +781,10 @@ struct Part {
     has_lights: bool,
     /// The weather, in a run with rain.
     weather: Option<PartWeather>,
+    /// Of a practice whose drivers changed the result as saved, with one
+    /// entry for everyone; `result` then has one for each of their stints,
+    /// of which each lane shows the one under way.
+    whole: Option<RaceResult>,
 }
 
 /// The weather of a run on its race clock (ms).
@@ -868,6 +873,12 @@ impl Segment {
 #[derive(Debug, Clone)]
 struct Row {
     entry: usize,
+    /// In a practice whose drivers changed, whose stint it is, by their
+    /// entry in the result as saved; else as `entry`.
+    owner: usize,
+    /// From when and until when (`None`: the end) it is on its lane.
+    from: u64,
+    to: Option<u64>,
     /// The lane shown (counting from 0).
     lane: usize,
     segment: usize,
@@ -877,6 +888,12 @@ struct Row {
     penalties: Vec<(u64, ResultPenaltyKind)>,
     /// What its fuel and tire gauges did, if the result kept it.
     gauges: Option<RowGauges>,
+}
+
+impl Row {
+    fn on_lane_at(&self, time: u64) -> bool {
+        self.from <= time && self.to.is_none_or(|to| time < to)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -982,6 +999,8 @@ const MAX_LEAD_MS: u64 = 15_000;
 struct RowGauges {
     fuel: Option<f64>,
     tires: Option<f64>,
+    /// Whether it began on rain tires.
+    rain: bool,
     /// In order; at the same moment fuel taken in and new tires before a
     /// lap, as the race does it.
     steps: Vec<(u64, Step)>,
@@ -1112,8 +1131,30 @@ impl RowGauges {
             fuel: levels.start.fuel,
             // Tires without levels: tires without wear.
             tires: levels.start.tires.or(entry.tires.as_ref().map(|_| 100.0)),
+            rain: false,
             steps,
         })
+    }
+
+    /// Those of a stint that began at race clock `from` with a full tank
+    /// and new tires, of the type last put on.
+    fn anew_from(mut self, from: u64) -> Self {
+        let before = self.steps.partition_point(|(at, _)| *at < from);
+        for (_, step) in self.steps.drain(..before) {
+            if let Step::Change { rain } = step {
+                self.rain = rain;
+            }
+        }
+        // Put on as the stint began: no change of tires.
+        if let Some(index) = (self.steps.iter())
+            .position(|(at, step)| *at == from && matches!(step, Step::Change { .. }))
+            && let (_, Step::Change { rain }) = self.steps.remove(index)
+        {
+            self.rain = rain;
+        }
+        self.fuel = self.fuel.map(|_| 100.0);
+        self.tires = self.tires.map(|_| 100.0);
+        self
     }
 
     /// The tank and the tires at race clock `clock`, as the views showed
@@ -1122,7 +1163,7 @@ impl RowGauges {
     fn at(&self, clock: u64, gauges: &ResultGauges) -> (Option<FuelDto>, Option<TiresDto>) {
         let mut fuel = self.fuel;
         let mut tires = self.tires;
-        let mut rain = false;
+        let mut rain = self.rain;
         let mut changes = 0;
         let mut refuelling = false;
         let mut fuel_use = UseSeen::default();
@@ -1258,6 +1299,32 @@ fn signed_millis(seconds: f64) -> i64 {
     (seconds * 1_000.0).round() as i64
 }
 
+/// From when and until when, in seconds of the race clock, each stint of a
+/// practice whose drivers changed lasted, by the entries of `stints`, its
+/// result by stint.
+fn stint_times(stints: &RaceResult) -> Vec<(f64, Option<f64>)> {
+    use ResultEventKind as K;
+    let of = |entry: &ResultEntry| {
+        let run = entry.runs.first().map(|run| run.run);
+        let on_lane = || {
+            let events = stints.events.iter();
+            events.filter(|event| event.lane == entry.lane)
+        };
+        let from = on_lane().rfind(|event| match event.kind {
+            K::PutOnLane => event.run == run,
+            K::TakenOffLane => entry.driver.is_none() && event.run < run,
+            _ => false,
+        });
+        let to = on_lane().find(|event| match event.kind {
+            K::PutOnLane => event.run > run,
+            K::TakenOffLane => event.run == run,
+            _ => false,
+        });
+        (from.map_or(0.0, |event| event.at_s), to.map(|to| to.at_s))
+    };
+    stints.entries.iter().map(of).collect()
+}
+
 impl Part {
     fn new(
         result: &RaceResult,
@@ -1272,6 +1339,15 @@ impl Part {
             _ if result.mini => SessionKind::Mini,
             _ => SessionKind::Race,
         };
+        let stints = result.by_stint();
+        let whole = stints.is_some().then(|| result.clone());
+        let result = stints.as_ref().unwrap_or(result);
+        let times = stints.as_ref().map(stint_times);
+        // Whose stint, and in which of them, an event of a practice whose
+        // drivers changed belongs to.
+        let same_stint = |event: &ResultEvent, entry: &ResultEntry| {
+            times.is_none() || event.run == entry.runs.first().map(|run| run.run)
+        };
         let by_events = result
             .events
             .iter()
@@ -1281,7 +1357,8 @@ impl Part {
         // entry gets a lane of its own on the views.
         let entry_lanes: Vec<Option<usize>> = result.entries.iter().map(|e| e.lane).collect();
         let unique = entry_lanes.iter().all(Option::is_some)
-            && entry_lanes.iter().collect::<BTreeSet<_>>().len() == entry_lanes.len();
+            && (times.is_some()
+                || entry_lanes.iter().collect::<BTreeSet<_>>().len() == entry_lanes.len());
         let lane_info = |lane: usize| {
             known.lanes.get(lane).cloned().unwrap_or_else(|| KnownLane {
                 name: None,
@@ -1302,6 +1379,10 @@ impl Part {
         // else (one at a time) by the first lap's time, else in order.
         let mut segment_of: Vec<Option<usize>> = vec![None; result.entries.len()];
         for (index, entry) in result.entries.iter().enumerate() {
+            if times.is_some() {
+                segment_of[index] = Some(0);
+                continue;
+            }
             let run = entry.runs.first().map(|drive| drive.run);
             segment_of[index] = run.and_then(|run| {
                 let mut groups = groups.iter();
@@ -1541,6 +1622,7 @@ impl Part {
                     .iter()
                     .copied()
                     .filter(|e| e.kind == ResultEventKind::Pass && e.lane == entry.lane)
+                    .filter(|e| same_stint(e, entry))
                     .collect()
             } else {
                 Vec::new()
@@ -1609,9 +1691,20 @@ impl Part {
                     .or(laps.last().map(|lap| lap.end))
                     .unwrap_or(run_ms)
             });
-            let pits = entry
-                .pit_stops
-                .iter()
+            let run = entry.runs.first().map(|run| run.run);
+            let owner = whole.as_ref().and_then(|whole| {
+                let of = |e: &ResultEntry| e.runs.iter().any(|stint| Some(stint.run) == run);
+                whole.entries.iter().position(of)
+            });
+            let (from_s, to_s) = times.as_ref().map_or((0.0, None), |times| times[index]);
+            let at = |at_s: f64| segment.time_of(millis(at_s), false);
+            // A stint does not say its own.
+            let stops = match (&whole, owner) {
+                (Some(whole), Some(owner)) => &whole.entries[owner].pit_stops,
+                _ => &entry.pit_stops,
+            };
+            let pits = (stops.iter())
+                .filter(|stop| from_s <= stop.at_s && to_s.is_none_or(|to| stop.at_s < to))
                 .map(|stop| segment.time_of(millis(stop.at_s), false))
                 .collect();
             let penalties = result
@@ -1640,29 +1733,36 @@ impl Part {
                     Some((at, kind))
                 })
                 .collect();
+            let gauges = RowGauges::new(entry);
             rows.push(Row {
                 entry: index,
+                owner: owner.unwrap_or(index),
+                from: if from_s > 0.0 { at(from_s) } else { 0 },
+                to: to_s.map(at),
                 lane,
                 segment: segment_index,
                 laps,
                 finish,
                 pits,
                 penalties,
-                gauges: RowGauges::new(entry),
+                gauges: match from_s > 0.0 {
+                    true => gauges.map(|gauges| gauges.anew_from(millis(from_s))),
+                    false => gauges,
+                },
             });
         }
         // What was announced, on the lanes shown.
         let mut cues = Vec::new();
         for (number, events) in groups.iter().enumerate() {
             let segment = &segments[number];
-            let shown_lane = |lane: Option<usize>| -> Option<usize> {
-                let lane = lane?;
-                rows.iter()
-                    .find(|row| {
-                        result.entries[row.entry].lane == Some(lane)
-                            && (unique || row.segment == number)
-                    })
-                    .map(|row| row.lane)
+            let shown_row = |event: &ResultEvent| -> Option<&Row> {
+                let lane = event.lane?;
+                rows.iter().find(|row| {
+                    let entry = &result.entries[row.entry];
+                    entry.lane == Some(lane)
+                        && (unique || row.segment == number)
+                        && same_stint(event, entry)
+                })
             };
             let last = number + 1 == groups.len();
             for event in events {
@@ -1670,18 +1770,23 @@ impl Part {
                 let at = segment.time_of(millis(event.at_s), after_hold);
                 // A participant's run ends on the lane it was shown on.
                 let row = if event.kind == ResultEventKind::End {
-                    rows.iter()
-                        .find(|row| row.segment == number)
-                        .map(|row| row.lane)
+                    rows.iter().find(|row| row.segment == number)
                 } else {
-                    shown_lane(event.lane)
+                    shown_row(event)
                 };
-                let entry = row
-                    .and_then(|lane| rows.iter().find(|r| r.lane == lane))
-                    .map(|r| &result.entries[r.entry]);
-                if let Some(cue) = cue_of(event, row, entry, result, known, last, kind) {
-                    cues.push((at, cue));
+                let entry = row.map(|row| &result.entries[row.entry]);
+                let lane = row.map(|row| row.lane);
+                let Some(mut cue) = cue_of(event, lane, entry, result, known, last, kind) else {
+                    continue;
+                };
+                if let (AnnouncementDto::LapCompleted { lap, .. }, Some(row)) = (&mut cue, row) {
+                    // Counted over all stints of who drives.
+                    *lap += (rows.iter())
+                        .filter(|r| r.owner == row.owner && r.from < row.from)
+                        .map(|r| r.laps.len())
+                        .sum::<usize>();
                 }
+                cues.push((at, cue));
             }
         }
         Part {
@@ -1698,7 +1803,61 @@ impl Part {
             countdowns,
             has_lights,
             weather: has_weather.then_some(PartWeather { rain, warnings }),
+            whole,
         }
+    }
+
+    /// What lane `lane` shows at `time`: its entry, in a practice whose
+    /// drivers changed the stint under way there.
+    fn row_on(&self, lane: usize, time: u64) -> Option<&Row> {
+        self.rows
+            .iter()
+            .rev()
+            .find(|row| row.lane == lane && row.on_lane_at(time))
+    }
+
+    /// Where everyone who drove until `time` stands in a practice whose
+    /// drivers changed; empty in any other run and until the first change.
+    fn practice_standings(&self, time: u64, over: bool, known: &Known) -> Vec<PracticeStandingDto> {
+        let Some(whole) = &self.whole else {
+            return Vec::new();
+        };
+        if !self.rows.iter().any(|row| 0 < row.from && row.from <= time) {
+            return Vec::new();
+        }
+        let mut standings: Vec<(usize, PracticeStandingDto)> = Vec::new();
+        for (owner, entry) in whole.entries.iter().enumerate() {
+            let of_owner = |row: &&Row| row.owner == owner && row.from <= time;
+            let Some(last) = self.rows.iter().rfind(of_owner) else {
+                continue;
+            };
+            let laps: Vec<(usize, RowLap)> = (self.rows.iter().filter(of_owner))
+                .flat_map(|row| row.laps.iter().map(|lap| (row.lane, *lap)))
+                .filter(|(_, lap)| over || lap.end <= time)
+                .collect();
+            let stint = &self.result.entries[last.entry];
+            if entry.driver.is_none() && laps.is_empty() {
+                continue;
+            }
+            let best = laps.iter().min_by_key(|(_, lap)| lap.time_ms);
+            let dto = PracticeStandingDto {
+                driver: stint.driver.as_ref().map(|driver| known.driver(driver)),
+                car: known.car(stint),
+                team: known.team(stint),
+                on_lane: last.on_lane_at(time).then_some(last.lane),
+                laps: laps.len(),
+                last_lap_ms: laps.last().map(|(_, lap)| lap.time_ms),
+                best_lap_ms: best.map(|(_, lap)| lap.time_ms),
+                lane: best.map_or(last.lane, |(lane, _)| *lane),
+                finished: over && entry.finished,
+            };
+            standings.push((entry.position, dto));
+        }
+        standings.sort_by_key(|(position, dto)| match over {
+            true => (*position, false, None),
+            false => (0, dto.best_lap_ms.is_none(), dto.best_lap_ms),
+        });
+        standings.into_iter().map(|(_, dto)| dto).collect()
     }
 
     /// What the views announce at the end of the run, after its last run's
@@ -1767,7 +1926,7 @@ impl Part {
             .iter()
             .enumerate()
             .map(|(index, lane)| {
-                let row = self.rows.iter().find(|row| row.lane == index);
+                let row = self.row_on(index, time);
                 let entry = row.map(|row| &self.result.entries[row.entry]);
                 let clock_s = row.map_or(0.0, |row| {
                     self.segments[row.segment].clock_at(time) as f64 / 1_000.0
@@ -1889,6 +2048,7 @@ impl Part {
                     Some(ResultLength::Time { duration_s }) => Some(millis(duration_s)),
                     _ => None,
                 },
+                standings: self.practice_standings(time, over, known),
             },
             qualifying: QualifyingDto {
                 length: mode,
@@ -1968,12 +2128,16 @@ impl Part {
         let mut now: Vec<Now> = self
             .rows
             .iter()
+            .filter(|row| self.whole.is_none() || row.on_lane_at(time))
             .map(|row| {
-                let entry = &self.result.entries[row.entry];
-                let driven: Vec<RowLap> = row
-                    .laps
-                    .iter()
-                    .copied()
+                // In a practice whose drivers changed with all their stints.
+                let entry = match &self.whole {
+                    Some(whole) => &whole.entries[row.owner],
+                    None => &self.result.entries[row.entry],
+                };
+                let own = || self.rows.iter().filter(|r| r.owner == row.owner);
+                let driven: Vec<RowLap> = own()
+                    .flat_map(|row| row.laps.iter().copied())
                     .filter(|lap| lap.end <= time)
                     .collect();
                 // Each lap's time and whether it says nothing.
@@ -2040,7 +2204,9 @@ impl Part {
                     .checked_sub(1)
                     .and_then(|n| at_pace[..n].iter().min().copied());
                 let recent = &times[times.len().saturating_sub(RECENT_LAPS)..];
-                let pit_stops = row.pits.iter().filter(|at| **at <= time).count();
+                let pit_stops = (own().flat_map(|row| &row.pits))
+                    .filter(|at| **at <= time)
+                    .count();
                 let (fuel, tires) = match (&row.gauges, &self.result.gauges) {
                     (Some(levels), Some(gauges)) => {
                         levels.at(self.segments[row.segment].clock_at(time), gauges)

@@ -226,6 +226,13 @@ pub enum ClientMessage {
     /// leaves the lane without a driver: who had it leaves the field, or
     /// waits without a lane if others wait already.
     ///
+    /// Like `set_entrants`, `add_entrants`, `remove_entrant`,
+    /// `move_entrant` and `place_entrant` also while a practice is driven
+    /// or paused, until its time is up: whoever gets a lane then drives
+    /// there from their next pass at start/finish on, the lap under way
+    /// counts for nobody, and whoever makes way or leaves a lane waits. No
+    /// lane is given to anyone who is not named.
+    ///
     /// Role: race control.
     AssignLane {
         lane: usize,
@@ -251,19 +258,22 @@ pub enum ClientMessage {
     /// Who drives, each with a car, in the order race control chose: the
     /// field, one list for every kind of run (the status's `field`).
     /// Replaces the whole list. Who was in it keeps their lane; the others
-    /// get the lanes that are free.
+    /// get the lanes that are free (during practice they wait, see
+    /// `assign_lane`).
     ///
     /// Role: race control.
     SetEntrants { entrants: Vec<EntrantInput> },
     /// Add drivers or teams at the end of the field, on the lanes that are
-    /// free unless others wait without one already. Drivers who are in it
+    /// free unless others wait without one already; during practice they
+    /// wait (see `assign_lane`). Drivers who are in it
     /// already stay as they are; a team with one of them is refused
     /// (`driver_twice`).
     ///
     /// Role: race control.
     AddEntrants { entrants: Vec<EntrantInput> },
     /// Take driver `driver`, or the team they start for, out of the field.
-    /// Their lane goes to the first who waits without one.
+    /// Their lane goes to the first who waits without one; during practice
+    /// it stays free, and what they drove stays in the result.
     ///
     /// Role: race control.
     RemoveEntrant { driver: i64 },
@@ -275,7 +285,8 @@ pub enum ClientMessage {
     MoveEntrant { driver: i64, to: usize },
     /// Give driver `driver` of the field, or the team they start for,
     /// `lane` of the chosen track (counting from 0), changing places with
-    /// who has it; `null`: they wait without a lane.
+    /// who has it; `null`: they wait without a lane. During practice they
+    /// drive there from then on (see `assign_lane`).
     ///
     /// Role: race control.
     PlaceEntrant {
