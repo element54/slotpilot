@@ -5911,7 +5911,7 @@ export interface components {
       repository: string;
       /**
        * @description The version of the service (SemVer).
-       * @example 0.3.0
+       * @example 0.4.0
        */
       version: string;
     };

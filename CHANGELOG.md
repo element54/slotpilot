@@ -6,6 +6,271 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 It is generated from the commit messages with [git-cliff](https://git-cliff.org) (`git-cliff -o CHANGELOG.md`).
 
+## [0.4.0] - 2026-12-30
+
+Plan a whole season of race days, run each of them from a single screen, and take a series from club to club; let more drivers than lanes practise and qualify; and choose who speaks the announcements, one after the other. A summary by area, then every change since 0.3.0.
+
+### Series and race days
+
+- Series and race evenings are one page now, Series & race days: plan a series with its regular drivers, its plan and all its dates at once, and untick who is missing on the day.
+- One button leads through the day: it names the next section, sets it up and closes the day after the last one. The final race counts for the series by itself.
+- Race days can be cancelled, moved into a series or opened again to repeat a section.
+- A penalty or correction given on a saved heat now also changes the overall result of its race and the table of its series.
+- A series at several tracks: one file, the series package, takes a series with its race days, results, drivers and cars to the next club's SlotPilot and back. A preview shows what changes, and SlotPilot asks who is who and what to keep where both clubs changed the same.
+
+### Racing
+
+- One list of drivers for practice, qualifying and races; it stays when you choose another kind of run, race profile or track.
+- Qualifying with more drivers than lanes: in groups, everyone once or everyone on every lane, or one after another, in an order that is drawn or set by hand.
+- Practice with more drivers than lanes: put waiting drivers on a lane, relieve and swap them while it runs; everyone's laps are kept.
+- The metre lap in heats: a car goes on in its driver's next heat where it stopped, and only the metre lap after the driver's last heat counts. A pass while the cars roll out still counts.
+- Laps and marks read "123,47", or "123,047" once the track profile says how many marks a lap has.
+- Rain at random comes at any moment, by average times for dry weather and rain, and the race profile shows how likely it is.
+
+### Race control and race views
+
+- Run a race, and a whole race day once it has begun, from any race view: change drivers, draw the groups again, note positions, enter metre laps. A display can also be set to only show.
+- Race control's buttons say what they act on, such as "End heat 2" or "End whole race".
+- After the start, the browser can go to one of your presets by itself.
+- The race views name who drives next and on which lane; the race clock runs smoothly.
+- Pages and race views fit phones, tablets, low windows and very large screens better.
+
+### Results and certificates
+
+- The certificates of a series open with a click again; the page stayed empty until it was reloaded.
+- Printed results fit long names and tables on the page.
+
+### Announcements
+
+- A table says who speaks: Piper, eSpeak NG or the display's browser, each for one language or all. If one has no voice, fails or takes too long, the next one speaks.
+- The Test tab goes through the table as a display does and says who spoke and why the others did not.
+
+### Hardware
+
+- Read pins: the track profile editor asks a Cockpit-XP or OSRP device which inputs and outputs it has, before it is wired.
+- One input may serve several purposes, such as start/finish as the exit of the refuel zone, and one chaos button may count for several lanes.
+- The pins of the Cockpit-XP Arduino Due show the names on the Arduino board; on the variant with 47 inputs, input 48 works.
+
+### Security
+
+- On Linux, a message on D-Bus could cut the tray off or use up memory in 0.3.0; the libraries behind it are raised.
+
+### Upgrading from 0.3.0
+
+Install 0.4.0 as you installed 0.3.0; the [updates page](https://element54.github.io/slotpilot/latest/operations/updates.html) of the handbook says what to do after it and what changes, also for programs that use the API.
+
+### All changes
+
+#### Added
+
+- **store:** Speech entries and the table the former settings stand for ([7845ff3](https://github.com/element54/slotpilot/commit/7845ff3eeb47382f1cddfb1cae65cb634cf85946))
+- **server:** Displays ask for an entry of the speech table ([d81f09c](https://github.com/element54/slotpilot/commit/d81f09c6a5f54e9d5c814d5b1925049faedc0b78))
+- **ui:** The logic of the speech table ([d9eb39e](https://github.com/element54/slotpilot/commit/d9eb39e8697ad6721ac879f2e6423b9fc28f106d))
+- **ui:** A display goes through the speech entries until one speaks ([aab6442](https://github.com/element54/slotpilot/commit/aab6442a40afbaf2c68e3d7f25ef1e7a2b6a3e94))
+- **server:** Announcements that came too late are prepared for the next time ([7577af7](https://github.com/element54/slotpilot/commit/7577af77db78b22c77b2c0064c03897e41d0cf57))
+- **ui:** The view chooser says who speaks by the table ([a890236](https://github.com/element54/slotpilot/commit/a8902368b1c22d2f20eab2c0a767ca0b92ddd3f3))
+- **server:** **BREAKING:** The speech settings are a table of entries ([52339c3](https://github.com/element54/slotpilot/commit/52339c33f0bf866de22063c17c31ade1b29543a4))
+  - `GET` and `PUT /api/settings/speech` have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`; `GET` also gives `paused`. A body in the former terms is refused with `bad_request`. `DELETE /api/settings/speech/voices/{id}` no longer changes the speech settings.
+- **ui:** Check the pages at common screen sizes ([61c81f1](https://github.com/element54/slotpilot/commit/61c81f1bcf6df274af76748d4c4e768d8b824311))
+- **ui:** The speech test goes through the entries like a display ([e269a71](https://github.com/element54/slotpilot/commit/e269a71923495a946334d608c89689e078d970a2))
+- A speech entry has 5 seconds by default before the next one speaks ([8825b6b](https://github.com/element54/slotpilot/commit/8825b6bbafa366675d8b4e9e497d9835ac6691d7))
+- **server:** Filter the operations of the API page by path ([8190c76](https://github.com/element54/slotpilot/commit/8190c766543425e9d4194fb210763c61ed03c548))
+- **ui:** The third speech entry has its turn after two slow ones ([2b86a6f](https://github.com/element54/slotpilot/commit/2b86a6fd6e92be9479eaa02d567e72fc3cd314fa))
+- Name the pins of the Cockpit-XP Arduino Due by the Arduino's pins ([c1820de](https://github.com/element54/slotpilot/commit/c1820deba3fa8a6e5f8a16ecc4324db4b814ce9a))
+- **cc-wiring:** Report every role of an input that has several ([29ae749](https://github.com/element54/slotpilot/commit/29ae749a1eb57c2b7122cbecd193b60318a8546d))
+- **cc-osrp:** Keep every role of an input that has several ([faa3d24](https://github.com/element54/slotpilot/commit/faa3d24ef3d7ce2214a5cc4c3bdeb49ad892946f))
+- **cc-rpigpio:** Keep every role of an input that has several ([f2286b0](https://github.com/element54/slotpilot/commit/f2286b048f680e41e324146f14e5c9aad16ca7da))
+- **server:** Log leaving a refuel point only after reaching it ([055588c](https://github.com/element54/slotpilot/commit/055588c2e30f94c08600ee3e98ac91c03911a4f8))
+- **store:** Allow an input to serve several purposes ([3bbab4b](https://github.com/element54/slotpilot/commit/3bbab4b4b49e306d2cdc20884f2aae9598775ee0))
+- **ui:** Warn of an input with several uses instead of refusing it ([a75f913](https://github.com/element54/slotpilot/commit/a75f913fa5933ccdda635d16cbafef247d162e90))
+- Let a shared chaos button count for all its lanes ([18f92b9](https://github.com/element54/slotpilot/commit/18f92b969553e26b8c0d9c4d116406431440a731))
+- **ui:** Name every driver of a shared chaos button ([e014353](https://github.com/element54/slotpilot/commit/e014353d9eb81d2bf5b426d25e353cdd08305014))
+- **cc:** Let a connector describe a device before it is connected ([1598aef](https://github.com/element54/slotpilot/commit/1598aef2bc610a1bc20ec8d4d8158c74af4ba76f))
+- **cc-cockpitxp:** Describe an Arduino Due that is not connected ([2ba642d](https://github.com/element54/slotpilot/commit/2ba642dfe034f4446a6b3fd95ab5e1977baacc8c))
+- **cc-cockpitxp:** Describe a USB box that is not connected ([d084539](https://github.com/element54/slotpilot/commit/d08453974bf94c0d6e990c930207965598cf27b8))
+- **cc-osrp:** Describe a device that is not connected ([5647603](https://github.com/element54/slotpilot/commit/5647603ede5168e5a544de48a0734941caca78c8))
+- Have the other connectors say that they describe no device ([0e264cf](https://github.com/element54/slotpilot/commit/0e264cf309da82d078b2fe07240cd8aec934152a))
+- **server:** Read the pins of a device without connecting it ([fc4f208](https://github.com/element54/slotpilot/commit/fc4f20893c06d9b625bcad616818e96323e4ced5))
+- **ui:** Read a device's pins from the track profile editor ([2734c1b](https://github.com/element54/slotpilot/commit/2734c1b7ac9318caa87dbef617d3a767e89bf05e))
+- **ui:** Go to a race view after the start ([b41ca0c](https://github.com/element54/slotpilot/commit/b41ca0c8629c2e0b95b759d58f36381bd483f8cf))
+- **core:** A pass while rolling out counts for the metre lap ([1c02b33](https://github.com/element54/slotpilot/commit/1c02b330e4caf77a5ce5e2ee2d2c0061c69198c5))
+- **core:** A race in heats goes on where the car stopped ([58b47e8](https://github.com/element54/slotpilot/commit/58b47e865550214669de15e7e9a4b93d7d0932e4))
+- Marks per lap in the track profile, and metre laps as "123,047" ([3a074cb](https://github.com/element54/slotpilot/commit/3a074cb9f745ef1ef3a6beb2a236eabb3f6658da))
+- **BREAKING:** Rain at random by average times ([90a15ff](https://github.com/element54/slotpilot/commit/90a15ff8128a51a1d400367c1a565c0fdd8dfb22))
+  - Race profiles in the API give rain.random as average_dry_s, average_rain_s, shortest_rain_s and shortest_dry_s in place of every_s, chance, shortest_s and longest_s. The old fields are still taken. SlotPilot 0.3.0 cannot read a profile with rain at random saved by this version.
+- **ui:** The rain settings with the chance of rain ([5884aac](https://github.com/element54/slotpilot/commit/5884aac4b28cdb65dcb7d43dedf82a558515757e))
+- **server:** **BREAKING:** One list of drivers for every kind of run ([04b8122](https://github.com/element54/slotpilot/commit/04b8122d892d2418ab6a62264686b38445d826c4))
+  - `assign_lane` and `set_entrants` change the same list: a driver put on a second lane moves there, a lane the track does not have is refused with `unknown_lane`, and a driver listed twice with `driver_twice` instead of `not_allowed`. A start with drivers left over is refused with `drivers_without_lane`.
+- **ui:** Choose the drivers once in setup ([6a6b0cf](https://github.com/element54/slotpilot/commit/6a6b0cf141d7b71253f8985f225544706a13baef))
+- **server:** Leave laps off pace out of everything lap times tell ([3a48fb8](https://github.com/element54/slotpilot/commit/3a48fb81b5716b6b64e2be5240cb0411444e9e3d))
+- **server:** Positions between heats, metre laps only for whom it was the last ([0248adb](https://github.com/element54/slotpilot/commit/0248adb5df1bc96d3685eb529a3941e14ea946c3))
+- **ui:** Enter positions between heats and see them in the heat plan ([7424a9b](https://github.com/element54/slotpilot/commit/7424a9bc954fa79b3bf460e4e24de87c7aa05e82))
+- **store:** Planned evenings, and series with a field and a plan ([1b007d7](https://github.com/element54/slotpilot/commit/1b007d7636e7d9b244c76857d7941b74fbfa1fee))
+- **ui:** Race control in the race views ([a74a535](https://github.com/element54/slotpilot/commit/a74a535eddbd519d261762de31ade70a252fe72f))
+- **core:** Qualifying in groups, with everyone once or on every lane ([9b22115](https://github.com/element54/slotpilot/commit/9b22115945a12443e41b72f4a2433df1f7848cdf))
+- **store:** Results of a qualifying of several runs, and the style with everyone on every lane ([de15fa0](https://github.com/element54/slotpilot/commit/de15fa06286437624947a381744750d215345c8d))
+- Qualifying in groups and for everyone on the list ([411c1ac](https://github.com/element54/slotpilot/commit/411c1ac1a80d4de309fca7cc6b832f550959bcc8))
+- **server:** **BREAKING:** An evening knows its series, track and drivers from its beginning ([da649df](https://github.com/element54/slotpilot/commit/da649dfb9ba40e29247339dd8f0579dde5222ef4))
+  - `PUT /api/series/choice` is gone, and setup has no series any more: a single race goes to a series with `POST /api/series/{id}/assign`. The snapshot's `series_choice` is the series and round of the race evening. An evening is finished once its last section was driven and left.
+- **server:** **BREAKING:** Plan evenings of a series, several at once ([52140d2](https://github.com/element54/slotpilot/commit/52140d2b29d9acb326038d5a37170b267fa22ca2))
+  - `GET /api/evenings` also lists the evenings only planned, whose `started_at` is `null`. `DELETE /api/evenings/{id}` takes the round of a series along, whose results no longer count for it but stay saved.
+- **server:** Replay of a qualifying in groups ([3f6c5c4](https://github.com/element54/slotpilot/commit/3f6c5c48f2d9bfc1794917f4ef42f9ce7de3bce0))
+- **ui:** Qualifying groups in setup, race views and results ([70c5d69](https://github.com/element54/slotpilot/commit/70c5d694bb6ce07f04e61104ea8788e1a247d476))
+- **ui:** The attendance page of a race day ([8aba7b6](https://github.com/element54/slotpilot/commit/8aba7b67d8959a1746cce38c9278b0645ecf426e))
+- **ui:** **BREAKING:** Race days and series on one page ([6c1bb6e](https://github.com/element54/slotpilot/commit/6c1bb6e3607a3efe9911691591277ca982a8dbde))
+  - In the CSV of a series, a race day without a name is headed "Day 1" instead of "Round 1".
+- Change drivers freely during practice ([57f0237](https://github.com/element54/slotpilot/commit/57f02374f361974db91db8769257527533ebbcb9))
+- **ui:** Put drivers on a free lane during practice ([a7531c9](https://github.com/element54/slotpilot/commit/a7531c98883ef02659523601dfc841f4f56ba5f7))
+- **ui:** "Next: qualifying" between the sections ([63bff48](https://github.com/element54/slotpilot/commit/63bff48159ce94c1fc614c2143a40c80c7e6deb5))
+- Ask for the metre laps when a race of one run ends early ([0058abb](https://github.com/element54/slotpilot/commit/0058abb605c113c3bd79cec668508e8145412c69))
+- **ui:** Show who drives next between the sections of a race day ([f5e5fbc](https://github.com/element54/slotpilot/commit/f5e5fbc5bd8ad90b3d6e6978273aab5b1d73b6c5))
+- **ui:** Note where the cars stand from the race views ([0885980](https://github.com/element54/slotpilot/commit/0885980c90c5946ab30ac04bb8128737c043c682))
+- **ui:** Draw the groups of a qualifying again from the race views ([894cb5f](https://github.com/element54/slotpilot/commit/894cb5f83d6f15025e04452d9515df217bd64894))
+- **ui:** Change the drivers from a race view ([0c6abe1](https://github.com/element54/slotpilot/commit/0c6abe1af28d2ba64ccb880bf5799dd4394548ff))
+- **ui:** Change the driver of a team from a race view ([958b707](https://github.com/element54/slotpilot/commit/958b70784cab9d787f8a4d964400d5efb6018e1e))
+- **ui:** Keep a race view after the race day and show the day there ([80e0a7f](https://github.com/element54/slotpilot/commit/80e0a7fdac27ef7dc6a6fafba046239159dd3839))
+- **ui:** Name who drives next below the slide show ([a3427d4](https://github.com/element54/slotpilot/commit/a3427d47e9d466cf2b1b90f11e88591a41e6a325))
+- **ui:** Choose whether a race view shows race control's buttons ([9c4a370](https://github.com/element54/slotpilot/commit/9c4a3706a5b378565877c7c812cc133fb70a230f))
+- **ui:** Offer only presets for what shows after the start ([ad4f6f8](https://github.com/element54/slotpilot/commit/ad4f6f8f675ee1d98f9a701dacdc321f3d786b32))
+- **ui:** Say on race control's buttons what they act on ([ebe88d2](https://github.com/element54/slotpilot/commit/ebe88d24d5537d054847d0d0182a8e29e2777cb1))
+- **store:** Give track and race profiles a UUID ([b6a6b86](https://github.com/element54/slotpilot/commit/b6a6b86352d8a1ee92b37755d16f7c55e39ac06d))
+- **store:** Recognise drivers, cars, teams, series, race days and results by UUIDs ([b07e978](https://github.com/element54/slotpilot/commit/b07e978f9d4da30347f1999572be5f87f6fd80b8))
+- Results know the track they were driven on ([8491bed](https://github.com/element54/slotpilot/commit/8491bed505a6dc88d06e9e03d5a0fed1b263b55d))
+- **store:** The format of a series package, and race days on foreign tracks ([ac30aa7](https://github.com/element54/slotpilot/commit/ac30aa71ca82f3a9a8cdace69d6d20c3a5e153b4))
+- **store:** Write the package of a series ([b42b077](https://github.com/element54/slotpilot/commit/b42b077517c92e863c1949af91418a5707185771))
+- Download the package of a race series ([1b4412f](https://github.com/element54/slotpilot/commit/1b4412f8f871844daf19194b18b4412fb4008400))
+- **server:** The API that takes over the package of a series ([6bb5571](https://github.com/element54/slotpilot/commit/6bb55717437436750eac75688b77683513665ade))
+- **ui:** Export the package of a series on its page ([e902c0a](https://github.com/element54/slotpilot/commit/e902c0a872adf004bf3dbe8d51878ad091da4f84))
+- **ui:** Take over the package of a series another track exported ([c1baa5e](https://github.com/element54/slotpilot/commit/c1baa5e4186d77892b850a810a860c5baf91c17e))
+- **ui:** Race days on the track of another installation ([b55235b](https://github.com/element54/slotpilot/commit/b55235b95f4aa251cc0acc72e492b699bdb67f31))
+- **store:** Check the package of a series and say who of it is whom ([a9ab330](https://github.com/element54/slotpilot/commit/a9ab330ba0d7a444e4806048ddb2298f4322d243))
+- Take over the package of a race series ([666840d](https://github.com/element54/slotpilot/commit/666840d4c31808699a22ac691abb5dde03bd3e62))
+- Show the logo of a foreign track, and take back a match ([461cdf2](https://github.com/element54/slotpilot/commit/461cdf2f1fa666602fcea8cde45745aedc0e7441))
+- **store:** List results of another installation by when they were driven ([74c0cb7](https://github.com/element54/slotpilot/commit/74c0cb7bd9b0ea36f749cd76b3346c28e18f3473))
+- **ui:** Release the connection of a driver, car or team with another track ([745c728](https://github.com/element54/slotpilot/commit/745c7282038029d9c2ab0656fbf744734288a3ea))
+- **ui:** Point out who here comes close to a new one of a series package ([b1137a4](https://github.com/element54/slotpilot/commit/b1137a4468fa3f845ff21296b6c032d62afaac94))
+
+#### Changed
+
+- **server:** A slow engine no longer holds up the other ([ecca2a5](https://github.com/element54/slotpilot/commit/ecca2a5a0a8c5a81634269132ee65259c3423ca5))
+- **server:** Stop speaking a text once the display that asked has gone ([d3202ab](https://github.com/element54/slotpilot/commit/d3202abe65b9afba6f95ec6ceefa1d152c3e50be))
+- **BREAKING:** Metre laps are no longer added up in a race in heats ([6421e2f](https://github.com/element54/slotpilot/commit/6421e2fead6e7fabf0de8e684cbf88e927387823))
+  - In a race in heats, `metre_laps` of the overall standings and `metre_lap` of the saved overall result are the metre lap after the driver's last heat, no longer the sum of all heats; a race begun with 0.3.0 keeps the sum. `enter_metre_laps` only notes where the car stands for drivers with more heats to come. `end_run` in a driver's last heat no longer ends it at once: the state is `metre_laps` until `enter_metre_laps` comes, and another `end_run` meanwhile is refused with `not_allowed`.
+- **BREAKING:** Speech errors have a code of their own, and the status names no voices ([c982786](https://github.com/element54/slotpilot/commit/c982786f884dcae9a5f6a2eef36c90ea5e439eca))
+  - `GET /api/speech` answers `speech_failed` (503, with a `reason`) instead of `internal` (500) when the speech program fails or takes too long. `speech.voices` in the status is always empty and `speech.output` only what comes closest to the table; both are deprecated, read `speak` and `entries` instead. This also holds for plugins that read the status.
+- **BREAKING:** A race day of a closed series cannot be deleted ([19835fd](https://github.com/element54/slotpilot/commit/19835fd91c24335a3b2c3324b5ae3bafb19b0bfb))
+  - `DELETE /api/evenings/{id}` is refused with `series_closed` (409) while the series of the race evening is closed. Up to 0.3.0 it was deleted. Open the series again first with `PUT /api/series/{id}/closed`.
+
+#### Fixed
+
+- **server:** Pause a hanging speech engine though every request is broken off ([36c0b76](https://github.com/element54/slotpilot/commit/36c0b760adc9658ea66f600f8188537e40f707cd))
+- **ui:** Keep shared fields, links and tables usable on small screens ([26de772](https://github.com/element54/slotpilot/commit/26de77200832895ab43c6adbb5040672360822c4))
+- **ui:** Scale certificates on screen to the window ([af839eb](https://github.com/element54/slotpilot/commit/af839eb5001b9a86a52b3596f2994c9dfc8f98ab))
+- **ui:** Make the race page fit phones and low windows ([abc6419](https://github.com/element54/slotpilot/commit/abc6419f7141dfa75d20f1eab0123f6db9a51f2f))
+- **ui:** Keep the chaos button of the phone view in sight ([dc42a65](https://github.com/element54/slotpilot/commit/dc42a6502bb4d8e402e939cfef30da5942f4eb9c))
+- **ui:** Keep race control's buttons in one row on a laptop ([6687b11](https://github.com/element54/slotpilot/commit/6687b11c0b367ba03eece1977577428eccaa3931))
+- **ui:** Give a team's drivers a line of their own on a phone ([c962c18](https://github.com/element54/slotpilot/commit/c962c187b7ebcb2472e2712559b39f6418965b62))
+- **server:** The help no longer says eSpeak NG only speaks without Piper ([bf71a0a](https://github.com/element54/slotpilot/commit/bf71a0a17efca342a0118f4df8184e118e047a2e))
+- **ui:** Keep race notices and dialogs off printouts ([5f8da12](https://github.com/element54/slotpilot/commit/5f8da1200f1f4fe82eac0a920d2910061aa326b0))
+- **ui:** Keep race control's buttons off the values of the race views ([1b5bf44](https://github.com/element54/slotpilot/commit/1b5bf449f22bdcd5af70f4dd8392aa06d2294cf9))
+- **server:** Speech asked for without an entry keeps no report to itself ([3719a31](https://github.com/element54/slotpilot/commit/3719a3174a72c30d3d1be14527fdef58ed189ba1))
+- **server:** Stop a speech program with all it started ([dd76b12](https://github.com/element54/slotpilot/commit/dd76b12f108544d4766cbe5dbc6ce21690d47cb2))
+- **server:** Remove speech files left half-written ([9746c73](https://github.com/element54/slotpilot/commit/9746c73b25fb668dc2622d8b8b0c8efb5f177214))
+- **ui:** An outdated announcement gives way until the browser speaks ([ae966ec](https://github.com/element54/slotpilot/commit/ae966ec078513ce49b639c7ffbf196ad43c9f783))
+- Displays know which speech entries have a voice ([731f3bc](https://github.com/element54/slotpilot/commit/731f3bc67cb71958d016d39eee19aa477c20a3ea))
+- No display waits twice for the same voice ([0632e68](https://github.com/element54/slotpilot/commit/0632e680fe276bfb7175ef6fbb7a7f25e80c5dad))
+- **server:** Only a probe of the service pauses a speech entry ([6465ede](https://github.com/element54/slotpilot/commit/6465edeb9a383132823e038a352f990a99e29fd5))
+- **ui:** Keep the lamps of a pause off the values of the race views ([6cf62be](https://github.com/element54/slotpilot/commit/6cf62be6cd38b2b0328ddd2c7cbce05f231766df))
+- **ui:** Show the vintage board's laps and speed whole ([07719a0](https://github.com/element54/slotpilot/commit/07719a0a8b763520623472fa6f9d6a6347dfcaa7))
+- **ui:** Keep the buttons of a table's rows on one line ([6210d0e](https://github.com/element54/slotpilot/commit/6210d0ede845937ffb85de5792757b7d8a2a0fe9))
+- **ui:** Keep short fields in the line they belong to ([0a24e9e](https://github.com/element54/slotpilot/commit/0a24e9e09c165337d82ea7f9d0f77a237a69075d))
+- **ui:** Keep the lap time analysis within a phone's width ([613ae3c](https://github.com/element54/slotpilot/commit/613ae3ce6a55c5148f5fec7d32fe3dd6e81c3776))
+- **ui:** Fit the certificate editor's page into the window ([3bfff1c](https://github.com/element54/slotpilot/commit/3bfff1c28f1ee0c9653ec165e87ba319509d2f98))
+- **ui:** Give narrow table columns room for their text ([4a1eb03](https://github.com/element54/slotpilot/commit/4a1eb03511eaecd5e86a8a7b056a72e3748848f8))
+- **ui:** Line up the lanes with drivers' photos before a race ([3bdbc21](https://github.com/element54/slotpilot/commit/3bdbc21b69fd0994e51afa87c99385053b502794))
+- **ui:** Keep a unit beside its number in the refuelling rules ([f3efa9a](https://github.com/element54/slotpilot/commit/f3efa9ab4cff9f4c3245f30d7190db18886fe48c))
+- **ui:** Keep the pit stop rules' words clear of each other ([e10505f](https://github.com/element54/slotpilot/commit/e10505f40fee630538bcf17fd58644923fa5517e))
+- **ui:** Keep the bar and notices of a replay off the race views' values ([053d480](https://github.com/element54/slotpilot/commit/053d480b2e6c1fbc665146ed5297bc12779290a2))
+- **ui:** Cut nothing off in the rows of the timing tower ([aa89333](https://github.com/element54/slotpilot/commit/aa8933382305ed1fabc9f5625ebd1c3d29bf6b70))
+- **ui:** Keep tire bars and gaps inside the cockpit's cards ([6ebcd03](https://github.com/element54/slotpilot/commit/6ebcd038e50968ced009bedc69791306e16c9651))
+- **ui:** Fit the vintage board's race clock into a low window ([4fbbe91](https://github.com/element54/slotpilot/commit/4fbbe91d5632080b0eb1409430567189175b6994))
+- **ui:** Keep last names off the lower edge of the heat screen's rows ([6bc068d](https://github.com/element54/slotpilot/commit/6bc068dc10ba6c9c8284f5ed1b8fb93398f7b999))
+- **ui:** Show a track profile's lanes without scrolling sideways ([781f3d3](https://github.com/element54/slotpilot/commit/781f3d3076d33b38e504274dc6d7bc292a8a0486))
+- **ui:** End the fields of wide forms at 1200 pixels ([90197dd](https://github.com/element54/slotpilot/commit/90197dde005d3aa2f1a99897f270673c0ae1e9b1))
+- **cc-cockpitxp:** Take input 48 of a Cockpit-XP Arduino Due without outputs ([4345fc3](https://github.com/element54/slotpilot/commit/4345fc3790acb9369e25f7ac6170d23f6440f26e))
+- **core:** Tires without wear change only when they are the wrong type ([3c5abbe](https://github.com/element54/slotpilot/commit/3c5abbee4ffa7a3087d46d6f096539d3d0688e39))
+- New race profiles finish the lap at the end of the time ([4955961](https://github.com/element54/slotpilot/commit/4955961ffb6a4987feba863ac598922deeda2b77))
+- **ui:** Row actions have icons in every list ([a05ca4e](https://github.com/element54/slotpilot/commit/a05ca4e72ded9936ca6732307852d914d71366d1))
+- **ui:** Ending a race without its metre laps asks first ([bbe14d1](https://github.com/element54/slotpilot/commit/bbe14d174a3b8136be5662b015ae88841d3c80ac))
+- **ui:** The race clock runs on between snapshots ([2f5e179](https://github.com/element54/slotpilot/commit/2f5e179711b7cbbc439d24ef6588884e98994509))
+- **ui:** No winner screen after a race nobody drove ([3f5bbf9](https://github.com/element54/slotpilot/commit/3f5bbf92ce15e2d8f3b9a25763ee9f6f13c7d39b))
+- **server:** Log a qualifying one at a time by the laps of who drives ([2e8bf3b](https://github.com/element54/slotpilot/commit/2e8bf3bef8db826ff81d7bbe453c75eb17b742ba))
+- **server:** Name who drives in a qualifying one at a time ([8239489](https://github.com/element54/slotpilot/commit/8239489485fdb1e7a2dc915548f06355a4ec241c))
+- **server:** Keep the runs of a qualifying one at a time apart in the log ([5370f8d](https://github.com/element54/slotpilot/commit/5370f8ddf5683c42b6796ea7b747bd818bd11d9c))
+- **server:** End a heat that is nobody's last once its cars rolled out ([9f8bf75](https://github.com/element54/slotpilot/commit/9f8bf751309383d418b30e98a705343890ab2a81))
+- **server:** Standings after later heats count metre laps given at an early end ([130cd89](https://github.com/element54/slotpilot/commit/130cd89aa9f81b29da1857cbb066991a24e18c8c))
+- **server:** Standings after a heat count penalties and corrections of earlier heats ([048312e](https://github.com/element54/slotpilot/commit/048312e117253e0d70d809250c3db1bd69399190))
+- Ask for the metre laps when race control ends a heat early ([8b6474a](https://github.com/element54/slotpilot/commit/8b6474aa42614a548d2eb791fc6e0c42327d191a))
+- **ui:** Call the runs of a qualifying in groups groups ([b108718](https://github.com/element54/slotpilot/commit/b1087183a1b9c6ef072ef4ef5c8fc8b01590f968))
+- End a practice with its time once all who drove made way ([3343f0d](https://github.com/element54/slotpilot/commit/3343f0d9a8ccf931925bdc04c8f827f1d0f3c4ac))
+- Keep a false start's penalty from whoever is put on the lane since ([b9c411b](https://github.com/element54/slotpilot/commit/b9c411b17a0c7fcb55bc9a267d665934521c17c0))
+- Drop a track record with the group or heat thrown away ([c782bb2](https://github.com/element54/slotpilot/commit/c782bb27af28b6c580d221cd0200ff69e07047fb))
+- Name the best driver at the end of a practice also without a lane ([4a72e89](https://github.com/element54/slotpilot/commit/4a72e89e8138bcda6f0de68da712dddae0587115))
+- List everyone in a replay once a driver only left their lane ([9b1efa3](https://github.com/element54/slotpilot/commit/9b1efa3d2fcf1fcd9195fd0e7154e265a3074e5b))
+- Count the laps of a practice for the car they were driven with ([23cd914](https://github.com/element54/slotpilot/commit/23cd91425ac9f727bf72b4a574a62f3ff22ecfee))
+- Keep a change of the drivers made while the list is read again ([16b269a](https://github.com/element54/slotpilot/commit/16b269a861835d0e973f042f1ad75758b442089c))
+- **ui:** Keep the keyboard focus when a driver gets a free lane in practice ([7b0a9a3](https://github.com/element54/slotpilot/commit/7b0a9a33747378b52cf9fbe2f99d4b7e29a9e662))
+- **server:** Keep an old evening's race out of a series chosen later ([71e2efb](https://github.com/element54/slotpilot/commit/71e2efb7103e151be9a6b85b3218d7f95c98b5f1))
+- **store:** Give no other race to the round of the evening under way ([e2c97d5](https://github.com/element54/slotpilot/commit/e2c97d5d1a04fa0aeb5728054e2b4ca73515ee12))
+- **server:** Start a race by the qualifying of its own evening ([31c03a8](https://github.com/element54/slotpilot/commit/31c03a8ee06432b7e3dbf2b2fe20dbc4114c9c4a))
+- **store:** Keep the order of the rounds when a driven evening is edited ([f9177f9](https://github.com/element54/slotpilot/commit/f9177f9fe61e49a51dc8a4433b8ad5015eb45b24))
+- **ui:** Date the certificates of a series by no cancelled day ([b146884](https://github.com/element54/slotpilot/commit/b1468845a1cd6ab16976461f7c03783c6c6954b7))
+- **ui:** Show the results put by hand on the page of a race day ([feb006e](https://github.com/element54/slotpilot/commit/feb006e11165f80558b22b3e5c1fb32ee5c19dba))
+- **ui:** Keep the winner on the screen above the table of a series ([4002380](https://github.com/element54/slotpilot/commit/40023803a79ae88d01fc91233b078daa6d6ba125))
+- **store:** Keep the name of an evening put into an unnamed round ([bc4418a](https://github.com/element54/slotpilot/commit/bc4418a85516022a5fa52b61d9ea55dff3f31522))
+- Keep a penalty waiting for the next heat when the service stops ([fcabc16](https://github.com/element54/slotpilot/commit/fcabc16624f91cc942dc31f20284b7d9a7dea02d))
+- Drop the start order of a qualifying discarded with its result ([6461fc1](https://github.com/element54/slotpilot/commit/6461fc18221dd1d9a91e3d4b27d8859ca482f43e))
+- Date the certificates of a series by the last race day driven ([b1116ef](https://github.com/element54/slotpilot/commit/b1116ef4eda58842ed37b79df4234e3e60feeb91))
+- **ui:** Pause with the space bar after a click on a command button ([cdb2a7b](https://github.com/element54/slotpilot/commit/cdb2a7bd23b8d45c485fbbd98973d24f4909720e))
+- **ui:** Name what is set up on the race day screen of the race views ([cbc53a0](https://github.com/element54/slotpilot/commit/cbc53a0991d1582592d088d0993a4e8b63c86839))
+- **ui:** Stop a practice with the space bar from the drivers' dialog ([108c3f6](https://github.com/element54/slotpilot/commit/108c3f64d7b9b87deb61baacbf690ef6333dd19a))
+- **ui:** Hold a start back after ending a heat and closing the drivers by key ([cfa8b6c](https://github.com/element54/slotpilot/commit/cfa8b6c86b2148a278109bdee6ee13e710ee5c13))
+- **ui:** Stop the race with the space bar behind the side menu of a view ([7d761b3](https://github.com/element54/slotpilot/commit/7d761b3c14fd30be6554b1863c44e437560817b7))
+- **ui:** Say below a finished race day what the start begins ([2ac6869](https://github.com/element54/slotpilot/commit/2ac6869c60ab3e776c9059d1c9add513901084ac))
+- **ui:** Keep the winner's card with a series table above the buttons ([cf2b5d2](https://github.com/element54/slotpilot/commit/cf2b5d2e2a8bb992555ed770c977a1525efe0b69))
+- **ui:** Stop the race with the space bar while a question is open ([ec66368](https://github.com/element54/slotpilot/commit/ec663682366b8d8747d23cb0f12e53104e5e46f4))
+- **ui:** Pause a practice with the space bar after a click in the drivers' list ([371841e](https://github.com/element54/slotpilot/commit/371841e1024d56dee45d7218f45448301135c7d2))
+- **ui:** Ask about discarding the final with its article ([548173c](https://github.com/element54/slotpilot/commit/548173c2c75b7e83c85f6ddf9232f5579f30f47d))
+- **ui:** Show who drives in the bracket on a phone ([507773f](https://github.com/element54/slotpilot/commit/507773ffa474452ddcc83036b3d7a35eef09a974))
+- **ui:** Always show who drives in the bracket ([7f8319f](https://github.com/element54/slotpilot/commit/7f8319f9151e89b7e4b9181af9b2b914c0727710))
+- **ui:** Print the bracket without rounds over each other ([68bdaaf](https://github.com/element54/slotpilot/commit/68bdaaf3c680d1a7ba270fca9b9518e300455fe9))
+- **server:** Show the licence text of every crate ([793a353](https://github.com/element54/slotpilot/commit/793a353fb1cffe55abd23a555c6d5500f8ac497d))
+- **store:** Join a race evening with the round its race was assigned to by hand ([d5c5653](https://github.com/element54/slotpilot/commit/d5c565388aa3472af619747657093f8f353ffa68))
+- **store:** Keep the numbers of an imported result to what a run can give ([9292251](https://github.com/element54/slotpilot/commit/9292251e0bfac8d46f6f4f490caff3dcc7910bc0))
+- **server:** Name a group's track record on its finish screen ([850c637](https://github.com/element54/slotpilot/commit/850c63763fe407b06193faa1ff3e3f9300c51553))
+- Move a race day into a series in one step ([1028136](https://github.com/element54/slotpilot/commit/1028136dac237ca68944ca7f31c82dfe9a53c5ed))
+- **store:** Ask again about a match taken back that others learned of ([2df3d1e](https://github.com/element54/slotpilot/commit/2df3d1e6c34cdc2b0292c1dfb040171099641f28))
+- **ui:** Keep the printed result on the paper, without empty headings ([7858630](https://github.com/element54/slotpilot/commit/7858630ddbeb9bc56b3a00d2a8ce5715ad22472a))
+- Keep a race day driven at another club closed ([3c08cea](https://github.com/element54/slotpilot/commit/3c08cea41a2032e3e5f913085093e0f54d927a69))
+- **store:** Let what was taken over follow who somebody is said to be ([1c90cf6](https://github.com/element54/slotpilot/commit/1c90cf694a0a8d63a65ae3dc6cca0b2e69d43de9))
+- **store:** Give a result taken over the race profile it has here ([53736cb](https://github.com/element54/slotpilot/commit/53736cbef37746f117728f0fdf73753505bf391f))
+- A penalty in a saved heat reaches the overall result ([799597d](https://github.com/element54/slotpilot/commit/799597d51babe4f90f762a78276aee7d88fdd82a))
+- **store:** Overall results follow their heats across series packages ([9c59d76](https://github.com/element54/slotpilot/commit/9c59d76bd35b0ce5bd6d151b0c221a8641b1c8e4))
+- **ui:** Say fully where a lane goes off at the finish ([4b2ad7b](https://github.com/element54/slotpilot/commit/4b2ad7b565066b5b96eaec4d5537089506c6ca71))
+- **ui:** Series packages are imported like everything else ([2fe8970](https://github.com/element54/slotpilot/commit/2fe8970e3ba80821f4335e10a0dbbca12dd25c8e))
+- **ui:** Open the certificates of a series and a race day with a click ([a7f09d9](https://github.com/element54/slotpilot/commit/a7f09d954cb2f4d2584bffd17b8c832cc9500e41))
+- **ui:** Keep the driver cockpit's cards in place in a pause ([275f4eb](https://github.com/element54/slotpilot/commit/275f4eb854297c74dbc03347f2efa2c90d27975b))
+- **ui:** Show the certificates of another result after a jump ([ef2d276](https://github.com/element54/slotpilot/commit/ef2d276e09a69ca4a289514d83cc0482a5558541))
+- **ui:** Leave a statistics page while it loads without an error ([2d94970](https://github.com/element54/slotpilot/commit/2d9497069a59d86b2f2a629894454a3b87009711))
+- **store:** The track that drove a race decides whether it counts ([eaee57d](https://github.com/element54/slotpilot/commit/eaee57db26c668aaf9e7f469ae0d50a126c1c7e0))
+- A deleted result ticked to come back can be unticked ([18f2dce](https://github.com/element54/slotpilot/commit/18f2dce01fcd27f358ebe3faab0ac63f8c2e6fdf))
+- **ui:** Mark results from series packages and files as imported ([ae6660a](https://github.com/element54/slotpilot/commit/ae6660a91361d001273f3ba5885bd30aeb22843c))
+
+#### Security
+
+- **tray:** A message on D-Bus no longer cuts the tray off (RUSTSEC-2026-0724) ([442061a](https://github.com/element54/slotpilot/commit/442061aa18857f526274361a7bd69945403a0675))
+- Raise zbus and zvariant to versions without known vulnerabilities ([3838172](https://github.com/element54/slotpilot/commit/38381729da6006f3ad5c65b590343e8747ae166b))
+
 ## [0.3.0] - 2026-12-25
 
 The data of an earlier race program can be imported; a log keeps every lap driven; and race control gets a new Race page, ready buttons at the track and the metre lap. A summary by area, then every change since 0.2.0.
@@ -507,6 +772,7 @@ First release. SlotPilot is an open-source race management system for slot-car t
 
 The [handbook](https://element54.github.io/slotpilot/) describes it all.
 
+[0.4.0]: https://github.com/element54/slotpilot/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/element54/slotpilot/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/element54/slotpilot/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/element54/slotpilot/releases/tag/v0.1.0

@@ -218,6 +218,79 @@ and 2, interrupted runs, track profiles with `watchdog_s`) is no longer read; up
 installation through 0.2.0 first.
 - Programs that use the HTTP API: the number of a lap in the records and ghost laps is `null` \
 if it is not known. See also the entries marked **BREAKING** in the list below.
+{% elif version == "v0.4.0" %}
+Plan a whole season of race days, run each of them from a single screen, and take a series from \
+club to club; let more drivers than lanes practise and qualify; and choose who speaks the \
+announcements, one after the other. A summary by area, then every change since 0.3.0.
+
+### Series and race days
+
+- Series and race evenings are one page now, Series & race days: plan a series with its regular \
+drivers, its plan and all its dates at once, and untick who is missing on the day.
+- One button leads through the day: it names the next section, sets it up and closes the day \
+after the last one. The final race counts for the series by itself.
+- Race days can be cancelled, moved into a series or opened again to repeat a section.
+- A penalty or correction given on a saved heat now also changes the overall result of its race \
+and the table of its series.
+- A series at several tracks: one file, the series package, takes a series with its race days, \
+results, drivers and cars to the next club's SlotPilot and back. A preview shows what changes, \
+and SlotPilot asks who is who and what to keep where both clubs changed the same.
+
+### Racing
+
+- One list of drivers for practice, qualifying and races; it stays when you choose another kind \
+of run, race profile or track.
+- Qualifying with more drivers than lanes: in groups, everyone once or everyone on every lane, \
+or one after another, in an order that is drawn or set by hand.
+- Practice with more drivers than lanes: put waiting drivers on a lane, relieve and swap them \
+while it runs; everyone's laps are kept.
+- The metre lap in heats: a car goes on in its driver's next heat where it stopped, and only the \
+metre lap after the driver's last heat counts. A pass while the cars roll out still counts.
+- Laps and marks read "123,47", or "123,047" once the track profile says how many marks a lap has.
+- Rain at random comes at any moment, by average times for dry weather and rain, and the race \
+profile shows how likely it is.
+
+### Race control and race views
+
+- Run a race, and a whole race day once it has begun, from any race view: change drivers, draw \
+the groups again, note positions, enter metre laps. A display can also be set to only show.
+- Race control's buttons say what they act on, such as "End heat 2" or "End whole race".
+- After the start, the browser can go to one of your presets by itself.
+- The race views name who drives next and on which lane; the race clock runs smoothly.
+- Pages and race views fit phones, tablets, low windows and very large screens better.
+
+### Results and certificates
+
+- The certificates of a series open with a click again; the page stayed empty until it was \
+reloaded.
+- Printed results fit long names and tables on the page.
+
+### Announcements
+
+- A table says who speaks: Piper, eSpeak NG or the display's browser, each for one language or \
+all. If one has no voice, fails or takes too long, the next one speaks.
+- The Test tab goes through the table as a display does and says who spoke and why the others \
+did not.
+
+### Hardware
+
+- Read pins: the track profile editor asks a Cockpit-XP or OSRP device which inputs and outputs \
+it has, before it is wired.
+- One input may serve several purposes, such as start/finish as the exit of the refuel zone, and \
+one chaos button may count for several lanes.
+- The pins of the Cockpit-XP Arduino Due show the names on the Arduino board; on the variant with \
+47 inputs, input 48 works.
+
+### Security
+
+- On Linux, a message on D-Bus could cut the tray off or use up memory in 0.3.0; the libraries \
+behind it are raised.
+
+### Upgrading from 0.3.0
+
+Install 0.4.0 as you installed 0.3.0; the \
+[updates page](https://element54.github.io/slotpilot/latest/operations/updates.html) of the \
+handbook says what to do after it and what changes, also for programs that use the API.
 {% else -%}
 {% set has_summary = false -%}
 {% endif -%}
