@@ -13,10 +13,13 @@ fn logging_app(folder: &TempDir) -> (App, Arc<Mutex<Database>>, rusqlite::Connec
     (app, db, tables)
 }
 
-/// Starts a run without the controller, which is not there.
-fn start(app: &App) {
+/// Starts a run without the controller, which is not there. The run starts
+/// by the real clock, so `at`, the time of the last pass, moves up to it:
+/// the passes driven next lie after the start, however slow the computer.
+fn start(app: &App, at: &mut u64) {
     app.change(|session| session.command(Command::Start))
         .unwrap();
+    *at = (*at).max(app.session().devices().now().as_millis());
 }
 
 /// Drives `laps` laps on lane 1, each a second after the last.
@@ -50,7 +53,7 @@ fn laps_are_written_in_the_background_and_then_with_the_result() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, _tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 2, &mut at);
     assert!(laps(&db).is_empty(), "not in the way of the race");
     app.tend_lap_log();
@@ -68,7 +71,7 @@ fn a_crash_neither_loses_laps_nor_doubles_them() {
         let folder = tempfile::tempdir().unwrap();
         let (app, db, tables) = logging_app(&folder);
         let mut at = 0;
-        start(&app);
+        start(&app, &mut at);
         drive(&app, 2, &mut at);
         app.tend_lap_log();
         // Not written yet as the service stops.
@@ -98,7 +101,7 @@ fn laps_of_a_run_that_cannot_be_continued_are_discarded_at_the_start() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 2, &mut at);
     app.tend_lap_log();
     drop(app);
@@ -114,7 +117,7 @@ fn a_race_goes_on_while_the_lap_log_fails_and_race_control_is_told() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 2, &mut at);
     assert_eq!(status(&app)["lap_log_failing"], false);
     tables
@@ -144,7 +147,7 @@ fn a_backup_made_during_a_run_has_its_laps() {
     let (app, db, tables) = logging_app(&folder);
     drop(tables);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 2, &mut at);
     let zip = backup(&app);
     let other = tempfile::tempdir().unwrap();
@@ -163,7 +166,7 @@ fn restoring_a_backup_of_before_the_lap_log_takes_its_results_over() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 3, &mut at);
     end(&app);
     app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
@@ -194,7 +197,7 @@ fn results_are_taken_over_only_while_nothing_runs_and_not_of_the_simulator() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 3, &mut at);
     end(&app);
     app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
@@ -209,7 +212,7 @@ fn results_are_taken_over_only_while_nothing_runs_and_not_of_the_simulator() {
              UPDATE results SET lap_log = 0;",
         )
         .unwrap();
-    start(&app);
+    start(&app, &mut at);
     app.tend_lap_log();
     assert!(laps(&db).is_empty());
     app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
@@ -223,7 +226,7 @@ fn laps_of_what_is_thrown_away_while_the_lap_log_fails_are_not_lost() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 2, &mut at);
     app.tend_lap_log();
     drive(&app, 1, &mut at);
@@ -244,7 +247,7 @@ fn laps_of_what_is_thrown_away_while_the_lap_log_fails_are_not_lost() {
     app.tend_lap_log();
     assert_eq!(status(&app)["lap_log_failing"], true);
     // A run whose result was saved without its laps, thrown away as well.
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 4, &mut at);
     end(&app);
     assert_eq!(db.lock().unwrap().results().unwrap().len(), 1);
@@ -306,7 +309,7 @@ fn laps_not_written_yet_are_deleted_too_but_not_those_of_the_run_under_way() {
     let folder = tempfile::tempdir().unwrap();
     let (app, db, tables) = logging_app(&folder);
     let mut at = 0;
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 4, &mut at);
     end(&app);
     // As if an update had just brought the log.
@@ -315,7 +318,7 @@ fn laps_not_written_yet_are_deleted_too_but_not_those_of_the_run_under_way() {
         .unwrap();
     app.handle(r#"{"type":"back_to_setup"}"#, STAFF).ok();
     drive(&app, 3, &mut at);
-    start(&app);
+    start(&app, &mut at);
     drive(&app, 5, &mut at);
     let deleted = app.delete_laps(0, i64::MAX).unwrap();
     assert_eq!((deleted.laps, deleted.runs), (4 + 2, 1));
