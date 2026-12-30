@@ -136,7 +136,17 @@
   let replayView = $state<ViewId>(replayEntries()[0].id);
 
   let list = $state<ResultSummary[]>([]);
-  let open = $state<SavedResult | null>(null);
+  /** The result read last. */
+  let read = $state<SavedResult | null>(null);
+  /** The result shown, once read: only the one the address names, never the
+   * one before. Between its page and its certificates it stays. */
+  const open = $derived(
+    read !== null &&
+      (editor?.kind === 'view' || editor?.kind === 'certificates') &&
+      read.id === Number(editor.id)
+      ? read
+      : null,
+  );
   let error = $state<string | null>(null);
   let loaded = $state(false);
 
@@ -255,7 +265,7 @@
   /** Shows the result `id` changed as `changed` if it is still the one
    * shown: another one may have been opened meanwhile. */
   function showChanged(id: number, changed: SavedResult) {
-    if (open?.id === id) open = changed;
+    if (read?.id === id) read = changed;
   }
   /** Whether a penalty or a correction was the last change, so that what
    * it did to the overall result is said there. */
@@ -449,7 +459,7 @@
     try {
       const named = await api.setRunName(open.run, runName.trim() || null);
       onrunnamed();
-      if (open?.id === id) open = { ...open, name: named.name };
+      if (read?.id === id) read = { ...read, name: named.name };
       void load();
     } catch (problem) {
       failed(problem);
@@ -474,14 +484,14 @@
 
   async function show(id: string) {
     const number = Number(id);
-    if (untrack(() => open?.id) === number) return;
+    if (untrack(() => read?.id) === number) return;
     const latest = shown.begin();
     error = null;
-    open = null;
+    read = null;
     try {
       if (!Number.isInteger(number)) throw new ApiError('unknown_result');
       const result = await api.result(number);
-      if (latest()) open = result;
+      if (latest()) read = result;
     } catch (problem) {
       if (!latest()) return;
       failed(problem);
@@ -493,7 +503,7 @@
     if (editor?.kind === 'view' || editor?.kind === 'certificates') void show(editor.id);
     else {
       shown.drop();
-      open = null;
+      read = null;
     }
   });
 
@@ -535,7 +545,7 @@
       {language}
       {role}
       saved={open}
-      onsaved={(next) => (open = next)}
+      onsaved={(next) => showChanged(next.id, next)}
       onback={() => onopen({ kind: 'view', id: String(open!.id) })}
       onfailed={failed}
     />

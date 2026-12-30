@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bundle, openTestPage, testBrowser } from './component-page.ts';
+import { bundle, goTo, openTestPage, testBrowser } from './component-page.ts';
 
 const executablePath = testBrowser();
 
@@ -23,11 +23,6 @@ describe.skipIf(executablePath === null)('the page of series and race days', () 
     page.locator('section.certificates').getByText(name).first().waitFor();
   const viewed = (page: Page, title: string) =>
     page.locator('article.sheet').getByRole('heading', { name: title }).first().waitFor();
-  /** On to another address without the page's own buttons. */
-  const goTo = (page: Page, path: string) =>
-    page.evaluate(
-      `history.pushState(null, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`,
-    );
 
   const items = [
     { what: 'a series', path: '/race-days/series/3', title: 'Winter Cup', first: 'Carla' },

@@ -69,3 +69,10 @@ export async function openTestPage(browser: Browser, script: string, path: strin
   await page.goto(`${origin}${path}`);
   return { page, problems };
 }
+
+/** On to another address without the page's own buttons, as a jump in the
+ * browser's history. */
+export const goTo = (page: Page, path: string) =>
+  page.evaluate(
+    `history.pushState(null, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`,
+  );
