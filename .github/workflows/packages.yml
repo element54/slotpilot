@@ -252,11 +252,11 @@ jobs:
           # in that clone: the history and the tags, as in build.
           fetch-depth: 0
       - name: Build and install the packages
-        # The image base-devel-20261220.0.641360; arch.sh takes its packages
+        # The image base-devel-20261227.0.654923; arch.sh takes its packages
         # from the day after.
         run: |
           docker run --rm -v "$PWD:/src:ro" \
-            archlinux@sha256:754e5935939a70ad97ee24578ecab61bd0d04575d9d6ad0a4063bda57c825d36 \
+            archlinux@sha256:b24d40a3edadc14246e3a45f250e92e4f3b64a2ba56d0ba9af91e22e3f5f9dd8 \
             /src/packaging/test/arch.sh /src
 
   windows:
