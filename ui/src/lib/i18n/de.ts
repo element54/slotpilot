@@ -438,6 +438,10 @@ const de = {
   'end_metre_laps.title': 'Rennen mit Wertung beenden',
   'end_metre_laps.text':
     'Trage für jeden Fahrer ohne Meterrunde ein, wie weit sein Auto in der zuletzt gefahrenen Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0. Das lässt sich danach nicht mehr ändern, und noch nicht gefahrene Läufe entfallen.',
+  'end_metre_laps.text_race':
+    'Trage für jede Spur ein, wie weit das Auto in seiner letzten Runde kam, in Teilstrichen entlang der Bahn; ein leeres Feld zählt 0. Das lässt sich danach nicht mehr ändern.',
+  'end_metre_laps.running_race':
+    'Das Rennen läuft noch: Erst Pause drücken, damit die Autos stehen.',
   'end_metre_laps.running':
     'Der Lauf ist noch im Gang: Erst Pause drücken, damit die Autos stehen.',
   'end_metre_laps.outdated': 'Veraltet: seitdem weitergefahren',

@@ -7199,15 +7199,18 @@ export interface components {
         }
       | {
           /**
-           * @description In a race in heats ending with the metre lap: the metre laps of
-           *     the drivers who have none yet (the meeting's `open_metre_laps`),
-           *     how far each got on the last lap they drove, in marks along the
-           *     track. Whoever of them is missing gets 0; those of other
-           *     drivers do not count. A mark that is not below the track's
-           *     `marks_per_lap`, where it has them, is refused
-           *     (`mark_too_large`), a driver not in the race as `invalid`, and
-           *     the race goes on. Left out, nobody gets a metre lap by the end;
-           *     in any other run it must be left out (`not_allowed`).
+           * @description In a race ending with the metre lap: the metre laps still
+           *     missing, how far each car got on the last lap driven, in marks
+           *     along the track. In a race in heats by `driver`, those of the
+           *     meeting's `open_metre_laps`; in a race of one run by `lane`,
+           *     those of the snapshot's `open_metre_lap_lanes`. Whoever of them
+           *     is missing gets 0; those of others do not count. A mark that is
+           *     not below the track's `marks_per_lap`, where it has them, is
+           *     refused (`mark_too_large`), a driver not in the race, a lane the
+           *     track does not have, and an entry by the other of the two as
+           *     `invalid`, and the race goes on. Left out, nobody gets a metre
+           *     lap by the end; in any other run it must be left out
+           *     (`not_allowed`).
            */
           metre_laps?: components['schemas']['DriverMetreLap'][];
           /** @enum {string} */
@@ -8296,14 +8299,19 @@ export interface components {
       /** @description What announcements call the driver, if not by the first name. */
       spoken_name?: string | null;
     };
-    /** @description How far a driver got on the last lap they drove. */
+    /**
+     * @description How far a car got on the last lap driven: of a driver in a race in
+     *     heats, of a lane in a race of one run, where a lane may have no driver.
+     */
     DriverMetreLap: {
       /**
        * Format: int64
-       * @description The driver's id, as in the meeting's `entrants` (of a team, the one
-       *     it goes by there).
+       * @description In a race in heats the driver's id, as in the meeting's `entrants`
+       *     (of a team, the one it goes by there).
        */
-      driver: number;
+      driver?: number;
+      /** @description In a race of one run the track lane, counting from 0. */
+      lane?: number;
       /**
        * Format: int32
        * @description In marks along the track.
@@ -15034,6 +15042,14 @@ export interface components {
        *     one.
        */
       next_run_name?: string;
+      /**
+       * @description In a race of one run ending with the metre lap, while it is under
+       *     way: the track lanes that would have no metre lap should it end now,
+       *     for `end` with their `metre_laps`. With drivers on some lanes only
+       *     those, else every lane. In a race in heats the meeting's
+       *     `open_metre_laps` says it instead. Missing if there is none.
+       */
+      open_metre_lap_lanes?: number[];
       /**
        * @description The penalties of the run under way or just over (in a race in
        *     heats, of every heat driven so far), in order.

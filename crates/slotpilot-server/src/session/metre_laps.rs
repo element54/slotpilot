@@ -120,26 +120,32 @@ impl Session {
         Ok(())
     }
 
-    /// Ends the race in heats under way as [`Command::End`] does, with the
-    /// metre laps `given` of the drivers who have none yet; whoever of them
-    /// is missing gets 0. For race control. A driver not in the race is
-    /// invalid, and marks are refused as those of
-    /// [`enter_metre_laps`](Self::enter_metre_laps).
+    /// Ends the race under way as [`Command::End`] does, with the metre laps
+    /// `given` still missing, by driver in a race in heats, else by lane;
+    /// whoever of them is missing gets 0. For race control. A driver not in
+    /// the race or a lane the track does not have is invalid, and marks are
+    /// refused as those of [`enter_metre_laps`](Self::enter_metre_laps).
     pub fn end_with_metre_laps(&mut self, given: &[DriverMetreLapDto]) -> Result<(), SessionError> {
-        let Some(Heat::Meeting { entrants, .. }) = &self.heat else {
-            return Err(SessionError::NotAllowed);
+        let lanes = self.track.lanes.len();
+        let known = match &self.heat {
+            Some(Heat::Meeting { entrants, .. }) => given.iter().all(|lap| {
+                lap.lane.is_none()
+                    && (lap.driver).is_some_and(|id| entrants.iter().any(|e| e.driver.id == id))
+            }),
+            Some(Heat::Race { race, .. }) if race.rules().ends_with_metre_lap() => (given.iter())
+                .all(|lap| lap.driver.is_none() && lap.lane.is_some_and(|l| l < lanes)),
+            _ => return Err(SessionError::NotAllowed),
         };
-        let drives = |driver| entrants.iter().any(|e| e.driver.id == driver);
-        if !given.iter().all(|lap| drives(lap.driver)) {
+        if !known {
             return Err(SessionError::Invalid);
         }
         self.check_mark_sizes(given.iter().map(|lap| lap.marks))?;
         self.ending_with(given, |session| session.command(Command::End))
     }
 
-    /// Runs `end`, which ends the race in heats, with the metre laps
-    /// `given`. A heat saved before gets the metre lap of its driver now,
-    /// so it is saved again.
+    /// Runs `end`, which ends the race, with the metre laps `given`. A heat
+    /// saved before gets the metre lap of its driver now, so it is saved
+    /// again.
     pub(super) fn ending_with(
         &mut self,
         given: &[DriverMetreLapDto],
@@ -170,4 +176,14 @@ impl Session {
             })
             .collect()
     }
+}
+
+/// The metre laps `given` by lane, for `lanes` lanes: 0 where none is.
+pub(super) fn by_lane(given: &[DriverMetreLapDto], lanes: usize) -> Vec<u32> {
+    (0..lanes)
+        .map(|lane| {
+            let given = given.iter().find(|lap| lap.lane == Some(lane));
+            given.map_or(0, |lap| lap.marks)
+        })
+        .collect()
 }

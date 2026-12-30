@@ -867,7 +867,20 @@ fn note(setup: &mut Setup, heat: usize, marks: &[Option<u32>]) -> Result<(), Ses
 }
 
 fn marks(driver: i64, marks: u32) -> DriverMetreLapDto {
-    DriverMetreLapDto { driver, marks }
+    DriverMetreLapDto {
+        driver: Some(driver),
+        lane: None,
+        marks,
+    }
+}
+
+/// The metre lap of `lane`, for the end of a race of one run.
+fn on_lane(lane: usize, marks: u32) -> DriverMetreLapDto {
+    DriverMetreLapDto {
+        driver: None,
+        lane: Some(lane),
+        marks,
+    }
 }
 
 /// A session that takes `journal` up at `clock` after a crash.
@@ -971,10 +984,6 @@ fn a_position_is_noted_in_no_other_race() {
     to_time_up(&mut setup);
     assert_eq!(
         note(&mut setup, 0, &[Some(1)]),
-        Err(SessionError::NotAllowed)
-    );
-    assert_eq!(
-        setup.session.end_with_metre_laps(&[]),
         Err(SessionError::NotAllowed)
     );
     assert_eq!(setup.session.snapshot().state, RaceStatus::MetreLaps);
@@ -1408,4 +1417,216 @@ fn a_team_that_changed_drivers_gives_its_metre_lap_when_the_heat_is_ended_early(
     setup.at(30_000);
     setup.session.enter_metre_laps(&[Some(5), Some(5)]).unwrap();
     assert!(overall(&setup).contains(&(1, 2, Some(5))));
+}
+
+/// The race of `to_time_up` paused at 8 s, before its time is up.
+fn paused_race() -> Setup {
+    let mut setup = marked_race(Some(100));
+    pause_with_two_laps_each(&mut setup);
+    setup
+}
+
+fn pause_with_two_laps_each(setup: &mut Setup) {
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 3_000);
+    setup.pass(1, 3_500);
+    setup.pass(0, 6_000);
+    setup.pass(1, 6_500);
+    setup.command_at(8_000, Command::Pause).unwrap();
+}
+
+fn open_lanes(setup: &Setup) -> Vec<usize> {
+    setup.session.snapshot().open_metre_lap_lanes
+}
+
+#[test]
+fn a_race_of_one_run_ended_early_counts_the_metre_laps_given() {
+    let mut setup = paused_race();
+    assert_eq!(open_lanes(&setup), [0, 1]);
+    setup.at(9_000);
+    for (given, why) in [
+        (on_lane(1, 100), SessionError::MarkTooLarge),
+        (on_lane(2, 1), SessionError::Invalid),
+        // Lanes, not drivers, though both have one.
+        (marks(1, 1), SessionError::Invalid),
+        (
+            DriverMetreLapDto {
+                driver: Some(1),
+                ..on_lane(0, 1)
+            },
+            SessionError::Invalid,
+        ),
+        (
+            DriverMetreLapDto {
+                lane: None,
+                ..on_lane(0, 1)
+            },
+            SessionError::Invalid,
+        ),
+    ] {
+        assert_eq!(setup.session.end_with_metre_laps(&[given]), Err(why));
+    }
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Paused);
+    setup.session.take_announcements();
+    setup
+        .session
+        .end_with_metre_laps(&[on_lane(1, 40)])
+        .unwrap();
+    // The longer metre lap wins on the same laps; an empty field is 0.
+    assert_eq!(standings(&setup), [(1, 2, Some(40)), (0, 2, Some(0))]);
+    assert_eq!(
+        setup.session.take_announcements(),
+        [AnnouncementDto::RaceOver { winner: Some(1) }]
+    );
+    let snapshot = setup.session.snapshot();
+    assert_eq!(snapshot.state, RaceStatus::Over);
+    assert!(!snapshot.track_power);
+    assert_eq!(snapshot.podium.unwrap().entries[0].metre_lap, Some(40));
+    assert!(open_lanes(&setup).is_empty());
+    let shown = |result: &RaceResult| {
+        let entries = result.entries.iter();
+        let entries: Vec<_> = entries.map(|e| (e.lane, e.laps, e.metre_lap)).collect();
+        (entries, result.marks_per_lap)
+    };
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved.len(), 1);
+    let expected = (
+        vec![(Some(2), 2, Some(40)), (Some(1), 2, Some(0))],
+        Some(100),
+    );
+    assert_eq!(shown(&saved[0]), expected);
+    // Once only.
+    assert_eq!(
+        setup.session.end_with_metre_laps(&[on_lane(1, 40)]),
+        Err(SessionError::NotAllowed)
+    );
+
+    // Should the service have stopped before the result was saved, it is
+    // rebuilt with them.
+    let mut journal = Vec::new();
+    journal_of(&mut setup, &mut journal);
+    let text = serde_json::to_string(&journal).unwrap();
+    assert!(text.contains(r#""metre_laps":[{"lane":1,"marks":40}]"#));
+    let mut after = marked_race(Some(100));
+    after
+        .session
+        .offer_recovery(serde_json::from_str(&text).unwrap(), Some(9_000));
+    let changes = after.session.take_result_changes();
+    let [ResultChange::SaveIfMissing { result, .. }] = &changes[..] else {
+        panic!("{changes:?}");
+    };
+    assert_eq!(shown(result), expected);
+}
+
+#[test]
+fn a_race_of_one_run_ended_early_without_metre_laps_gives_nobody_one() {
+    // As an older client ends it, and as its journal has it.
+    let mut setup = paused_race();
+    setup.command_at(9_000, Command::End).unwrap();
+    assert_eq!(standings(&setup), [(0, 2, None), (1, 2, None)]);
+    let (saved, _) = results(&mut setup);
+    assert!(saved[0].entries.iter().all(|e| e.metre_lap.is_none()));
+    let mut journal = Vec::new();
+    journal_of(&mut setup, &mut journal);
+    let mut after = marked_race(Some(100));
+    after.session.offer_recovery(journal, Some(9_000));
+    let changes = after.session.take_result_changes();
+    let [ResultChange::SaveIfMissing { result, .. }] = &changes[..] else {
+        panic!("{changes:?}");
+    };
+    assert!(result.entries.iter().all(|e| e.metre_lap.is_none()));
+}
+
+#[test]
+fn a_crash_before_the_early_end_changes_nothing_of_it() {
+    let mut setup = paused_race();
+    let mut journal = Vec::new();
+    journal_of(&mut setup, &mut journal);
+    let mut after = recovered(marked_race(Some(100)), &journal, 8_000);
+    assert_eq!(open_lanes(&after), [0, 1]);
+    after
+        .session
+        .end_with_metre_laps(&[on_lane(0, 7), on_lane(1, 40)])
+        .unwrap();
+    assert_eq!(standings(&after), [(1, 2, Some(40)), (0, 2, Some(7))]);
+}
+
+#[test]
+fn an_early_end_during_the_race_or_after_its_time_takes_the_metre_laps_too() {
+    // While it runs, ended where it stood then.
+    let mut setup = marked_race(Some(100));
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(1, 3_500);
+    setup.at(5_000);
+    setup
+        .session
+        .end_with_metre_laps(&[on_lane(0, 3), on_lane(1, 4)])
+        .unwrap();
+    assert_eq!(setup.session.snapshot().elapsed_ms, 5_000);
+    assert_eq!(standings(&setup), [(1, 1, Some(4)), (0, 0, Some(3))]);
+
+    // The time ran out while race control typed.
+    let mut setup = marked_race(Some(100));
+    to_time_up(&mut setup);
+    assert_eq!(open_lanes(&setup), [0, 1]);
+    setup.at(12_000);
+    setup
+        .session
+        .end_with_metre_laps(&[on_lane(0, 3), on_lane(1, 4)])
+        .unwrap();
+    assert_eq!(setup.session.snapshot().elapsed_ms, 10_000);
+    assert_eq!(standings(&setup), [(1, 2, Some(4)), (0, 2, Some(3))]);
+    assert!(results(&mut setup).0[0].metre_lap_end);
+}
+
+#[test]
+fn a_lane_without_a_driver_has_a_metre_lap_only_where_nobody_has_one() {
+    let mut setup = marked_race(Some(100));
+    setup
+        .session
+        .set_lane_entries(vec![LaneEntry::default(), driver(1)]);
+    pause_with_two_laps_each(&mut setup);
+    assert_eq!(open_lanes(&setup), [1]);
+    setup
+        .session
+        .end_with_metre_laps(&[on_lane(0, 90), on_lane(1, 4)])
+        .unwrap();
+    assert_eq!(standings(&setup), [(1, 2, Some(4)), (0, 2, None)]);
+
+    let mut setup = marked_race(Some(100));
+    setup.session.set_lane_entries(Vec::new());
+    pause_with_two_laps_each(&mut setup);
+    assert_eq!(open_lanes(&setup), [0, 1]);
+    setup
+        .session
+        .end_with_metre_laps(&[on_lane(0, 90), on_lane(1, 4)])
+        .unwrap();
+    assert_eq!(standings(&setup), [(0, 2, Some(90)), (1, 2, Some(4))]);
+}
+
+#[test]
+fn no_other_run_takes_metre_laps_at_its_end() {
+    for kind in [
+        SessionKind::Practice,
+        SessionKind::Qualifying,
+        SessionKind::Mini,
+    ] {
+        let mut setup = marked_race(Some(100));
+        setup.session.select_kind(kind).unwrap();
+        setup.command_at(0, Command::Start).unwrap();
+        setup.pass(0, 3_000);
+        assert!(open_lanes(&setup).is_empty());
+        assert_eq!(
+            setup.session.end_with_metre_laps(&[]),
+            Err(SessionError::NotAllowed)
+        );
+    }
+    // Nor a race that finishes the lap.
+    let mut setup = Setup::new(RaceMode::Time(Duration::from_secs(10)));
+    setup.command_at(0, Command::Start).unwrap();
+    assert!(open_lanes(&setup).is_empty());
+    assert_eq!(
+        setup.session.end_with_metre_laps(&[]),
+        Err(SessionError::NotAllowed)
+    );
 }

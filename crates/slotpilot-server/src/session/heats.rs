@@ -336,7 +336,7 @@ fn metre_laps_of(
     };
     given
         .iter()
-        .filter_map(|lap| Some((participant(lap.driver)?, lap.marks)))
+        .filter_map(|lap| Some((participant(lap.driver?)?, lap.marks)))
         .collect()
 }
 

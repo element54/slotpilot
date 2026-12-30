@@ -1,7 +1,7 @@
 // Asking before something that cannot be undone (ConfirmDialog.svelte),
 // before the plugins of a package are approved (PluginApproval.svelte), who
 // a name typed in setup is (NamesakeDialog.svelte), and for the metre laps
-// missing before a race in heats ends early (EndRaceDialog.svelte).
+// missing before a race ends early (EndRaceDialog.svelte).
 import { mount, unmount } from 'svelte';
 import ConfirmDialog from '../ConfirmDialog.svelte';
 import EndRaceDialog from '../EndRaceDialog.svelte';
@@ -145,12 +145,12 @@ export function askNamesake(
   });
 }
 
-/** Asks for the metre laps still missing before the race in heats of
- * `snapshot` ends now (its `open_metre_laps`), which also asks whether it
- * shall; `null` if it goes on. */
+/** Asks for the metre laps still missing before the race of `snapshot` ends
+ * now (`openMetreLapFields`), which also asks whether it shall; `null` if it
+ * goes on. */
 export function askMetreLaps(
   t: (key: MessageKey, params?: Params) => string,
-  snapshot: Pick<Snapshot, 'meeting' | 'state' | 'track'>,
+  snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'open_metre_lap_lanes' | 'state' | 'track'>,
 ): Promise<DriverMetreLap[] | null> {
   return new Promise((resolve) => {
     const dialog = mount(EndRaceDialog, {

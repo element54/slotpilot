@@ -73,15 +73,18 @@ pub enum ClientMessage {
     ///
     /// Role: race control.
     End {
-        /// In a race in heats ending with the metre lap: the metre laps of
-        /// the drivers who have none yet (the meeting's `open_metre_laps`),
-        /// how far each got on the last lap they drove, in marks along the
-        /// track. Whoever of them is missing gets 0; those of other
-        /// drivers do not count. A mark that is not below the track's
-        /// `marks_per_lap`, where it has them, is refused
-        /// (`mark_too_large`), a driver not in the race as `invalid`, and
-        /// the race goes on. Left out, nobody gets a metre lap by the end;
-        /// in any other run it must be left out (`not_allowed`).
+        /// In a race ending with the metre lap: the metre laps still
+        /// missing, how far each car got on the last lap driven, in marks
+        /// along the track. In a race in heats by `driver`, those of the
+        /// meeting's `open_metre_laps`; in a race of one run by `lane`,
+        /// those of the snapshot's `open_metre_lap_lanes`. Whoever of them
+        /// is missing gets 0; those of others do not count. A mark that is
+        /// not below the track's `marks_per_lap`, where it has them, is
+        /// refused (`mark_too_large`), a driver not in the race, a lane the
+        /// track does not have, and an entry by the other of the two as
+        /// `invalid`, and the race goes on. Left out, nobody gets a metre
+        /// lap by the end; in any other run it must be left out
+        /// (`not_allowed`).
         #[serde(default)]
         #[schema(nullable = false)]
         metre_laps: Option<Vec<DriverMetreLapDto>>,
@@ -434,13 +437,20 @@ pub enum StartOrder {
     Qualifying,
 }
 
-/// How far a driver got on the last lap they drove.
+/// How far a car got on the last lap driven: of a driver in a race in
+/// heats, of a lane in a race of one run, where a lane may have no driver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[schema(as = DriverMetreLap)]
 pub struct DriverMetreLapDto {
-    /// The driver's id, as in the meeting's `entrants` (of a team, the one
-    /// it goes by there).
-    pub driver: i64,
+    /// In a race in heats the driver's id, as in the meeting's `entrants`
+    /// (of a team, the one it goes by there).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub driver: Option<i64>,
+    /// In a race of one run the track lane, counting from 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub lane: Option<usize>,
     /// In marks along the track.
     pub marks: u32,
 }

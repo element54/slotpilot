@@ -303,6 +303,7 @@ SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the
 - **Laps read "123,47"** instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too. If you enter in the track profile how many [marks per lap](../race-control/track-profiles.md#general) the track has, the marks are filled up with zeros: "123,047".
 - **In a race in heats, only a driver's last heat ends with the metre lap** (see [The metre lap in heats](../race-control/heats.md#the-metre-lap-in-heats)). Before, SlotPilot asked for it after every heat and added all of them up, and every heat started at the line. Now the cars go on in the next heat from where they stopped, so leave them at their mark or put them there on their new lane. This holds for the race profiles you already have, without a change to them.
 - **End heat** before the time is up asks for the metre laps too, if it is a driver's last heat. Before, the heat was over without them.
+- **End with result** before the time is up asks for the metre laps still missing (see [The metre lap](../race-control/practice-qualifying-race.md#the-metre-lap)). Before, nobody got one then.
 - **A lap begun in one heat and completed in the next**, or completed rolling out after the time was up, still counts as a lap, but its time no longer does: not for best laps, records, averages or the consistency rating. Lists of laps mark it with "*".
 
 ### Race control in the race views
@@ -361,7 +362,8 @@ Drivers and runs with more drivers than lanes:
 Metre laps:
 
 - **Marks per lap**: track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
-- **Metre laps in heats**: `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats, and `end` takes the `metre_laps` still missing. After `end_run` in a driver's last heat, the state is `metre_laps`, and the heat waits for `enter_metre_laps`. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more.
+- **Metre laps in heats**: `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats. After `end_run` in a driver's last heat, the state is `metre_laps`, and the heat waits for `enter_metre_laps`. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more.
+- **An early end** with the metre laps: `end` takes the `metre_laps` still missing, by `driver` in a race in heats, else by `lane`. The meeting's `open_metre_laps` and the snapshot's `open_metre_lap_lanes` name them. Without them, `end` gives nobody a metre lap, as before.
 - **Laps whose times do not count** are named by `laps_off_pace`. Leave their times out of whatever you work out from the lap times.
 
 Profiles and chaos:

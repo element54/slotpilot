@@ -1,11 +1,12 @@
-//! A practice with changes of drivers and a qualifying by turns, driven at
-//! random: whatever race control does and whenever the service stops, it
-//! goes on as if it had not.
+//! A practice with changes of drivers, a qualifying by turns and a race
+//! ending with the metre lap, driven at random: whatever race control does
+//! and whenever the service stops, it goes on as if it had not.
 
 use serde_json::Value;
 
 use super::lap_notes::real_track;
 use super::*;
+use crate::protocol::DriverMetreLapDto;
 
 /// How many practices are driven and replayed.
 const REPLAYS: u64 = 30;
@@ -44,6 +45,8 @@ enum Step {
     Revoke(usize),
     Correct(usize, Option<usize>, CorrectionDto),
     RevokeCorrection(usize),
+    MetreLaps(Vec<Option<u32>>),
+    EndWith(Vec<DriverMetreLapDto>),
 }
 
 fn take(setup: &mut Setup, at: u64, step: &Step) -> Result<(), SessionError> {
@@ -76,6 +79,8 @@ fn take(setup: &mut Setup, at: u64, step: &Step) -> Result<(), SessionError> {
                 return session.revoke_correction(correction.heat, correction.id);
             }
         }
+        Step::MetreLaps(marks) => return session.enter_metre_laps(&marks),
+        Step::EndWith(given) => return session.end_with_metre_laps(&given),
     }
     Ok(())
 }
@@ -124,10 +129,45 @@ fn session_of(profile: &RaceProfile, lanes: usize, drivers: &[i64], kind: Sessio
     let entrants = drivers.iter().copied().map(entrant).collect();
     setup.session.set_entrants(entrants).unwrap();
     setup.session.select_kind(kind).unwrap();
+    setup.session.set_start_order(StartOrder::Manual).unwrap();
     if kind == SessionKind::Qualifying {
         let _ = setup.session.set_qualifying_order(drivers.to_vec());
     }
     setup
+}
+
+/// A time race ending with the metre lap, of one run or in heats.
+fn metre_profile_of(dice: &mut Dice) -> RaceProfile {
+    let mut profile = profile_of(dice);
+    profile.rules.mode = RaceMode::Time(Duration::from_millis(20_000 + dice.below(40_000)));
+    profile.rules.time_end = slotpilot_core::TimeEnd::MetreLap;
+    profile.meeting = dice.of(&[None, Some(rotation())]);
+    profile
+}
+
+/// What may happen in it: now and then it ends early with the metre laps
+/// missing, by lane or by driver whether that fits or not.
+fn metre_step_of(dice: &mut Dice, lanes: usize) -> Step {
+    let mut marks = |_| (!dice.one_in(3)).then(|| dice.below(50) as u32);
+    match (0..8).map(&mut marks).collect::<Vec<_>>() {
+        given if dice.one_in(12) => Step::MetreLaps(given[..lanes].to_vec()),
+        given if dice.one_in(40) => {
+            let by_lane = dice.one_in(2);
+            let given = given.into_iter().take(if by_lane { lanes } else { 6 });
+            let given = given.enumerate().filter_map(|(index, marks)| {
+                Some(DriverMetreLapDto {
+                    driver: (!by_lane).then_some(index as i64 + 1),
+                    lane: by_lane.then_some(index),
+                    marks: marks?,
+                })
+            });
+            Step::EndWith(given.collect())
+        }
+        _ => match step_of(dice, lanes) {
+            Step::Place(..) | Step::Assign(..) | Step::Add(_) | Step::Remove(_) => Step::Tick,
+            step => step,
+        },
+    }
 }
 
 fn step_of(dice: &mut Dice, lanes: usize) -> Step {
@@ -183,11 +223,21 @@ fn step_of(dice: &mut Dice, lanes: usize) -> Step {
 }
 
 /// The result as far as it does not depend on the wall clock, nor on the
-/// pause a recovered run stands in.
+/// pause a recovered run stands in. The tick that ends the time for the metre
+/// lap is not journaled, so a replay notes the end with what comes next: what
+/// is logged from the end on is left out.
 fn result_shown(mut result: RaceResult) -> Value {
     result.started_at = String::new();
     result.ended_at = String::new();
     result.events.retain(|event| event.lane.is_some());
+    if result.metre_lap_end
+        && let Some(slotpilot_store::ResultLength::Time { duration_s }) = result.length
+    {
+        result.events.retain(|event| event.at_s < duration_s);
+        for correction in &mut result.corrections {
+            correction.at_s = correction.at_s.map(|at| at.min(duration_s));
+        }
+    }
     serde_json::to_value(result).unwrap()
 }
 
@@ -218,14 +268,35 @@ fn first_difference(a: &[(String, Value)], b: &[(String, Value)]) -> Option<Stri
     (a.len() != b.len()).then(|| "parts".into())
 }
 
-fn rounds(kind: SessionKind, count: u64) {
+/// What is driven: its profile and what may happen, by the dice.
+struct Course {
+    kind: SessionKind,
+    profile: fn(&mut Dice) -> RaceProfile,
+    step: fn(&mut Dice, usize) -> Step,
+}
+
+impl Course {
+    fn of(kind: SessionKind) -> Self {
+        Course {
+            kind,
+            profile: profile_of,
+            step: step_of,
+        }
+    }
+}
+
+fn rounds(course: &Course, count: u64) {
+    let kind = course.kind;
     let mut crashed = 0;
     for round in 0..count {
         let mut dice = Dice(0x5107_1230 + round * 7_919);
         dice.below(3);
-        let profile = profile_of(&mut dice);
+        let profile = (course.profile)(&mut dice);
         let lanes = 2 + dice.below(2) as usize;
-        let drivers: Vec<i64> = (1..=1 + dice.below(6) as i64).collect();
+        let mut drivers: Vec<i64> = (1..=1 + dice.below(6) as i64).collect();
+        if kind == SessionKind::Race && profile.meeting.is_none() {
+            drivers.truncate(lanes);
+        }
         // Never stopped, and stopped every now and then.
         let mut steady = session_of(&profile, lanes, &drivers, kind);
         let mut other = session_of(&profile, lanes, &drivers, kind);
@@ -236,12 +307,13 @@ fn rounds(kind: SessionKind, count: u64) {
         take(&mut other, now, &Step::Do(Command::Start)).ok();
         for _ in 0..120 {
             now += 100 + dice.below(2_500);
-            let step = step_of(&mut dice, lanes);
+            let step = (course.step)(&mut dice, lanes);
             told.push((now, step.clone()));
             let context = |what: &str| {
                 format!(
-                    "round {round}, {what}, {lanes} lanes, {} drivers, {:?} {:?}\n{told:?}",
+                    "round {round}, {what}, {lanes} lanes, {} drivers, {:?} {:?} {:?}\n{told:?}",
                     drivers.len(),
+                    profile.meeting,
                     profile.qualifying,
                     profile.practice
                 )
@@ -289,7 +361,10 @@ fn rounds(kind: SessionKind, count: u64) {
             let counting = shown_lights(&steady).is_some_and(|lights| lights.counting);
             let stoppable = matches!(
                 state,
-                RaceStatus::Running | RaceStatus::Paused | RaceStatus::BetweenRuns
+                RaceStatus::Running
+                    | RaceStatus::Paused
+                    | RaceStatus::MetreLaps
+                    | RaceStatus::BetweenRuns
             );
             // A penalty for the next start is not kept over a stop.
             let waiting = !steady.session.pending_penalties.is_empty();
@@ -334,12 +409,22 @@ fn rounds(kind: SessionKind, count: u64) {
 
 #[test]
 fn a_practice_with_changes_goes_on_after_every_stop() {
-    rounds(SessionKind::Practice, 12);
+    rounds(&Course::of(SessionKind::Practice), 12);
 }
 
 #[test]
 fn a_qualifying_goes_on_after_every_stop() {
-    rounds(SessionKind::Qualifying, 12);
+    rounds(&Course::of(SessionKind::Qualifying), 12);
+}
+
+#[test]
+fn a_race_ending_with_the_metre_lap_goes_on_after_every_stop() {
+    let course = Course {
+        kind: SessionKind::Race,
+        profile: metre_profile_of,
+        step: metre_step_of,
+    };
+    rounds(&course, 40);
 }
 
 /// What a view shows of a practice: who is on the lanes with how many laps

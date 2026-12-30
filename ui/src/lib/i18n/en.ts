@@ -432,6 +432,9 @@ const en: Record<keyof typeof de, Message> = {
   'end_metre_laps.title': 'End the race with a result',
   'end_metre_laps.text':
     'Enter for every driver without a metre lap how far the car got on the last lap driven, in marks along the track; an empty field counts 0. This cannot be changed afterwards, and heats not driven yet are left out.',
+  'end_metre_laps.text_race':
+    'Enter for every lane how far the car got on its last lap, in marks along the track; an empty field counts 0. This cannot be changed afterwards.',
+  'end_metre_laps.running_race': 'The race is still running: pause first, so that the cars stand.',
   'end_metre_laps.running': 'The heat is still under way: pause first, so that the cars stand.',
   'end_metre_laps.outdated': 'Outdated: has driven on since',
   'corrections.driver': 'Driver',

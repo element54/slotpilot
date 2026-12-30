@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Ending a race in heats early that ends with the metre lap: it takes the
-  // metre lap of every driver who has none yet, so that all are ranked
-  // alike, with the position noted last filled in. In place of the plain
-  // question before the end, on the race page and over the race views.
+  // Ending a race early that ends with the metre lap: it takes every metre
+  // lap still missing, so that all are ranked alike, in a race in heats with
+  // the position noted last filled in. In place of the plain question before
+  // the end, on the race page and over the race views.
   // Opened by `askMetreLaps` in lib/confirm.ts.
   import MarksForm from './MarksForm.svelte';
   import Modal from './Modal.svelte';
@@ -16,7 +16,7 @@
     t,
   }: {
     /** The run as race control asked to end it. */
-    snapshot: Pick<Snapshot, 'meeting' | 'state' | 'track'>;
+    snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'open_metre_lap_lanes' | 'state' | 'track'>;
     /** The metre laps to end it with; `null`: it goes on. */
     onanswer: (metreLaps: DriverMetreLap[] | null) => void;
     t: Translate;
@@ -35,9 +35,11 @@
 >
   <div bind:this={content}>
     <div id="{id}-text">
-      <p>{t('end_metre_laps.text')}</p>
+      <p>{t(snapshot.meeting ? 'end_metre_laps.text' : 'end_metre_laps.text_race')}</p>
       {#if snapshot.state === 'running'}
-        <p class="running">{t('end_metre_laps.running')}</p>
+        <p class="running">
+          {t(snapshot.meeting ? 'end_metre_laps.running' : 'end_metre_laps.running_race')}
+        </p>
       {/if}
     </div>
     <MarksForm
@@ -47,7 +49,9 @@
       danger
       oncancel={() => onanswer(null)}
       onconfirm={(marks) =>
-        onanswer(fields.map(({ driver }, index) => ({ driver, marks: marks[index] ?? 0 })))}
+        onanswer(
+          fields.map(({ driver, lane }, index) => ({ driver, lane, marks: marks[index] ?? 0 })),
+        )}
       {t}
     />
   </div>

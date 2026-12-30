@@ -2127,6 +2127,14 @@ export type Snapshot = {
    */
   next_run_name?: string;
   /**
+   * @description In a race of one run ending with the metre lap, while it is under
+   *     way: the track lanes that would have no metre lap should it end now,
+   *     for `end` with their `metre_laps`. With drivers on some lanes only
+   *     those, else every lane. In a race in heats the meeting's
+   *     `open_metre_laps` says it instead. Missing if there is none.
+   */
+  open_metre_lap_lanes?: number[];
+  /**
    * @description The penalties of the run under way or just over (in a race in
    *     heats, of every heat driven so far), in order.
    */

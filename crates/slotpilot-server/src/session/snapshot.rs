@@ -271,6 +271,10 @@ impl Session {
                 },
             ready: self.ready_dto(),
             drivers_without_lane: self.drivers_without_lane(),
+            open_metre_lap_lanes: match &self.heat {
+                Some(Heat::Race { race, .. }) => race.open_metre_laps(),
+                _ => Vec::new(),
+            },
             chaos_switches: {
                 // One that several lanes share shows for each of them.
                 let mut on: Vec<Option<usize>> = Vec::new();

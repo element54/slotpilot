@@ -187,7 +187,7 @@ describe('the form for marks', () => {
   });
 });
 
-describe('ending a race in heats early', () => {
+describe('ending a race early', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('asks for every metre lap missing, with the last position', () => {
@@ -197,6 +197,19 @@ describe('ending a race in heats early', () => {
       [2, '1 lap', null],
     ]);
     expect(openMetreLapFields(snapshot({ meeting: null }), t)).toEqual([]);
+  });
+
+  it('asks for the lanes of a race of one run without one', () => {
+    const race = snapshot({ meeting: null, state: 'running', open_metre_lap_lanes: [1] });
+    expect(openMetreLapFields(race, t)).toMatchObject([{ lane: 1, detail: 'Anna', initial: null }]);
+    vi.stubGlobal('document', { activeElement: null });
+    const { body } = render(EndRaceDialog, {
+      props: { snapshot: race, onanswer: () => {}, t },
+    });
+    expect(body).toContain(t('end_metre_laps.text_race'));
+    expect(body).toContain(t('end_metre_laps.running_race'));
+    // No heats there.
+    expect(body).not.toContain(t('end_metre_laps.text'));
   });
 
   it('marks a position from before the last heat, and says that the heat runs', () => {

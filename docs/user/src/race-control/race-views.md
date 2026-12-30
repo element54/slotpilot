@@ -224,7 +224,7 @@ A short gap, e.g. the moment a phone takes to reconnect after a login, raises no
 You can set the race up on the **Race** page, switch to the big screen and run it from there. The **Race** page can also switch by itself when you start: choose the view or preset under **Show after the start** (see [Show a race view after the start](practice-qualifying-race.md#show-a-race-view-after-the-start)).
 
 - **Buttons**: logged in as race control, every race view shows race control's buttons, over the view or at the bottom of the winner screen. In setup, during the countdown, in a pause, between runs and once the race is over all of them show; during a run only **Pause** and **Controls** (see [During a run](#during-a-run)).
-- **Questions**: **End with result** asks as on the **Race** page, also for [metre laps still missing](heats.md#ending-the-race-early).
+- **Questions**: **End with result** asks as on the **Race** page, also for [metre laps still missing](practice-qualifying-race.md#the-metre-lap).
 - **Room**: the views built in and layouts of your own make room for the buttons and draw everything a little smaller. Views of plugins do not, there the buttons lie over the bottom edge.
 - **Keys**: **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)).
 - **Notices**: beside the buttons the view says what the **Race** page says in its notices, e.g. why a start is held back.

@@ -108,6 +108,14 @@ pub struct Snapshot {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub drivers_without_lane: Vec<EntrantDto>,
+    /// In a race of one run ending with the metre lap, while it is under
+    /// way: the track lanes that would have no metre lap should it end now,
+    /// for `end` with their `metre_laps`. With drivers on some lanes only
+    /// those, else every lane. In a race in heats the meeting's
+    /// `open_metre_laps` says it instead. Missing if there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub open_metre_lap_lanes: Vec<usize>,
     /// The chaos switches that are on, by lane (`null`: one without a
     /// lane): nothing starts or resumes until they are off.
     pub chaos_switches: Vec<Option<usize>>,

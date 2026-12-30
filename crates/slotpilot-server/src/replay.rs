@@ -2074,6 +2074,7 @@ impl Part {
             pursuit_preview: Vec::new(),
             ready: None,
             drivers_without_lane: Vec::new(),
+            open_metre_lap_lanes: Vec::new(),
             chaos_switches: Vec::new(),
             sensor_bounce: Vec::new(),
             penalties: Vec::new(),

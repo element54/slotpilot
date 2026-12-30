@@ -285,8 +285,9 @@ pub enum JournalEntry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CommandGiver>,
     },
-    /// Race control ended a race in heats with the metre laps of the
-    /// drivers who had none yet; whoever of them is missing got 0.
+    /// Race control ended a race with the metre laps still missing, by
+    /// driver in a race in heats, else by lane; whoever is missing here got
+    /// 0.
     EndWithMetreLaps {
         metre_laps: Vec<DriverMetreLapDto>,
         at_ms: u64,

@@ -394,8 +394,10 @@ impl Announcer {
         let standings = race.standings();
         let lanes = by_lane(&standings);
         self.laps(race, &lanes, &mut events);
-        // The metre laps entered name the winner, not a new leader.
-        if was != RaceState::TimeUp || state == RaceState::TimeUp {
+        // The metre laps entered, also at an early end, name the winner, not
+        // a new leader.
+        let entered = state == RaceState::Over && standings.iter().any(|s| s.metre_lap.is_some());
+        if !entered && (was != RaceState::TimeUp || state == RaceState::TimeUp) {
             self.lead(race, &standings, &mut events);
         }
         self.finishes(&standings, &lanes, &mut events);
@@ -1122,6 +1124,16 @@ mod tests {
         assert_eq!(f.tick(70_000), []);
         f.race.enter_metre_laps(&[2, 5], t(80_000)).unwrap();
         assert_eq!(f.tick(80_000), [RaceOver { winner: Some(1) }]);
+    }
+
+    #[test]
+    fn a_race_ended_early_with_its_metre_laps_announces_the_winner_alone() {
+        let mut rules = rules(RaceMode::Time(MINUTE), FinishRule::EachDriver, CONTINUE);
+        rules.time_end = crate::race::TimeEnd::MetreLap;
+        let (mut f, _) = Fixture::with_rules(2, rules);
+        f.passes(&[(0, 30_000), (1, 31_000)]);
+        f.race.end_with_metre_laps(&[2, 5], t(40_000)).unwrap();
+        assert_eq!(f.tick(40_000), [RaceOver { winner: Some(1) }]);
     }
 
     #[test]

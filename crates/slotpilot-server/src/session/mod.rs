@@ -448,8 +448,7 @@ pub struct Session {
     /// When the command being applied was given: what it begins and its
     /// journal entry share that time, as a replay of the journal has it.
     command_utc: Option<String>,
-    /// While a race in heats is ended with them: the metre laps of the
-    /// drivers who have none yet.
+    /// While a race is ended with them: the metre laps still missing.
     end_metre_laps: Option<Vec<DriverMetreLapDto>>,
     /// After a recovery: how the controller clock maps to the race clock.
     clock: Option<ClockShift>,

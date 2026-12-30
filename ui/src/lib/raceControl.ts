@@ -88,8 +88,8 @@ const discarding: Record<NonNullable<Turns>, MessageKey> = {
 /** What is asked before `command`, with what is lost below it (`detail`)
  * and the text of the button that gives it; `null` where nothing is.
  * Ending while the metre laps wait for their entry leaves them out, which
- * the plain question would not tell; where the snapshot names those missing
- * in a race in heats, `giveCommand` asks for them instead. */
+ * the plain question would not tell; before that, and in a race in heats,
+ * `giveCommand` asks for those the snapshot names as missing instead. */
 export function commandQuestion(
   command: RaceCommand,
   snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying'>,
@@ -133,17 +133,29 @@ export function notReadyQuestion(
   return t('confirm.start_not_ready', { lanes, count: waiting.length });
 }
 
+/** Whether an early end asks for the metre laps still missing. In a race of
+ * one run whose time is up it does not: their fields are open already. */
+function asksMetreLaps(
+  snapshot: Pick<Snapshot, 'state' | 'meeting' | 'open_metre_lap_lanes'>,
+): boolean {
+  if (snapshot.meeting) return (snapshot.meeting.open_metre_laps ?? []).length > 0;
+  return snapshot.state !== 'metre_laps' && (snapshot.open_metre_lap_lanes ?? []).length > 0;
+}
+
 /** Gives `command`, after asking where it cannot be undone, and before a
  * start that not everyone is ready for (which then starts anyway). A race
- * in heats ending with the metre lap ends with those still missing, asked
- * for instead of the plain question. Whether it was given. */
+ * ending with the metre lap ends with those still missing, asked for
+ * instead of the plain question. Whether it was given. */
 export async function giveCommand(
   command: RaceCommand,
-  snapshot: Pick<Snapshot, 'kind' | 'state' | 'meeting' | 'qualifying' | 'ready' | 'track'>,
+  snapshot: Pick<
+    Snapshot,
+    'kind' | 'state' | 'meeting' | 'qualifying' | 'ready' | 'track' | 'open_metre_lap_lanes'
+  >,
   send: (message: ClientMessage) => void,
   t: Translate,
 ): Promise<boolean> {
-  if (command === 'end' && (snapshot.meeting?.open_metre_laps ?? []).length > 0) {
+  if (command === 'end' && asksMetreLaps(snapshot)) {
     const metreLaps = await askMetreLaps(t, snapshot);
     if (metreLaps === null) return false;
     send({ type: 'end', metre_laps: metreLaps });

@@ -4170,7 +4170,7 @@
             "description": "End the race, practice or qualifying with a result.\n\nRole: race control.",
             "properties": {
               "metre_laps": {
-                "description": "In a race in heats ending with the metre lap: the metre laps of\nthe drivers who have none yet (the meeting's `open_metre_laps`),\nhow far each got on the last lap they drove, in marks along the\ntrack. Whoever of them is missing gets 0; those of other\ndrivers do not count. A mark that is not below the track's\n`marks_per_lap`, where it has them, is refused\n(`mark_too_large`), a driver not in the race as `invalid`, and\nthe race goes on. Left out, nobody gets a metre lap by the end;\nin any other run it must be left out (`not_allowed`).",
+                "description": "In a race ending with the metre lap: the metre laps still\nmissing, how far each car got on the last lap driven, in marks\nalong the track. In a race in heats by `driver`, those of the\nmeeting's `open_metre_laps`; in a race of one run by `lane`,\nthose of the snapshot's `open_metre_lap_lanes`. Whoever of them\nis missing gets 0; those of others do not count. A mark that is\nnot below the track's `marks_per_lap`, where it has them, is\nrefused (`mark_too_large`), a driver not in the race, a lane the\ntrack does not have, and an entry by the other of the two as\n`invalid`, and the race goes on. Left out, nobody gets a metre\nlap by the end; in any other run it must be left out\n(`not_allowed`).",
                 "items": {
                   "$ref": "#/components/schemas/DriverMetreLap"
                 },
@@ -6967,11 +6967,16 @@
         "type": "object"
       },
       "DriverMetreLap": {
-        "description": "How far a driver got on the last lap they drove.",
+        "description": "How far a car got on the last lap driven: of a driver in a race in\nheats, of a lane in a race of one run, where a lane may have no driver.",
         "properties": {
           "driver": {
-            "description": "The driver's id, as in the meeting's `entrants` (of a team, the one\nit goes by there).",
+            "description": "In a race in heats the driver's id, as in the meeting's `entrants`\n(of a team, the one it goes by there).",
             "format": "int64",
+            "type": "integer"
+          },
+          "lane": {
+            "description": "In a race of one run the track lane, counting from 0.",
+            "minimum": 0,
             "type": "integer"
           },
           "marks": {
@@ -6982,7 +6987,6 @@
           }
         },
         "required": [
-          "driver",
           "marks"
         ],
         "type": "object"
@@ -22883,6 +22887,14 @@
           "next_run_name": {
             "description": "The name race control gave the next run in setup (`name_next_run`):\na start without a name of its own names the run it begins with it.\nKept for a restart, emptied by `back_to_setup`. Left out without\none.",
             "type": "string"
+          },
+          "open_metre_lap_lanes": {
+            "description": "In a race of one run ending with the metre lap, while it is under\nway: the track lanes that would have no metre lap should it end now,\nfor `end` with their `metre_laps`. With drivers on some lanes only\nthose, else every lane. In a race in heats the meeting's\n`open_metre_laps` says it instead. Missing if there is none.",
+            "items": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "penalties": {
             "description": "The penalties of the run under way or just over (in a race in\nheats, of every heat driven so far), in order.",

@@ -681,7 +681,13 @@ impl Session {
             (Command::End, Heat::Practice { practice: p, .. }) => p.end(now).map_err(refused)?,
             (Command::Pause, Heat::Race { race, .. }) => race.pause(now).map_err(refused)?,
             (Command::Resume, Heat::Race { race, .. }) => race.resume(now).map_err(refused)?,
-            (Command::End, Heat::Race { race, .. }) => race.end(now).map_err(refused)?,
+            (Command::End, Heat::Race { race, .. }) => match &self.end_metre_laps {
+                Some(given) => {
+                    let marks = metre_laps::by_lane(given, self.track.lanes.len());
+                    race.end_with_metre_laps(&marks, now).map_err(refused)?;
+                }
+                None => race.end(now).map_err(refused)?,
+            },
             (Command::Start | Command::EndRun | Command::DiscardHeat | Command::BackToSetup, _) => {
                 return Err(SessionError::NotAllowed);
             }

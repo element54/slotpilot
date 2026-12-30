@@ -1009,6 +1009,35 @@ impl Race {
         }
     }
 
+    /// The lanes without a metre lap, should the race end now: each that
+    /// owes one, in lane order. Empty in a race not ending with the metre
+    /// lap, and once it is over.
+    pub fn open_metre_laps(&self) -> Vec<usize> {
+        if self.is_over() {
+            return Vec::new();
+        }
+        (0..self.lanes.len())
+            .filter(|&lane| self.owes_metre_lap(lane))
+            .collect()
+    }
+
+    /// [`Race::end`] with the metre laps of [`Race::open_metre_laps`] in
+    /// `marks`, in lane order; a lane missing has 0, and those of a lane
+    /// that owes none do not count.
+    pub fn end_with_metre_laps(
+        &mut self,
+        marks: &[u32],
+        at: Timestamp,
+    ) -> Result<(), ControlError> {
+        self.advance_if_time_up(at);
+        let open = self.open_metre_laps();
+        self.end(at)?;
+        for lane in open {
+            self.give_metre_lap(lane, marks.get(lane).copied().unwrap_or(0));
+        }
+        Ok(())
+    }
+
     /// Whether the time ran out and race control has not entered the
     /// metre laps nor ended the race yet.
     fn awaits_metre_laps(&self) -> bool {
@@ -1044,8 +1073,8 @@ impl Race {
     }
 
     /// Gives `lane` of a race that is over its metre lap in marks after
-    /// all: the race in heats ended before the driver's last heat, so this
-    /// was it.
+    /// all: it ended early, or the race in heats before the driver's last
+    /// heat, so this was it.
     pub(crate) fn give_metre_lap(&mut self, lane: usize, marks: u32) {
         self.metre_laps.resize(self.lanes.len(), None);
         if let Some(own) = self.metre_laps.get_mut(lane) {
@@ -4003,6 +4032,71 @@ mod tests {
         let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
         race.end(t(30_000)).unwrap();
         assert!(race.is_over());
+    }
+
+    #[test]
+    fn a_race_ended_early_takes_the_metre_lap_of_every_lane_that_raced() {
+        let laps_and_marks = |race: &Race| {
+            let standings = race.standings().into_iter();
+            standings
+                .map(|s| (s.lane, s.laps, s.metre_lap))
+                .collect::<Vec<_>>()
+        };
+        let mut race = metre_race(4, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.leave_out(3);
+        race.record(0, t(20_000));
+        race.record(1, t(21_000));
+        race.record(2, t(22_000));
+        assert_eq!(race.open_metre_laps(), [0, 1, 2]);
+        race.pause(t(30_000)).unwrap();
+        let mut plain = race.clone();
+        // On the same laps the marks place them; whoever is missing has 0.
+        race.end_with_metre_laps(&[5, 40], t(31_000)).unwrap();
+        assert!(race.is_over() && !race.ended_by_metre_lap());
+        assert_eq!(race.elapsed(t(90_000)), ms(31_000));
+        assert_eq!(
+            laps_and_marks(&race),
+            [
+                (1, 1, Some(40)),
+                (0, 1, Some(5)),
+                (2, 1, Some(0)),
+                (3, 0, None)
+            ]
+        );
+        assert_eq!(race.open_metre_laps(), []);
+        assert_eq!(
+            race.end_with_metre_laps(&[9], t(32_000)),
+            Err(ControlError::Over)
+        );
+        // A correction after the end still ranks by the marks.
+        race.correct(2, Correction::AdjustLaps(1), t(33_000))
+            .unwrap();
+        assert_eq!(laps_and_marks(&race)[0], (2, 2, Some(0)));
+
+        // Ended without them, nobody has one.
+        plain.end(t(31_000)).unwrap();
+        assert!(plain.standings().iter().all(|s| s.metre_lap.is_none()));
+        assert_eq!(plain.open_metre_laps(), []);
+    }
+
+    #[test]
+    fn a_race_whose_time_ran_out_meanwhile_ends_there_with_the_metre_laps_given() {
+        let mut race = metre_race(2, FinishRule::EachDriver, RaceClockOnPause::Runs);
+        race.record(0, t(20_000));
+        race.record(1, t(21_000));
+        let mut entered = race.clone();
+        race.end_with_metre_laps(&[5, 40], t(61_000)).unwrap();
+        assert_eq!(race.elapsed(t(90_000)), ms(60_000));
+        entered.enter_metre_laps(&[5, 40], t(61_000)).unwrap();
+        assert_eq!(format!("{race:?}"), format!("{entered:?}"));
+    }
+
+    #[test]
+    fn a_race_not_ending_with_the_metre_lap_has_none_open() {
+        let mut race = race(2, RaceMode::Time(ms(60_000)), FinishRule::EachDriver);
+        assert_eq!(race.open_metre_laps(), []);
+        race.end_with_metre_laps(&[5, 40], t(30_000)).unwrap();
+        assert!(race.standings().iter().all(|s| s.metre_lap.is_none()));
     }
 
     #[test]

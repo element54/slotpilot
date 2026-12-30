@@ -226,6 +226,23 @@ describe('the question before a command', () => {
     expect(sent[1]).toEqual({ type: 'discard' });
   });
 
+  it('takes the metre laps missing in a race of one run, until its time is up', async () => {
+    const sent: ClientMessage[] = [];
+    const open_metre_lap_lanes = [0, 1];
+    const end = (state: 'running' | 'paused' | 'metre_laps') =>
+      giveCommand('end', { ...snapshot({ state }), open_metre_lap_lanes }, (m) => sent.push(m), t);
+    for (const state of ['running', 'paused'] as const) {
+      vi.mocked(askMetreLaps).mockResolvedValueOnce([{ lane: 1, marks: 47 }]);
+      expect(await end(state)).toBe(true);
+      expect(sent.pop()).toEqual({ type: 'end', metre_laps: [{ lane: 1, marks: 47 }] });
+    }
+    expect(confirmDialog).not.toHaveBeenCalled();
+    // Then their fields are open already.
+    vi.mocked(confirmDialog).mockResolvedValueOnce(true);
+    expect(await end('metre_laps')).toBe(true);
+    expect(sent).toEqual([{ type: 'end' }]);
+  });
+
   it('holds the end back until it is confirmed', async () => {
     const sent: ClientMessage[] = [];
     const end = () =>

@@ -145,24 +145,31 @@ export function positionMessages(
   });
 }
 
-/** A driver without a metre lap, should the race end now. */
-export interface DriverField extends MarkField {
-  driver: number;
+/** Who has no metre lap, should the race end now: a driver of a race in
+ * heats, or a lane of a race of one run. */
+export interface OpenField extends MarkField {
+  driver?: number;
+  lane?: number;
 }
 
-/** The fields for ending a race in heats now: every driver without a metre
- * lap, with the position noted last; empty where nobody is without one. */
+/** The fields for ending a race now: every driver of a race in heats
+ * without a metre lap, with the position noted last, or every such lane of
+ * a race of one run; empty where nobody is without one. */
 export function openMetreLapFields(
-  snapshot: Pick<Snapshot, 'meeting'>,
+  snapshot: Pick<Snapshot, 'kind' | 'meeting' | 'open_metre_lap_lanes' | 'track'>,
   t: Translate,
-): DriverField[] {
+): OpenField[] {
   const { meeting } = snapshot;
-  return (meeting?.open_metre_laps ?? []).map(({ driver, position, outdated }) => {
-    const laps = meeting!.standings.find((standing) => standing.driver === driver)?.laps ?? 0;
+  if (!meeting) {
+    const open = snapshot.open_metre_lap_lanes ?? [];
+    return metreLapFields(snapshot, t).owed.filter((field) => open.includes(field.lane));
+  }
+  return (meeting.open_metre_laps ?? []).map(({ driver, position, outdated }) => {
+    const laps = meeting.standings.find((standing) => standing.driver === driver)?.laps ?? 0;
     return {
       key: String(driver),
       driver,
-      name: driverName(meeting!, driver),
+      name: driverName(meeting, driver),
       detail: t('laps.count', { count: laps }),
       initial: position ?? null,
       note: outdated ? t('end_metre_laps.outdated') : undefined,
