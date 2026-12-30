@@ -10,6 +10,7 @@
   import { statisticsUrl } from './lib/statistics';
   import ChartColumn from '@lucide/svelte/icons/chart-column';
   import ImageUpload from './ImageUpload.svelte';
+  import Connection from './Connection.svelte';
   import EditorPanel from './EditorPanel.svelte';
   import Notice from './Notice.svelte';
   import { EditorForm } from './lib/editorForm.svelte';
@@ -306,6 +307,11 @@
         onremove={() => changeMelody({ kind: 'remove' })}
       />
     </fieldset>
+    <Connection
+      {t}
+      of={teams.find((one) => one.id === editing)}
+      onrelease={(id) => lists.change(() => api.disconnectTeam(id))}
+    />
   </EditorPanel>
 {/if}
 

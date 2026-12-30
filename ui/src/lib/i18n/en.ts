@@ -3596,6 +3596,7 @@ const en: Record<keyof typeof de, Message> = {
   'series_package.match.new': 'Create new',
   'series_package.match.likely': 'Suggestions',
   'series_package.match.others': 'All others',
+  'series_package.match.alike': 'Similar here: {names}. If that is the same one, please choose it.',
   'series_package.match.also': 'Already taken by: {names}',
   'series_package.match.still_open.drivers': {
     one: 'For {count} driver it is still open who it is here.',
@@ -3630,7 +3631,7 @@ const en: Record<keyof typeof de, Message> = {
   'series_package.nothing': 'Everything here is up to date already.',
   'series_package.calculating': 'Working out the preview …',
   'series_package.again': 'Try again',
-  'series_package.conflict.title': 'Changed here and at the other track',
+  'series_package.conflict.title': 'Different here and in the package',
   'series_package.conflict.hint': 'What is marked is taken. Click the other side to switch.',
   'series_package.side.here': 'Here',
   'series_package.side.there': 'In the package',
@@ -3685,6 +3686,9 @@ const en: Record<keyof typeof de, Message> = {
   'series_package.backup':
     'Backup made before: {name}. It brings back how things were before the import.',
   'series_package.to_series': 'To the series',
+  'series_package.connected':
+    'Connected with another track by a series package. Once released, the next import asks again. Imported results then go to the new choice, those driven here stay.',
+  'series_package.release': 'Release connection',
   'statistics.title': 'Statistics',
   'statistics.tabs': 'Statistics',
   'statistics.tab.drivers': 'Drivers',

@@ -18,6 +18,7 @@
   import { EARLIEST_BIRTH_DATE, latestBirthDate } from './lib/birthDate';
   import ClashList from './ClashList.svelte';
   import ComboBox from './ComboBox.svelte';
+  import Connection from './Connection.svelte';
   import DataTable from './DataTable.svelte';
   import ScaleInput from './ScaleInput.svelte';
   import { formatScale, scaleProblem } from './lib/scale';
@@ -798,6 +799,11 @@
         onremove={() => changeMelody({ kind: 'remove' })}
       />
     </fieldset>
+    <Connection
+      {t}
+      of={drivers.find((one) => one.id === editingDriver)}
+      onrelease={(id) => lists.change(() => api.disconnectDriver(id))}
+    />
   </EditorPanel>
 {:else}
   <EditorPanel
@@ -881,5 +887,10 @@
         onremove={() => changeCarImage({ kind: 'remove' })}
       />
     </fieldset>
+    <Connection
+      {t}
+      of={cars.find((one) => one.id === editingCar)}
+      onrelease={(id) => lists.change(() => api.disconnectCar(id))}
+    />
   </EditorPanel>
 {/if}

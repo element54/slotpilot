@@ -374,6 +374,11 @@ export class Api {
     return this.#request('DELETE', `/api/drivers/${id}`);
   }
 
+  /** Forgets which driver of other installations this one is. */
+  disconnectDriver(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/drivers/${id}/connections`);
+  }
+
   /** Replaces the driver's photo with `photo` (JPEG, PNG, WebP or SVG). */
   uploadPhoto(id: number, photo: Blob): Promise<Driver> {
     return this.#send('PUT', `/api/drivers/${id}/photo`, {
@@ -414,6 +419,11 @@ export class Api {
     return this.#request('DELETE', `/api/teams/${id}`);
   }
 
+  /** Forgets which team of other installations this one is. */
+  disconnectTeam(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/teams/${id}/connections`);
+  }
+
   /** Sends a team's winner melody as it is. */
   uploadTeamMelody(id: number, melody: Blob): Promise<Team> {
     return this.#send('PUT', `/api/teams/${id}/melody`, {
@@ -440,6 +450,11 @@ export class Api {
 
   deleteCar(id: number): Promise<void> {
     return this.#request('DELETE', `/api/cars/${id}`);
+  }
+
+  /** Forgets which car of other installations this one is. */
+  disconnectCar(id: number): Promise<void> {
+    return this.#request('DELETE', `/api/cars/${id}/connections`);
   }
 
   /** Replaces the car's image with `image` (JPEG, PNG, WebP or SVG). */

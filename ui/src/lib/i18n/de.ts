@@ -3596,7 +3596,7 @@ const de = {
   'series.winner_title': '{name} · nach {round}',
   'series.gained': '+{points}',
   'series_package.export': 'Serienpaket exportieren',
-  'series_package.exporting': 'Serienpaket wird gemacht …',
+  'series_package.exporting': 'Serienpaket wird erstellt …',
   'series_package.exported': 'Serienpaket gespeichert: {name}',
   'series_package.export_hint':
     'Für die nächste Bahn: die ganze Serie mit Renntagen, Ergebnissen, Fahrern und Autos. Enthält persönliche Daten, z. B. Geburtsdaten und Fotos.',
@@ -3644,6 +3644,7 @@ const de = {
   'series_package.match.new': 'Neu anlegen',
   'series_package.match.likely': 'Vorschläge',
   'series_package.match.others': 'Alle anderen',
+  'series_package.match.alike': 'Ähnlich hier: {names}. Falls gemeint, bitte auswählen.',
   'series_package.match.also': 'Schon vergeben an: {names}',
   'series_package.match.still_open.drivers': {
     one: 'Bei {count} Fahrer fehlt noch, wer es hier ist.',
@@ -3677,7 +3678,7 @@ const de = {
   'series_package.nothing': 'Hier ist schon alles auf diesem Stand.',
   'series_package.calculating': 'Vorschau wird berechnet …',
   'series_package.again': 'Noch einmal versuchen',
-  'series_package.conflict.title': 'Hier und auf der anderen Bahn geändert',
+  'series_package.conflict.title': 'Hier und im Paket verschieden',
   'series_package.conflict.hint':
     'Markiert ist, was übernommen wird. Klicke auf die andere Seite, um zu wechseln.',
   'series_package.side.here': 'Hier',
@@ -3730,6 +3731,9 @@ const de = {
   'series_package.backup':
     'Sicherung davor: {name}. Mit ihr lässt sich der Stand vor dem Einlesen wiederherstellen.',
   'series_package.to_series': 'Zur Serie',
+  'series_package.connected':
+    'Durch ein Serienpaket mit einer anderen Bahn verbunden. Nach dem Lösen fragt das nächste Einlesen wieder nach. Importierte Ergebnisse gehen dann an die neue Auswahl, hier gefahrene bleiben.',
+  'series_package.release': 'Verbindung lösen',
   'statistics.title': 'Statistik',
   'statistics.tabs': 'Statistik',
   'statistics.tab.drivers': 'Fahrer',
@@ -4781,7 +4785,7 @@ const de = {
   },
   'data_import.summary.nothing': 'Davon ist alles schon da: Der Import würde nichts ändern.',
   'data_import.summary.backup':
-    'Vorher wird automatisch eine Sicherung gemacht. Geht etwas schief, bleibt alles, wie es war.',
+    'Vorher wird automatisch eine Sicherung erstellt. Geht etwas schief, bleibt alles, wie es war.',
   'data_import.summary.start': 'Jetzt importieren',
   'data_import.summary.backing_up': 'Sicherung wird gemacht …',
   'data_import.summary.running': 'Daten werden importiert',
