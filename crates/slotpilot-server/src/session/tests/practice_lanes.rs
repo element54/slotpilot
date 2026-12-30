@@ -664,3 +664,33 @@ fn the_best_driver_is_named_at_the_end_also_without_a_lane() {
         [AnnouncementDto::RaceOver { winner: None }]
     );
 }
+
+#[test]
+fn laps_without_a_car_are_not_those_of_the_car_got_later() {
+    let mut setup = practice(1);
+    setup
+        .session
+        .assign_lane(
+            0,
+            Some(EntrantDto {
+                car: None,
+                ..entrant(1)
+            }),
+            None,
+        )
+        .unwrap();
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 5_000);
+    setup.at(6_000);
+    setup
+        .session
+        .assign_lane(0, Some(entrant(1)), entrant(1).car)
+        .unwrap();
+    setup.pass(0, 7_000);
+    setup.pass(0, 11_000);
+    let result = result_of(&setup);
+    let entry = entry_of(&result, 1);
+    assert_eq!(entry.lap_times_s, [5.0, 4.0]);
+    let cars = [0, 1].map(|lap| entry.car_of_lap(lap).map(|car| car.id));
+    assert_eq!(cars, [None, Some(10)]);
+}

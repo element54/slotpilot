@@ -117,7 +117,7 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - Who comes back goes on with their laps, on whatever lane. Whoever leaves the field keeps what they drove in the result.
 - The end of the practice is announced as `race_over` with the lane of the best driver, or, if they have no lane any more, as `meeting_over` with the driver as `winner`.
 - The snapshot's `standings` stay those of the lanes, with all laps of who drives there now. `practice.standings` (component `PracticeStanding`) has everyone who drove, best first: `driver`, `car`, `team`, `on_lane` (`null`: none now), `laps`, `last_lap_ms`, `best_lap_ms`, the `lane` of the best lap and `finished`. It is empty until a lane changes its driver for the first time.
-- The result has one entry per driver or team, with their stints in `runs` (`run`, `lane`, `laps`, and `car` where it is not the entry's) and as `lane` that of the best lap. Its events on a lane name their stint in `run`; `put_on_lane` and `taken_off_lane` say who got or left a lane.
+- The result has one entry per driver or team, with their stints in `runs` (`run`, `lane`, `laps`, `car` where it is not the entry's, and `without_car` `true` where it had none though the entry has) and as `lane` that of the best lap. Its events on a lane name their stint in `run`; `put_on_lane` and `taken_off_lane` say who got or left a lane.
 
 **A qualifying by turns.** When somebody in the field has no lane, or the race profile's `qualifying.format` is `every_lane` (everyone once on every lane; `simultaneous`: everyone once, `one_at_a_time`: all on one lane), the drivers of a qualifying take turns, in runs. In a qualifying where everyone has a lane and drives once, nothing of this is there.
 

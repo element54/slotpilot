@@ -209,6 +209,9 @@ pub struct EntryFacts {
     /// `None` without one, for the disqualified, in the overall result of
     /// a race in heats and in an imported result.
     pub reaction_s: Option<f64>,
+    /// If it drove with several cars (or for a while without one), as only
+    /// in a practice whose drivers changed: its part with each of them.
+    pub by_car: Vec<EntryFacts>,
 }
 
 /// The laps one driver drove in an entry.
@@ -265,6 +268,14 @@ impl EntryFacts {
             None
         };
         self.members.iter().chain(alone)
+    }
+
+    /// What it did with each of its cars; itself, if with one.
+    pub(crate) fn of_cars(&self) -> &[EntryFacts] {
+        match &self.by_car[..] {
+            [] => std::slice::from_ref(self),
+            parts => parts,
+        }
     }
 
     fn laps(&self) -> usize {
@@ -396,14 +407,14 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> Run
             let drove = if overall {
                 Vec::new()
             } else {
-                drove(saved, entry, credible_from)
+                drove(saved, entry, credible_from, |_| true)
             };
             let spread_s = if members.is_empty() && !entry.disqualified {
                 consistency.get(index).and_then(|rating| rating.spread_s)
             } else {
                 None
             };
-            EntryFacts {
+            let facts = EntryFacts {
                 lane: entry.lane,
                 driver: entry.driver.clone(),
                 members,
@@ -431,6 +442,11 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> Run
                         && time.is_finite()
                         && *time >= 0.0
                 }),
+                by_car: Vec::new(),
+            };
+            EntryFacts {
+                by_car: by_car(saved, entry, credible_from, &facts),
+                ..facts
             }
         })
         .collect();
@@ -452,12 +468,57 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> Run
     }
 }
 
-/// Who drove how many of the laps `entry` of `saved` counts, and their best
-/// of those that took `from` seconds or longer, none off pace.
-fn drove(saved: &SavedResult, entry: &ResultEntry, from: f64) -> Vec<Drove> {
+/// `facts`, those of `entry` of `saved`, for each car it drove with, if
+/// those were several: with its laps and its lane. A car that did no lap
+/// counts only as the entry's own.
+fn by_car(
+    saved: &SavedResult,
+    entry: &ResultEntry,
+    from: f64,
+    facts: &EntryFacts,
+) -> Vec<EntryFacts> {
+    let mut cars: Vec<Option<&ResultCar>> = Vec::new();
+    for run in entry.runs.iter().filter(|run| run.laps > 0) {
+        let car = entry.car_in(Some(run.run));
+        if !cars.iter().any(|known| same_car(*known, car)) {
+            cars.push(car);
+        }
+    }
+    if cars.len() < 2 {
+        return Vec::new();
+    }
+    let part = |car: Option<&ResultCar>| {
+        let with_it = |lap: usize| same_car(entry.car_of_lap(lap), car);
+        let laps = entry.laps_at_pace().filter(|(lap, _)| with_it(*lap));
+        let best = laps.min_by(|a, b| a.1.total_cmp(&b.1));
+        let lane = best.and_then(|(lap, _)| entry.lane_of_lap(lap));
+        EntryFacts {
+            lane: lane.or(facts.lane),
+            car: car.cloned(),
+            drove: drove(saved, entry, from, with_it),
+            ..facts.clone()
+        }
+    };
+    cars.into_iter().map(part).collect()
+}
+
+fn same_car(a: Option<&ResultCar>, b: Option<&ResultCar>) -> bool {
+    a.map(|car| car.id) == b.map(|car| car.id)
+}
+
+/// Who drove how many of the laps `entry` of `saved` counts, of those (from
+/// 0) that `counts` picks, and their best of those that took `from` seconds
+/// or longer, none off pace.
+fn drove(
+    saved: &SavedResult,
+    entry: &ResultEntry,
+    from: f64,
+    counts: impl Fn(usize) -> bool,
+) -> Vec<Drove> {
     let mut drove: Vec<Drove> = Vec::new();
     let mut last = None;
-    for (lap, &time) in entry.lap_times_s.iter().enumerate() {
+    let laps = entry.lap_times_s.iter().enumerate();
+    for (lap, &time) in laps.filter(|(lap, _)| counts(*lap)) {
         let index = part_of(&mut drove, entry.lap_driver(lap));
         let held = &mut drove[index];
         if lap < entry.laps {
@@ -599,6 +660,7 @@ impl Database {
                 }],
                 spread_s: None,
                 reaction_s: None,
+                by_car: Vec::new(),
             };
             if let Some(run) = runs.last_mut() {
                 run.entries.push(entry);
@@ -1042,7 +1104,7 @@ impl Names {
                 for driver in entry.people().chain(entry.driver.as_ref()).chain(drove) {
                     name_newest(drivers.entry(driver.id).or_default(), driver);
                 }
-                if let Some(car) = &entry.car {
+                for car in entry.of_cars().iter().filter_map(|part| part.car.as_ref()) {
                     names.cars.insert(car.id, car.clone());
                 }
                 if let Some(team) = &entry.team {
@@ -1092,12 +1154,15 @@ pub fn overview(runs: &[RunFacts], filter: &StatisticsFilter) -> StatisticsOverv
                     tally.best(drove.best_s);
                 }
             }
-            if let Some(car) = &entry.car {
+            for part in entry.of_cars() {
+                let Some(car) = &part.car else {
+                    continue;
+                };
                 let tally = cars.entry(car.id).or_default();
                 tally
                     .figures
-                    .count(run, entry, Part::Alone, entry.laps(), entry.reaction_s);
-                tally.best(fastest(entry.drove.iter()));
+                    .count(run, part, Part::Alone, part.laps(), part.reaction_s);
+                tally.best(fastest(part.drove.iter()));
             }
             if let Some(team) = &entry.team {
                 let tally = teams.entry(team.id).or_default();
@@ -1207,9 +1272,11 @@ pub fn driver_statistics(
                 });
             }
             let race = run.race && part.is_some();
-            if let Some(car) = &entry.car {
-                use_of(&mut cars, car.id, race, own);
-                car_names.insert(car.id, car.clone());
+            for part in entry.of_cars() {
+                if let Some(car) = &part.car {
+                    use_of(&mut cars, car.id, race, part.laps_of(id));
+                    car_names.insert(car.id, car.clone());
+                }
             }
             if let Some(team) = &entry.team {
                 use_of(&mut teams, team.id, race, own);
@@ -1288,7 +1355,10 @@ pub fn car_statistics(
     let entries = || {
         runs.iter()
             .filter(|run| filter.includes(run))
-            .flat_map(|run| run.entries.iter().map(move |entry| (run, entry)))
+            .flat_map(|run| {
+                let parts = run.entries.iter().flat_map(|entry| entry.of_cars());
+                parts.map(move |entry| (run, entry))
+            })
             .filter(|(_, entry)| entry.car.as_ref().map(|car| car.id) == Some(id))
     };
     let (figures, laps) = entity_figures(entries());
@@ -1448,6 +1518,50 @@ mod tests {
 
     fn figures_of(runs: &[RunFacts], id: i64) -> Figures {
         driver_statistics(runs, &all(), id, None).unwrap().figures
+    }
+
+    #[test]
+    fn a_practice_with_several_cars_counts_the_laps_of_each() {
+        // Two laps without a car, three with car 7, the best with car 8.
+        let mut mia = entry(1, Some(driver(1, "Mia")), &[4.6, 4.7, 4.1, 4.2, 4.3, 3.9]);
+        mia.car = Some(car(8));
+        mia.lane = Some(2);
+        mia.timed_laps = Vec::new();
+        let stint = |run, lane, laps, own: Option<ResultCar>| crate::results::ResultRun {
+            run,
+            lane,
+            laps,
+            timed_laps: 0,
+            without_car: run == 1,
+            car: own,
+        };
+        mia.runs = vec![
+            stint(1, 1, 2, None),
+            stint(3, 1, 3, Some(car(7))),
+            stint(4, 2, 1, None),
+        ];
+        let practice = race(ResultKind::Practice, "2026-12-29T18:00:00Z", vec![mia]);
+        let runs = run_facts(&saved(vec![practice]), 7);
+        let track = runs[0].track.id.clone();
+        let filter = StatisticsFilter {
+            track: Some(track),
+            ..StatisticsFilter::default()
+        };
+        let cars: Vec<_> = (overview(&runs, &filter).cars.iter())
+            .map(|row| (row.car.id, row.figures.laps, row.best_lap_s))
+            .collect();
+        assert_eq!(cars, [(7, 3, Some(4.1)), (8, 1, Some(3.9))]);
+        let seven = car_statistics(&runs, &filter, 7, None).unwrap();
+        assert_eq!((seven.figures.laps, seven.laps[0].lane), (3, Some(1)));
+        assert_eq!(seven.drivers[0].laps, 3);
+        let mia = driver_statistics(&runs, &filter, 1, None).unwrap();
+        assert_eq!(mia.figures.laps, 6);
+        let used: Vec<_> = mia
+            .cars
+            .iter()
+            .map(|used| (used.car.id, used.laps))
+            .collect();
+        assert_eq!(used, [(7, 3), (8, 1)]);
     }
 
     #[test]

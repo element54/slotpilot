@@ -490,8 +490,10 @@ impl ResultEntry {
 
     /// The car driven in run (or stint) `run`.
     pub(crate) fn car_in(&self, run: Option<usize>) -> Option<&ResultCar> {
-        let own = self.runs.iter().find(|r| Some(r.run) == run);
-        own.and_then(|run| run.car.as_ref()).or(self.car.as_ref())
+        match self.runs.iter().find(|r| Some(r.run) == run) {
+            Some(own) if own.without_car => None,
+            own => own.and_then(|run| run.car.as_ref()).or(self.car.as_ref()),
+        }
     }
 
     /// The entry in run `run` of a qualifying of several, alone: its laps
@@ -709,6 +711,10 @@ pub struct ResultRun {
     /// entries have the car of their best lap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub car: Option<ResultCar>,
+    /// No car was named for it, though the entry has one: in practice, of a
+    /// driver who got their car later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_car: bool,
 }
 
 /// The laps of an entry that belong together, see [`ResultEntry::stints`].

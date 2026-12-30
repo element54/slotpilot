@@ -505,6 +505,7 @@ fn practice_row(
                         id: car.id,
                         name: car.name,
                     }),
+                without_car: car_id(on).is_none() && car_id(row.entry.as_ref()).is_some(),
             });
         }
         // Laps count on over the stints.
@@ -647,6 +648,7 @@ pub fn qualifying_result(
                         laps: lap_times.len(),
                         timed_laps: timed.len(),
                         car: None,
+                        without_car: false,
                     });
                 }
                 // Laps count on over the runs.

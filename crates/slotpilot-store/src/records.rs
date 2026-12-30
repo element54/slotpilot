@@ -907,6 +907,7 @@ mod tests {
             laps,
             timed_laps: 0,
             car: None,
+            without_car: false,
         };
         result.entries[0].runs = vec![of(1, 1, 2), of(2, 2, 1)];
         result.entries[0].lane = Some(1);
@@ -936,6 +937,7 @@ mod tests {
             laps,
             timed_laps: 0,
             car,
+            without_car: false,
         };
         entry.runs = vec![of(1, 1, 2, None), of(3, 2, 1, Some(porsche))];
         entry.lane = Some(1);

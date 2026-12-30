@@ -438,7 +438,7 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
 1. `run_facts` takes from each result what counts (`RunFacts`/`EntryFacts`):
    - kind, start, track;
    - each entry's place among those not disqualified (only in a race, mini race or the overall result of a race in heats with more than one entry; `race`);
-   - the drivers of a team (`members`, the starter added if missing), the saved team, the car;
+   - the drivers of a team (`members`, the starter added if missing), the saved team, the car, and in a practice driven with several cars the part with each (`by_car`), which the figures of the cars go by;
    - the laps and best lap of each driver who drove (`Drove`, by `lap_driver`; none in the overall result, whose heats count; no best laps of the disqualified, as the records);
    - the consistency rating of an entry driven alone;
    - for a race or heat driven with SlotPilot what its events and gauges tell (`moments`, `race_moments.rs`), for the [fun facts](ui.md#fun-facts);

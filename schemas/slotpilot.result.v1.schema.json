@@ -412,7 +412,8 @@
                   "id": { "type": "integer" },
                   "name": { "type": "string" }
                 }
-              }
+              },
+              "without_car": { "description": "It had no car, though the entry has one. Missing: false.", "type": "boolean" }
             }
           }
         },

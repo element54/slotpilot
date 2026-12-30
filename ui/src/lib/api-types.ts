@@ -13483,6 +13483,8 @@ export interface components {
         run: number;
         /** @description How many of timed_laps are of it; 0 in practice, which has none. */
         timed_laps: number;
+        /** @description It had no car, though the entry has one. Missing: false. */
+        without_car?: boolean;
       }[];
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
       scale?: number;

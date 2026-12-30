@@ -116,7 +116,7 @@ What happens at a change:
 
 Once a driver has changed, **Overall standings** beside the standings of the lanes show everyone who has driven, with the lane of their best lap; **driving** marks those on a lane now. Places and the fastest lap go by everyone, also on the race views. Views with one list, such as **Timing tower**, show the drivers without a lane too, unless the display shows only some lanes.
 
-The practice has one result with everyone who had a lane. It lists each driver's laps by their stints on the lanes, and records count for the driver, the lane and the car of the lap. The event log says who came onto which lane, e.g. "Mia on lane 2 from now on".
+The practice has one result with everyone who had a lane. It lists each driver's laps by their stints on the lanes, and records and statistics count for the driver, the lane and the car of the lap. The event log says who came onto which lane, e.g. "Mia on lane 2 from now on".
 
 - Once the time limit is reached or the practice is over, drivers cannot be changed any more.
 - A [team](drivers-cars-teams.md) takes turns as one entry. Its own drivers change as in any run (see [Driver changes in a run](drivers-cars-teams.md#driver-changes-in-a-run)).

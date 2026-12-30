@@ -1095,6 +1095,7 @@ fn a_qualifying_in_groups_keeps_the_laps_with_the_lane_of_each_run() {
         laps,
         timed_laps: laps,
         car: None,
+        without_car: false,
     };
     result.entries[0].runs = vec![of(1, 1, 2), of(2, 2, 1)];
     result.entries[0].timed_laps[2].end_s = 3.9;
@@ -1142,6 +1143,7 @@ fn a_practice_whose_drivers_changed_keeps_the_laps_with_the_lane_of_each_stint()
         laps,
         timed_laps: 0,
         car: None,
+        without_car: false,
     };
     for entry in &mut result.entries {
         entry.timed_laps = Vec::new();

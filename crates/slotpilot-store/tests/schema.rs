@@ -2265,6 +2265,7 @@ fn the_result_of_a_practice_whose_drivers_changed_matches_the_schema() {
         laps,
         timed_laps: 0,
         car,
+        without_car: run == 5,
     };
     let other = slotpilot_store::ResultCar {
         id: 5,
@@ -2272,7 +2273,11 @@ fn the_result_of_a_practice_whose_drivers_changed_matches_the_schema() {
     };
     let laps = result.entries[0].lap_times_s.len();
     result.entries[0].timed_laps = Vec::new();
-    result.entries[0].runs = vec![stint(1, laps, None), stint(4, 0, Some(other))];
+    result.entries[0].runs = vec![
+        stint(1, laps, None),
+        stint(4, 0, Some(other)),
+        stint(5, 0, None),
+    ];
     let template = result.events[0].clone();
     for kind in [
         slotpilot_store::ResultEventKind::PutOnLane,
@@ -2307,6 +2312,7 @@ fn the_result_of_a_qualifying_of_several_runs_matches_the_schema() {
         laps: result.entries[0].lap_times_s.len(),
         timed_laps: result.entries[0].timed_laps.len(),
         car: None,
+        without_car: false,
     }];
     for correction in &mut result.corrections {
         correction.run = Some(2);

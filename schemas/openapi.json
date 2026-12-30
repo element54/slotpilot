@@ -19172,6 +19172,10 @@
                   "description": "How many of timed_laps are of it; 0 in practice, which has none.",
                   "minimum": 0,
                   "type": "integer"
+                },
+                "without_car": {
+                  "description": "It had no car, though the entry has one. Missing: false.",
+                  "type": "boolean"
                 }
               },
               "required": [

@@ -318,6 +318,7 @@ mod tests {
                 id: 3,
                 name: name.to_owned(),
             }),
+            without_car: false,
         };
         result.entries[0].runs = vec![stint(1, None), stint(3, Some("GT4"))];
         let cars = |known: &dyn Fn(&str) -> Option<i64>| {
