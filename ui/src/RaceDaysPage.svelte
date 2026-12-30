@@ -101,11 +101,11 @@
   let schemes = $state<PointsSchemes>({ builtin: [], saved: [] });
   let races = $state<Profile<RaceFile>[]>([]);
 
-  /** The day or the series shown (`view`, `certificates`). */
-  let dayDetail = $state<EveningDetail | null>(null);
-  let seriesDetail = $state<SeriesDetail | null>(null);
-  /** The series of the day shown, for its table. */
-  let daySeries = $state<SeriesDetail | null>(null);
+  /** The day or the series read last, and the series of that day, for its
+   * table. */
+  let dayRead = $state.raw<EveningDetail | null>(null);
+  let seriesRead = $state.raw<SeriesDetail | null>(null);
+  let daySeries = $state.raw<SeriesDetail | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -113,6 +113,15 @@
     editor !== null && (editor.kind === 'view' || editor.kind === 'certificates')
       ? Number(editor.id)
       : null,
+  );
+  /** The day or the series shown (`view`, `certificates`), once read: only
+   * the one the address names, never the one before. Between its page and
+   * its certificates it stays. */
+  const dayDetail = $derived(
+    tab === 'dates' && shownId !== null && dayRead?.evening.id === shownId ? dayRead : null,
+  );
+  const seriesDetail = $derived(
+    tab === 'series' && shownId !== null && seriesRead?.series.id === shownId ? seriesRead : null,
   );
 
   async function reload() {
@@ -130,10 +139,14 @@
     if (tab === 'dates' && days.some((day) => day.id === id)) {
       const detail = await api.evening(id);
       const round = detail.evening.day.round;
-      daySeries = round === null ? null : await api.series(round.series);
-      dayDetail = detail;
+      const its = round === null ? null : await api.series(round.series);
+      // An answer that comes late does not take the place of another day's.
+      if (tab !== 'dates' || shownId !== id) return;
+      daySeries = its;
+      dayRead = detail;
     } else if (tab === 'series' && series.some((one) => one.id === id)) {
-      seriesDetail = await api.series(id);
+      const detail = await api.series(id);
+      if (tab === 'series' && shownId === id) seriesRead = detail;
     }
   }
 
@@ -141,13 +154,18 @@
   const lists = new ListPage(reload, failed);
 
   // Everything anew whenever another part of the page shows; what the page
-  // said stays (something unknown closes with an error).
+  // said stays (something unknown closes with an error). What was read of a
+  // day or a series goes once the address names another or none, so that it
+  // is not shown out of date later.
+  let readFor = '';
   $effect(() => {
-    void tab;
-    void shownId;
     void editor?.kind;
-    dayDetail = null;
-    seriesDetail = null;
+    const item = `${tab} ${shownId}`;
+    if (item !== readFor) {
+      readFor = item;
+      dayRead = null;
+      seriesRead = null;
+    }
     void lists.refresh();
   });
 

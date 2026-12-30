@@ -147,6 +147,8 @@ How the data of 0.1.0 was made, once (redo it the same way should it ever need t
 
 The UI's logic is tested with [Vitest](https://vitest.dev) in Node: `ui/src/lib/**/*.test.ts` (with `views/`, `appearance/` and `form/`), plus a few elsewhere (`ui/src/certificates/`, `ui/build/`, `ui/scripts/`). `ui/src/lib/testDrivers.ts` makes drivers as the snapshot gives them.
 
+Components are rendered with `svelte/server`, which runs no effects and takes no clicks. The few tests that need those run in a browser: `ui/scripts/component-page.ts` bundles a test page of `ui/src/testPages/` (a component with a service in memory) and opens it with Playwright in the browser the picture scripts use (`findBrowser`), without a port. So `ui/scripts/race-days-page.test.ts` clicks through the page of series and race days, which must throw nothing on the way. Where no Chromium or Chrome is installed such tests are skipped, so look at the count of skipped tests on a new CI runner.
+
 The UI's types of the HTTP API and the WebSocket are generated from the OpenAPI description, never written by hand:
 
 - Type tests in `ui/src/lib/protocol.test.ts` use `expectTypeOf` to hold the names the UI uses (`ClientMessage`, `ServerMessage`, `RaceCommand`, …) to the generated components.
