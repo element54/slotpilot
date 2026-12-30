@@ -13,7 +13,7 @@ Everything is on **Admin** → **System** → **Backup**, for administrators. It
 A backup is one ZIP file with everything in the [data folder](installation.md#where-the-data-is) that belongs to your track:
 
 - the database: users, drivers, cars, teams, results, race series and race days, settings, presets, API tokens and the allowed web addresses;
-- the track profiles with their logos, and the race profiles;
+- the track profiles with their logos, the logos of other clubs' tracks that came with a [series package](../race-control/series-at-several-tracks.md), and the race profiles;
 - the driver photos, car images, the slide show's own images and the [logo for printouts](../race-control/results-and-analysis.md#logo-for-printouts);
 - the winner melodies of drivers and teams;
 - the extension packages, uploaded or made here, with their themes, [certificate designs](certificate-designs.md), [layouts](../race-control/own-layouts.md) and [plugins](plugins.md), the plugins' settings and approval, and which parts are switched off;
