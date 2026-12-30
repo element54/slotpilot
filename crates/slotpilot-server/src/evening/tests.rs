@@ -961,3 +961,33 @@ fn an_evening_under_way_goes_to_the_series_0_3_0_had_chosen() {
     choices(json!({"series": 999, "round": 1}));
     let (_later, _events) = app_on(&folder, db);
 }
+
+/// 0.3.0 left an evening open until race control finished it, and a series
+/// chosen later, for a race alone, stayed chosen: the update must not take
+/// the race driven before into its table.
+#[test]
+fn an_evening_driven_before_0_3_0_chose_a_series_stays_of_none() {
+    let (app, events, folder, db) = lasting();
+    let cup = cup(&app, &folder);
+    anna(&app);
+    let evening = app.start_evening(template(&app), None).unwrap();
+    for _ in 0..3 {
+        drive_on(&app, &events);
+    }
+    drive(&app, &events);
+    let mut choices = serde_json::to_value(app.session().setup_choices()).unwrap();
+    choices["series"] = json!({"series": cup.series.0, "round": null});
+    drop(app);
+    db.lock()
+        .unwrap()
+        .set_setup_choices(&choices.to_string())
+        .unwrap();
+    assert!(db.lock().unwrap().open_evening().unwrap().is_some());
+
+    let (later, _events) = app_on(&folder, db);
+    later.publish();
+    assert_eq!(cup.counted(&later), [(false, false), (false, false)]);
+    let driven = stored(&later, evening.id);
+    assert_eq!(driven.day.round, None);
+    assert_eq!(driven.name, "Club night");
+}

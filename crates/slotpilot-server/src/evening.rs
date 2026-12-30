@@ -188,15 +188,20 @@ impl App {
     }
 
     /// Makes the open evening a round of the series that an installation of
-    /// 0.3.0 or before chose in setup for its results.
+    /// 0.3.0 or before chose in setup for its results. Not one whose final
+    /// race was driven: that version assigned it as it was saved, so the
+    /// series was chosen later, for something else, and its table stays.
     pub(crate) fn keep_series_chosen(&self, choice: SeriesChoice) {
         let db = self.roster().db();
         let kept = (|| -> Result<(), PlanError> {
             let Some(evening) = db.open_evening()? else {
                 return Ok(());
             };
+            let settled = evening.day.round.is_some()
+                || evening.series.is_some()
+                || evening.final_race().is_some();
             let series = db.series(SeriesId(choice.series))?;
-            let Some(series) = series.filter(|_| evening.day.round.is_none()) else {
+            let Some(series) = series.filter(|_| !settled) else {
                 return Ok(());
             };
             // Without a round, the first that would have got the race.
