@@ -194,8 +194,10 @@ export function startServer(
 /** Waits until the service answers. */
 export async function waitForServer(base: string, server: ChildProcess) {
   for (let i = 0; i < 300; i++) {
-    if (server.exitCode !== null) {
-      fail(`The service ended at once (exit code ${server.exitCode}):\n${serverOutput.join('\n')}`);
+    if (server.exitCode !== null || server.signalCode !== null) {
+      fail(
+        `The service ended at once (${server.signalCode ?? `exit code ${server.exitCode}`}):\n${serverOutput.join('\n')}`,
+      );
     }
     try {
       if ((await fetch(`${base}/api/me`)).ok) return;
@@ -213,7 +215,7 @@ export async function waitForServer(base: string, server: ChildProcess) {
 /** The JSON answer of a request, failing on an error status. */
 export async function call<T = unknown>(
   api: APIRequestContext,
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
 ): Promise<T> {

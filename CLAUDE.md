@@ -84,6 +84,7 @@ pnpm screenshots [<filter>]  # handbook and README pictures (builds the UI and t
 pnpm viewshots <folder>      # pictures of every race view and certificate design outside the repo; `pnpm viewshots compare <a> <b> <diff>` compares two runs
 pnpm sizecheck <folder> [B,A]  # pictures and layout checks of the pages at common screen sizes, by tier (building.md)
 pnpm update-test <folder>    # the check before a release: the last release's data updated to this version (releasing.md)
+pnpm series-test [--keep]    # the check before a release that touches series: a series sent round three installations (releasing.md)
 pnpm rule-check              # the check before a release: requirement IDs, private paths, UI texts
 pnpm soak <folder>           # the check before a release: a long simulated race with a restart, measured
 ```

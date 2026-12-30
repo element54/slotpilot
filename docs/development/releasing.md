@@ -208,6 +208,8 @@ The steps can be run by hand as below, or all together with Claude Code ([The ch
    Also `mdbook build docs/user` and lychee ([testing.md](testing.md#the-docs-mdbook-and-lychee)), and a list of handbook pictures that may be out of date. Retaking them with `pnpm screenshots` ([building.md](building.md#screenshots)) comes after the check.
 4. **Docs against behaviour.** For each group of handbook chapters, its claims are checked against the code and the tests. For the chapters changed since `<tag>`, the claims about the UI are also tried in the running app: a debug service with a scratch `SLOTPILOT_DATA_DIR` on a free port, the simulator, and a browser driven by Playwright. Missing features are findings both ways: described but not there, and there but not described.
 5. **Update test:** an installation of `<tag>` updated to this commit, with `pnpm update-test` ([below](#the-update-test)). Blocks the release if any step fails. What the older version can no longer read after the update is a note for the release report only: the handbook and the summary describe updates, not the way back.
+
+   If anything changed since `<tag>` that a series is made of (series, race days, results, drivers, cars, teams, profiles or [the package of a series](series-package.md)), also `pnpm series-test` ([below](#the-series-test)). It blocks the release too if any step fails.
 6. **Dependencies and licences:**
    - `cargo deny --all-features check advisories licenses`, as CI runs it;
    - in `ui/`, `pnpm audit --prod` for what ships and `pnpm audit` for the tools;
@@ -263,6 +265,35 @@ pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
 
 It writes `update-test.md` and `update-test.json` and keeps the data folders. It stops every service it started and removes the worktree it made. It ends with code 1 if a step failed. It changes nothing in the repository; the data stays in the output folder.
 
+### The series test
+
+`pnpm series-test` (`ui/scripts/series-test.ts`) belongs to step 5: a race series goes round three installations as [packages](series-package.md), over real services.
+
+```sh
+cd ui
+pnpm series-test
+pnpm series-test --keep     # keep the data folders and the packages, and say where
+```
+
+It builds this commit's service (`SLOTPILOT_SERVER_BINARY` may name one built already), runs a copy of it, and starts it for three clubs, A, B and C. Each has a data folder, a free port, a track of its own with other lanes, colours and logo, and its own drivers. Everything goes over the HTTP API, as race control's browser does it. The races run on the simulator with laps of a fifth of a second and without start lights, so all of it takes about a minute at most.
+
+1. **A** makes a series with four race days, one without a track and one without a date, regular drivers with photo, melody, birth date and cars, and a plan of practice, qualifying in groups and a race in heats by a race profile of its own. It drives the first day and exports.
+2. **B** has one of the drivers by the same name, one spelled otherwise and a namesake born in another year. It matches them and imports. It must then have the series, the table and the results as A has them, with A's track, lane colours and logo; its records stay, its statistics count the new laps. It drives the second day with a guest who signed up, corrects a result and exports.
+3. **C**, new to all of it, imports B's package, drives the third day and exports.
+4. **A** has meanwhile moved the last day, changed a driver and given penalties. It imports C's package: its own results stay its own and are not there twice, the other days appear. Only the two drivers changed at both A and B are conflicts, with the later change preselected. Each answer is tried on a copy of A's data.
+5. **A exports, B and C import**, without a question. The series is then the same on all three, as anyone sees it and in the packages they export (`sameForm`: without what may differ, such as which UUID an item has as its own).
+6. **On copies of the data:**
+   - older packages that come late, and one that comes twice, change nothing;
+   - two packages that cross bring both changes;
+   - a race day left out comes with the next import;
+   - export, preview and import are refused while a race day of the series is under way, and the import once anything changed since the preview;
+   - the service is killed (SIGKILL) twelve times in the middle of an import, of a new series and of one there already. After the restart all of it is there or nothing, all of it if the import was answered, and the next import brings all.
+7. **On copies too:** a team renamed in a series of teams, a driver deleted at B but still in A's package, a match taken back, and drivers imported from a file in between.
+
+Every step prints a line with its checks and its time, and what was not as it should be. The exit code is 1 if a step failed. The steps after a failed one still run; those that need what it made fail in their turn. The data folders are in the system's temporary folder and go at the end, unless `--keep` is given.
+
+The moments of the kills start from the time one import took and move towards the one where `nothing` turns to `all`, so they fall elsewhere in each run. The line of the step says how each of them ended.
+
 ### The rule check
 
 `pnpm rule-check` (`ui/scripts/rule-check.ts`) is step 9 as a script:
@@ -299,7 +330,7 @@ It starts this commit's service with a data folder in the output folder (`SLOTPI
 
 Every 30 seconds (`--sample-s`) it measures the service's memory, the database with its WAL, and the entries of the journal. For every pass it measures how long until a snapshot shows its lap. It writes `soak.md` and `soak.json`, and ends with code 1 if laps were lost, the race was not offered after the restart, or no result was saved.
 
-The three scripts share the service helpers of the picture scripts (`ui/scripts/service.ts`) and the race on the simulator (`ui/scripts/race.ts`, with `pnpm screenshots`). What can be tested without a service, their arguments, comparisons, numbers and reports, is in `update-test-lib.ts`, `rule-check-lib.ts` and `soak-lib.ts`, each with a Vitest test beside it.
+The scripts share the service helpers of the picture scripts (`ui/scripts/service.ts`) and the race on the simulator (`ui/scripts/race.ts`, with `pnpm screenshots`). What can be tested without a service, their arguments, comparisons, numbers and reports, is in `update-test-lib.ts`, `series-test-lib.ts`, `rule-check-lib.ts` and `soak-lib.ts`, each with a Vitest test beside it.
 
 ### The check with Claude Code
 

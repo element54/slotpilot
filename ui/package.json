@@ -19,6 +19,7 @@
     "viewshots": "node scripts/viewshots.ts",
     "sizecheck": "node scripts/sizecheck.ts",
     "update-test": "node scripts/update-test.ts",
+    "series-test": "node scripts/series-test.ts",
     "rule-check": "node scripts/rule-check.ts",
     "soak": "node scripts/soak.ts"
   },

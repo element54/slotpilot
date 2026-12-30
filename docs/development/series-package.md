@@ -14,6 +14,8 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 
 `schemas/slotpilot.series-package.v1.schema.json` describes `package.json`; `tests/schema.rs` holds it to the types and the limits.
 
+`pnpm series-test` sends a series round three running installations ([The series test](releasing.md#the-series-test)): run it after changing anything here.
+
 ## The format
 
 | File | Content |

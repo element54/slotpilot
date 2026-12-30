@@ -111,6 +111,11 @@ export class RaceWatch {
 export interface Car {
   lane: number;
   lapMs: number;
+  /** How far its lap times lie apart at most, in ms; 500 if missing. */
+  wobbleMs?: number;
+  /** How much longer the first lap takes, from the grid, in ms; about half
+   * a second if missing. */
+  gridMs?: number;
 }
 
 export interface DriveOptions {
@@ -155,7 +160,7 @@ export async function drive(
   };
   const start = Date.now();
   // The grid is past the line: the first pass ends lap 1.
-  const next = cars.map((car) => start + car.lapMs + 400 + car.lane * 90);
+  const next = cars.map((car) => start + car.lapMs + (car.gridMs ?? 400 + car.lane * 90));
   const passes = cars.map(() => 0);
   /** When a car standing on the sensor drives on; 0 for none. */
   const leave = cars.map(() => 0);
@@ -173,7 +178,7 @@ export async function drive(
       }
       if (now < next[i] || lapsOf(car.lane) >= laps) continue;
       passes[i] += 1;
-      next[i] = now + car.lapMs + Math.round(wobble() * 500);
+      next[i] = now + car.lapMs + Math.round(wobble() * (car.wobbleMs ?? 500));
       if (options.miss?.(car.lane, passes[i])) continue;
       const stand = options.stop?.(car.lane, passes[i]) ?? 0;
       if (stand > 0) {
