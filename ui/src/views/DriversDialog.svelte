@@ -3,14 +3,17 @@
   // (RaceDrivers.svelte) in a dialog. The view goes on behind it. In a
   // practice it says whether that runs or was paused, by chaos too, and it
   // says what the race page has in its notices: a change refused, the
-  // connection lost. The page closes it once nothing can be changed.
+  // connection lost. The space bar stops a practice here too, unless a field
+  // has the focus. The page closes it once nothing can be changed.
   import Modal from '../Modal.svelte';
   import RaceDrivers from '../RaceDrivers.svelte';
   import type { Api, Role } from '../lib/api';
   import { raceStatus } from '../lib/blocks/status';
   import type { Connection } from '../lib/connection.svelte';
+  import { spaceBehindDialog } from '../lib/driverChange';
   import type { Translate } from '../lib/i18n';
   import type { Snapshot } from '../lib/protocol';
+  import { giveCommand } from '../lib/raceControl';
   import StateBadge from './StateBadge.svelte';
 
   let {
@@ -35,7 +38,19 @@
   /** The focus begins at the list, not in a field: that would bring out
    * the keyboard of a tablet. */
   let list: HTMLElement;
+
+  function space(event: KeyboardEvent) {
+    const does = spaceBehindDialog(event, snapshot);
+    if (does === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === 'keydown' && does === 'stop') {
+      void giveCommand('pause', snapshot, (message) => connection.send(message), t);
+    }
+  }
 </script>
+
+<svelte:window onkeydowncapture={space} onkeyupcapture={space} />
 
 <Modal kind="modal drivers-dialog" label={t('drivers.open')} {onclose} initialFocus={() => list}>
   <div class="list" tabindex="-1" bind:this={list}>

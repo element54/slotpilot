@@ -6,7 +6,7 @@
   // stops the race here too, wherever the focus is, and never picks a driver.
   import Modal from '../Modal.svelte';
   import type { Connection } from '../lib/connection.svelte';
-  import { stopsRace, type DriverChangeLane } from '../lib/driverChange';
+  import { spaceBehindDialog, type DriverChangeLane } from '../lib/driverChange';
   import type { Translate } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
   import type { Snapshot } from '../lib/protocol';
@@ -58,10 +58,11 @@
   }
 
   function space(event: KeyboardEvent) {
-    if (event.key !== ' ') return;
+    const does = spaceBehindDialog(event, snapshot);
+    if (does === null) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.type === 'keydown' && stopsRace(event, snapshot)) {
+    if (event.type === 'keydown' && does === 'stop') {
       void giveCommand('pause', snapshot, (message) => connection.send(message), t);
     }
   }

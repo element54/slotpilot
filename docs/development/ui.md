@@ -824,7 +824,7 @@ Before a start that not everyone is ready for while the race profile waits for e
 - It opens by itself wherever race control's buttons may be (`viewAsksMetreLaps`), so not in a preview, a replay, without a login or on the chaos button, and only if somebody owes a metre lap (`owesMetreLaps`). It waits while another dialog is open.
 - `MetreLapPrompt` (`ui/src/lib/views/metreLapDialog.svelte.ts`) keeps what **Later** said for the heat in `sessionStorage` until the race leaves the state `metre_laps`; a button before race control's others opens it again. It closes as soon as the metre laps are in, whoever entered them.
 - What was meant for the race as it opened confirms nothing (0.7 s). After the metre laps `StartHold` (`ui/src/lib/startHold.svelte.ts`) holds a start back for 1.5 s, all of race control's buttons and the key **Enter**; so it does once a result was left, whose button stood where Start is now: one Enter too many, or one that comes after another device was faster, starts no heat.
-- While any dialog is open, a view takes no keys (but the space bar in that for driver changes, below), and a swipe over a dialog or race control's buttons switches no view (`swipesFrom`).
+- While any dialog is open, a view takes no keys (but the space bar in those for driver changes and for who drives, below), and a swipe over a dialog or race control's buttons switches no view (`swipesFrom`).
 
 **Driver changes of teams** are made in a dialog over the view (`views/DriverChangeDialog.svelte`), opened by a button beside the pause that does not fold during a run:
 
@@ -832,7 +832,7 @@ Before a start that not everyone is ready for while the race profile waits for e
 - Every driver keeps their place in the row, the one at the controller marked and no button, so that a double tap does not change back.
 - The button stands out while a planned change is due (`isChangeDue`, `next_change.in_ms` 0, so with the procedure `pit`). The snapshot has no driving times and none of the rules' limits, so the dialog shows only the planned change.
 - It closes once the change is in if only one lane has a team, else on Esc or **Close**, and when no change is allowed any more (the end, a countdown).
-- The space bar pauses the race from the dialog (`stopsRace`), unlike in the other dialogs, as the cars go on behind it. It neither resumes nor picks the driver in focus; Enter does.
+- The space bar pauses the race from the dialog (`spaceBehindDialog`), unlike in most dialogs, as the cars go on behind it. It neither resumes nor picks the driver in focus; Enter does.
 
 **Beside the commands** a race view offers race control what the race page has elsewhere, only when the race page would (`offersBeside` in `ui/src/lib/views/raceCommands.ts`), and neither on the chaos button nor in a countdown:
 
@@ -844,7 +844,7 @@ Before a start that not everyone is ready for while the race profile waits for e
 - `RaceCommands.svelte` has a button for it with `drivers`, beside the first command and never folded. It says how many wait for a lane and who (`waitingForLane` in `ui/src/lib/field.ts`; nobody where everyone drives in turn). The notice that too many drivers are chosen for a start leads there too.
 - `viewChangesDrivers` says when: wherever race control's buttons show, in setup until the start lights count down and in a practice until its time is up, chaos included. Not between heats or groups. Once that is over, whoever ended it, the dialog closes; on the chaos button a run that goes on closes it as well, since the button comes back.
 - The dialog shows what lies hidden behind it: whether the practice runs, a command refused, a lost connection. Only its list scrolls. The focus begins at the list, not in a field, so that no tablet brings out its keyboard; the button pressed by mouse or finger keeps no focus, so that the next space bar pauses.
-- Escape closes an open list of a combo box first, then the dialog.
+- Escape closes an open list of a combo box first, then the dialog. The space bar pauses a practice from the dialog (`spaceBehindDialog`), unless a field has the focus; while the practice is paused it does nothing, so that it never presses the button clicked last once more.
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 

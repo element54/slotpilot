@@ -7,6 +7,7 @@ import type { Translate } from './i18n';
 import { laneName } from './lanes';
 import type { Lane, Snapshot } from './protocol';
 import { offeredCommands } from './raceControl';
+import { isField } from './shortcuts';
 import { isCountingDown } from './startLights';
 import { changeBadge } from './teams';
 
@@ -94,4 +95,20 @@ export function stopsRace(
   if (key.key !== ' ' || key.repeat) return false;
   if (key.ctrlKey || key.metaKey || key.altKey || key.shiftKey) return false;
   return offeredCommands(snapshot).includes('pause');
+}
+
+/** What the space bar does in a dialog the cars go on behind: it stops the
+ * run (`stop`), wherever the focus is but in a field, and while the run is
+ * paused it does `nothing`, so that it never presses the button clicked last
+ * once more. `null`: the dialog has the key, as it has every other one. */
+export function spaceBehindDialog(
+  event: Pick<
+    KeyboardEvent,
+    'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'repeat' | 'target'
+  >,
+  snapshot: Snapshot,
+): 'stop' | 'nothing' | null {
+  if (event.key !== ' ' || snapshot.state === 'setup') return null;
+  if (isField(event.target as HTMLElement | null)) return null;
+  return stopsRace(event, snapshot) ? 'stop' : 'nothing';
 }

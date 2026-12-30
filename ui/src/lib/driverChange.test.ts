@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { allowsDriverChange, driverChangeLanes, isChangeDue, stopsRace } from './driverChange';
+import {
+  allowsDriverChange,
+  driverChangeLanes,
+  isChangeDue,
+  spaceBehindDialog,
+  stopsRace,
+} from './driverChange';
 import { translate, type MessageKey, type Params } from './i18n';
 import type { Lane, Snapshot, Standing } from './protocol';
 import { driverRef } from './testDrivers';
@@ -137,5 +143,39 @@ describe('stopsRace', () => {
 
   it('never resumes', () => {
     expect(stopsRace(key(), snapshot([team()], { state: 'paused' }))).toBe(false);
+  });
+});
+
+describe('spaceBehindDialog', () => {
+  const press = (tagName: string, more: object = {}) =>
+    ({
+      key: ' ',
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      repeat: false,
+      target: { tagName },
+      ...more,
+    }) as unknown as KeyboardEvent;
+
+  it('stops the run, also with a button of the dialog in focus', () => {
+    expect(spaceBehindDialog(press('DIV'), snapshot([team()]))).toBe('stop');
+    expect(spaceBehindDialog(press('BUTTON'), snapshot([team()]))).toBe('stop');
+  });
+
+  it('presses no button once more while the run is paused or the key held down', () => {
+    expect(spaceBehindDialog(press('BUTTON'), snapshot([team()], { state: 'paused' }))).toBe(
+      'nothing',
+    );
+    expect(spaceBehindDialog(press('BUTTON', { repeat: true }), snapshot([team()]))).toBe(
+      'nothing',
+    );
+  });
+
+  it('is left to a field being typed in, and in setup to the dialog; so is every other key', () => {
+    expect(spaceBehindDialog(press('INPUT'), snapshot([team()]))).toBeNull();
+    expect(spaceBehindDialog(press('BUTTON'), snapshot([team()], { state: 'setup' }))).toBeNull();
+    expect(spaceBehindDialog(press('BUTTON', { key: 'Enter' }), snapshot([team()]))).toBeNull();
   });
 });

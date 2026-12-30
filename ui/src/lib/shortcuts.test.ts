@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { commandsFor } from './commands';
-import { keysOf, releaseFocus, shortcutFor, usesKey } from './shortcuts';
+import { isField, keysOf, releaseFocus, shortcutFor, usesKey } from './shortcuts';
 
 describe('shortcutFor', () => {
   it('starts with Enter, also the next run or heat', () => {
@@ -60,6 +60,12 @@ describe('usesKey', () => {
     expect(usesKey({ tagName: 'BUTTON' }, '2')).toBe(false);
     expect(usesKey({ tagName: 'BODY' }, 'Enter')).toBe(false);
     expect(usesKey(null, ' ')).toBe(false);
+  });
+
+  it('tells fields from buttons', () => {
+    expect(isField({ tagName: 'INPUT' })).toBe(true);
+    expect(isField({ tagName: 'BUTTON' })).toBe(false);
+    expect(isField(null)).toBe(false);
   });
 });
 

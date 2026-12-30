@@ -48,13 +48,20 @@ interface KeyTarget {
   isContentEditable?: boolean;
 }
 
+/** Whether `target` is a field, which takes every key. */
+export function isField(target: KeyTarget | null): boolean {
+  if (!target) return false;
+  return (
+    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName ?? '') ||
+    target.isContentEditable === true
+  );
+}
+
 /** Whether `target` uses `key` itself, so it is no shortcut: fields take
  * every key, and focused buttons and links click on Enter and space. */
 export function usesKey(target: KeyTarget | null, key: string): boolean {
-  if (!target) return false;
-  const tag = target.tagName ?? '';
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || target.isContentEditable) return true;
-  return (key === 'Enter' || key === ' ') && ['BUTTON', 'A'].includes(tag);
+  if (isField(target)) return true;
+  return (key === 'Enter' || key === ' ') && ['BUTTON', 'A'].includes(target?.tagName ?? '');
 }
 
 /** Takes the focus from the button `click` hit by mouse or finger, so that
