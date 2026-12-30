@@ -16,7 +16,7 @@ function html(state: string, stored: string | null = null, counting = false): st
     refusals: 0,
     connected: true,
   } as unknown as Connection;
-  return render(AfterStart, { props: { connection, t, language: 'en' } }).body;
+  return render(AfterStart, { props: { connection, t } }).body;
 }
 
 const preset = (slug: string, name: string) => ({ slug, name, settings: {}, in_menu: false });
@@ -28,14 +28,31 @@ afterEach(() => {
 });
 
 describe('the field for what shows after the start', () => {
-  it('offers to stay, the race views and every preset, also one not in the menu', () => {
-    menuPresets.put([preset('hall', 'Hall screen')]);
+  it('offers to stay and every preset, also one not in the menu, and nothing else', () => {
+    menuPresets.put([preset('hall', 'Hall screen'), preset('tv', 'TV left')]);
     const body = html('setup');
     expect(body).toContain('Show after the start');
     expect(chosen(body)).toBe('Stay here');
-    expect(body).toContain('TV big screen');
-    expect(body).toContain('value="preset:hall"');
-    expect(body).toContain('Hall screen');
+    expect([...body.matchAll(/<option[^>]*>([^<]*)</g)].map((option) => option[1])).toEqual([
+      'Stay here',
+      'Hall screen',
+      'TV left',
+    ]);
+    expect(body).not.toContain('<a ');
+  });
+
+  it('says without any preset where one is saved, but not before they are loaded', () => {
+    menuPresets.put([]);
+    const body = html('setup');
+    expect(body).toContain('<select');
+    expect(body).toMatch(/<a href="[^"]+"[^>]*>Set up a display</);
+    menuPresets.loaded = false;
+    expect(html('setup')).not.toContain('Set up a display');
+  });
+
+  it('shows to stay for a race view kept from before', () => {
+    menuPresets.put([preset('hall', 'Hall screen')]);
+    expect(chosen(html('setup', 'view:slotpilot-tower'))).toBe('Stay here');
   });
 
   it('shows what this browser kept, and to stay once that preset is gone', () => {

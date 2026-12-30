@@ -850,9 +850,9 @@ Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too,
 
 ### After the start
 
-Beside the start button on the race page, race control chooses what its browser shows after a start (`ui/src/AfterStart.svelte`, logic in `ui/src/lib/afterStart.ts`): stay (default), a race view with its settings at their defaults, or a preset.
+Beside the start button on the race page, race control chooses what its browser shows after a start (`ui/src/AfterStart.svelte`, logic in `ui/src/lib/afterStart.ts`): stay (default) or a preset, also one not in the menu. Without any preset it says so, with a link to **Set up a display**, once they are loaded (`menuPresets.loaded`).
 
-- **Kept** in `localStorage` as `after-start`: `stay`, `view:<id>` or `preset:<slug>`. The field shows what the kept choice stands for now (`shownAfterStart`), and a start goes there (`afterStartUrl`): a preset or view that is gone, or not loaded yet, is to stay. A renamed preset keeps its slug and so stays chosen.
+- **Kept** in `localStorage` as `after-start`: `stay` or `preset:<slug>`. The field shows what the kept choice stands for now (`shownAfterStart`), and a start goes there (`afterStartUrl`): a preset that is gone, or not loaded yet, is to stay, and so is a race view (`view:<id>`), which older versions offered. A renamed preset keeps its slug and so stays chosen.
 - **What counts as a start** is the command `start`: by button or **Enter**, in setup and between runs and heats. A restart does not count: it only goes back to setup, and the start after it does. Starts by a start button at the track, over the API or from a race view move no browser.
 - **Whether it was accepted:** the service answers a command only when it refuses it. `App.svelte`'s `send` tells the component of each `start` sent, after any question before it was answered, and `StartWatch` follows the connection:
   - accepted is a start that shows in the snapshot (the lights count down or the run runs) within `ANSWER_LIMIT_MS` and is not refused within `REFUSAL_LIMIT_MS` after that. The second wait is for the case that someone else started a moment before: their start shows first, the refusal of this one comes behind it;

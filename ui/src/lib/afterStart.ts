@@ -1,5 +1,5 @@
 // Where a browser goes once the start it gave is accepted: it stays on the
-// race page, or shows a race view or a preset. The choice beside the start
+// race page, or shows a preset. The choice beside the start
 // button (AfterStart.svelte) is kept in this browser. The service answers a
 // start only when it refuses it, so `StartWatch` finds out from what the
 // connection brings whether this browser's start was accepted. See
@@ -8,47 +8,36 @@
 import type { Preset } from './api';
 import type { Snapshot } from './protocol';
 import { isCountingDown } from './startLights';
-import { resolveViewId } from './views/directory';
-import { presetUrl, viewPath } from './views/route';
+import { presetUrl } from './views/route';
 
 /** Where this browser keeps the choice (`localStorage`). */
 export const AFTER_START_KEY = 'after-start';
 
 /** The choice to stay on the race page, the default. */
 export const STAY = 'stay';
-const VIEW = 'view:';
-const PRESET = 'preset:';
 
-/** The choice of the view with id `id`, as kept. */
-export const viewChoice = (id: string): string => `${VIEW}${id}`;
 /** The choice of the preset with slug `slug`, as kept. */
-export const presetChoice = (slug: string): string => `${PRESET}${slug}`;
+export const presetChoice = (slug: string): string => `preset:${slug}`;
 
 type Presets = readonly Pick<Preset, 'slug'>[];
 
-/** What a kept choice stands for now: the choice and its address, `null`
- * to stay. A preset or view that is gone, or not known yet, is to stay. */
-function resolved(stored: string | null, presets: Presets): { choice: string; url: string } | null {
-  if (stored?.startsWith(PRESET)) {
-    const slug = stored.slice(PRESET.length);
-    const found = presets.some((preset) => preset.slug === slug);
-    return found ? { choice: stored, url: presetUrl(slug) } : null;
-  }
-  if (stored?.startsWith(VIEW)) {
-    const id = resolveViewId(stored.slice(VIEW.length));
-    return id === null ? null : { choice: viewChoice(id), url: viewPath(id) };
-  }
-  return null;
+/** The slug of the preset a kept choice stands for now; `null` to stay. A
+ * preset that is gone, or not known yet, is to stay, and so is a race view
+ * (`view:<id>`), which older versions offered too. */
+function keptPreset(stored: string | null, presets: Presets): string | null {
+  return presets.find((preset) => presetChoice(preset.slug) === stored)?.slug ?? null;
 }
 
 /** The choice to show for the kept one, among every preset there is. */
 export function shownAfterStart(stored: string | null, presets: Presets): string {
-  return resolved(stored, presets)?.choice ?? STAY;
+  const slug = keptPreset(stored, presets);
+  return slug === null ? STAY : presetChoice(slug);
 }
 
 /** The address to go to after a start; `null`: stay. */
 export function afterStartUrl(stored: string | null, presets: Presets): string | null {
-  return resolved(stored, presets)?.url ?? null;
+  const slug = keptPreset(stored, presets);
+  return slug === null ? null : presetUrl(slug);
 }
 
 /** How long an accepted start may take to show; one that shows later is

@@ -59,7 +59,10 @@ describe('the presets of the menu', () => {
       () => Promise.resolve([preset('hall', 'Hall')]),
     );
     presets.follow(1);
+    // Not known yet, rather than none.
+    expect(presets.loaded).toBe(false);
     await settled();
+    expect(presets.loaded).toBe(true);
     presets.follow(2);
     await settled();
     expect(slugs(presets)).toEqual(['tv']);

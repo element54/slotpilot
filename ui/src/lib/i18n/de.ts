@@ -52,7 +52,7 @@ const de = {
   'action.start_anyway': 'Trotzdem starten',
   'after_start.label': 'Nach dem Start zeigen',
   'after_start.stay': 'Hier bleiben',
-  'after_start.views': 'Rennansichten',
+  'after_start.no_presets': 'Noch kein Preset:',
   'confirm.end': '{kind} jetzt beenden und werten?',
   'confirm.end_metre_laps': 'Rennen ohne die Meterrunden beenden?',
   'confirm.end_metre_laps_detail':

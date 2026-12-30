@@ -718,7 +718,7 @@
           {t}
         >
           {#snippet besideFirst()}
-            <AfterStart bind:this={afterStart} {connection} {t} {language} />
+            <AfterStart bind:this={afterStart} {connection} {t} />
           {/snippet}
           <button
             class="shortcuts-button"

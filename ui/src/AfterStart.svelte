@@ -2,7 +2,8 @@
   // The field beside the start button on the race page: what this browser
   // shows once a start it gave is accepted (lib/afterStart.ts). The field
   // shows only while there is a start to give; the component stays, as it
-  // waits for the service's answer.
+  // waits for the service's answer. Without any preset it says where one is
+  // saved.
   import { onDestroy } from 'svelte';
   import {
     AFTER_START_KEY,
@@ -11,22 +12,19 @@
     afterStartUrl,
     presetChoice,
     shownAfterStart,
-    viewChoice,
   } from './lib/afterStart';
   import type { Connection } from './lib/connection.svelte';
-  import { labelText, type Language, type Translate } from './lib/i18n';
+  import type { Translate } from './lib/i18n';
   import { menuPresets } from './lib/menuPresets.svelte';
   import { offeredCommands } from './lib/raceControl';
-  import { viewEntries } from './lib/views/directory';
+  import { pageUrl } from './lib/menu';
 
   let {
     connection,
     t,
-    language,
   }: {
     connection: Connection;
     t: Translate;
-    language: Language;
   } = $props();
 
   let stored = $state(localStorage.getItem(AFTER_START_KEY));
@@ -54,44 +52,60 @@
 </script>
 
 {#if offered}
-  <label class="after-start">
-    {t('after_start.label')}
-    <select value={shown} onchange={(event) => choose(event.currentTarget.value)}>
-      <option value={STAY}>{t('after_start.stay')}</option>
-      <optgroup label={t('after_start.views')}>
-        {#each viewEntries() as entry (entry.id)}
-          <option value={viewChoice(entry.id)}>{labelText(entry.names.title, t, language)}</option>
+  <div class="after-start">
+    <label>
+      {t('after_start.label')}
+      <select value={shown} onchange={(event) => choose(event.currentTarget.value)}>
+        <option value={STAY}>{t('after_start.stay')}</option>
+        {#each menuPresets.all as preset (preset.slug)}
+          <option value={presetChoice(preset.slug)}>{preset.name}</option>
         {/each}
-      </optgroup>
-      {#if menuPresets.all.length > 0}
-        <optgroup label={t('view.presets')}>
-          {#each menuPresets.all as preset (preset.slug)}
-            <option value={presetChoice(preset.slug)}>{preset.name}</option>
-          {/each}
-        </optgroup>
-      {/if}
-    </select>
-  </label>
+      </select>
+    </label>
+    {#if menuPresets.loaded && menuPresets.all.length === 0}
+      <p>
+        {t('after_start.no_presets')}
+        <a href={pageUrl('view_chooser')}>{t('nav.view_chooser')}</a>
+      </p>
+    {/if}
+  </div>
 {/if}
 
 <style>
   .after-start {
     display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 4px;
+    align-items: flex-end;
+    gap: 10px;
     color: var(--muted);
     font-size: var(--text-md);
   }
 
+  label {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+  }
+
   /* A long name of a preset is cut short in the field, whole in the list. */
-  .after-start select {
+  select {
     max-width: 240px;
+  }
+
+  /* Beside the field, so that the bar gets no higher. */
+  p {
+    margin: 0;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+
+  p a {
+    display: block;
   }
 
   /* So that the bar stays one row in setup on a tablet. */
   @media (max-width: 900px) {
-    .after-start select {
+    select {
       max-width: 190px;
     }
   }
@@ -101,12 +115,16 @@
   @media (max-width: 640px), (max-height: 640px) {
     .after-start {
       flex: 1 1 auto;
-      gap: 0;
       font-size: var(--text-sm);
       line-height: 1.2;
     }
 
-    .after-start select {
+    label {
+      flex: 1 1 auto;
+      gap: 0;
+    }
+
+    select {
       width: 0;
       min-width: 100%;
       max-width: none;

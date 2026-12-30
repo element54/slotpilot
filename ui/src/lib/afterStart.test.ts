@@ -22,9 +22,11 @@ describe('what shows after the start', () => {
     }
   });
 
-  it('is a race view with its settings at their defaults', () => {
-    expect(shownAfterStart('view:slotpilot-tower', presets)).toBe('view:slotpilot-tower');
-    expect(afterStartUrl('view:slotpilot-tower', presets)).toBe('/view/slotpilot-tower');
+  it('is the race page for a race view, which was a choice before presets alone were', () => {
+    for (const stored of ['view:slotpilot-tower', 'view:slotpilot-tv', 'view:layout-1']) {
+      expect(shownAfterStart(stored, presets), stored).toBe(STAY);
+      expect(afterStartUrl(stored, presets), stored).toBeNull();
+    }
   });
 
   it('is a preset by its slug, whatever its name is now', () => {

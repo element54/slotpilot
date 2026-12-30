@@ -30,6 +30,8 @@ export class MenuPresetsState {
   /** Every preset, as the service lists them; none until the first load
    * has come. */
   all = $state.raw<readonly Preset[]>([]);
+  /** Whether they have come: until then none are known, not none saved. */
+  loaded = $state(false);
   /** Those the menu shows. */
   shown = $derived(presetsForMenu(this.all));
 
@@ -49,6 +51,7 @@ export class MenuPresetsState {
     if (order <= this.#applied) return;
     this.#applied = order;
     this.all = all;
+    this.loaded = true;
   }
 
   /** Every preset, as a page loaded them after changing one: the menu
