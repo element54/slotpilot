@@ -1011,6 +1011,7 @@
 {:else if shown.screen === 'evening'}
   <EveningScreen
     {snapshot}
+    field={connection.status?.field ?? []}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     showLogo={settings.logo}

@@ -313,7 +313,7 @@ Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare play
 Other screens in the same place:
 
 - **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next, with the metre lap also at which mark each car starts (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)). A [qualifying in groups](practice-qualifying-race.md#running-the-groups) has one between the groups, too.
-- **During a race day**, while it is open, the views show its plan in setup (see [During the race day](series-and-race-days.md#during-the-race-day)).
-- **Tournament bracket**: in a race with one, the views show the bracket between the duels.
+- **During a race day**, while it is open, the views show in setup who drives next and its plan (see [During the race day](series-and-race-days.md#during-the-race-day)).
+- **Tournament bracket**: in a race with one, the views show the bracket between the duels, and below it who drives next on which lane.
 
 **Winner screen after heats, races and qualifying** switches the winner screen, the finish screen of a heat and the plan of a race day off for a display.

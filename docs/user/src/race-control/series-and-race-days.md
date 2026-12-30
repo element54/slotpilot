@@ -82,7 +82,13 @@ The button is on the **Race** page and, logged in as race control, in the [race 
 
 With more drivers than lanes, a practice lets them [take turns](practice-qualifying-race.md#taking-turns-in-practice), a qualifying drives them [in groups or one after another](practice-qualifying-race.md#qualifying), and a race needs a race profile with [heats](heats.md).
 
-The **Race** page shows the race day in setup below the choices of the race, during a run and after it beside the standings: what is driven now or comes next, and under **Plan** every section with **to drive**, **under way**, **driven** or **skipped**. While race control is in setup, the race views show the plan and what comes next, in place of the slide show. Each display can switch this off with its [winner screen](race-views.md#the-winner-screen).
+The **Race** page shows the race day in setup below the choices of the race, during a run and after it beside the standings: what is driven now or comes next, and under **Plan** every section with **to drive**, **under way**, **driven** or **skipped**. While race control is in setup, the race views show what comes next, who drives on which lane and the plan, in place of the slide show:
+
+- **Practice**: the drivers on the lanes, and under **Without a lane** those waiting.
+- **Qualifying**: the drivers on the lanes, or the first group and the one after it. One at a time, the first driver and those who follow.
+- **Race**: the drivers on the lanes and the **Start order**. In a race in heats it is the first heat, each driver with the start position and what the order goes by, e.g. **by qualifying**. In a race without heats all start together, in a [pursuit race](race-formats.md#racing-it) with their start gaps.
+
+Each display can switch this off with its [winner screen](race-views.md#the-winner-screen).
 
 > **Note:** You may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts. After a run that did not count, the button leads back to the section that is next. If you choose another track than that of the race day, the **Race** page says so.
 
