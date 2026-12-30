@@ -417,10 +417,14 @@ const lapTimes = (base: number) =>
   );
 
 /** A `slotpilot.result` file of a race of ten laps on `track` (a profile
- * as `{id, name}`), to import into a series: the four `certificateDrivers`
+ * as `{id, name, uuid}`; the service finds the track's logo by its UUID, one
+ * without is of no track here), to import into a series: the four `certificateDrivers`
  * in this order, each with their car on their lane; with `teams`, the two
  * `certificateTeams` instead, each started by its first driver. */
-export function certificateResult(track: { id: string; name: string }, teams = false) {
+export function certificateResult(
+  track: { id: string; name: string; uuid?: string },
+  teams = false,
+) {
   const entrant = (position: number, base: number, car: number) => {
     const laps = lapTimes(base);
     const time = Math.round(laps.reduce((a, b) => a + b, 0) * 1000) / 1000;

@@ -277,7 +277,16 @@ describe('the certificates', () => {
 });
 
 describe('certificateResult', () => {
-  const track = { id: 'club-track', name: 'Club track' };
+  const track = {
+    id: 'club-track',
+    name: 'Club track',
+    uuid: '6f1c1b52-5d0c-4c43-9d0e-3a0b8f1f2a11',
+  };
+
+  it('names the track with its UUID, by which the service finds its logo', () => {
+    expect(certificateResult(track).track).toEqual(track);
+    expect(certificateResult(track, true).track).toEqual(track);
+  });
 
   it('is a race of the four drivers in order, each with a car, on its lane, with 10 laps', () => {
     const file = certificateResult(track);

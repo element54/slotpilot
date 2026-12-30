@@ -232,13 +232,18 @@ const layoutName = 'Club layout';
 /** The first administrator, race control's user, the club track with four
  * drivers on it, chosen, in setup, and the starter layout as a package
  * (before set A, which takes it): the times of the sample race's scenes,
- * the layout's id and the track's. */
+ * the layout's id and the track as a result names it. */
 async function seed(browser: Browser, base: string) {
   const context = await browser.newContext({ baseURL: base });
   const api = context.request;
   await setUpAdministrator(api, 'admin', password);
   await call(api, 'POST', '/api/users', { name: marshalName, password, role: 'race_control' });
-  const track = await call<{ id: string }>(api, 'POST', '/api/tracks', clubTrack);
+  const track = await call<{ id: string; profile: { name: string; uuid: string } }>(
+    api,
+    'POST',
+    '/api/tracks',
+    clubTrack,
+  );
   const logo = await api.put(`/api/tracks/${encodeURIComponent(track.id)}/logo`, {
     headers: { 'Content-Type': 'image/svg+xml' },
     data: Buffer.from(trackLogo),
@@ -265,7 +270,11 @@ async function seed(browser: Browser, base: string) {
     if (found === undefined) fail(`The sample race has no scene "${scene}".`);
     at[scene] = found.at_ms;
   }
-  return { at: at as SceneTimes, layoutId: layout.id, track: track.id };
+  return {
+    at: at as SceneTimes,
+    layoutId: layout.id,
+    track: { id: track.id, name: track.profile.name, uuid: track.profile.uuid },
+  };
 }
 
 /** A driver's photo of plain shapes, in `color`. */
@@ -303,7 +312,11 @@ async function putSvg(api: APIRequestContext, path: string, svg: string) {
  * profile that is gone, a team series with the race of the teams, the
  * races' certificate texts kept, and the starter certificate design of
  * one's own. */
-async function seedCertificates(browser: Browser, base: string, track: string) {
+async function seedCertificates(
+  browser: Browser,
+  base: string,
+  track: { id: string; name: string; uuid: string },
+) {
   const context = await browser.newContext({ baseURL: base });
   const api = context.request;
   await logIn(api, 'admin', password);
@@ -337,7 +350,7 @@ async function seedCertificates(browser: Browser, base: string, track: string) {
     kind: 'drivers',
     scheme,
   });
-  const race = await imported(drivers.id, certificateResult({ id: track, name: 'Club track' }));
+  const race = await imported(drivers.id, certificateResult(track));
   const otherTrack = await imported(
     drivers.id,
     certificateResult({ id: 'gone-track', name: 'Old track' }),
@@ -347,7 +360,19 @@ async function seedCertificates(browser: Browser, base: string, track: string) {
     kind: 'teams',
     scheme,
   });
-  const team = await imported(teams.id, certificateResult({ id: track, name: 'Club track' }, true));
+  const team = await imported(teams.id, certificateResult(track, true));
+  // A certificate without the track's logo looks right, with the logo of the
+  // theme or SlotPilot's: so make sure that the results have it.
+  for (const [result, has] of [
+    [race, true],
+    [team, true],
+    [otherTrack, false],
+  ] as const) {
+    const saved = await call<{ track_logo: string | null }>(api, 'GET', `/api/results/${result}`);
+    if ((saved.track_logo !== null) !== has) {
+      fail(`Result ${result} should have ${has ? 'the' : 'no'} track logo.`);
+    }
+  }
   const own = await call<{ id: string }>(api, 'POST', '/api/certificate-designs', {
     name: 'Club starter',
   });
