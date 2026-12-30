@@ -19,6 +19,7 @@
   import { laneRows } from './lib/laneRows';
   import { entrantName } from './lib/meeting';
   import type { ClientMessage, FieldEntry, Snapshot } from './lib/protocol';
+  import { releaseFocus } from './lib/shortcuts';
 
   let {
     snapshot,
@@ -69,14 +70,25 @@
   /** Who was sent to a lane, or off it, by a button that goes with it. */
   let moving: { driver: number; lane: number | null; from: number | null } | null = null;
 
+  /** The button pressed last was clicked, and gave the focus up. */
+  let released = false;
+
+  /** During a practice the next space bar pauses after a click on a button
+   * that moves, removes or adds someone, and does not press it again. */
+  function press(event: MouseEvent) {
+    const button = (event.target as Element).closest('.row-actions, .field-add .buttons');
+    released = driving && button !== null && releaseFocus(event);
+  }
+
   function place(entrant: FieldEntry, lane: number | null) {
     const driver = entrant.driver.id;
-    moving = { driver, lane, from: entrant.lane ?? null };
+    moving = released ? null : { driver, lane, from: entrant.lane ?? null };
     send({ type: 'place_entrant', driver, lane });
   }
 
-  // The button pressed is gone then: the focus goes to the one that undoes
-  // it, or the next press of the space bar would pause the practice.
+  // Pressed by the keyboard, the button is gone then: the focus goes to the
+  // one that undoes it, or the next press of the space bar would pause the
+  // practice.
   $effect(() => {
     const now = field.find((entrant) => entrant.driver.id === moving?.driver);
     if (!moving || now?.lane !== moving.lane) return;
@@ -96,7 +108,8 @@
   });
 </script>
 
-<section class="panel wide" bind:this={section}>
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<section class="panel wide" bind:this={section} onclickcapture={press}>
   <div class="panel-head">
     <h2>
       {t('setup.lanes')}

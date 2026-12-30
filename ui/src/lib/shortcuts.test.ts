@@ -83,6 +83,15 @@ describe('releaseFocus', () => {
     expect(click(2)).toHaveBeenCalledTimes(1);
   });
 
+  it('says whether it did, so that nothing else takes the focus instead', () => {
+    const closest = () => ({ blur: vi.fn() });
+    const released = (detail: number) =>
+      releaseFocus({ detail, target: { closest } as unknown as EventTarget });
+    expect(released(1)).toBe(true);
+    expect(released(0)).toBe(false);
+    expect(releaseFocus({ detail: 1, target: null })).toBe(false);
+  });
+
   it('leaves it to a button pressed by the keyboard', () => {
     expect(click(0)).not.toHaveBeenCalled();
   });
