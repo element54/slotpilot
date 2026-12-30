@@ -108,7 +108,7 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
 
-> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows" (see [Going back to the old version](#going-back-to-the-old-version)).
+> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows".
 
 ## The backup before an update
 
@@ -127,17 +127,6 @@ Fix the cause, for example plug in the stick, and start SlotPilot again. If that
 
 - **With a desktop**: quit the tray and run `slotpilot-server --skip-update-backup` in a terminal. Once the service runs, stop it with **Ctrl** + **C** and start **SlotPilot** as always.
 - **The system service**: put `SLOTPILOT_OPTIONS=--skip-update-backup` into `/etc/default/slotpilot` and restart it with `sudo systemctl restart slotpilot`. Take the line out again afterwards.
-
-### Going back to the old version
-
-An older version does not start on the database of a newer one. To go back:
-
-1. Quit SlotPilot. In the [data folder](installation.md#where-the-data-is), move the file `slotpilot.db` somewhere else, with `slotpilot.db-wal` and `slotpilot.db-shm` if they are there.
-2. Install the old version and start it. It begins like a new installation: create an administrator.
-3. On **Admin** → **System** → **Backup**, tab **Restore**, find the backup of the kind **Before an update** and click **Restore** in its row. If the list does not show it, click **Choose backup file (ZIP) …** and pick it from the folder.
-4. Log in with a user from before the update.
-
-What you did since the update is lost.
 
 ## Updating from a version before 0.1.0
 
@@ -276,7 +265,7 @@ You can update directly from 0.1.0 and 0.2.0 too; the sections before this one t
 
 ### What to know first
 
-> **Warning:** There is no way back to 0.3.0 without a backup. The database gets a new format at the first start, and 0.3.0 can no longer open it. SlotPilot backs everything up by itself before that. See [Going back to the old version](#going-back-to-the-old-version).
+> **Warning:** Once the new version has started, 0.3.0 can no longer open the database: it gets a new format. SlotPilot backs everything up by itself before that (see [The backup before an update](#the-backup-before-an-update)).
 
 Your data comes along by itself: results, records, tables, race series, race evenings and profiles. A race evening that is open goes on where it was. A run begun before the update goes on by the old rules, and saved results stay as they are.
 
