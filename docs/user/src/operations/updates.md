@@ -108,7 +108,7 @@ You don't need to do anything for your data. When the new version starts, it tak
 
 > **Note:** If both you and the new version changed `/etc/default/slotpilot`, `apt` asks which to keep. On Arch Linux the new one is saved beside it as `/etc/default/slotpilot.pacnew`.
 
-> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows".
+> **Warning:** An older version of SlotPilot cannot open the database of a newer one: it does not start and says the database is "newer than this SlotPilot knows". To use an older version again, you need the backup SlotPilot made by itself before the update (see [The backup before an update](#the-backup-before-an-update)).
 
 ## The backup before an update
 
@@ -264,8 +264,6 @@ Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
 You can update directly from 0.1.0 and 0.2.0 too; the sections before this one then hold for you as well.
 
 ### What to know first
-
-> **Warning:** Once the new version has started, 0.3.0 can no longer open the database: it gets a new format. SlotPilot backs everything up by itself before that (see [The backup before an update](#the-backup-before-an-update)).
 
 Your data comes along by itself: results, records, tables, race series, race evenings and profiles. A race evening that is open goes on where it was. A run begun before the update goes on by the old rules, and saved results stay as they are.
 
