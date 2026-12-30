@@ -95,6 +95,19 @@ INSERT INTO evenings (name, state, round_id)
     ORDER BY id;
 ";
 
+/// An evening of a round is called as the round. A round without a name
+/// takes the one its evening had, unless that only says what was driven: a
+/// template's, or one several evenings have.
+pub(crate) const NAMES_OF_ROUNDS: &str = "
+UPDATE series_rounds SET name = own.name
+FROM (
+    SELECT round_id, name FROM evenings
+    WHERE name NOT IN (SELECT name FROM evening_templates)
+    GROUP BY name HAVING count(*) = 1
+) AS own
+WHERE own.round_id = series_rounds.id AND series_rounds.name = '' AND own.name <> '';
+";
+
 /// The most evenings planned in one step.
 pub const MAX_EVENINGS_AT_ONCE: usize = 100;
 
@@ -1519,5 +1532,36 @@ mod tests {
             assert_eq!(count("SELECT count(*) FROM evenings WHERE state = '{'"), 1);
             assert_eq!(count("SELECT count(*) FROM pragma_foreign_key_check"), 0);
         }
+    }
+
+    /// Up to 0.3.0 both had a name; the table of the series and the list of
+    /// evenings say the same one.
+    #[test]
+    fn a_round_and_its_evening_have_one_name() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        let version = crate::db::tests::version_before(PLANNED_EVENINGS);
+        let fill = include_str!("../tests/data/series-and-evenings.sql");
+        // Two evenings of the same name, neither a template's.
+        let twice = "UPDATE evenings SET name = 'Fourth night' WHERE id = 2;";
+        write_version(&path, version, &format!("{fill}{twice}"));
+        let db = Database::open(&path).unwrap();
+        let named = |id: i64| {
+            let evening = db.evening(EveningId(id)).unwrap().unwrap();
+            let round = evening.day.round.as_ref().map(|round| round.round);
+            let rounds = db.series(SeriesId(1)).unwrap().unwrap().rounds;
+            let round = rounds.into_iter().find(|held| Some(held.id) == round);
+            (evening.name, round.map(|round| round.name))
+        };
+        let both = |name: &str| (name.to_owned(), Some(name.to_owned()));
+        // The round's own goes before "Club night", the template's.
+        assert_eq!(named(1), both("Opening"));
+        assert_eq!(named(3), both("Third night"));
+        assert_eq!(named(4), ("Fourth night".to_owned(), None));
+        assert_eq!(named(5), ("Tonight".to_owned(), None));
+        // An unnamed round of an evening called as its template.
+        db.put_in_series(EveningId(4), SeriesId(1), Some(RoundId(5)))
+            .unwrap();
+        assert_eq!(named(4), both(""));
     }
 }

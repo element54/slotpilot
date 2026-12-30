@@ -12,7 +12,7 @@
   import { qualifyingNow } from './lib/session';
   import type { Api, Role } from './lib/api';
   import type { Connection } from './lib/connection.svelte';
-  import type { MessageKey, Params } from './lib/i18n';
+  import type { Language, MessageKey, Params } from './lib/i18n';
   import { knockoutStatus } from './lib/knockout';
   import type { Page } from './lib/menu';
   import { can } from './lib/permissions';
@@ -24,6 +24,7 @@
     api: Api;
     connection: Connection;
     t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     role: Role | null;
     /** The page shown: the race page, or one that falls back to it. */
     page: Page;
@@ -48,6 +49,7 @@
     api,
     connection,
     t,
+    language,
     role,
     page,
     snapshot,
@@ -88,6 +90,7 @@
     {api}
     {connection}
     {t}
+    {language}
     {role}
     choosing={page === 'race'}
     {snapshot}

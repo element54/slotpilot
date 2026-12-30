@@ -149,8 +149,8 @@ pub use entrants::EntrantInput;
 pub use evening::{
     Evening, EveningDay, EveningError, EveningId, EveningRound, EveningRun, EveningSection,
     EveningSeries, EveningStatus, EveningTemplate, EveningTemplateId, EveningTemplateInput,
-    MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS, RunEvening, SectionKind, SectionStatus,
-    TemplateSection,
+    MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS, RunEvening, RunEveningSeries, SectionKind,
+    SectionStatus, TemplateSection,
 };
 pub use evening_overview::{
     EVENING_FORMAT, EVENING_VERSION, EveningFile, EveningOverview, OverviewCell,

@@ -4,7 +4,7 @@
   // stands. In the look of the winner screen (`ResultFrame.svelte`).
   import type { Snippet } from 'svelte';
   import { nextSectionText, planOf } from '../lib/evening';
-  import { eveningName } from '../lib/raceDay';
+  import { eveningCaption, eveningName } from '../lib/raceDay';
   import type { MessageKey, Params } from '../lib/i18n';
   import type { Snapshot } from '../lib/protocol';
   import ResultFrame from './ResultFrame.svelte';
@@ -29,7 +29,7 @@
 
 <ResultFrame
   heading={eveningName(evening, t)}
-  session={t('evening.title')}
+  session={eveningCaption(evening, t)}
   badge={t('status.setup')}
   {vintage}
   {trackLogo}

@@ -13,6 +13,7 @@
   import LaneSetup from './LaneSetup.svelte';
   import MeetingSetup from './MeetingSetup.svelte';
   import MiniSetup from './MiniSetup.svelte';
+  import NextDay from './NextDay.svelte';
   import SetupLength from './SetupLength.svelte';
   import { untrack } from 'svelte';
   import { failureText, type Api, type Role } from './lib/api';
@@ -20,7 +21,7 @@
   import { onControlUnit } from './lib/controller';
   import { openEvening } from './lib/evening';
   import { RosterChoice } from './lib/rosterChoice.svelte';
-  import type { MessageKey, Params } from './lib/i18n';
+  import type { Language, MessageKey, Params } from './lib/i18n';
   import { limits } from './lib/limits';
   import { can } from './lib/permissions';
   import type { ClientMessage, SessionKind, Snapshot, Status } from './lib/protocol';
@@ -32,6 +33,7 @@
     api: Api;
     connection: Connection;
     t: (key: MessageKey, params?: Params) => string;
+    language: Language;
     role: Role | null;
     /** Whether the race page itself shows, not one that falls back to it:
      * only then are the drivers and cars to choose from loaded. */
@@ -43,8 +45,18 @@
     onloginchange: () => void;
   }
 
-  let { api, connection, t, role, choosing, snapshot, status, runName, onloginchange }: Props =
-    $props();
+  let {
+    api,
+    connection,
+    t,
+    language,
+    role,
+    choosing,
+    snapshot,
+    status,
+    runName,
+    onloginchange,
+  }: Props = $props();
 
   const send = (message: ClientMessage) => connection.send(message);
 
@@ -190,15 +202,11 @@
     {/if}
 
     <div class="evening">
-      <EveningPanel
-        {api}
-        {t}
-        {role}
-        {evening}
-        raceState={snapshot.state}
-        inSetup={!status?.recovery}
-        {onloginchange}
-      />
+      {#if evening}
+        <EveningPanel {api} {t} {role} {evening} {snapshot} {status} {onloginchange} />
+      {:else if can(role, 'manage_evenings') && !status?.recovery}
+        <NextDay {api} {t} {language} />
+      {/if}
     </div>
   </div>
 </div>
@@ -232,7 +240,7 @@
     min-width: 0;
   }
 
-  /* Nothing to begin and no evening under way. */
+  /* No race day under way, and nobody who may begin one. */
   .evening:empty {
     display: none;
   }

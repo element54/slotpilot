@@ -3,6 +3,8 @@ import type { EveningDetail, EveningRow, EveningTemplateInput } from './api';
 import { translate, type Language } from './i18n';
 import {
   cellText,
+  DayEnd,
+  dayStep,
   eveningCertificatesOf,
   eveningPodiumIndices,
   eveningTexts,
@@ -14,6 +16,7 @@ import {
   planOf,
   sectionTitle,
   templateProblem,
+  stepText,
 } from './evening';
 import { imagesOf } from './certificates';
 import { SLOTPILOT_PRINT_LOGO, certificateLogos, printTrackLogo } from './printLogo';
@@ -139,6 +142,49 @@ describe('the plan of an evening', () => {
       ['done', false],
       ['pending', true],
     ]);
+  });
+
+  const over = (more: object = {}, state = 'over') =>
+    ({
+      state,
+      evening: {
+        id: 4,
+        status: 'under_way',
+        sections: detail.overview.sections,
+        current: 3,
+        running: null,
+        ...more,
+      },
+    }) as unknown as Parameters<typeof dayStep>[0];
+
+  it('names the step after a result: the section next, else closing the day', () => {
+    expect(dayStep(over())).toBe('race');
+    expect(stepText('race', t)).toBe('Next: Race');
+    expect(dayStep(over({ current: null }))).toBe('close');
+    expect(stepText('close', t)).toBe('Finish race day');
+    // No result to leave, or no day open.
+    expect(dayStep(over({}, 'setup'))).toBeNull();
+    expect(dayStep(over({ running: 1 }))).toBeNull();
+    expect(dayStep(over({ status: 'done' }))).toBeNull();
+    expect(dayStep({ state: 'over' })).toBeNull();
+  });
+
+  it('shows the day to who closed it, once it is closed', () => {
+    const last = over({ current: null });
+    const closed = over({ current: null, status: 'done' }, 'setup');
+    const end = new DayEnd();
+    expect(end.follow(closed)).toBeNull();
+    end.leave(last);
+    expect(end.follow(last)).toBeNull();
+    expect(end.follow(null)).toBeNull();
+    expect(end.follow(closed)).toBe(4);
+    expect(end.follow(closed)).toBeNull();
+    // On to a section, or thrown away meanwhile: nothing to show.
+    end.leave(over());
+    expect(end.follow(closed)).toBeNull();
+    end.leave(last);
+    expect(end.follow(over({}, 'setup'))).toBeNull();
+    expect(end.follow(closed)).toBeNull();
   });
 
   it('lists what is missing: sections skipped or still to drive', () => {

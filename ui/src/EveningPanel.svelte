@@ -1,15 +1,17 @@
 <script lang="ts">
-  // Race control's panel of a race evening: in setup without one, the form
-  // that begins an evening from a template; while one is open, what comes
-  // next, its plan with skipping and repeating each section, finishing it
-  // and the link to its overview. Everyone sees the plan; only race control
-  // and administrators get the buttons. It is small: as wide as its column,
-  // the plan folded.
+  // Race control's panel of the race day under way: what is driven now or
+  // comes next, its plan with skipping and repeating each section,
+  // finishing it early, and what keeps it from counting as planned.
+  // Everyone sees the plan; only race control and administrators get the
+  // buttons. It is small: as wide as its column, a long plan folded. The
+  // step from one section to the next is one of race control's commands
+  // (RaceCommands.svelte).
   import HelpTip from './HelpTip.svelte';
 
-  import { failureText, type Api, type EveningTemplate, type Role } from './lib/api';
+  import { failureText, type Api, type Role } from './lib/api';
   import { confirmDialog } from './lib/confirm';
   import {
+    dayStep,
     mayRepeat,
     maySkip,
     missingSections,
@@ -19,15 +21,13 @@
     type SnapshotEvening,
   } from './lib/evening';
   import type { MessageKey, Params } from './lib/i18n';
-  import { limits } from './lib/limits';
-  import { pageUrl, dayUrl } from './lib/menu';
-  import { eveningName } from './lib/raceDay';
+  import { dayUrl } from './lib/menu';
+  import { eveningName, offProblems, otherTrack } from './lib/raceDay';
   import { can } from './lib/permissions';
-  import type { RaceStatus } from './lib/protocol';
+  import type { Snapshot, Status } from './lib/protocol';
   import IconButton from './IconButton.svelte';
   import Flag from '@lucide/svelte/icons/flag';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
-  import Play from '@lucide/svelte/icons/play';
   import Repeat from '@lucide/svelte/icons/repeat';
   import SkipForward from '@lucide/svelte/icons/skip-forward';
 
@@ -35,35 +35,21 @@
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     role: Role | null;
-    evening: SnapshotEvening | null;
-    raceState: RaceStatus;
-    /** Whether a run may begin from setup now (no countdown, no recovery). */
-    inSetup: boolean;
+    evening: SnapshotEvening;
+    snapshot: Snapshot;
+    status: Status | null;
     onloginchange: () => void;
   }
 
-  let { api, t, role, evening, raceState, inSetup, onloginchange }: Props = $props();
+  let { api, t, role, evening, snapshot, status, onloginchange }: Props = $props();
+
+  /** The sections a plan shows at once; a longer one is folded. */
+  const SHORT_PLAN = 6;
 
   const mayManage = $derived(can(role, 'manage_evenings'));
 
-  let templates = $state<EveningTemplate[]>([]);
-  let template = $state('');
-  let name = $state('');
   let error = $state<string | null>(null);
   let busy = $state(false);
-
-  $effect(() => {
-    if (!mayManage || evening !== null || !inSetup) return;
-    api.eveningTemplates().then(
-      (found) => {
-        templates = found;
-        if (!found.some((each) => String(each.id) === template)) {
-          template = found.length > 0 ? String(found[0].id) : '';
-        }
-      },
-      () => (templates = []),
-    );
-  });
 
   async function run(work: () => Promise<unknown>) {
     error = null;
@@ -77,22 +63,10 @@
     }
   }
 
-  function begin(event: SubmitEvent) {
-    event.preventDefault();
-    if (template === '') return;
-    const chosen = Number(template);
-    const typed = name.trim();
-    void run(async () => {
-      await api.startEvening(chosen, typed === '' ? null : typed);
-      name = '';
-    });
-  }
-
   async function finish() {
-    if (evening === null) return;
     const { id } = evening;
     const missing = missingSections(evening.sections)
-      .map((index) => sectionTitle(evening!.sections[index], index, t))
+      .map((index) => sectionTitle(evening.sections[index], index, t))
       .join(', ');
     const question =
       missing === ''
@@ -102,101 +76,79 @@
     void run(() => api.finishEvening(id));
   }
 
-  const plan = $derived(evening === null ? [] : planOf(evening, t));
-  const live = $derived(raceState === 'running' || raceState === 'paused');
+  const plan = $derived(planOf(evening, t));
+  const now = $derived(plan.find((step) => step.running));
+  const driven = $derived(plan.filter((step) => step.status === 'done').length);
+  const trackName = (id: string) =>
+    status?.profiles.tracks.find((track) => track.id === id)?.name ?? id;
+  const elsewhere = $derived(otherTrack(snapshot, trackName, t));
 </script>
 
-{#snippet steps(current: SnapshotEvening)}
-  <ol class="plan">
-    {#each plan as step (step.index)}
-      <li class:next={step.next} class:running={step.running}>
-        <span class="name">{step.title}</span>
-        <span class="state-badge" class:muted={step.status !== 'done' && !step.running}>
-          {step.running ? t('evening.running') : t(`evening.status.${step.status}`)}
-        </span>
-        {#if mayManage}
-          <span class="row-actions">
-            {#if maySkip(current, step.index, step.status)}
-              <IconButton
-                icon={SkipForward}
-                label={t('evening.skip')}
-                disabled={busy}
-                onclick={() => run(() => api.skipEveningSection(current.id, step.index))}
-              />
-            {/if}
-            {#if mayRepeat(current, step.index, step.status)}
-              <IconButton
-                icon={Repeat}
-                label={t('evening.repeat')}
-                disabled={busy}
-                onclick={() => run(() => api.repeatEveningSection(current.id, step.index))}
-              />
-            {/if}
-          </span>
-        {/if}
-      </li>
+<section class="panel wide evening">
+  <h2 class="section-head">
+    <CalendarDays />
+    <a class="alone" href={dayUrl(evening.id)}>
+      {eveningName(evening, t)}
+    </a>{#if mayManage && snapshot.state === 'setup'}<HelpTip
+        {t}
+        text={t('evening.setup_hint')}
+      />{/if}
+  </h2>
+  <p class="next">
+    {now ? t('evening.now', { section: now.title }) : nextSectionText(evening, t)}
+  </p>
+  {#if mayManage}
+    {#each offProblems(evening, t) as problem (problem)}
+      <p class="error" role="alert">{problem}</p>
     {/each}
-  </ol>
-{/snippet}
-
-{#if evening !== null}
-  <section class="panel wide evening">
-    <h2 class="section-head">
-      <CalendarDays />
-      <a class="alone" href={dayUrl(evening.id)}>
-        {eveningName(evening, t)}
-      </a>{#if mayManage && inSetup}<HelpTip {t} text={t('evening.setup_hint')} />{/if}
-    </h2>
-    {#if !live}
-      <p class="next">{nextSectionText(evening, t)}</p>
-    {/if}
-    <details class="fold">
-      <summary>{t('evening.plan')}</summary>
-      {@render steps(evening)}
-    </details>
-    {#if mayManage}
-      <div class="buttons">
-        <button onclick={finish} disabled={busy || evening.running !== null}>
-          <Flag />{t('evening.finish')}
-        </button>
-      </div>
-    {/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-  </section>
-{:else if mayManage && inSetup}
-  <form class="panel wide evening form" onsubmit={begin}>
-    <h2 class="section-head">
-      <CalendarDays />{t('evening.begin')}{#if templates.length > 0}<HelpTip
-          {t}
-          text={t('evening.begin_hint')}
-        />{/if}
-    </h2>
-    {#if templates.length === 0}
-      <p class="hint">
-        <a href={pageUrl('race_days', null, 'plans')}>{t('evening.no_templates_hint')}</a>
-      </p>
-    {:else}
-      <label>
-        <span>{t('evening.template_pick')}</span>
-        <select bind:value={template}>
-          {#each templates as each (each.id)}
-            <option value={String(each.id)}>{each.name}</option>
-          {/each}
-        </select>
-      </label>
-      <div class="with-button">
-        <label>
-          <span>{t('evening.name_optional')}</span>
-          <input bind:value={name} maxlength={limits.evening_name_chars} autocomplete="off" />
-        </label>
-        <button type="submit" disabled={busy || template === ''}>
-          <Play />{t('evening.begin_short')}
-        </button>
-      </div>
-    {/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-  </form>
-{/if}
+  {/if}
+  {#if elsewhere}<p class="hint" role="status">{elsewhere}</p>{/if}
+  <details class="fold" open={plan.length <= SHORT_PLAN}>
+    <summary>
+      {t('evening.plan')}
+      <span class="muted">{t('evening.progress', { done: driven, all: plan.length })}</span>
+    </summary>
+    <ol class="plan">
+      {#each plan as step (step.index)}
+        <li class:next={step.next} class:running={step.running}>
+          <span class="name">{step.title}</span>
+          <span class="state-badge" class:muted={step.status !== 'done' && !step.running}>
+            {step.running ? t('evening.running') : t(`evening.status.${step.status}`)}
+          </span>
+          {#if mayManage}
+            <span class="row-actions">
+              {#if maySkip(evening, step.index, step.status)}
+                <IconButton
+                  icon={SkipForward}
+                  label={t('evening.skip')}
+                  disabled={busy}
+                  onclick={() => run(() => api.skipEveningSection(evening.id, step.index))}
+                />
+              {/if}
+              {#if mayRepeat(evening, step.index, step.status)}
+                <IconButton
+                  icon={Repeat}
+                  label={t('evening.repeat')}
+                  disabled={busy}
+                  onclick={() => run(() => api.repeatEveningSection(evening.id, step.index))}
+                />
+              {/if}
+            </span>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+  </details>
+  <!-- With the last result on show the command bar closes the day. -->
+  {#if mayManage && dayStep(snapshot) !== 'close'}
+    <div class="buttons">
+      <button onclick={finish} disabled={busy || evening.running !== null}>
+        <Flag />{t(evening.current === null ? 'evening.finish' : 'evening.finish_early')}
+      </button>
+    </div>
+  {/if}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+</section>
 
 <style>
   summary {
@@ -211,6 +163,10 @@
 
   .section-head a {
     color: inherit;
+  }
+
+  summary .muted {
+    font-weight: 400;
   }
 
   .next {

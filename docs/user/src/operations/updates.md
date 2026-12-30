@@ -116,7 +116,8 @@ You don't need to do anything for your data. When the new version starts, it tak
 - **Series and race days are on one page**: **Public** → **Competitions** → **Series & race days**, with the tabs **Dates**, **Series** and **Plans**. The race evening is now called a **race day**, its template a **plan**. Old links and bookmarks lead to the new page.
 - **Every round of a series is a race day** from now on, called "Day 1", "Day 2" and so on, or by a name of its own. Deleting a race day of a series therefore takes it out of the table too; its results stay saved.
 - **A series has its regular drivers and its plan.** Those of your series are empty: enter them once with **Change series**, and every race day still to come begins with them (see [Race series](../race-control/series.md)).
-- **A race day closes by itself** after its last section.
+- **One button leads through a race day**: after each section it names the next step, e.g. **Next: Qualifying**, and after the last one **Finish race day** closes the day. A day nobody planned begins with **Drive without a date** instead of **Begin race evening** on the **Race** page.
+- **A race day of a series has one name.** Where the round and its race evening had different names, the round's stays; a round without a name takes that of its race evening, unless that is only the name of its template.
 - **Programs of your own**: `PUT /api/series/choice` is gone, and `GET /api/evenings` also lists those only planned, whose `started_at` is `null`. In the CSV of a series, a race day without a name is headed `Day 1` instead of `Round 1`.
 
 ## The backup before an update

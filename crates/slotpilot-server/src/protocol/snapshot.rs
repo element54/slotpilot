@@ -186,6 +186,10 @@ pub struct EveningDto {
     /// The day planned, else the one it began, `YYYY-MM-DD`.
     #[schema(required = true)]
     pub date: Option<String>,
+    /// The id of its track profile: the one it began on. The run set up or
+    /// under way is on another once race control chose one (`track`).
+    #[schema(required = true)]
+    pub track: Option<String>,
     /// The series and round it is; left out for an evening of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]

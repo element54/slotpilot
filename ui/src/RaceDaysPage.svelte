@@ -3,6 +3,7 @@
   // own: the dates (every race day, the one under way first), the series,
   // and the stored plans. Everyone reads; race control and administrators
   // plan, change and drive.
+  import Play from '@lucide/svelte/icons/play';
   import Plus from '@lucide/svelte/icons/plus';
   import CertificatePrint from './CertificatePrint.svelte';
   import DayForm from './DayForm.svelte';
@@ -45,7 +46,7 @@
   import { loadPrintSettings, printTrackLogo } from './lib/printLogo';
   import type { Profile, RaceFile } from './lib/profiles';
   import type { Snapshot, Status } from './lib/protocol';
-  import { dayGroups, dayTitle, mayCancel, type DayActs } from './lib/raceDay';
+  import { dayGroups, dayTitle, mayCancel, UNPLANNED, type DayActs } from './lib/raceDay';
   import { seriesGroups } from './lib/series';
 
   interface Props {
@@ -96,6 +97,8 @@
   /** The day or the series shown (`view`, `certificates`). */
   let dayDetail = $state<EveningDetail | null>(null);
   let seriesDetail = $state<SeriesDetail | null>(null);
+  /** The series of the day shown, for its table. */
+  let daySeries = $state<SeriesDetail | null>(null);
 
   const failed = (problem: unknown) => failureText(problem, t, onloginchange);
 
@@ -118,7 +121,10 @@
     const id = shownId;
     if (id === null) return;
     if (tab === 'dates' && days.some((day) => day.id === id)) {
-      dayDetail = await api.evening(id);
+      const detail = await api.evening(id);
+      const round = detail.evening.day.round;
+      daySeries = round === null ? null : await api.series(round.series);
+      dayDetail = detail;
     } else if (tab === 'series' && series.some((one) => one.id === id)) {
       seriesDetail = await api.series(id);
     }
@@ -176,6 +182,7 @@
   $effect(() => {
     editors.follow(editor, lists.loaded, (shown) => {
       if (shown.kind === 'new') return true;
+      if (shown.kind === 'start' && shown.id === UNPLANNED) return true;
       const list: readonly { id: number }[] =
         tab === 'dates' ? days : tab === 'series' ? series : templates;
       return list.some((each) => String(each.id) === shown.id);
@@ -187,9 +194,11 @@
   const formOpen = $derived(
     mayEdit && editors.ready && (editor?.kind === 'new' || editor?.kind === 'edit'),
   );
-  const starting = $derived(
-    editor?.kind === 'start' && mayEdit ? days.find((day) => day.id === named) : undefined,
-  );
+  /** The day about to begin; `null`: one nobody planned. */
+  const starting = $derived.by(() => {
+    if (editor?.kind !== 'start' || !mayEdit || !lists.loaded) return undefined;
+    return editor.id === UNPLANNED ? null : days.find((day) => day.id === named);
+  });
 
   // ---- race days ----
 
@@ -410,8 +419,8 @@
       />
     {/if}
   {/key}
-{:else if starting}
-  {#key starting.id}
+{:else if starting !== undefined}
+  {#key starting?.id}
     <EveningStart
       {api}
       {t}
@@ -447,6 +456,7 @@
 {:else if dayDetail !== null}
   <DayView
     detail={dayDetail}
+    series={daySeries}
     {live}
     {acts}
     {api}
@@ -486,6 +496,13 @@
 {/if}
 
 {#snippet newDay()}
+  <button
+    disabled={busy}
+    title={busy ? t('race_day.busy') : undefined}
+    onclick={() => onopen({ kind: 'start', id: UNPLANNED })}
+  >
+    <Play />{t('race_day.drive_unplanned')}
+  </button>
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     <Plus />{t('race_day.new')}
   </button>

@@ -575,7 +575,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 21));
+    assert_eq!((pending.from, pending.to), (12, 22));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
@@ -594,7 +594,7 @@ fn the_database_of_version_0_3_0_gets_the_schema_of_a_new_one() {
     let path = folder.path().join("slotpilot.db");
     write_installed(&path, "0.3.0");
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (19, 21));
+    assert_eq!((pending.from, pending.to), (19, 22));
     drop(Database::open(&path).unwrap());
     assert_eq!(schema_of(&path), new_schema());
 }
@@ -645,8 +645,10 @@ fn series_and_evenings_of_installed_versions_stay() {
             qualifying_result) FROM series_rounds ORDER BY id";
         let driven = "SELECT json_array(id, name, started_at, finished_at, state)
             FROM evenings WHERE started_at IS NOT NULL ORDER BY id";
-        let before = (rows_of(&path, rounds), rows_of(&path, driven));
+        let mut before = (rows_of(&path, rounds), rows_of(&path, driven));
         assert_eq!((before.0.len(), before.1.len()), (6, 5));
+        // One without a name takes its evening's: both are called the same.
+        before.0[4] = before.0[4].replace(r#"6,1,"""#, r#"6,1,"Third night""#);
 
         let db = Database::open(&path).unwrap();
         assert_eq!(
@@ -722,7 +724,7 @@ fn series_and_evenings_of_installed_versions_stay() {
                 ("Third night", Some("2026-11-20")),
                 ("", Some("2026-10-30")),
                 ("Second night", Some("2026-10-09")),
-                ("Club night", Some("2026-10-02")),
+                ("Opening", Some("2026-10-02")),
                 ("", Some("2026-01-05")),
             ],
             "{version}"

@@ -24,7 +24,7 @@ In a narrow window or on a phone, everything stands in one column, one below the
 
 The header also shows **Track power on** or **Track power off** when the track has power relays, and the state of each device.
 
-![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, Begin race day below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
+![The Race page in setup, logged in as race control, with the kind of run, the track and race profiles, the laps and the name of the race on the left, the race day planned next below them, and the drivers and cars on four lanes on the right.](../images/race-control/practice-qualifying-race-setup.png)
 
 ## Setting up a run
 
@@ -244,7 +244,7 @@ The buttons in the command bar change with the state of the run:
 | **End with result** | While the run runs, is paused or between runs | Ends the whole run now. Drivers not at the finish are placed by the laps they have. |
 | **Restart** | Once the run has started | Throws the run away and goes back to setup with the same choices. The run begins again when you click **Start** and is announced as a restart. A run that was already over keeps its result. |
 | **Discard** | Once the run has started | Throws the run away without a result. A result saved already is deleted. |
-| **Set up next** | Once the run is over | Goes back to setup for the next run. |
+| **Set up next** | Once the run is over | Goes back to setup for the next run. During a [race day](race-evenings.md#during-the-race-day) the button names the next step instead, e.g. **Next: Qualifying**. |
 
 **End with result**, **Discard**, **Discard run**, **Discard group**, **Discard heat** and **Restart** ask first, since they cannot be undone.
 

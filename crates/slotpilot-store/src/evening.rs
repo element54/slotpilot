@@ -243,9 +243,25 @@ pub enum EveningStatus {
 pub struct RunEvening {
     /// The evening's id.
     pub id: i64,
+    /// What it is called: its own name, else its series and its number in
+    /// it.
     pub name: String,
+    /// The series and its number there; left out for an evening of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
+    pub series: Option<RunEveningSeries>,
     /// The section that counts the run, counting from 0.
     pub section: usize,
+}
+
+/// The series of the evening a saved result belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(as = ResultEveningSeries))]
+pub struct RunEveningSeries {
+    pub name: String,
+    /// The evening's number in the series, counting from 1.
+    pub number: usize,
 }
 
 /// What the database keeps of an evening in its `state` column.
@@ -667,13 +683,14 @@ fn template_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EveningTemplat
     })
 }
 
-/// Evenings with their rounds and series. The name, date and track are the
+/// Evenings with their rounds and series. One of a round is called as the
+/// round, whatever it was called before. The date and track are the
 /// evening's own or, where it has none, the round's: those of a planned
 /// round are kept there only. A date nobody planned is the day it began or
 /// the round's race was driven, by the computer's time zone.
 const SELECT_EVENINGS: &str = "
     SELECT evenings.id,
-        CASE WHEN evenings.name <> '' THEN evenings.name ELSE coalesce(round.name, '') END,
+        coalesce(round.name, evenings.name),
         evenings.started_at, evenings.finished_at, evenings.state,
         coalesce(evenings.date, round.date, date(evenings.started_at, 'localtime'),
             (SELECT CASE WHEN json_valid(document)
@@ -975,6 +992,10 @@ impl Database {
             evening.section_of_run(run).map(|section| RunEvening {
                 id: evening.id,
                 name: evening.title(),
+                series: evening.day.round.as_ref().map(|round| RunEveningSeries {
+                    name: round.series_name.clone(),
+                    number: round.number,
+                }),
                 section,
             })
         }))
@@ -1526,6 +1547,7 @@ mod tests {
             Some(RunEvening {
                 id: evening.id,
                 name: "Club night".to_owned(),
+                series: None,
                 section: 1,
             })
         );

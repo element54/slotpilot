@@ -28,6 +28,7 @@
     folds = null,
     busy = false,
     onmetrelaps,
+    onleave,
     t,
   }: {
     snapshot: Snapshot;
@@ -45,6 +46,8 @@
     busy?: boolean;
     /** Opens the dialog for the metre laps, while they are asked for. */
     onmetrelaps?: () => void;
+    /** A result is left. */
+    onleave?: () => void;
     t: Translate;
   } = $props();
 
@@ -98,6 +101,7 @@
       {locked}
       fold={folds && { ...folds, open, ontoggle: () => (open = !open) }}
       {onmetrelaps}
+      {onleave}
       {t}
     />
   {/if}

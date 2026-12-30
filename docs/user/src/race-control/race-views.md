@@ -292,14 +292,14 @@ With timing points on the track (see [Track profiles](track-profiles.md)) the ba
 
 ## The winner screen
 
-Once a race, a mini race, a qualifying or a race in heats is over, every race view shows the final classification until race control clicks **Set up next**:
+Once a race, a mini race, a qualifying or a race in heats is over, every race view shows the final classification until race control clicks **Set up next**, or during a race day the button for the next step:
 
 - up to three drivers on a podium (second, first, third), or with more drivers, the winner's card beside the list of all (**Final standings**);
 - after a qualifying, **Pole position** and the **Starting grid**;
 - the drivers' photos and their cars' images, the margin and the fastest lap;
 - "New track record" when a lap of the run beat it;
 - the new table of the race series, when the result went to a series (up to 5 rows, the display's own drivers kept);
-- in a race day, what comes next.
+- during a race day, its name and what comes next.
 
 ![The winner screen of a race with three drivers: the winner on the highest step of the podium between second and third, below it the fastest lap and the new track record.](../images/race-control/race-views-winner.png)
 

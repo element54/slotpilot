@@ -59,6 +59,42 @@ export function nextSectionText(evening: EveningPlan, t: Translate): string {
   return t('evening.next', { section: sectionTitle(next, evening.current, t) });
 }
 
+/** What leaving the result of a run leads to while a race day is open: the
+ * kind of its section next, or that the day closes; `null` where there is
+ * no result to leave, or no day. */
+export function dayStep(
+  snapshot: Pick<Snapshot, 'state' | 'evening'>,
+): SectionKind | 'close' | null {
+  const evening = openEvening(snapshot);
+  if (snapshot.state !== 'over' || evening === null || evening.running !== null) return null;
+  return evening.current === null ? 'close' : evening.sections[evening.current].kind;
+}
+
+/** The text of the button that takes `step`. */
+export function stepText(step: SectionKind | 'close', t: Translate): string {
+  return step === 'close' ? t('evening.finish') : t('evening.go_on', { kind: t(`kind.${step}`) });
+}
+
+/** Tells the device that closed the day by leaving its last result once it
+ * is closed, to show the day there. The other devices stay where they
+ * are. */
+export class DayEnd {
+  #left: number | null = null;
+
+  /** Race control leaves the result `snapshot` shows. */
+  leave(snapshot: Pick<Snapshot, 'state' | 'evening'>): void {
+    this.#left = dayStep(snapshot) === 'close' ? snapshot.evening!.id : null;
+  }
+
+  /** The day closed now, once. */
+  follow(snapshot: Pick<Snapshot, 'state' | 'evening'> | null): number | null {
+    if (this.#left === null || snapshot === null || dayStep(snapshot) === 'close') return null;
+    const id = this.#left;
+    this.#left = null;
+    return snapshot.evening?.id === id && snapshot.evening.status === 'done' ? id : null;
+  }
+}
+
 /** A step of the plan as shown. */
 export interface PlanStep {
   index: number;

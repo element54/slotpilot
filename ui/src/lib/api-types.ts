@@ -13970,9 +13970,21 @@ export interface components {
        * @description The evening's id.
        */
       id: number;
+      /**
+       * @description What it is called: its own name, else its series and its number in
+       *     it.
+       */
       name: string;
       /** @description The section that counts the run, counting from 0. */
       section: number;
+      /** @description The series and its number there; left out for an evening of its own. */
+      series?: components['schemas']['ResultEveningSeries'];
+    };
+    /** @description The series of the evening a saved result belongs to. */
+    ResultEveningSeries: {
+      name: string;
+      /** @description The evening's number in the series, counting from 1. */
+      number: number;
     };
     /** @description Which heat of a race in heats a result is. */
     ResultHeat: {
@@ -15144,6 +15156,11 @@ export interface components {
       series?: components['schemas']['SnapshotEveningSeries'];
       /** @description `under_way`, or `done` once closed. */
       status: components['schemas']['EveningStatus'];
+      /**
+       * @description The id of its track profile: the one it began on. The run set up or
+       *     under way is on another once race control chose one (`track`).
+       */
+      track: string | null;
     };
     /** @description A section of the race evening under way. */
     SnapshotEveningSection: {

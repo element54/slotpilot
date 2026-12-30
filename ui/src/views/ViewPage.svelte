@@ -128,6 +128,8 @@
   import { foldedCommands } from '../lib/views/raceCommands';
   import { MetreLapPrompt } from '../lib/views/metreLapDialog.svelte';
   import { openModals } from '../lib/modals.svelte';
+  import { DayEnd } from '../lib/evening';
+  import { dayUrl } from '../lib/menu';
   import { StartHold } from '../lib/startHold.svelte';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
@@ -686,6 +688,7 @@
   /** The race's own state, whatever a replay shows. */
   const raceState = $derived(connection.snapshot?.state ?? null);
   const hold = new StartHold();
+  const dayEnd = new DayEnd();
   $effect(() => {
     const state = raceState;
     untrack(() => {
@@ -694,6 +697,11 @@
     });
   });
   $effect(() => () => hold.stop());
+  // Who closed the race day here sees it on its page.
+  $effect(() => {
+    const closed = dayEnd.follow(connection.snapshot);
+    if (closed !== null) window.location.assign(dayUrl(closed));
+  });
   /** The screen that shows, the view or one of the frame's, and whether
    * race control's commands lie over it. */
   const shown = $derived(
@@ -941,6 +949,7 @@
       folds={foldedCommands(shownId, snapshot, role)}
       busy={menuOpen}
       onmetrelaps={metreLapsDue ? () => prompt.reopen() : undefined}
+      onleave={() => snapshot && dayEnd.leave(snapshot)}
       {t}
     />
   {/if}

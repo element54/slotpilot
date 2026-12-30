@@ -409,12 +409,8 @@
   }
 
   /** What the race day a result was driven on is called. */
-  function dayOfResult({ evening, series }: SavedResult): string {
-    const name = evening?.name ?? '';
-    const names = series.map((held) =>
-      titleOf(name, { name: held.series_name, number: held.round_number }, t),
-    );
-    return names.find((each) => each !== name) ?? name;
+  function dayOfResult({ evening }: SavedResult): string {
+    return titleOf(evening?.name ?? '', evening?.series, t);
   }
 
   async function unassign(series: number) {

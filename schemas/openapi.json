@@ -20361,18 +20361,41 @@
             "type": "integer"
           },
           "name": {
+            "description": "What it is called: its own name, else its series and its number in\nit.",
             "type": "string"
           },
           "section": {
             "description": "The section that counts the run, counting from 0.",
             "minimum": 0,
             "type": "integer"
+          },
+          "series": {
+            "$ref": "#/components/schemas/ResultEveningSeries",
+            "description": "The series and its number there; left out for an evening of its own."
           }
         },
         "required": [
           "id",
           "name",
           "section"
+        ],
+        "type": "object"
+      },
+      "ResultEveningSeries": {
+        "description": "The series of the evening a saved result belongs to.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "description": "The evening's number in the series, counting from 1.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "number"
         ],
         "type": "object"
       },
@@ -23048,6 +23071,13 @@
           "status": {
             "$ref": "#/components/schemas/EveningStatus",
             "description": "`under_way`, or `done` once closed."
+          },
+          "track": {
+            "description": "The id of its track profile: the one it began on. The run set up or\nunder way is on another once race control chose one (`track`).",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -23055,6 +23085,7 @@
           "name",
           "status",
           "date",
+          "track",
           "sections",
           "current",
           "running"

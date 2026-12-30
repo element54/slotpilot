@@ -19,6 +19,7 @@
   import IconButton from './IconButton.svelte';
   import PrintHeader from './PrintHeader.svelte';
   import SeriesImport from './SeriesImport.svelte';
+  import SeriesStandings from './SeriesStandings.svelte';
   import {
     seriesExportUrl,
     type Api,
@@ -27,13 +28,12 @@
     type SeriesDetail,
   } from './lib/api';
   import { appearance } from './lib/appearance/state.svelte';
-  import { shownName } from './lib/driverNames';
   import type { Language, Translate } from './lib/i18n';
   import { pageUrl, seriesUrl } from './lib/menu';
   import { printTrackLogo, printoutLogos } from './lib/printLogo';
   import { daysOf, plannedDates, planText, type DateRow, type DayActs } from './lib/raceDay';
   import { withName } from './lib/results';
-  import { cellText, pointsText, roundLabel } from './lib/series';
+  import { pointsText } from './lib/series';
 
   let {
     detail,
@@ -159,53 +159,7 @@
       {#if shown.closed}<span class="state-badge">{t('series.closed')}</span>{/if}
     </h2>
     <h3>{t('series.standings')}</h3>
-    {#if detail.table.rows.length === 0}
-      <p class="muted">{t('series.no_results')}</p>
-    {:else}
-      <div class="table-frame">
-        <table class="standings">
-          <thead>
-            <tr>
-              <th class="num">{t('results.column.position')}</th>
-              <th>{t(shown.kind === 'teams' ? 'series.team' : 'results.column.driver')}</th>
-              <th class="num">{t('series.total')}</th>
-              {#each shown.rounds as round, index (round.id)}
-                <th class="num">
-                  {#if round.race !== null}
-                    <a class="title" href={resultHref(round.race)}>
-                      {roundLabel(round, index, t)}
-                    </a>
-                  {:else}
-                    {roundLabel(round, index, t)}
-                  {/if}
-                </th>
-              {/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each detail.table.rows as row (row.competitor.id)}
-              <tr>
-                <td class="num">{row.place}.</td>
-                <td>{shownName(row.competitor)}</td>
-                <td class="num total">{row.total}</td>
-                {#each row.cells as cell, index (index)}
-                  <td
-                    class="num"
-                    class:dropped={cell.dropped}
-                    title={cell.bonus > 0
-                      ? t('series.with_bonus', { points: cell.bonus })
-                      : undefined}
-                  >
-                    {#if cell.dropped}<s>{cellText(cell)}</s>{:else}{cellText(cell)}{/if}
-                  </td>
-                {/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      <p class="hint">{t('series.legend')}</p>
-    {/if}
+    <SeriesStandings {detail} {t} />
 
     <h3>{t('race_days.title_days')}</h3>
     <DayTable
@@ -324,14 +278,6 @@
     margin-left: auto;
   }
 
-  .standings .total {
-    font-weight: 700;
-  }
-
-  .standings .dropped {
-    color: var(--muted);
-  }
-
   .slots {
     display: inline-flex;
     flex-wrap: wrap;
@@ -348,10 +294,6 @@
   @media print {
     .no-print {
       display: none;
-    }
-
-    .sheet table {
-      break-inside: avoid;
     }
   }
 </style>

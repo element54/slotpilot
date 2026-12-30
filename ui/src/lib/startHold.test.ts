@@ -18,6 +18,19 @@ describe('StartHold', () => {
     expect(hold.held).toBe(false);
   });
 
+  it('holds one once a result was left, as its button was where Start is now', () => {
+    const hold = new StartHold();
+    for (const state of ['running', 'over'] as const) hold.follow(state);
+    expect(hold.held).toBe(false);
+    hold.follow('setup');
+    expect(hold.held).toBe(true);
+    vi.advanceTimersByTime(START_HOLD_MS);
+    expect(hold.held).toBe(false);
+    // Restarted, nothing is held.
+    for (const state of ['over', 'running'] as const) hold.follow(state);
+    expect(hold.held).toBe(false);
+  });
+
   it('holds none after a heat without them, nor when the race is first seen', () => {
     const hold = new StartHold();
     hold.follow('between_runs');

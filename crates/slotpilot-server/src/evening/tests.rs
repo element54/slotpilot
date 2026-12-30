@@ -273,6 +273,40 @@ fn an_evening_sets_up_its_sections_one_after_the_other() {
 }
 
 #[test]
+fn a_run_beside_the_plan_leads_back_to_the_section_next() {
+    let (app, events, folder) = app();
+    let cup = cup(&app, &folder);
+    app.begin_evening(cup.days[0], Attendance::default())
+        .unwrap();
+    assert_eq!(snapshot(&app)["evening"]["track"], "away");
+    // A practice first, on another track.
+    send(&app, json!({"type": "select_kind", "kind": "practice"}));
+    send(&app, json!({"type": "select_race", "id": "laps-10"}));
+    send(&app, json!({"type": "select_track", "id": "standard"}));
+    assert_eq!(snapshot(&app)["evening"]["track"], "away");
+    drive(&app, &events);
+    assert_eq!(statuses(&app), ["pending", "pending"]);
+    send(&app, json!({"type": "back_to_setup"}));
+    let shown = snapshot(&app);
+    assert_eq!(shown["kind"], "qualifying");
+    assert_eq!(shown["race_profile"]["id"], "time-5min");
+
+    // The same once every section is driven and the evening is open again:
+    // leaving the run closes it, throwing it away does not.
+    drive_on(&app, &events);
+    drive_on(&app, &events);
+    assert_eq!(snapshot(&app)["evening"]["status"], "done");
+    app.reopen_evening(cup.days[0], None).unwrap();
+    send(&app, json!({"type": "select_kind", "kind": "practice"}));
+    drive(&app, &events);
+    send(&app, json!({"type": "discard"}));
+    assert_eq!(snapshot(&app)["evening"]["status"], "under_way");
+    drive_on(&app, &events);
+    assert_eq!(snapshot(&app)["evening"]["status"], "done");
+    assert_eq!(cup.counted(&app)[0], (true, true));
+}
+
+#[test]
 fn a_race_thrown_away_while_its_result_is_shown_leaves_the_evening_open() {
     let (app, events, folder) = app();
     let cup = cup(&app, &folder);
@@ -910,7 +944,7 @@ fn an_evening_under_way_goes_to_the_series_0_3_0_had_chosen() {
     let round = cup.held(&later).rounds[0].id;
     let shown = snapshot(&later);
     assert_eq!(shown["evening"]["series"]["round"], round);
-    assert_eq!(shown["evening"]["name"], "Club night");
+    assert_eq!(shown["evening"]["name"], "Cup 1");
     for _ in 0..4 {
         drive_on(&later, &events);
     }

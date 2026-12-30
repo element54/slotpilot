@@ -9,7 +9,7 @@
   import { formatDate, formatWhen } from './lib/format';
   import type { Language, Translate } from './lib/i18n';
   import { dayUrl } from './lib/menu';
-  import { dayTitle, type DayActs } from './lib/raceDay';
+  import { dayTitle, withoutResult, type DayActs } from './lib/raceDay';
   import type { Column } from './lib/table';
 
   let {
@@ -108,6 +108,8 @@
           <span class="state-badge running">{t('evening.open_badge')}</span>
         {:else if day.status === 'cancelled'}
           <span class="tag">{t('race_day.cancelled')}</span>
+        {:else if withoutResult(day)}
+          <span class="tag">{t('race_day.no_result')}</span>
         {/if}
         {#if !series && day.day.round !== null && day.name.trim() !== ''}
           <span class="cell-detail">{day.day.round.series_name}</span>

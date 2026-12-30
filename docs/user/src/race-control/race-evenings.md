@@ -8,7 +8,7 @@ Race days are under **Public** → **Competitions** → **Series & race days**, 
 
 1. [Plan the day](#planning-a-race-day), or the days of a whole [series](series.md) at once.
 2. Click [**Drive**](#beginning-a-race-day), say who is there and begin.
-3. [Run it section by section](#during-the-race-day). After the last one it closes by itself.
+3. [Run it section by section](#during-the-race-day): one button leads from each to the next, and after the last one closes the day.
 4. Look at [the overview](#the-overview) per driver, print it or export it.
 
 ## Plans
@@ -61,24 +61,29 @@ See [Races in heats](heats.md) and [Tournament brackets](brackets.md) for races 
 
 What you change here holds for this race day only: the next one of the series begins with all its regular drivers again. Only one race day is under way at a time.
 
-To begin a day not planned before with who is in setup right now, use **Begin race day** on the **Race** page: choose a stored **Plan**, enter a name if you like and click **Begin**.
+In setup, the **Race** page names the race day planned next, with **Drive** beside it.
+
+For a day nobody planned, click **Drive without a date**, there or in the tab **Dates**. It begins with who is in setup right now and with the first stored plan. Without a **Name** it is called as its plan.
 
 ## During the race day
 
-In setup, the **Race** page shows the race day and its next section below the choices of the race. During a run and after it, they stand beside the standings.
-
-Click **Plan** there to see every section: **to drive**, **under way**, **driven** or **skipped**.
+In setup, the **Race** page shows the race day below the choices of the race. During a run and after it, it stands beside the standings: what is driven now or comes next, and under **Plan** every section with **to drive**, **under way**, **driven** or **skipped**.
 
 1. SlotPilot sets up the next section in setup: what runs and the race profile, and the start order **by qualifying** for a race after a qualifying of the race day.
 2. Check the drivers. You can add or remove drivers before each section.
 3. Click **Start**. Run the section as any run.
-4. When the section is over and its result is saved, it is **driven**. Click **Set up next**, and the next section is set up.
+4. When the section is over and its result is saved, it is **driven**. One button now names the next step, e.g. **Next: Qualifying**. Click it, and that section is set up. Nothing starts by itself.
+5. After the last section the button is **Finish race day**. It closes the day and shows its page with [the overview](#the-overview) and, in a series, the table.
+
+Before you go on, you can still give [penalties and corrections](penalties-and-corrections.md) to the section just driven.
+
+The button is on the **Race** page and, logged in as race control, in the [race views](race-views.md), so a whole race day can be run from a tablet at the track. Everything else about the day, such as skipping a section, is on the **Race** page.
 
 While a race day is open, the race views show its plan and what comes next while race control is in setup, in place of the slide show. Each display can switch this off with its winner screen. See [The winner screen](race-views.md#the-winner-screen).
 
-> **Note:** Race control may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts.
+> **Note:** Race control may still choose something else in setup. A run counts for the section if it is of the section's kind; a mini race never counts. After a run that did not count, the button leads back to the section that is next. If you choose another track than that of the race day, the **Race** page says so.
 
-![The Race page in setup with the race day below the choices of the race and its plan open: the practice driven, the qualifying next and the race still to drive, with Finish race day below.](../images/race-control/race-evenings-plan.png)
+![The Race page in setup with the race day below the choices of the race and its plan open: the practice driven, the qualifying next and the race still to drive, with Finish early below.](../images/race-control/race-evenings-plan.png)
 
 ### Skipping, repeating and finishing
 
@@ -87,11 +92,9 @@ Beside each section of the plan:
 - **Skip**: leaves out a section still to drive, or a driven section you began to repeat.
 - **Repeat**: drives a driven or skipped section again. The old result counts until the new one is saved.
 
-When every section is driven and you leave the last result with **Set up next**, the race day closes by itself.
-
 **Open again** in the tab **Dates** opens a closed race day, to repeat sections. On its page, the repeat button beside a section opens it and sets up that section.
 
-To end it earlier, click **Finish race day**. SlotPilot asks first and names the sections still missing. This does not work while a run of the race day is under way.
+To end it earlier, click **Finish early**. SlotPilot asks first and names the sections still missing. This does not work while a run of the race day is under way. A day closed before its race was driven has **No result** beside its name in the list.
 
 ## After a crash or on another day
 

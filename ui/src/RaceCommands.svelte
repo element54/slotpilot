@@ -7,12 +7,15 @@
   // that brings out the others stay.
   import type { Snippet } from 'svelte';
   import { commandLabel } from './lib/commands';
+  import { dayStep, stepText } from './lib/evening';
   import type { MessageKey, Translate } from './lib/i18n';
   import { commandIcon } from './lib/icons';
   import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './lib/protocol';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import ChevronUp from '@lucide/svelte/icons/chevron-up';
+  import ChevronsRight from '@lucide/svelte/icons/chevrons-right';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
+  import Flag from '@lucide/svelte/icons/flag';
   import Ruler from '@lucide/svelte/icons/ruler';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
@@ -28,6 +31,7 @@
     locked = false,
     fold = null,
     onmetrelaps,
+    onleave,
     besideFirst,
     children,
     t,
@@ -42,6 +46,8 @@
     fold?: { open: boolean; elsewhere: readonly RaceCommand[]; ontoggle: () => void } | null;
     /** With it, a button for the metre laps comes first. */
     onmetrelaps?: () => void;
+    /** A result is left. */
+    onleave?: () => void;
     /** Stays mounted while the buttons change. */
     besideFirst?: Snippet;
     children?: Snippet;
@@ -54,6 +60,13 @@
   const turns = $derived(turnsOf(snapshot));
   const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
   const weather = $derived(weatherCall(snapshot));
+  /** Where leaving the result leads while a race day is open. */
+  const step = $derived(dayStep(snapshot));
+
+  async function give(command: RaceCommand) {
+    if (command === 'back_to_setup') onleave?.();
+    await giveCommand(command, snapshot, send, t);
+  }
   /** The first command, which stays when the others fold only if it is the
    * pause. */
   const lead = $derived(
@@ -73,16 +86,25 @@
 </script>
 
 {#snippet button(command: RaceCommand)}
-  {@const Icon = commandIcon(command, snapshot.state, countingDown)}
+  {@const leads = command === 'back_to_setup' ? step : null}
+  {@const Icon =
+    leads === null
+      ? commandIcon(command, snapshot.state, countingDown)
+      : leads === 'close'
+        ? Flag
+        : ChevronsRight}
   {@const reason = blockedBy(command, snapshot, devices, t)}
   <button
     class="command command-{command}"
+    class:goes-on={leads !== null}
     disabled={locked || reason !== null}
     title={reason ?? undefined}
-    onclick={() => void giveCommand(command, snapshot, send, t)}
+    onclick={() => void give(command)}
   >
     <span class="command-label">
-      <Icon />{t(commandLabel(command, snapshot.state, turns, countingDown))}
+      <Icon />{leads === null
+        ? t(commandLabel(command, snapshot.state, turns, countingDown))
+        : stepText(leads, t)}
     </span>
     {#if keysOf(command).length > 0}
       <span class="keys" aria-hidden="true">
@@ -192,6 +214,7 @@
   }
 
   .command-start,
+  .goes-on,
   .command-metre-laps,
   .command-resume {
     background: var(--accent);

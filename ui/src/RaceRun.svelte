@@ -205,15 +205,9 @@
           {#if may.penalties || may.corrections}
             <RaceEntries {snapshot} {may} name={lane} {send} {t} />
           {/if}
-          <EveningPanel
-            {api}
-            {t}
-            {role}
-            {evening}
-            raceState={snapshot.state}
-            inSetup={false}
-            {onloginchange}
-          />
+          {#if evening}
+            <EveningPanel {api} {t} {role} {evening} {snapshot} {status} {onloginchange} />
+          {/if}
         </div>
       </div>
     {/if}

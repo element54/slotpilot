@@ -12,7 +12,14 @@
   import DayActions from './DayActions.svelte';
   import IconButton from './IconButton.svelte';
   import PrintHeader from './PrintHeader.svelte';
-  import { eveningExportUrl, type Api, type EveningDetail, type PrintSettings } from './lib/api';
+  import SeriesStandings from './SeriesStandings.svelte';
+  import {
+    eveningExportUrl,
+    type Api,
+    type EveningDetail,
+    type PrintSettings,
+    type SeriesDetail,
+  } from './lib/api';
   import { appearance } from './lib/appearance/state.svelte';
   import { shownName } from './lib/driverNames';
   import {
@@ -31,6 +38,7 @@
 
   let {
     detail,
+    series,
     live,
     acts,
     api,
@@ -47,6 +55,8 @@
     language,
   }: {
     detail: EveningDetail;
+    /** Its series, if it is of one. */
+    series: SeriesDetail | null;
     /** The day under way or just closed, as the snapshot has it. */
     live: SnapshotEvening | null;
     acts: DayActs;
@@ -241,6 +251,11 @@
           </table>
         </div>
         <p class="hint">{t('evening.legend')}</p>
+      {/if}
+
+      {#if series !== null && round !== null && series.table.rows.length > 0}
+        <h3>{round.series_name}: {t('series.standings')}</h3>
+        <SeriesStandings detail={series} round={round.round} {t} />
       {/if}
 
       <h3>{t('evening.plan')}</h3>

@@ -91,6 +91,25 @@ describe('the buttons of a race day', () => {
     expect(buttons(day(1, 'cancelled'))).toEqual([...rest, 'Let it take place', 'Delete race day']);
   });
 
+  it('go with a word on a day closed without its race', () => {
+    const table = (row: Evening) =>
+      render(DayTable, {
+        props: {
+          days: [row],
+          acts,
+          mayEdit: true,
+          busy: false,
+          trackName: () => 'Club track',
+          label: 'Dates',
+          empty: '',
+          t,
+          language: 'en',
+        },
+      }).body;
+    expect(table(day(1, 'done'))).toContain(t('race_day.no_result'));
+    expect(table(day(1, 'planned'))).not.toContain(t('race_day.no_result'));
+  });
+
   it('only show it in a closed series and to visitors', () => {
     expect(buttons(day(1, 'done', true))).toEqual(['Show race day']);
     expect(buttons(day(1, 'planned'), { mayEdit: false })).toEqual(['Show race day']);

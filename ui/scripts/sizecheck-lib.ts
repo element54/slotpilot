@@ -448,6 +448,7 @@ export const pageSpecs: readonly PageSpec[] = [
     states: [
       { name: 'manage-day', path: '/race-days/dates/{evening}/view', login: marshal },
       { name: 'new-day', path: '/race-days/dates/new', login: marshal },
+      { name: 'unplanned-day', path: '/race-days/dates/new/start', login: marshal },
       { name: 'edit-day', path: '/race-days/dates/{planned}/edit', login: marshal },
       { name: 'manage-series', path: '/race-days/series', login: marshal },
       { name: 'manage-series-view', path: '/race-days/series/{series}/view', login: marshal },

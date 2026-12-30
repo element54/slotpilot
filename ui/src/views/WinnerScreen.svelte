@@ -17,7 +17,8 @@
   import type { MessageKey, Params } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
   import type { PodiumEntry, Snapshot } from '../lib/protocol';
-  import { nextSectionText } from '../lib/evening';
+  import { nextSectionText, openEvening } from '../lib/evening';
+  import { eveningName } from '../lib/raceDay';
   import { sessionTitle } from '../lib/session';
   import { clockText, raceClock } from '../lib/views/clock';
   import { entryViewName, runDrivers } from '../lib/views/names';
@@ -119,6 +120,9 @@
   /** On a screen taller than wide: two tiles beside each other, not three. */
   const twoTiles = $derived([margin, ...values].some((text) => numberWidth(text, VALUE) > 158));
 
+  /** The race day the run is of; a mini race is of none. */
+  const evening = $derived(snapshot.kind === 'mini' ? null : openEvening(snapshot));
+
   /** The series the race counts for, with its table after it. */
   const series = $derived(podium.series ?? null);
   /** The competitors of the display's lanes among its rows. */
@@ -167,6 +171,7 @@
 {/snippet}
 
 <ResultFrame
+  heading={evening && eveningName(evening, t)}
   session={sessionTitle(snapshot, t)}
   badge={t('status.over')}
   clock={clockText(raceClock(snapshot))}
@@ -340,8 +345,8 @@
     </div>
   {/if}
 
-  {#if snapshot.evening && snapshot.evening.running === null}
-    <p class="evening-next">{nextSectionText(snapshot.evening, t)}</p>
+  {#if evening && evening.running === null}
+    <p class="evening-next">{nextSectionText(evening, t)}</p>
   {/if}
 </ResultFrame>
 

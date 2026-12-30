@@ -2,7 +2,8 @@
   // The attendance page of a race day ("Drive"): who is there, on which
   // track and by which plan, filled in as planned, with what does not fit
   // said before it begins. Beginning sets all of it up and goes to the race
-  // page. What is changed here is of this day only.
+  // page. What is changed here is of this day only. Also for a day nobody
+  // planned: with who is in setup and the first stored plan.
   import Play from '@lucide/svelte/icons/play';
   import { untrack } from 'svelte';
   import EditorPanel from './EditorPanel.svelte';
@@ -26,20 +27,25 @@
   import type { Profile, RaceFile } from './lib/profiles';
   import type { EntrantInput, Snapshot, Status } from './lib/protocol';
   import {
+    beginDay,
     canBegin,
     dayProblems,
     dayTitle,
     eveningName,
+    nameOfPlan,
     placeOfRefusal,
     type DayPlace,
   } from './lib/raceDay';
+  import { limits } from './lib/limits';
   import { RosterChoice } from './lib/rosterChoice.svelte';
+  import { localDay } from './lib/statistics';
 
   interface Props {
     api: Api;
     t: (key: MessageKey, params?: Params) => string;
     language: Language;
-    day: Evening;
+    /** `null`: one nobody planned. */
+    day: Evening | null;
     snapshot: Snapshot | null;
     status: Status | null;
     /** The day began: on to the race page. */
@@ -54,12 +60,14 @@
   // svelte-ignore state_referenced_locally
   const choice = new RosterChoice(api, t, failed);
 
+  /** What a day nobody planned is called; empty: as its plan. */
+  let name = $state('');
   let list = $state<EntrantInput[]>([]);
   let absent = $state<number[]>([]);
   let track = $state('');
   let plan = $state<EveningTemplateSection[]>([]);
   let planned = $state<number[]>([]);
-  const form = new EditorForm(() => [list, absent, track, plan]);
+  const form = new EditorForm(() => [name, list, absent, track, plan]);
 
   let races = $state<Profile<RaceFile>[]>([]);
   let tracks = $state<{ id: string; name: string; lanes: number }[]>([]);
@@ -86,12 +94,13 @@
         lanes: profile.lanes.length,
       }));
       templates = plans;
-      const { entrants, own_entrants } = day.day;
+      const { entrants = [], own_entrants = false } = day?.day ?? {};
       const nobodyPlanned = entrants.length === 0 && !own_entrants;
       list = nobodyPlanned ? entrantInputs(status?.field ?? []) : entrants.map((e) => ({ ...e }));
       planned = list.map((entrant) => entrant.driver);
-      track = day.day.track ?? snapshot?.track.id ?? tracks[0]?.id ?? '';
-      plan = day.day.plan.map((section) => ({ ...section }));
+      track = day?.day.track ?? snapshot?.track.id ?? tracks[0]?.id ?? '';
+      const sections = day === null ? (plans[0]?.sections ?? []) : day.day.plan;
+      plan = sections.map((section) => ({ ...section }));
       loaded = true;
       void form.filled();
     } catch (problem) {
@@ -115,7 +124,7 @@
         races,
         track,
         tracks,
-        series: day.day.round?.kind ?? null,
+        series: day?.day.round?.kind ?? null,
       },
       t,
     ),
@@ -127,7 +136,7 @@
   const other = $derived(openEvening(snapshot));
   /** Why no day can begin now, whatever is chosen here. */
   const held = $derived(
-    day.status !== 'planned'
+    day !== null && day.status !== 'planned'
       ? t('race_day.not_planned')
       : other !== null
         ? t('race_day.other_open', { name: eveningName(other, t) })
@@ -137,14 +146,19 @@
   );
 
   const heading = $derived(
-    [t('race_day.begin'), dayTitle(day, t)].join(': ') +
-      (day.day.date === null ? '' : ` · ${formatDate(day.day.date, language, 'weekday')}`),
+    day === null
+      ? t('race_day.begin')
+      : [t('race_day.begin'), dayTitle(day, t)].join(': ') +
+          (day.day.date === null ? '' : ` · ${formatDate(day.day.date, language, 'weekday')}`),
   );
+
+  const plansName = $derived(nameOfPlan(plan, templates, t));
 
   async function begin(): Promise<boolean> {
     refusal = null;
     try {
-      await api.beginEvening(day.id, { track, entrants: present, plan });
+      const fresh = { name: name.trim() || plansName, date: localDay(new Date().toISOString()) };
+      await beginDay(api, day, { track, entrants: present, plan }, fresh);
       return true;
     } catch (problem) {
       const place = problem instanceof ApiError ? placeOfRefusal(problem.code) : null;
@@ -195,6 +209,17 @@
   {:else if !loaded}
     <p class="muted" role="status">{t('state.loading')}</p>
   {:else}
+    {#if day === null}
+      <label class="name">
+        <span>{t('evening.name')}</span>
+        <input
+          bind:value={name}
+          placeholder={plansName}
+          maxlength={limits.evening_name_chars}
+          autocomplete="off"
+        />
+      </label>
+    {/if}
     <fieldset>
       <legend>
         {t('race_day.who')}
@@ -210,7 +235,7 @@
         bind:list
         bind:absent
         {planned}
-        only={day.day.round?.kind ?? null}
+        only={day?.day.round?.kind ?? null}
         {choice}
         empty={t('race_day.nobody_planned')}
         {t}
@@ -259,7 +284,8 @@
 </EditorPanel>
 
 <style>
-  .track {
+  .track,
+  .name {
     max-width: 30em;
   }
 </style>

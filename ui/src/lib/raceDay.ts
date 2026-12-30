@@ -3,11 +3,18 @@
 // (EveningStart.svelte), dates planned at once, and what may be done with
 // one of the list (RaceDaysPage.svelte).
 
-import type { Api, Evening, EveningInput, EveningTemplateSection, SeriesKind } from './api';
+import type {
+  Api,
+  Evening,
+  EveningInput,
+  EveningTemplate,
+  EveningTemplateSection,
+  SeriesKind,
+} from './api';
 import type { SnapshotEvening } from './evening';
 import type { Translate } from './i18n';
 import type { Profile, RaceFile } from './profiles';
-import type { EntrantInput } from './protocol';
+import type { EntrantInput, Snapshot } from './protocol';
 
 /** The parts of a race day as its page shows them. */
 export type DayPlace = 'drivers' | 'track' | 'plan';
@@ -143,6 +150,27 @@ export function daysOf(days: readonly Evening[], series: number): Evening[] {
     .sort((a, b) => (a.day.round?.number ?? 0) - (b.day.round?.number ?? 0));
 }
 
+/** The day race control most likely drives next: the first planned from
+ * `today` (`YYYY-MM-DD`) on, else the last one missed, else one without a
+ * date. */
+export function nextDay(days: readonly Evening[], today: string): Evening | null {
+  const planned = days.filter((day) => day.status === 'planned' && !isFixed(day));
+  const dated = planned
+    .filter((day) => day.day.date !== null)
+    .sort((a, b) => a.day.date!.localeCompare(b.day.date!));
+  return dated.find((day) => day.day.date! >= today) ?? dated.at(-1) ?? planned[0] ?? null;
+}
+
+/** Whether a day is over without a result: closed before its race was
+ * driven, or before anything was. */
+export function withoutResult(day: Evening): boolean {
+  if (day.status !== 'done') return false;
+  const round = day.day.round;
+  return round !== null
+    ? round.race === null
+    : !day.sections.some((section) => section.status === 'done');
+}
+
 /** What a day is called: its own name, else its series with "Day 3". */
 export function dayTitle(day: Pick<Evening, 'name' | 'title' | 'day'>, t: Translate): string {
   const round = day.day.round;
@@ -171,6 +199,69 @@ export function eveningName(
 ): string {
   const series = evening.series;
   return titleOf(evening.name, series && { name: series.name, number: series.round_number }, t);
+}
+
+/** What stands beside the name of the day under way: its place in the
+ * series where the name does not tell it, else that it is a race day. */
+export function eveningCaption(
+  evening: Pick<SnapshotEvening, 'name' | 'series'>,
+  t: Translate,
+): string {
+  const { series } = evening;
+  if (!series || eveningName(evening, t) !== evening.name) return t('evening.title');
+  return t('race_day.of_series', { series: series.name, number: series.round_number });
+}
+
+/** That the run set up or under way is not on the track of the race day;
+ * `null` where it is. `trackName` names a track profile. */
+export function otherTrack(
+  snapshot: Pick<Snapshot, 'track' | 'evening'>,
+  trackName: (id: string) => string,
+  t: Translate,
+): string | null {
+  const track = snapshot.evening?.track ?? null;
+  if (track === null || track === snapshot.track.id) return null;
+  return t('race_day.other_track', { track: trackName(track) });
+}
+
+/** The name a race day begun without a date planned gets when race control
+ * gives none: that of the stored plan it drives. */
+export function nameOfPlan(
+  plan: readonly EveningTemplateSection[],
+  templates: readonly EveningTemplate[],
+  t: Translate,
+): string {
+  const text = JSON.stringify(plan.map(({ kind, race_profile }) => [kind, race_profile]));
+  const same = ({ sections }: EveningTemplate) =>
+    JSON.stringify(sections.map(({ kind, race_profile }) => [kind, race_profile])) === text;
+  return templates.find(same)?.name ?? t('evening.title');
+}
+
+/** What stands for the id of a day nobody planned, in the address of the
+ * attendance page. */
+export const UNPLANNED = 'new';
+
+type BeginApi = Pick<Api, 'beginEvening' | 'planEvenings' | 'deleteEvening'>;
+
+/** Begins `day` with who is `there`; without one (`null`) a new day of no
+ * series, which does not stay when it is refused. */
+export async function beginDay(
+  api: BeginApi,
+  day: Pick<Evening, 'id'> | null,
+  there: Parameters<Api['beginEvening']>[1],
+  fresh: { name: string; date: string },
+): Promise<void> {
+  if (day !== null) {
+    await api.beginEvening(day.id, there);
+    return;
+  }
+  const [made] = await api.planEvenings(null, [{ ...fresh, track: null }]);
+  try {
+    await api.beginEvening(made.id, there);
+  } catch (problem) {
+    await api.deleteEvening(made.id).catch(() => {});
+    throw problem;
+  }
 }
 
 /** A plan in a line, e.g. "Practice (Free) · Race (Sprint)". */

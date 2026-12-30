@@ -1491,7 +1491,6 @@ async function raceEvening(camera: Camera, seeded: Seeded) {
   await backToSetup(api, watch);
   await sleep(500);
   await open(page, '/');
-  await page.locator('section.evening summary').click();
   await camera.shot(
     page,
     'race-control/race-evenings-plan.png',

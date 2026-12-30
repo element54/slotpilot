@@ -8,7 +8,9 @@
 //! drive again. Whenever the session waits in setup and the next section
 //! was not set up yet, its kind and race profile are chosen (and, for a
 //! race after a qualifying of the evening, the start order by that
-//! qualifying), so race control only starts. The drivers stay as race
+//! qualifying), so race control only starts. A run beside the plan, of
+//! another kind than the section next, changes nothing of it: left, the
+//! section is set up again. The drivers stay as race
 //! control has them: the field in setup is who drives at the evening, and
 //! nobody else's. Once nothing is left to drive and the last run was left,
 //! the evening closes by itself; opened again, a section can be repeated.
@@ -50,8 +52,11 @@ pub struct EveningRuntime {
     /// Why the last of them did not.
     refused: Option<EveningProblem>,
     /// Opened again with nothing left to drive: it does not close by
-    /// itself before race control chose what to repeat.
+    /// itself before race control chose what to repeat, or left a run
+    /// beside the plan.
     kept_open: bool,
+    /// A run is under way or its result shows.
+    in_run: bool,
 }
 
 impl EveningRuntime {
@@ -250,6 +255,11 @@ impl App {
                 tracing::error!("cannot write who drives at the evening: {error}");
             }
         }
+        if std::mem::replace(&mut runtime.in_run, run.is_some()) && run.is_none() {
+            runtime.applied = None;
+            let discarded = |change: &ResultChange| matches!(change, ResultChange::Forget { .. });
+            runtime.kept_open &= changes.iter().any(discarded);
+        }
         let mut changed = false;
         if let Some(run) = run {
             changed |= evening.run_began(run, section_kind(kind));
@@ -430,6 +440,7 @@ impl App {
             name: evening.title(),
             status: evening.status(),
             date: evening.day.date.clone(),
+            track: evening.day.track.clone(),
             series: round.map(|round| EveningSeriesDto {
                 series: round.series,
                 name: round.series_name.clone(),

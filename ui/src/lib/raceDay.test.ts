@@ -3,20 +3,26 @@ import type { Evening } from './api';
 import { translate, type MessageKey, type Params } from './i18n';
 import type { Profile, RaceFile } from './profiles';
 import {
+  beginDay,
   canBegin,
   dayGroups,
   dayProblems,
   daysOf,
   dayTitle,
+  eveningCaption,
   mayCancel,
   mayReopen,
+  nameOfPlan,
+  nextDay,
   offProblems,
+  otherTrack,
   placeOfRefusal,
   plannedDates,
   planText,
   recurring,
   saveDay,
   titleOf,
+  withoutResult,
   type DayCheck,
 } from './raceDay';
 
@@ -191,6 +197,107 @@ describe('what a race day is called', () => {
     expect(titleOf('Winter Cup 3', series, t)).toBe('Winter Cup · Day 3');
     expect(titleOf('Final', series, t)).toBe('Final');
     expect(titleOf('Winter Cup 3', null, t)).toBe('Winter Cup 3');
+  });
+});
+
+describe('the race day under way', () => {
+  const series = { series: 7, name: 'Winter Cup', kind: 'drivers', round: 9, round_number: 3 };
+  const live = (name: string, more: object = { series }) =>
+    ({ name, ...more }) as Parameters<typeof eveningCaption>[0];
+
+  it('is said with its series where its own name does not tell it', () => {
+    expect(eveningCaption(live('Final'), t)).toBe('Winter Cup · Day 3');
+    expect(eveningCaption(live('Winter Cup 3'), t)).toBe('Race day');
+    expect(eveningCaption(live('Club night', {}), t)).toBe('Race day');
+  });
+
+  it('says that a run leaves its track', () => {
+    const on = (id: string, track: string | null) =>
+      ({ track: { id }, evening: { track } }) as unknown as Parameters<typeof otherTrack>[0];
+    const names = (id: string) => `The ${id}`;
+    expect(otherTrack(on('home', 'away'), names, t)).toContain('The away');
+    expect(otherTrack(on('away', 'away'), names, t)).toBeNull();
+    expect(otherTrack(on('home', null), names, t)).toBeNull();
+    expect(otherTrack({ ...on('home', 'away'), evening: undefined }, names, t)).toBeNull();
+  });
+});
+
+describe('the day to drive next', () => {
+  const on = (id: number, date: string | null, more: object = {}) =>
+    evening(id, 'planned', { day: { date, round: null }, ...more });
+
+  it('is today or the next by date, else one missed, else one without a date', () => {
+    const days = [on(1, null), on(2, '2027-02-05'), on(3, '2027-01-08'), on(4, '2026-12-11')];
+    expect(nextDay(days, '2027-01-08')?.id).toBe(3);
+    expect(nextDay(days, '2027-01-09')?.id).toBe(2);
+    expect(nextDay(days, '2027-03-01')?.id).toBe(2);
+    expect(nextDay(days.slice(0, 1), '2027-03-01')?.id).toBe(1);
+  });
+
+  it('is none that is over, cancelled or of a closed series', () => {
+    const closed = { day: { date: '2027-01-08', round: { closed: true } } };
+    const days = [evening(1, 'done'), evening(2, 'cancelled'), evening(3, 'planned', closed)];
+    expect(nextDay(days, '2027-01-08')).toBeNull();
+  });
+});
+
+describe('a day over without a result', () => {
+  it('is one of a series without its race, or one that drove nothing', () => {
+    const round = (race: number | null) => ({ day: { round: { race } } });
+    expect(withoutResult(evening(1, 'done', round(null)))).toBe(true);
+    expect(withoutResult(evening(1, 'done', round(4)))).toBe(false);
+    expect(withoutResult(evening(1, 'planned', round(null)))).toBe(false);
+    const alone = (status: string) => ({ day: { round: null }, sections: [{ status }] });
+    expect(withoutResult(evening(1, 'done', alone('skipped')))).toBe(true);
+    expect(withoutResult(evening(1, 'done', alone('done')))).toBe(false);
+  });
+});
+
+describe('beginning a race day', () => {
+  function fake(refused = false) {
+    const calls: unknown[][] = [];
+    const call =
+      (name: string, answer?: unknown) =>
+      (...args: unknown[]) => {
+        calls.push([name, ...args]);
+        return name === 'begin' && refused
+          ? Promise.reject(new Error('refused'))
+          : Promise.resolve(answer);
+      };
+    const api = {
+      planEvenings: call('plan', [{ id: 9 }]),
+      beginEvening: call('begin'),
+      deleteEvening: call('delete'),
+    };
+    return { api: api as unknown as Parameters<typeof beginDay>[0], calls };
+  }
+  const there = { track: 'club', entrants: [solo(1)], plan: [] };
+  const fresh = { name: 'Club night', date: '2027-01-08' };
+
+  it('begins the one planned, or a new one', async () => {
+    const { api, calls } = fake();
+    await beginDay(api, { id: 5 }, there, fresh);
+    await beginDay(api, null, there, fresh);
+    expect(calls).toEqual([
+      ['begin', 5, there],
+      ['plan', null, [{ ...fresh, track: null }]],
+      ['begin', 9, there],
+    ]);
+  });
+
+  it('leaves no new one behind when it is refused', async () => {
+    const { api, calls } = fake(true);
+    await expect(beginDay(api, null, there, fresh)).rejects.toThrow('refused');
+    expect(calls.at(-1)).toEqual(['delete', 9]);
+    await expect(beginDay(api, { id: 5 }, there, fresh)).rejects.toThrow('refused');
+    expect(calls.at(-1)).toEqual(['begin', 5, there]);
+  });
+
+  it('calls a new one by the stored plan it drives', () => {
+    const plan = [{ kind: 'race' as const, race_profile: 'sprint' }];
+    const stored = [{ id: 1, name: 'Club night', sections: plan }];
+    expect(nameOfPlan(plan, stored, t)).toBe('Club night');
+    expect(nameOfPlan([], stored, t)).toBe('Race day');
   });
 });
 

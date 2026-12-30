@@ -109,6 +109,7 @@ describe('resultScreen', () => {
       name: 'Club night',
       status: 'under_way' as const,
       date: null,
+      track: null,
       sections: [],
       current: 0,
       running: null,

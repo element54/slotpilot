@@ -88,6 +88,7 @@
     type Tab,
   } from './lib/menu';
   import { can, roleOf } from './lib/permissions';
+  import { DayEnd, openEvening } from './lib/evening';
   import { offProblems } from './lib/raceDay';
   import { backupNoticeKey } from './lib/backup';
   import { PrepareSender, prepareItems } from './lib/prepare';
@@ -548,13 +549,22 @@
     };
   });
 
-  /** The Enter that confirms the metre laps starts no heat. */
+  /** The Enter that confirms the metre laps starts no heat, nor a second
+   * click on leaving a result what is set up next. */
   const hold = new StartHold();
   $effect(() => {
     const state = snapshot?.state ?? null;
     untrack(() => hold.follow(state));
   });
   $effect(() => () => hold.stop());
+  // Who closed the race day here sees it on its page.
+  const dayEnd = new DayEnd();
+  $effect(() => {
+    const closed = dayEnd.follow(snapshot);
+    if (closed === null) return;
+    const day = { kind: 'view', id: String(closed) } as const;
+    untrack(() => void go('race_days', day, false, 'dates'));
+  });
 
   /** The list of keyboard shortcuts, opened with `?`. */
   let helpOpen = $state(false);
@@ -694,7 +704,14 @@
           {/if}
           <WeatherBanner weather={snapshot.weather} {t} />
         </div>
-        <RaceCommands {snapshot} {devices} {send} {t}>
+        <RaceCommands
+          {snapshot}
+          {devices}
+          {send}
+          locked={hold.held}
+          onleave={() => snapshot && dayEnd.leave(snapshot)}
+          {t}
+        >
           {#snippet besideFirst()}
             <AfterStart bind:this={afterStart} {connection} {t} {language} />
           {/snippet}
@@ -738,9 +755,12 @@
       {#if withoutLaneNotice}
         <p class="notice failed" role="status">{withoutLaneNotice}</p>
       {/if}
-      {#each offProblems(snapshot.evening, t) as problem (problem)}
-        <p class="notice failed" role="alert">{problem}</p>
-      {/each}
+      <!-- The race day's own panel and page say them themselves. -->
+      {#if page !== 'race_days' && !(page === 'race' && openEvening(snapshot))}
+        {#each offProblems(snapshot.evening, t) as problem (problem)}
+          <p class="notice failed" role="alert">{problem}</p>
+        {/each}
+      {/if}
       {#each bounceNotices as bounceNotice (bounceNotice)}
         <p class="notice" role="status">{bounceNotice}</p>
       {/each}
@@ -1045,6 +1065,7 @@
         {api}
         {connection}
         {t}
+        {language}
         {role}
         {page}
         {snapshot}

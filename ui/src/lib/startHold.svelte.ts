@@ -1,6 +1,8 @@
-// Holds a start back for a moment once the metre laps are in: the Enter or
-// tap meant for the last field must not begin the next heat, also when
-// another device was faster and the form is gone already.
+// Holds race control's buttons back for a moment where a start takes the
+// place of something else: once the metre laps are in, as the Enter or tap
+// meant for the last field must not begin the next heat, also when another
+// device was faster and the form is gone already; and once a result was
+// left, as a second tap on that button would start what is set up next.
 
 import type { RaceStatus } from './protocol';
 
@@ -17,7 +19,9 @@ export class StartHold {
   follow(state: RaceStatus | null): void {
     const before = this.#state;
     this.#state = state;
-    if (before !== 'metre_laps' || state === before || state === null) return;
+    const comes =
+      before === 'metre_laps' ? state !== before : before === 'over' && state === 'setup';
+    if (!comes || state === null) return;
     this.held = true;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => (this.held = false), START_HOLD_MS);

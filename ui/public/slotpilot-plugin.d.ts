@@ -2251,6 +2251,11 @@ export type SnapshotEvening = {
   series?: SnapshotEveningSeries;
   /** @description `under_way`, or `done` once closed. */
   status: EveningStatus;
+  /**
+   * @description The id of its track profile: the one it began on. The run set up or
+   *     under way is on another once race control chose one (`track`).
+   */
+  track: string | null;
 };
 
 /** @description A section of the race evening under way. */

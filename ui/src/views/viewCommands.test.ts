@@ -84,6 +84,21 @@ describe("race control's buttons over a view", () => {
     ]);
   });
 
+  it('name the step after a section of a race day, also on the race page', () => {
+    const sections = ['practice', 'qualifying'].map((kind) => ({ kind }));
+    const evening = { id: 4, status: 'under_way', running: null, sections };
+    const over = (current: number | null) => ({ state: 'over', evening: { ...evening, current } });
+    const first = (body: string) =>
+      /<button[^>]*command-back_to_setup[^>]*>([\s\S]*?)<\/button>/
+        .exec(body)![1]
+        .replace(/<[^>]*>/g, '')
+        .trim();
+    expect(first(bar({ snapshot: snapshot(over(1)) }))).toBe('Next: Qualifying');
+    expect(first(commands(null, over(1)))).toBe('Next: Qualifying');
+    expect(first(commands(null, over(null)))).toBe('Finish race day');
+    expect(first(commands(null, { state: 'over' }))).toBe(t('action.back_to_setup'));
+  });
+
   it('open the metre laps first, while they are asked for', () => {
     const timeUp = snapshot({ state: 'metre_laps' });
     expect(buttons(bar({ snapshot: timeUp, onmetrelaps: () => {} }))[0]).toBe('metre-laps');
