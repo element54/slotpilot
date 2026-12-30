@@ -243,10 +243,11 @@ pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
    - users, an API token, drivers and cars with photos, a team;
    - a track profile with a logo, race profiles with fuel, tires and rain;
    - profiles whose format changed since: a track profile for each device kind renamed after 0.2.0, under its old name, and a race profile with rain at random on a grid but no tire wear;
-   - a practice, a race evening with a race, a series;
+   - a practice, a race evening with a race;
+   - a series with rounds with and without a name, an evening whose race in heats counts for one of them, with more drivers than lanes and the metre lap, and an evening under way;
    - a preset, a theme, a layout, a certificate design, the example plugin approved, and changed backup settings.
 
-   Then it downloads a backup. Last, it starts a race on the simulator and kills the service mid-race, so the journal holds a run interrupted by a crash.
+   Then it copies the data for step 5 and downloads a backup. Last, it starts a race on the simulator and kills the service mid-race, so the journal holds a run interrupted by a crash.
 3. It starts this commit's service on a copy of that data folder and checks:
    - it starts, and backs up before bringing the database up to date if migrations are pending;
    - every list holds what it held, and every profile reads;
@@ -256,8 +257,9 @@ pnpm update-test <out>/update-test --previous v0.2.0 --backup <real backup>.zip
 
    Fields of items that are gone or changed are noted, to be looked at: a format may have moved a field.
 4. It updates four small installations with the speech settings that versions up to 0.3.0 had, one for each choice of who speaks (automatic, service, browser, off). Each has a Piper voice chosen for one language, one that is gone by the time of the update for another, and eSpeak NG for a third. The table made of them must fit, also after it is saved, and the other speech settings must be kept. Files that are never run stand in for Piper, eSpeak NG and the voices. From a version that has the table already, this step is left out with a note.
-5. `--backup` restores a real backup in this version too, on a fresh data folder. It then logs in with a password set by `reset-password` on that copy, and lists what the backup holds.
-6. Notes only: the older version started on the updated data folder, what it reads of speech settings saved by this version, and a backup of this version restored in the older one (the way back). They are for the release report and do not go into the handbook.
+5. It starts this version on the data copied before the interrupted race and checks the race days: the table of each series says what it said, each round is one evening with the same name, everyone of the race in heats is in the one list of drivers, and the evening under way goes on to its end and counts for its series.
+6. `--backup` restores a real backup in this version too, on a fresh data folder. It then logs in with a password set by `reset-password` on that copy, and lists what the backup holds.
+7. The way back, as notes: the older version started on the updated data folder, what it reads of speech settings saved by this version, a backup of this version restored in the older one, and the backup made before the update restored there once the database is out of the way. The handbook tells users the last one ([Going back to the old version](../user/src/operations/updates.md#going-back-to-the-old-version)); the others are for the release report.
 
 It writes `update-test.md` and `update-test.json` and keeps the data folders. It stops every service it started and removes the worktree it made. It ends with code 1 if a step failed. It changes nothing in the repository; the data stays in the output folder.
 

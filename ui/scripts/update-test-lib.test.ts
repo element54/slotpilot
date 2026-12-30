@@ -11,6 +11,7 @@ import {
   itemsOf,
   keyOf,
   keysOf,
+  lastError,
   lapsByLane,
   lapsLost,
   nothingLost,
@@ -18,6 +19,7 @@ import {
   oldKindTracks,
   parseArgs,
   passed,
+  raceDayProblems,
   rainOnly,
   rainOnlyAverages,
   rainOnlyProblem,
@@ -26,8 +28,128 @@ import {
   speechProblem,
   speechTable,
   updateBackups,
+  type RaceDaysRead,
   type UpdateReport,
 } from './update-test-lib.ts';
+
+it('takes the error out of what a service says that does not start', () => {
+  const said = 'exit code 1:\nT  WARN a: no UI\n\nT ERROR a: cannot open b\n';
+  expect(lastError(said)).toBe('T ERROR a: cannot open b');
+  expect(lastError('killed')).toBe('killed');
+});
+
+describe('the series and race evenings after an update', () => {
+  const cell = (points: number | null) => ({ points, dropped: false });
+  const evening = (id: number, name: string, more: object = {}) => ({
+    id,
+    name,
+    finished_at: '2026-12-20T20:00:00Z',
+    current: null,
+    sections: [{ kind: 'race', race_profile: 'heats', status: 'done' }],
+    ...more,
+  });
+  const open = evening(3, 'Tonight', {
+    finished_at: null,
+    current: 1,
+    sections: [
+      { kind: 'practice', race_profile: 'laps', status: 'done' },
+      { kind: 'race', race_profile: 'heats', status: 'pending' },
+    ],
+  });
+  const round = (id: number, name: string, race: number | null, more: object = {}) => ({
+    id,
+    name,
+    race,
+    qualifying: null,
+    ...more,
+  });
+  const before: RaceDaysRead = {
+    series: [
+      {
+        series: {
+          id: 1,
+          name: 'Cup',
+          rounds: [round(1, '', 11), round(2, 'Finale', null), round(3, '', 12)],
+        },
+        table: {
+          rows: [
+            {
+              place: 1,
+              total: 18,
+              competitor: { id: 7 },
+              cells: [cell(10), cell(null), cell(8)],
+            },
+          ],
+        },
+      },
+    ],
+    evenings: [evening(1, 'Autumn night'), evening(2, 'Club night'), open],
+    plans: ['Club night'],
+  };
+  /** Brought up to date: the rounds in another order, each with its
+   * evening, the second one with a new one. */
+  const after = (): RaceDaysRead => ({
+    series: [
+      {
+        series: {
+          id: 1,
+          name: 'Cup',
+          rounds: [
+            round(1, 'Autumn night', 11, { evening: 1 }),
+            round(3, '', 12, { evening: 2 }),
+            round(2, 'Finale', null, { evening: 4 }),
+          ],
+        },
+        table: {
+          rows: [
+            {
+              place: 1,
+              total: 18,
+              competitor: { id: 7 },
+              cells: [cell(10), cell(8), cell(null)],
+            },
+          ],
+        },
+      },
+    ],
+    evenings: [
+      evening(1, 'Autumn night'),
+      evening(2, ''),
+      open,
+      evening(4, 'Finale', { finished_at: null }),
+    ],
+    plans: ['Club night'],
+  });
+
+  it('are fine with the same tables, and rounds called as their evenings', () => {
+    expect(raceDayProblems(before, after())).toEqual([]);
+    expect(raceDayProblems(after(), after())).toEqual([]);
+  });
+
+  it('are not with another table, name or result, or without an evening', () => {
+    const points = after();
+    points.series[0].table.rows[0].total = 10;
+    expect(raceDayProblems(before, points)).toEqual(['the table of Cup changed: 7.total']);
+    const name = after();
+    name.evenings[1] = evening(2, 'Club night');
+    expect(raceDayProblems(before, name)[0]).toContain('its evening "Club night" instead of ""');
+    const alone = after();
+    alone.series[0].series.rounds[2].evening = null;
+    expect(raceDayProblems(before, alone)).toEqual(['round 2 of Cup is no race day']);
+    const other = after();
+    other.series[0].series.rounds[1].race = 13;
+    expect(raceDayProblems(before, other)).toEqual(['round 3 of Cup counts another result']);
+    expect(raceDayProblems(before, { ...after(), series: [] })).toEqual(['the series Cup is gone']);
+  });
+
+  it('are not with the open evening elsewhere', () => {
+    const moved = after();
+    moved.evenings[2] = { ...open, current: 0 };
+    expect(raceDayProblems(before, moved)).toEqual([
+      'the open evening Tonight is not where it was',
+    ]);
+  });
+});
 
 describe('the arguments of the update test', () => {
   it('take the output folder and the options', () => {

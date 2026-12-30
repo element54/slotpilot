@@ -16,10 +16,13 @@
 //    with photos, a team, a track profile with a logo, race profiles with
 //    fuel, tires and rain and with rain alone, a track profile for each
 //    device kind renamed since under its old name, a practice, a race evening
-//    with a race, a series, a preset, a theme, a layout, a certificate
-//    design, the example plugin approved, changed backup settings; then
-//    downloads a backup and starts a race on the simulator that it kills
-//    mid-run (SIGKILL), so the journal holds a race interrupted by a crash.
+//    with a race, a series with rounds with and without a name, an evening
+//    whose race in heats counts for one of them, with more drivers than
+//    lanes and the metre lap, an evening under way, a preset, a theme, a
+//    layout, a certificate design, the example plugin approved, changed
+//    backup settings; copies the data for step 5, downloads a backup and
+//    starts a race on the simulator that it kills mid-run (SIGKILL), so the
+//    journal holds a race interrupted by a crash.
 // 3. Starts this version on a copy of that data folder and checks: it
 //    starts, brings the database up to date (with its backup before the
 //    update), lists everything it held, reads every profile, those with
@@ -29,11 +32,17 @@
 // 4. Updates a small installation for each choice of who speaks the
 //    announcements that versions up to 0.3.0 had, with a Piper voice, one
 //    that is gone and eSpeak NG chosen, and checks the table made of it.
-// 5. With --backup: restores that file in this version on a fresh data
+// 5. Starts this version on the data copied before the interrupted race: the
+//    series' tables say the same, each round is one evening of the same
+//    name, everyone in the race in heats is in the one list of drivers, and
+//    the evening under way goes on to its end and counts for its series.
+// 6. With --backup: restores that file in this version on a fresh data
 //    folder, logs in with a password set by `reset-password` on the copy,
 //    and lists what it holds.
-// 6. The way back, as notes: the previous version started on the updated
-//    data folder, and a backup of this version restored in the previous one.
+// 7. The way back, as notes: the previous version started on the updated
+//    data folder, a backup of this version restored in the previous one, and
+//    the backup made before the update restored there once the database is
+//    out of the way, as the handbook says.
 //
 // It writes `update-test.json` and `update-test.md` into <out-folder>, keeps
 // the data folders there, stops every service it started and removes the
@@ -48,6 +57,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -78,6 +88,7 @@ import {
   inventoryLists,
   isInside,
   keysOf,
+  lastError,
   lapsByLane,
   lapsLost,
   nothingLost,
@@ -85,6 +96,7 @@ import {
   oldKindTracks,
   parseArgs,
   passed,
+  raceDayProblems,
   rainOnly,
   rainOnlyProblem,
   reportMarkdown,
@@ -94,7 +106,10 @@ import {
   updateBackups,
   type Contents,
   type Inventory,
+  type EveningRead,
   type ListComparison,
+  type RaceDaysRead,
+  type SeriesRead,
   type Step,
   type UpdateReport,
 } from './update-test-lib.ts';
@@ -410,6 +425,200 @@ async function seedRuns(api: APIRequestContext, watch: RaceWatch, seeded: Seeded
   await call(api, 'POST', `/api/series/${series.id}/assign`, { result: race.id });
 }
 
+/** The race evening under way that `seedRaceDays` leaves, and who drives. */
+interface OpenEvening {
+  id: number;
+  drivers: number[];
+  series: number;
+  /** The round of the series it was chosen to count for; `null` where the
+   * version had no such choice. */
+  round: number | null;
+}
+
+/** Drives the race in heats set up, entering the metre laps wherever they
+ * are asked for, to its result. */
+async function driveHeats(api: APIRequestContext, watch: RaceWatch) {
+  const lanes = () => watch.snapshot?.track.lanes.map(({ driver }) => driver !== null) ?? [];
+  await command(api, { type: 'start' });
+  for (;;) {
+    await watch.until('the heat to start', (s) => s.state === 'running');
+    const seated = lanes();
+    await drive(
+      api,
+      watch,
+      fourCars.filter(({ lane }) => seated[lane]),
+      Number.MAX_SAFE_INTEGER,
+      { halt: () => watch.snapshot?.state === 'between_runs' },
+    );
+    if (watch.snapshot?.state === 'metre_laps') {
+      const marks = lanes().map((driven, lane) => (driven ? 40 - lane * 10 : 0));
+      await command(api, { type: 'enter_metre_laps', marks });
+      await watch.until('the metre laps to be in', (s) => s.state !== 'metre_laps');
+    }
+    if (watch.snapshot?.state === 'over') break;
+    await command(api, { type: 'start' });
+  }
+  await backToSetup(api, watch);
+}
+
+/** Series and race evenings as a club has them: a series with rounds with
+ * and without a name, a finished evening whose race in heats, with more
+ * drivers than lanes and the metre lap, counts for a round without one, and
+ * an evening under way, its practice driven and that race set up next. */
+async function seedRaceDays(
+  api: APIRequestContext,
+  watch: RaceWatch,
+  seeded: Seeded,
+): Promise<OpenEvening> {
+  const more: number[] = [];
+  for (const driver of drivers.slice(4)) {
+    more.push((await call<{ id: number }>(api, 'POST', '/api/drivers', driver)).id);
+  }
+  const all = [...seeded.driverIds, ...more];
+  const entrants = all.map((driver) => ({ driver, car: null }));
+  const heats = await newRaceProfile(api, {
+    name: 'Heats with the metre lap',
+    mode: { kind: 'time', duration_s: 9 },
+    time_end: 'metre_lap',
+    meeting: { format: 'heats_and_final', seeding: 'spread' },
+  });
+  const series = await call<{ id: number }>(api, 'POST', '/api/series', {
+    name: 'Winter Cup',
+    kind: 'drivers',
+    scheme: { points: [10, 8, 6, 5, 4, 3], fastest_lap: 1 },
+  });
+  const rounds: number[] = [];
+  for (const [name, date] of [
+    ['', '2026-10-02'],
+    ['Finale', '2027-03-05'],
+    ['', '2027-02-05'],
+  ]) {
+    const { rounds: made } = await call<{ rounds: { id: number }[] }>(
+      api,
+      'POST',
+      `/api/series/${series.id}/rounds`,
+      { name, date, track: seeded.track },
+    ).then((answer) =>
+      'rounds' in answer
+        ? answer
+        : call<SeriesRead>(api, 'GET', `/api/series/${series.id}`).then((read) => read.series),
+    );
+    const id = made.map((round) => round.id).find((round) => !rounds.includes(round));
+    if (id === undefined) fail('The round was not made.');
+    rounds.push(id);
+  }
+  const begin = async (name: string, sections: { kind: string; race_profile: string }[]) => {
+    const template = await call<{ id: number }>(api, 'POST', '/api/evenings/templates', {
+      name: `Plan of ${name}`,
+      sections,
+    });
+    const { id } = await call<{ id: number }>(api, 'POST', '/api/evenings', {
+      template: template.id,
+      name,
+    });
+    await sleep(500);
+    return id;
+  };
+
+  await command(api, { type: 'select_track', id: seeded.track });
+  const race = { kind: 'race', race_profile: heats };
+  const finished = await begin('Autumn night', [race]);
+  await command(api, { type: 'set_entrants', entrants });
+  await driveHeats(api, watch);
+  const { evening } = await call<{ evening: EveningRead }>(api, 'GET', `/api/evenings/${finished}`);
+  if (evening.finished_at === null) await call(api, 'POST', `/api/evenings/${finished}/finish`);
+  const results = await call<{ id: number; kind: string }[]>(api, 'GET', '/api/results');
+  const overall = results.find((result) => result.kind === 'meeting');
+  if (overall === undefined) fail('The race in heats saved no overall result.');
+  await call(api, 'POST', `/api/series/${series.id}/assign`, {
+    result: overall.id,
+    round: rounds[0],
+  });
+
+  await seatFour(api, seeded, 'practice', seeded.race);
+  const open = await begin('Open night', [{ kind: 'practice', race_profile: seeded.race }, race]);
+  await command(api, { type: 'start' });
+  await drive(api, watch, fourCars, 2);
+  await command(api, { type: 'end' });
+  await backToSetup(api, watch);
+  await sleep(500);
+  await command(api, { type: 'set_entrants', entrants });
+  // Up to 0.3.0 race control chose the series in setup.
+  const choice = { series: series.id, round: rounds[2] };
+  const chosen = (await api.put('/api/series/choice', { data: { choice } })).ok();
+  return { id: open, drivers: all, series: series.id, round: chosen ? rounds[2] : null };
+}
+
+/** The series with their tables, the race evenings and the names of the
+ * stored plans. */
+async function readRaceDays(api: APIRequestContext): Promise<RaceDaysRead> {
+  const each = <T>(list: string, path: string) =>
+    api
+      .get(list)
+      .then((response) => response.json())
+      .then((body) => Promise.all(keysOf(body).map((id) => call<T>(api, 'GET', `${path}/${id}`))));
+  const templates = await call<{ name: string }[]>(api, 'GET', '/api/evenings/templates');
+  return {
+    series: await each<SeriesRead>('/api/series', '/api/series'),
+    evenings: (await each<{ evening: EveningRead }>('/api/evenings', '/api/evenings')).map(
+      ({ evening }) => evening,
+    ),
+    plans: templates.map(({ name }) => name),
+  };
+}
+
+/** This version on `dataDir`, the previous version's data with the evening
+ * `open` under way: the series and evenings `before`, the one list of
+ * drivers, and the evening driven to its end. */
+async function raceDayUpdate(
+  binary: string,
+  dataDir: string,
+  before: RaceDaysRead,
+  open: OpenEvening,
+) {
+  const service = await start(binary, dataDir);
+  const { api } = service;
+  await logIn(api, adminName, password);
+  const problems = raceDayProblems(before, await readRaceDays(api));
+  note(
+    'series and race evenings',
+    problems.length === 0,
+    problems.length === 0
+      ? `the tables of ${before.series.length} series say the same, and each round is a race day of the same name`
+      : problems.join('; '),
+  );
+  const watch = new RaceWatch(service.base, 'update-test');
+  await watch.untilStatus('the status', () => true);
+  const field = (watch.status?.field ?? []) as { driver: { id: number } | null }[];
+  const ids = field.map(({ driver }) => driver?.id);
+  note(
+    'one list of drivers',
+    JSON.stringify(ids) === JSON.stringify(open.drivers),
+    `${open.drivers.length} drivers of the race in heats before, ${ids.length} in the list after`,
+  );
+  await step('open race evening goes on', async () => {
+    await driveHeats(api, watch);
+    await sleep(500);
+    const { evening } = await call<{ evening: EveningRead }>(
+      api,
+      'GET',
+      `/api/evenings/${open.id}`,
+    );
+    const { series } = await call<SeriesRead>(api, 'GET', `/api/series/${open.series}`);
+    const counts = series.rounds.find((round) => round.evening === open.id);
+    const ended =
+      evening.finished_at !== null && evening.sections.every((s) => s.status === 'done');
+    const counted = open.round === null || (counts?.id === open.round && counts.race !== null);
+    note(
+      'open race evening goes on',
+      ended && counted,
+      `${ended ? 'driven to its end and closed' : 'not closed'}; ${counted ? 'its race counts for the round chosen before' : `its race does not count for round ${open.round}`}`,
+    );
+  });
+  watch.close();
+  await stop(service);
+}
+
 /** Extensions and settings; each part on its own, as an older version may
  * not have all of them. */
 async function seedExtras(api: APIRequestContext, dataDir: string, src: string) {
@@ -524,10 +733,12 @@ async function main() {
     mkdirSync(oldData);
     let old: Running | null = await start(oldBinary, oldData, src);
     note('previous version starts', true, `${previous} on ${oldData}`);
-    const oldApi: APIRequestContext = old.api;
+    let oldApi: APIRequestContext = old.api;
     const seeded = await seedBasics(oldApi);
-    const watch = new RaceWatch(old.base, 'update-test');
+    let watch = new RaceWatch(old.base, 'update-test');
     await seedRuns(oldApi, watch, seeded);
+    const openEvening = await seedRaceDays(oldApi, watch, seeded);
+    const raceDays = await readRaceDays(oldApi);
     const oldFormats = await seedOldFormats(oldApi);
     const refused = [...oldFormats.refused, ...(await seedExtras(oldApi, oldData, src))];
     note(
@@ -540,6 +751,15 @@ async function main() {
     if (!backup.ok()) fail(`GET /api/backup: ${backup.status()}`);
     const backupFile = join(out, 'previous-backup.zip');
     writeFileSync(backupFile, await backup.body());
+    // The same data once more without the interrupted race.
+    const raceDayData = join(out, 'data-race-days');
+    watch.close();
+    await stop(old);
+    cpSync(oldData, raceDayData, { recursive: true, preserveTimestamps: true });
+    old = await start(oldBinary, oldData, src);
+    oldApi = old.api;
+    await logIn(oldApi, adminName, password);
+    watch = new RaceWatch(old.base, 'update-test');
     // The race interrupted by a crash.
     await seatFour(oldApi, seeded, 'race', seeded.long);
     await command(oldApi, { type: 'start' });
@@ -658,13 +878,15 @@ async function main() {
       if (!response.ok()) fail(`${response.status()} ${await response.text()}`);
       await logIn(updated.api, adminName, password);
       const restored = await inventory(updated.api);
-      restoreComparison = compareInventories(atBackup.keys, restored.keys);
+      // What the update adds, a race evening for each round, the restore
+      // adds too: it brings the backup up to date.
+      restoreComparison = compareInventories(afterUpdate, restored.keys);
       noteFields('fields kept in the restore', atBackup.contents, restored.contents);
       note(
         'old backup restored',
         sameInventory(restoreComparison),
         sameInventory(restoreComparison)
-          ? 'holds exactly what the backup held'
+          ? 'holds exactly what the update made of the same data'
           : restoreComparison
               .filter((c) => c.error !== null || c.missing.length + c.added.length > 0)
               .map(
@@ -679,12 +901,17 @@ async function main() {
     // 4. The speech settings.
     await step('speech settings', () => speechUpdate(oldBinary, newBinary, out, src, previous));
 
-    // 5. A real backup.
+    // 5. Series and race evenings.
+    await step('series and race evenings', () =>
+      raceDayUpdate(newBinary, raceDayData, raceDays, openEvening),
+    );
+
+    // 6. A real backup.
     if (args.backup !== null) {
       await step('real backup', () => realBackup(newBinary, resolve(args.backup!), out));
     }
 
-    // 6. The way back.
+    // 7. The way back.
     const wayBack = join(out, 'data-way-back');
     cpSync(newData, wayBack, { recursive: true, preserveTimestamps: true });
     const back = await tryStart(oldBinary, wayBack, src);
@@ -693,7 +920,7 @@ async function main() {
       null,
       back.answered
         ? 'starts and answers'
-        : `does not start (exit code ${back.exitCode}): ${back.output}`,
+        : `does not start (exit code ${back.exitCode}): ${lastError(back.output)}`,
     );
     if (existsSync(currentBackupFile)) {
       const fresh = join(out, 'data-way-back-restore');
@@ -712,6 +939,28 @@ async function main() {
           : `refuses it: ${response.status()} ${(await response.text()).slice(0, 300)}`,
       );
       await stop(oldAgain);
+    }
+    if (backups.length > 0) {
+      const files = readdirSync(wayBack).filter((file) => file.startsWith('slotpilot.db'));
+      for (const file of files) renameSync(join(wayBack, file), join(out, `set-aside-${file}`));
+      const again = await start(oldBinary, wayBack, src);
+      await setUpAdministrator(again.api, adminName, password);
+      const response = await again.api.post('/api/backup/restore', {
+        headers: { 'Content-Type': 'application/zip' },
+        data: readFileSync(join(wayBack, 'backups', backups[0])),
+      });
+      if (response.ok()) await logIn(again.api, adminName, password);
+      const compared = compareInventories(atBackup.keys, (await inventory(again.api)).keys);
+      note(
+        `${previous} restoring the backup before the update`,
+        null,
+        !response.ok()
+          ? `refuses it: ${response.status()} ${(await response.text()).slice(0, 300)}`
+          : sameInventory(compared)
+            ? 'starts once the database is out of the way, and holds what it held'
+            : 'restores it, but holds something else',
+      );
+      await stop(again);
     }
   } catch (error) {
     note('update test', false, error instanceof Error ? error.message : String(error));
@@ -811,7 +1060,8 @@ async function speechUpdate(
         );
         wayBack.push(`${output}: output ${String(read.output)}, kept ${kept.join(', ')}`);
       } catch (error) {
-        wayBack.push(`${output}: ${error instanceof Error ? error.message : String(error)}`);
+        const said = error instanceof Error ? error.message : String(error);
+        wayBack.push(`${output}: does not start: ${lastError(said)}`);
       }
     }
   } finally {

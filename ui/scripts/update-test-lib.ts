@@ -367,6 +367,104 @@ export function speechProblem(output: FormerOutput, after: unknown): string | nu
 }
 
 // ---------------------------------------------------------------------------
+// Series and race evenings, which up to 0.3.0 stood beside each other
+
+/** What the test reads of a series (`GET /api/series/{id}`). */
+export interface SeriesRead {
+  series: { id: number; name: string; rounds: RoundRead[] };
+  table: {
+    rows: { place: number; total: number; competitor: { id: number }; cells: unknown[] }[];
+  };
+}
+
+interface RoundRead {
+  id: number;
+  name: string;
+  race: number | null;
+  qualifying: number | null;
+  /** The evening the round is; none up to 0.3.0. */
+  evening?: number | null;
+}
+
+/** What the test reads of a race evening. */
+export interface EveningRead {
+  id: number;
+  name: string;
+  finished_at: string | null;
+  current: number | null;
+  sections: { kind: string; race_profile: string; status: string }[];
+}
+
+export interface RaceDaysRead {
+  series: SeriesRead[];
+  evenings: EveningRead[];
+  /** The names of the stored plans (evening templates). */
+  plans: string[];
+}
+
+/** A series' table by the driver's or team's id: place, total and the cell
+ * of each round by its id, as the order of the rounds may change. */
+const tableOf = ({ series, table }: SeriesRead) =>
+  Object.fromEntries(
+    table.rows.map(({ competitor, place, total, cells }) => [
+      competitor.id,
+      { place, total, rounds: Object.fromEntries(series.rounds.map((r, i) => [r.id, cells[i]])) },
+    ]),
+  );
+
+/** The evening of `before` whose race counts for `round`, going by the
+ * rounds after the update, which know their evening. */
+const eveningOf = (round: RoundRead, before: RaceDaysRead) =>
+  before.evenings.find((evening) => evening.id === round.evening);
+
+/** What is wrong with the series and race evenings `after` the update of
+ * `before`: each table says the same, each round is one evening and called
+ * as it (a round without a name takes its evening's own), and an evening
+ * open stays where it was. */
+export function raceDayProblems(before: RaceDaysRead, after: RaceDaysRead): string[] {
+  const problems: string[] = [];
+  for (const was of before.series) {
+    const { id, name } = was.series;
+    const now = after.series.find((detail) => detail.series.id === id);
+    if (now === undefined) {
+      problems.push(`the series ${name} is gone`);
+      continue;
+    }
+    const { lost, changed } = fieldChanges(tableOf(was), tableOf(now));
+    if (lost.length + changed.length > 0)
+      problems.push(`the table of ${name} changed: ${[...lost, ...changed].join(', ')}`);
+    for (const round of was.series.rounds) {
+      const kept = now.series.rounds.find((other) => other.id === round.id);
+      const evening = after.evenings.find((other) => other.id === kept?.evening);
+      if (kept === undefined || evening === undefined) {
+        problems.push(`round ${round.id} of ${name} is no race day`);
+        continue;
+      }
+      if (kept.race !== round.race || kept.qualifying !== round.qualifying)
+        problems.push(`round ${round.id} of ${name} counts another result`);
+      const own = eveningOf(kept, before)?.name ?? '';
+      const wanted = round.name || (before.plans.includes(own) ? '' : own);
+      if (kept.name !== wanted || evening.name !== wanted)
+        problems.push(
+          `round ${round.id} of ${name} is called "${kept.name}" and its evening "${evening.name}" instead of "${wanted}"`,
+        );
+    }
+  }
+  for (const was of before.evenings.filter(({ finished_at }) => finished_at === null)) {
+    const now = after.evenings.find(({ id }) => id === was.id);
+    const at = (evening: EveningRead) =>
+      JSON.stringify([
+        evening.finished_at,
+        evening.current,
+        evening.sections.map(({ kind, race_profile, status }) => [kind, race_profile, status]),
+      ]);
+    if (now === undefined || at(now) !== at(was))
+      problems.push(`the open evening ${was.name} is not where it was`);
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------------------
 // The fields of the items
 
 export interface FieldChanges {
@@ -447,6 +545,11 @@ export function lapsLost(
     .map(([lane, laps]) => ({ lane: Number(lane), before: laps, after: after[Number(lane)] ?? 0 }))
     .filter((entry) => entry.after < entry.before);
 }
+
+/** The error a service that did not start logged last; everything it said
+ * if there is none. */
+export const lastError = (output: string): string =>
+  output.split('\n').findLast((line) => line.includes(' ERROR ')) ?? output;
 
 /** The names of the backups the service wrote before updating its
  * database (`slotpilot-before-update-<time>.zip`). */
