@@ -23,10 +23,33 @@ impl Session {
         find(&self.tracks, id, |track| &track.id).is_ok()
     }
 
+    /// The run of the last qualifying, if known.
+    pub fn qualifying_run(&self) -> Option<&str> {
+        self.qualifying_run.as_deref()
+    }
+
+    /// Takes the qualifying of run `run`, saved as `result`, for the last
+    /// one: its order and its best laps are those the next race starts by.
+    pub fn take_qualifying(&mut self, run: String, result: &RaceResult) {
+        let ranked = || {
+            let entries = result.entries.iter();
+            entries.filter_map(|entry| Some((entry.driver.as_ref()?.id, entry)))
+        };
+        self.qualifying_result = Some(ranked().map(|(id, _)| id).collect());
+        self.qualifying_best = ranked()
+            .filter(|(_, entry)| !entry.disqualified)
+            .filter_map(|(id, entry)| Some((id, (entry.best_lap_s? * 1_000.0).round() as u64)))
+            .collect();
+        self.qualifying_run = Some(run);
+        self.forget_pending();
+        self.seats_changed();
+    }
+
     /// Sets up `day`; only while the session waits in setup. Everything is
     /// checked first, so refused it changes nothing. A field of other
-    /// drivers than before gets the lanes in its order, and lengths set in
-    /// setup do not last into another day.
+    /// drivers than before gets the lanes in its order. Neither lengths set in
+    /// setup nor the start order by the qualifying of another day last into
+    /// a day that begins.
     pub fn set_up_day(&mut self, day: DaySetup) -> Result<(), SessionError> {
         if !self.waits_in_setup() || self.importing {
             return Err(SessionError::NotAllowed);
@@ -61,6 +84,9 @@ impl Session {
             ] {
                 // `Invalid` for a kind without a length: none is set.
                 let _ = self.set_length(kind, None);
+            }
+            if self.order == StartOrder::Qualifying {
+                self.set_start_order(StartOrder::default())?;
             }
         }
         Ok(())

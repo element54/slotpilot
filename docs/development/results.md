@@ -732,7 +732,7 @@ Back in setup with no run offered for recovery, it sets up the next section (`ap
 
 - `select_kind`;
 - `select_race`;
-- the start order `qualifying` for a race after a qualifying of the evening done.
+- the start order `qualifying` for a race after a qualifying of the evening done, by that qualifying: if another was driven since (`SetupChoices::qualifying_run`), it is taken from its saved result. The day that begins drops a start order `qualifying` of a day before.
 
 This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise. A race profile deleted meanwhile is a problem in the snapshot, and is set up once it is back.
 

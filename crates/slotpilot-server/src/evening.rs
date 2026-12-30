@@ -8,7 +8,7 @@
 //! drive again. Whenever the session waits in setup and the next section
 //! was not set up yet, its kind and race profile are chosen (and, for a
 //! race after a qualifying of the evening, the start order by that
-//! qualifying), so race control only starts. A run beside the plan, of
+//! qualifying, also if another was driven elsewhere since), so race control only starts. A run beside the plan, of
 //! another kind than the section next, changes nothing of it: left, the
 //! section is set up again. The drivers stay as race
 //! control has them: the field in setup is who drives at the evening, and
@@ -377,7 +377,7 @@ impl App {
     /// Sets the next section up in the session if it waits in setup and
     /// the section is not set up yet. Answers whether it did.
     pub(crate) fn apply_evening_section(&self) -> bool {
-        let (index, section, after_qualifying, again) = {
+        let (index, section, qualifying, again) = {
             let runtime = self.evening.lock_or_recover();
             let Some(evening) = runtime.open.as_ref() else {
                 return false;
@@ -392,10 +392,22 @@ impl App {
             (
                 index,
                 evening.sections[index].clone(),
-                evening.qualifying_before(index).is_some(),
+                (evening.qualifying_before(index))
+                    .and_then(|qualifying| evening.sections[qualifying].run.clone())
+                    .filter(|_| evening.sections[index].kind == SectionKind::Race),
                 applied,
             )
         };
+        let known = |run: &String| self.session().qualifying_run() == Some(run);
+        let elsewhere = qualifying.as_ref().filter(|run| !known(run));
+        let elsewhere = elsewhere.and_then(|run| {
+            let saved = self.roster().db().whole_run_result(run);
+            let saved = saved.unwrap_or_else(|error| {
+                tracing::error!("cannot read the evening's qualifying: {error}");
+                None
+            });
+            Some((run.clone(), saved?.1))
+        });
         let profile_missing = {
             let mut session = self.session();
             if !session.waits_in_setup() {
@@ -414,8 +426,10 @@ impl App {
                     section.race_profile
                 );
             }
-            if section.kind == SectionKind::Race
-                && after_qualifying
+            if let Some((run, result)) = elsewhere {
+                session.take_qualifying(run, &result);
+            }
+            if qualifying.is_some()
                 && session.setup_choices().order != StartOrder::Qualifying
                 && let Err(error) = session.set_start_order(StartOrder::Qualifying)
             {

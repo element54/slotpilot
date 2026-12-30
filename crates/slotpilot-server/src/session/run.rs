@@ -214,6 +214,7 @@ impl Session {
                     let driver = |participant| qualifiers.driver(participant);
                     self.qualifying_result =
                         Some(qualifying.grid().into_iter().filter_map(driver).collect());
+                    self.qualifying_run = self.run.as_ref().map(|run| run.id.clone());
                     self.qualifying_best = qualifying
                         .standings()
                         .iter()

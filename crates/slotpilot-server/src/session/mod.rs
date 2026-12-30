@@ -374,6 +374,8 @@ pub struct Session {
     draw: Vec<i64>,
     /// Driver ids by the result of the last qualifying, best first.
     qualifying_result: Option<Vec<i64>>,
+    /// The run `qualifying_result` and `qualifying_best` are of, if known.
+    qualifying_run: Option<String>,
     /// Driver ids in the order in which the drivers of a qualifying take
     /// turns ([`Session::qualifies_by_run`]), drawn at random and changed by
     /// hand.
@@ -622,6 +624,9 @@ pub struct SetupChoices {
     pub order: StartOrder,
     pub draw: Vec<i64>,
     pub qualifying_result: Option<Vec<i64>>,
+    /// The run of that qualifying; missing in choices kept up to 0.3.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qualifying_run: Option<String>,
     /// The best lap of each driver in the last qualifying, in ms, by
     /// driver id, for the start gaps of a pursuit race; drivers without
     /// a lap are missing. Empty in choices kept before pursuit races.
@@ -847,6 +852,7 @@ impl Session {
             order: StartOrder::default(),
             draw: Vec::new(),
             qualifying_result: None,
+            qualifying_run: None,
             qualifying_draw: Vec::new(),
             qualifying_best: BTreeMap::new(),
             start_gaps: Vec::new(),

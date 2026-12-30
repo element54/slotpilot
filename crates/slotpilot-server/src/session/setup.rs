@@ -480,6 +480,7 @@ impl Session {
             order: self.order,
             draw: self.draw.clone(),
             qualifying_result: self.qualifying_result.clone(),
+            qualifying_run: self.qualifying_run.clone(),
             qualifying_best: self.qualifying_best.clone(),
             qualifying_draw: self.qualifying_draw.clone(),
             series: None,
@@ -524,6 +525,7 @@ impl Session {
         self.order = choices.order;
         self.draw = choices.draw.clone();
         self.qualifying_result = choices.qualifying_result.clone();
+        self.qualifying_run = choices.qualifying_run.clone();
         self.qualifying_best = choices.qualifying_best.clone();
         self.qualifying_draw = choices.qualifying_draw.clone();
         // A name no start would take, e.g. edited by hand, is dropped.

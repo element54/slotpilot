@@ -991,3 +991,47 @@ fn an_evening_driven_before_0_3_0_chose_a_series_stays_of_none() {
     assert_eq!(driven.day.round, None);
     assert_eq!(driven.name, "Club night");
 }
+
+/// A race after a qualifying of the evening starts by that one, whatever was
+/// qualified elsewhere in between, and never by one of another evening.
+#[test]
+fn a_race_starts_by_the_qualifying_of_its_own_evening() {
+    let (app, events, folder) = app();
+    let cup = cup(&app, &folder);
+    let ranking = |app: &App| app.session().setup_choices().qualifying_result;
+    app.begin_evening(cup.days[0], Attendance::default())
+        .unwrap();
+    // Anna is on lane 0, where the laps are driven.
+    drive_on(&app, &events);
+    drive_on(&app, &events);
+    assert_eq!(ranking(&app), Some(vec![cup.anna, cup.bert]));
+    let there = Attendance {
+        entrants: Some(vec![alone(cup.bert), alone(cup.anna)]),
+        ..Attendance::default()
+    };
+    app.begin_evening(cup.days[1], there).unwrap();
+    app.session().place_entrant(cup.bert, Some(0)).unwrap();
+    drive_on(&app, &events);
+    assert_eq!(ranking(&app), Some(vec![cup.bert, cup.anna]));
+    drive_on(&app, &events);
+
+    // Repeated on the first evening, the race starts as it did there.
+    app.reopen_evening(cup.days[0], Some(1)).unwrap();
+    let choices = app.session().setup_choices();
+    assert_eq!(choices.order, StartOrder::Qualifying);
+    assert_eq!(choices.qualifying_result, Some(vec![cup.anna, cup.bert]));
+    drive_on(&app, &events);
+
+    // An evening without a qualifying starts by none.
+    let race = [section(SectionKind::Race, "laps-10")];
+    let input = EveningInput {
+        name: "Sprint".to_owned(),
+        plan: Some(race.to_vec()),
+        ..EveningInput::default()
+    };
+    let sprint = app
+        .change_days(|db| db.plan_evenings(None, &[input]))
+        .unwrap()[0];
+    app.begin_evening(sprint.0, Attendance::default()).unwrap();
+    assert_eq!(app.session().setup_choices().order, StartOrder::Random);
+}
