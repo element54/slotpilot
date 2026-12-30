@@ -26,8 +26,8 @@ use serde::Serialize;
 use serde_json::Value;
 use slotpilot_core::LockExt;
 
-use slotpilot_store::AtomicFile;
 use slotpilot_store::speech_entries::is_speech_language;
+use slotpilot_store::{AtomicFile, TemporaryFiles};
 
 use crate::bytes::hex;
 use crate::speech::Speech;
@@ -48,6 +48,8 @@ pub const MAX_MODEL_BYTES: u64 = 512 * 1024 * 1024;
 pub const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 /// The longest voice id.
 const MAX_ID_CHARS: usize = 100;
+/// How the name of a model being uploaded begins, in the voices folder.
+const UPLOAD_PREFIX: &str = ".upload-";
 
 /// Reads a file from the internet; replaced in tests.
 pub trait Fetch: Send + Sync {
@@ -486,10 +488,9 @@ impl VoiceInstaller {
     ) -> Result<(), (DownloadError, String)> {
         let write = |error: io::Error| (DownloadError::Write, error.to_string());
         let folder = self.voices_dir().join(&voice.language);
-        let mut config =
-            AtomicFile::create_in(&folder, &format!(".{}.onnx.json.", voice.id)).map_err(write)?;
-        let mut model =
-            AtomicFile::create_in(&folder, &format!(".{}.onnx.", voice.id)).map_err(write)?;
+        let model_path = model_of(&folder, &voice.id);
+        let mut config = AtomicFile::beside(&config_of(&model_path)).map_err(write)?;
+        let mut model = AtomicFile::beside(&model_path).map_err(write)?;
         self.fetch_file(&voice.config, &mut config, progress)?;
         self.fetch_file(&voice.model, &mut model, progress)?;
         self.place(&folder, &voice.id, model, config).map_err(write)
@@ -551,7 +552,7 @@ impl VoiceInstaller {
         model: AtomicFile,
         config: AtomicFile,
     ) -> io::Result<()> {
-        let model_path = folder.join(format!("{id}.onnx"));
+        let model_path = model_of(folder, id);
         let config_path = config_of(&model_path);
         config.commit(&config_path)?;
         if let Err(error) = model.commit(&model_path) {
@@ -565,7 +566,7 @@ impl VoiceInstaller {
     /// A new temporary file in the voices folder for an uploaded model, so
     /// it can be renamed into place.
     pub fn upload_file(&self) -> io::Result<AtomicFile> {
-        AtomicFile::create_in(self.voices_dir(), ".upload-")
+        AtomicFile::create_in(self.voices_dir(), UPLOAD_PREFIX)
     }
 
     /// Installs an uploaded voice: the model in `model` (from
@@ -603,7 +604,7 @@ impl VoiceInstaller {
             return Err(InstallError::VoiceExists);
         }
         let folder = self.voices_dir().join(&language);
-        let mut config_file = AtomicFile::create_in(&folder, &format!(".{id}.onnx.json."))?;
+        let mut config_file = AtomicFile::beside(&config_of(&model_of(&folder, id)))?;
         config_file.write_all(config)?;
         self.place(&folder, id, model, config_file)?;
         tracing::info!("voice {id} uploaded for language {language}");
@@ -632,6 +633,31 @@ impl VoiceInstaller {
         tracing::info!("voice {id} removed");
         Ok(())
     }
+}
+
+/// Removes what downloads and uploads cut off left behind in the voices
+/// folder `voices_dir` and its folders per language.
+pub fn remove_temporary(voices_dir: &Path, files: &mut TemporaryFiles) {
+    files.remove_in(voices_dir, &[UPLOAD_PREFIX], |_| false);
+    // None yet, or one that cannot be read, which the line above said.
+    let Ok(entries) = fs::read_dir(voices_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if entry.file_name().to_str().is_some_and(is_speech_language) {
+            files.remove_in(&entry.path(), &[], |name| {
+                name.strip_suffix(".json")
+                    .unwrap_or(name)
+                    .strip_suffix(".onnx")
+                    .is_some_and(is_voice_id)
+            });
+        }
+    }
+}
+
+/// The model file of the voice `id` in the folder of its language.
+fn model_of(folder: &Path, id: &str) -> PathBuf {
+    folder.join(format!("{id}.onnx"))
 }
 
 /// The config file of a model: `<name>.onnx.json`.

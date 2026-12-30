@@ -32,6 +32,7 @@ use crate::builtin_themes;
 use crate::db::{Database, DbError};
 use crate::melodies::AudioType;
 use crate::photos::ImageType;
+use crate::temporary_files::TemporaryFiles;
 use crate::zip_paths::safe_path;
 
 pub(super) const INCOMING_PREFIX: &str = ".incoming-";
@@ -476,6 +477,15 @@ impl Extensions {
     /// replace was over, and the package may have been deleted since).
     pub fn remove_left_behind(&self) -> LeftBehind {
         self.remove_left_behind_with(STALE_AFTER)
+    }
+
+    /// Removes the markers of a replace that were never written in full, so
+    /// before anything was replaced.
+    pub(crate) fn remove_temporary(&self, files: &mut TemporaryFiles) {
+        files.remove_in(&self.folder, &[], |name| {
+            name.strip_prefix(REPLACING_PREFIX)
+                .is_some_and(is_folder_name)
+        });
     }
 
     pub(super) fn remove_left_behind_with(&self, stale_after: Duration) -> LeftBehind {

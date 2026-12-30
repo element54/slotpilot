@@ -146,6 +146,10 @@ impl PhotoOwner for ForeignTrackLogo {
     fn photo_key(&self) -> String {
         self.0.to_string()
     }
+
+    fn is_photo_key(key: &str) -> bool {
+        parse_uuid(key).is_some_and(|uuid| uuid.to_string() == key)
+    }
 }
 
 /// The logos of the foreign tracks in a data folder.

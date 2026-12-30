@@ -126,6 +126,7 @@ pub mod speech_entries;
 pub mod statistics;
 pub mod svg;
 pub mod teams;
+pub mod temporary_files;
 pub mod theme;
 pub mod update_backup;
 pub mod users;
@@ -281,6 +282,7 @@ pub use statistics::{
 };
 pub use svg::SvgError;
 pub use teams::{Team, TeamId, TeamInput};
+pub use temporary_files::{TemporaryFiles, remove_temporary_files};
 pub use theme::ThemeFile;
 pub use update_backup::{
     PendingMigrations, UPDATE_BACKUPS_KEPT, UpdateBackup, UpdateBackupError, pending_migrations,

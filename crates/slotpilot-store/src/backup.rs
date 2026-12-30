@@ -76,10 +76,11 @@ const FOLDERS: [&str; 6] = [
 /// The marker of a restore being applied: [`Applying`], in the data folder.
 pub const APPLYING_FILE: &str = ".restoring.json";
 
-/// How the hidden folders of restores and backups begin.
+/// How the hidden folders of restores and backups begin; so does a backup
+/// written into [`BACKUPS_FOLDER`] until it has its name.
 const RESTORE_PREFIX: &str = ".restore-";
 const OLD_PREFIX: &str = ".restore-old-";
-pub(crate) const BACKUP_PREFIX: &str = ".backup-";
+pub const BACKUP_PREFIX: &str = ".backup-";
 
 /// How old a hidden folder of a restore or backup must be to go at the
 /// start: one that new may still be in use, by a service still ending.

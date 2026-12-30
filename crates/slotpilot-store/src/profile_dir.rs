@@ -27,6 +27,7 @@ use crate::profile::{
     ProfileError, QualifyingSettings, RaceProfile, StartLightSettings, TrackProfile, uuid_in,
     with_uuid, without_invalid_uuid,
 };
+use crate::temporary_files::TemporaryFiles;
 use crate::uuids::{Uuid, new_uuid};
 
 /// All profiles found in the folder, each list sorted by name.
@@ -285,6 +286,16 @@ impl ProfileDir {
             })
         };
         remove_left_behind(&self.root, stale_after, ours, |_| false)
+    }
+
+    /// Removes the profiles in `tracks/` and `races/` that were never
+    /// written in full.
+    pub(crate) fn remove_temporary(&self, files: &mut TemporaryFiles) {
+        for folder in [TRACKS, RACES] {
+            files.remove_in(&self.root.join(folder), &[], |name| {
+                name.strip_suffix(".json").is_some_and(is_safe_id)
+            });
+        }
     }
 
     /// Reads every `.json` file in `tracks/` and `races/`. A missing folder

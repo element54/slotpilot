@@ -1,6 +1,7 @@
 //! Backups of the data folder: writing one, and restoring one in setup.
 
 use slotpilot_store::SeriesId;
+use slotpilot_store::backup::BACKUP_PREFIX;
 use slotpilot_store::series_package::{PackageError, PackageStamp, write_series_package};
 
 use super::*;
@@ -232,7 +233,7 @@ pub(super) fn write_named_backup(
         .chars()
         .filter(|c| c.is_ascii_alphanumeric())
         .collect();
-    let mut file = AtomicFile::create_private_in(&folder, ".backup-")?;
+    let mut file = AtomicFile::create_private_in(&folder, BACKUP_PREFIX)?;
     write(file.file_mut())?;
     let mut number = 1;
     loop {

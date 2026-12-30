@@ -290,7 +290,7 @@ Race control and administrators edit profiles in the browser; the service checks
 It writes through `ProfileDir`:
 
 - validated by the normal parser; a profile it refuses is `invalid_profile` with the rule it breaks as `detail` (the parser's English message, e.g. "laps must be at least 1"), which the editor shows after its own text (`profiles.invalid_because` in `apiErrorText`), as the form does not check every rule of a file;
-- written atomically by `write_atomic` in the store's `atomic_file.rs`, which every file the service writes whole goes through, synced with its folder.
+- written atomically by `write_atomic` in the store's `atomic_file.rs`, which every file the service writes whole goes through, synced with its folder; what a crash leaves of it goes at a later start ([operations.md](operations.md#temporary-files-left-behind)).
 
 Edits apply at once in setup, otherwise on the next return to setup (`App::change_profiles`, `apply_changed_profiles`).
 

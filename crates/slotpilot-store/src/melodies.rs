@@ -14,8 +14,9 @@ use std::time::SystemTime;
 
 use crate::atomic_file::write_atomic;
 use crate::drivers::DriverId;
-use crate::photos::PhotoOwner;
+use crate::photos::{PhotoOwner, is_id};
 use crate::teams::TeamId;
+use crate::temporary_files::TemporaryFiles;
 
 /// The largest melody accepted: 2 MiB.
 pub const MAX_MELODY_BYTES: usize = 2 * 1024 * 1024;
@@ -29,6 +30,10 @@ pub const TEAM_MELODIES_FOLDER: &str = "teams";
 impl PhotoOwner for TeamId {
     fn photo_key(&self) -> String {
         self.0.to_string()
+    }
+
+    fn is_photo_key(key: &str) -> bool {
+        is_id(key)
     }
 }
 
@@ -174,6 +179,15 @@ impl<Id: PhotoOwner> Melodies<Id> {
             remove_if_present(&self.path(&owner, other)).map_err(MelodyError::Io)?;
         }
         Ok(audio_type)
+    }
+
+    /// Removes the melodies in the folder that were never written in full.
+    pub(crate) fn remove_temporary(&self, files: &mut TemporaryFiles) {
+        files.remove_in(&self.folder, &[], |name| {
+            name.rsplit_once('.').is_some_and(|(key, extension)| {
+                Id::is_photo_key(key) && AudioType::ALL.iter().any(|t| t.extension() == extension)
+            })
+        });
     }
 
     /// Where the melody of `owner` is, if there is one; after a crash

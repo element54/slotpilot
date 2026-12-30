@@ -22,6 +22,7 @@ use crate::drivers::DriverId;
 use crate::photo_image::prepare;
 use crate::profile_dir::{TRACKS, is_safe_id};
 use crate::svg::SvgError;
+use crate::temporary_files::TemporaryFiles;
 
 /// The largest photo accepted: 25 MiB, enough for a phone's camera. It is
 /// stored scaled down (see [`crate::photo_image`]).
@@ -40,17 +41,34 @@ pub const SLIDE_IMAGES_FOLDER: &str = "slides";
 pub trait PhotoOwner {
     /// The photo's file name without the extension.
     fn photo_key(&self) -> String;
+
+    /// Whether `key` is the [`photo_key`](Self::photo_key) of some owner of
+    /// this kind.
+    fn is_photo_key(key: &str) -> bool;
+}
+
+/// Whether `key` is an id in the database, written as its number.
+pub(crate) fn is_id(key: &str) -> bool {
+    key.parse::<i64>().is_ok_and(|id| id.to_string() == key)
 }
 
 impl PhotoOwner for DriverId {
     fn photo_key(&self) -> String {
         self.0.to_string()
     }
+
+    fn is_photo_key(key: &str) -> bool {
+        is_id(key)
+    }
 }
 
 impl PhotoOwner for CarId {
     fn photo_key(&self) -> String {
         self.0.to_string()
+    }
+
+    fn is_photo_key(key: &str) -> bool {
+        is_id(key)
     }
 }
 
@@ -72,6 +90,10 @@ impl PhotoOwner for TrackLogo {
     fn photo_key(&self) -> String {
         format!("{}.logo", self.0)
     }
+
+    fn is_photo_key(key: &str) -> bool {
+        key.strip_suffix(".logo").is_some_and(is_safe_id)
+    }
 }
 
 /// The logo for printouts as the owner of its file: one for the whole
@@ -84,6 +106,10 @@ impl PhotoOwner for PrintLogo {
     fn photo_key(&self) -> String {
         "print-logo".to_owned()
     }
+
+    fn is_photo_key(key: &str) -> bool {
+        key == PrintLogo.photo_key()
+    }
 }
 
 /// One of the slide show's own images (a club logo, a sponsor, dates), by
@@ -94,6 +120,10 @@ pub struct SlideImageId(pub u32);
 impl PhotoOwner for SlideImageId {
     fn photo_key(&self) -> String {
         self.0.to_string()
+    }
+
+    fn is_photo_key(key: &str) -> bool {
+        is_id(key)
     }
 }
 
@@ -328,6 +358,15 @@ impl<Id: PhotoOwner> Photos<Id> {
     /// Writes `photo` as stored (already prepared) as the photo of `owner`.
     pub fn put(&self, owner: Id, photo: &Photo) -> io::Result<()> {
         self.write(&owner, photo.image_type, &photo.bytes)
+    }
+
+    /// Removes the photos in the folder that were never written in full.
+    pub(crate) fn remove_temporary(&self, files: &mut TemporaryFiles) {
+        files.remove_in(&self.folder, &[], |name| {
+            name.rsplit_once('.').is_some_and(|(key, extension)| {
+                Id::is_photo_key(key) && ImageType::ALL.iter().any(|t| t.extension() == extension)
+            })
+        });
     }
 
     /// The photos in `folder`.

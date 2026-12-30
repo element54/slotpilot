@@ -121,6 +121,7 @@ mod speech_settings_api;
 mod speech_table;
 mod speech_voices;
 mod statistics_api;
+mod temporary_files;
 #[cfg(test)]
 mod test_support;
 mod theme_api;
@@ -551,6 +552,9 @@ async fn run(
             left.removed
         );
     }
+    // Last, once all that was cut off is completed, and before anything
+    // here writes.
+    temporary_files::clear(app.data_dir());
     speech.pronounce_by({
         let app = app.clone();
         move || app.speech_settings().pronunciations

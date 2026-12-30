@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::cars::{CarId, CarInput};
 use crate::db::{Database, DbError};
 use crate::drivers::{DriverId, DriverInput, DriverName};
-use crate::photos::{CarPhotos, PhotoOwner, Photos};
+use crate::photos::{CarPhotos, PhotoOwner, Photos, is_id};
 use crate::record::RecordError;
 use crate::roster_file::same_name;
 
@@ -82,6 +82,10 @@ impl PhotoOwner for SignupPhoto {
         } else {
             self.signup.0.to_string()
         }
+    }
+
+    fn is_photo_key(key: &str) -> bool {
+        is_id(key.strip_suffix(".car").unwrap_or(key))
     }
 }
 

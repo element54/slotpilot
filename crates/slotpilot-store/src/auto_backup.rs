@@ -642,7 +642,7 @@ pub(crate) fn backup_name(prefix: &str, now: SystemTime, number: u32) -> String 
 
 /// The start of the hidden name of a backup named `prefix…` being
 /// written, such as `.slotpilot-auto-`.
-fn partial_prefix(prefix: &str) -> String {
+pub(crate) fn partial_prefix(prefix: &str) -> String {
     format!(".{prefix}")
 }
 /// How old a hidden, half-written backup must be before it is taken for

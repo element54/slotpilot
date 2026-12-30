@@ -1,12 +1,13 @@
 # Operations
 
-How the service is run and looked after: backup and restore, automatic backups and the backup before an update, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs. The code is in the store and the server (`crates/slotpilot-store/src/`, `crates/slotpilot-server/src/`), the tray (`crates/slotpilot-tray/`) and `crates/slotpilot-control/`, the pages in `ui/src/`, and the scripts in `packaging/`.
+How the service is run and looked after: backup and restore, automatic backups and the backup before an update, the temporary files a crash leaves, the service page and shutdown, logging, the browser after the start, the address for displays, the desktop tray, the packages, the online docs and the link check of the docs. The code is in the store and the server (`crates/slotpilot-store/src/`, `crates/slotpilot-server/src/`), the tray (`crates/slotpilot-tray/`) and `crates/slotpilot-control/`, the pages in `ui/src/`, and the scripts in `packaging/`.
 
 Sections:
 
 - [Overview](#overview)
 - [Backup and restore](#backup-and-restore)
 - [Automatic backups](#automatic-backups), with the [backup before an update](#backup-before-an-update)
+- [Temporary files left behind](#temporary-files-left-behind)
 - [Service page and shutdown](#service-page-and-shutdown)
 - [Logging](#logging)
 - [Browser after the start](#browser-after-the-start)
@@ -178,6 +179,33 @@ The backup page shows it, with the logic in `ui/src/lib/backup.ts`. Its tabs (`B
 3. **Restore**: from an upload or one of the service's own files.
 
 Race control shows the status's `backup` as a notice with a link to the page for administrators.
+
+## Temporary files left behind
+
+Files the service writes whole go through `AtomicFile` (the store's `atomic_file.rs`): a hidden file `<prefix><6 random characters>.tmp` in the same folder, then a rename. For most files the prefix is `.<file name>.`. A crash or a power cut in between leaves the hidden file. No backup holds it and no reader minds it, but it takes room.
+
+At the start `temporary_files::clear` (the server's `temporary_files.rs`, with the store's) removes them. It deletes in a user's data folder, so it takes only what the service itself made:
+
+- a regular file, never a link or a folder;
+- only in the folders the service writes to, each looked through by itself (nothing recursive), and never in one reached by a link in the data folder;
+- a name of exactly that shape, for a file that belongs in that very folder: `.7.png.aB3dE6.tmp` in `photos/`, but neither `.holiday.png.aB3dE6.tmp` there nor `.7.png.aB3dE6.tmp` in `tracks/`. What makes the files says which names those are (`PhotoOwner::is_photo_key`, `remove_temporary` of `Photos`, `Melodies`, `ProfileDir`, `Extensions` and `voice_install.rs`);
+- not written to for a day (`LEFT_FOR`). Nothing keeps a second service on another port out of the same data folder, and it may be writing one. So a file left by a crash goes at the first start a day or more later.
+
+| Folder | Temporary files for |
+|---|---|
+| the data folder | the marker of a restore, the list of announcements prepared ahead |
+| `tracks/`, `races/` | profiles, track logos |
+| `photos/` with `cars/`, `slides/`, `signups/`, `tracks/` | photos, the logo for printouts |
+| `melodies/` with `teams/` | melodies |
+| `extensions/` | the marker of a package being replaced |
+| `voices/` and its folders per language | uploads and downloads |
+| `backups/` | backups of every kind |
+
+It runs after everything that completes what was cut off (a [restore](#recovering-an-interrupted-restore), the files of a [series package](series-package.md#taking-it-over), the replace of an [extension](extensions.md#the-extensions-folder)), and none of these needs such a file. The log says how many went (info); one that cannot be removed is a warning, and the start goes on.
+
+Not its business: the hidden folders, which what makes them clears itself (`backup::remove_left_behind` and its callers), the uploads' folders (`Uploads::new`), the speech cache, and backups in a folder outside the data folder, where pruning removes [half-written ones](#files-and-pruning).
+
+A new kind of file written through `AtomicFile` in the data folder needs its place here, in `remove_temporary_files` or `clear`.
 
 ## Service page and shutdown
 

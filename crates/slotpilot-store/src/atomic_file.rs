@@ -5,7 +5,9 @@
 //! survives a power cut as well.
 //!
 //! The temporary files start with a dot, which the backup leaves out; a
-//! file whose write fails is removed.
+//! file whose write fails is removed. One that a crash or a power cut
+//! leaves behind goes at a later start ([`crate::temporary_files`]), which
+//! knows it by its name: [`temporary_prefix`] reads what is made here.
 //!
 //! [`rename`] is the rename every such file takes, and the store's other
 //! renames that readers may meet: on Windows it waits for readers that
@@ -16,6 +18,36 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use tempfile::NamedTempFile;
+
+/// How the name of every temporary file ends.
+const TEMPORARY_SUFFIX: &str = ".tmp";
+
+/// How many random characters (ASCII letters and digits) stand before
+/// [`TEMPORARY_SUFFIX`].
+const RANDOM_CHARS: usize = 6;
+
+/// The start of the name of the temporary file for the file `name`.
+fn prefix_for(name: &str) -> String {
+    format!(".{name}.")
+}
+
+/// The prefix of the temporary file `name`, if an [`AtomicFile`] could have
+/// made it: what comes before its random characters and the ending. For a
+/// file made for another one ([`AtomicFile::beside`]), [`target_of`] tells
+/// which.
+pub(crate) fn temporary_prefix(name: &str) -> Option<&str> {
+    let rest = name.strip_suffix(TEMPORARY_SUFFIX)?;
+    let (prefix, random) = rest.split_at_checked(rest.len().checked_sub(RANDOM_CHARS)?)?;
+    let made = prefix.starts_with('.') && random.bytes().all(|b| b.is_ascii_alphanumeric());
+    made.then_some(prefix)
+}
+
+/// The name of the file that a temporary file with this prefix was to
+/// become.
+pub(crate) fn target_of(prefix: &str) -> Option<&str> {
+    let name = prefix.strip_prefix('.')?.strip_suffix('.')?;
+    (!name.is_empty()).then_some(name)
+}
 
 /// Writes `bytes` to `path`, replacing a file there, all at once.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -88,7 +120,10 @@ impl AtomicFile {
     fn create(folder: &Path, prefix: &str, private: bool) -> io::Result<AtomicFile> {
         fs::create_dir_all(folder)?;
         let mut builder = tempfile::Builder::new();
-        builder.prefix(prefix).suffix(".tmp");
+        builder
+            .prefix(prefix)
+            .rand_bytes(RANDOM_CHARS)
+            .suffix(TEMPORARY_SUFFIX);
         // Readable like any file people write unless private, which a
         // temporary file is by default.
         #[cfg(unix)]
@@ -104,13 +139,13 @@ impl AtomicFile {
         })
     }
 
-    /// A new empty file in the folder of `path`, for writing to `path`.
-    fn beside(path: &Path) -> io::Result<AtomicFile> {
+    /// A new empty file in the folder of `path` (made if missing), for
+    /// writing to `path`: hidden and named after it.
+    pub fn beside(path: &Path) -> io::Result<AtomicFile> {
         let name = path.file_name().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "the path has no file name")
         })?;
-        let prefix = format!(".{}.", name.to_string_lossy());
-        AtomicFile::create_in(folder_of(path), &prefix)
+        AtomicFile::create_in(folder_of(path), &prefix_for(&name.to_string_lossy()))
     }
 
     pub fn file(&self) -> &File {
@@ -325,6 +360,45 @@ mod tests {
         assert!(names_while[0].ends_with(".tmp"), "{names_while:?}");
         drop(file);
         assert!(names(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_temporary_file_is_known_by_its_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let made = [
+            AtomicFile::beside(&dir.path().join("a.b.json")).unwrap(),
+            AtomicFile::create_in(dir.path(), ".upload-").unwrap(),
+        ];
+        let mut prefixes: Vec<String> = names(dir.path())
+            .iter()
+            .map(|name| temporary_prefix(name).expect(name).to_owned())
+            .collect();
+        prefixes.sort();
+        assert_eq!(prefixes, [".a.b.json.", ".upload-"]);
+        assert_eq!(target_of(".a.b.json."), Some("a.b.json"));
+        assert_eq!(target_of(".upload-"), None);
+        assert_eq!(target_of(".."), None);
+        assert_eq!(target_of("."), None);
+        drop(made);
+        for other in [
+            "",
+            ".tmp",
+            "notes.tmp",
+            ".hidden",
+            "7.png",
+            "7.png.aB3dE6.tmp",
+            ".7.png.tmp",
+            ".7.png.aB3dE.tmp",
+            ".7.png.aB3-E6.tmp",
+            ".7.png.aB3dE6.TMP",
+            ".7.png.aB3dE6.tmp.bak",
+            ".7.png.aB3dE6",
+            "ab3dE6.tmp",
+            ".7.png.aB3d\u{e9}6.tmp",
+            "\u{e9}aB3dE.tmp",
+        ] {
+            assert_eq!(temporary_prefix(other).and_then(target_of), None, "{other}");
+        }
     }
 
     #[test]

@@ -19,7 +19,7 @@ struct Service {
     child: Child,
     stdin: Option<ChildStdin>,
     events: Receiver<Event>,
-    _data: tempfile::TempDir,
+    data: tempfile::TempDir,
 }
 
 impl Drop for Service {
@@ -67,7 +67,7 @@ impl Service {
             child,
             stdin,
             events,
-            _data: data,
+            data,
         }
     }
 
@@ -519,4 +519,48 @@ fn old_controller_logs_go_only_from_the_folder_of_the_other_program() {
     assert!(own.join(old).exists());
     service.order(Order::Stop);
     assert_eq!(service.ended().code(), Some(0));
+}
+
+/// The start completes a restore cut off and then clears the temporary
+/// files, so also those that came in with it.
+#[test]
+fn temporary_files_left_behind_go_once_what_was_cut_off_is_completed() {
+    let data = tempfile::tempdir().unwrap();
+    let old = |name: &str, content: &str| {
+        let path = data.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, content).unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(SystemTime::now() - Duration::from_secs(2 * 24 * 60 * 60))
+            .unwrap();
+        path
+    };
+    let staged = ".restore-aB3dE6/photos";
+    old(&format!("{staged}/7.png"), "photo");
+    old(&format!("{staged}/.7.png.aB3dE6.tmp"), "");
+    old(&format!("{staged}/.holiday.png.aB3dE6.tmp"), "mine");
+    let gone = [
+        old("photos/.8.png.aB3dE6.tmp", ""),
+        old("melodies/.7.mp3.aB3dE6.tmp", ""),
+        old("..restoring.json.aB3dE6.tmp", ""),
+    ];
+    let kept = old("melodies/notes.tmp", "mine");
+    old(
+        ".restoring.json",
+        r#"{"staged": ".restore-aB3dE6", "old": ".restore-old-aB3dE6",
+            "names": ["photos"], "staged_has": ["photos"]}"#,
+    );
+    let service = Service::start_with("127.0.0.1:0", data, &[]);
+    service.listening();
+    let photos = service.data.path().join("photos");
+    let mut names: Vec<_> = std::fs::read_dir(&photos)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    assert_eq!(names, [".holiday.png.aB3dE6.tmp", "7.png"]);
+    for path in gone {
+        assert!(!path.exists(), "{}", path.display());
+    }
+    assert!(kept.exists());
 }
