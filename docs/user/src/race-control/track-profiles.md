@@ -13,7 +13,7 @@ A track profile holds everything about the track itself, and nothing about the r
 - the lanes, with name, colour, minimum lap time and lap length;
 - the devices the track is wired to, e.g. a controller with the lap sensors and a relay board for the track power;
 - for each lane its start/finish sensor and track power relay, and where it refuels; if you have them, its timing points and speed trap;
-- the buttons at the track: chaos buttons and switches, of a lane or of none, start buttons and the lanes' ready buttons;
+- the buttons at the track: chaos buttons and switches, of one lane, of several or of none, start buttons and the lanes' ready buttons;
 - start lights at the devices;
 - the track's logo.
 
@@ -192,7 +192,7 @@ Timing points split a lap into sectors, for sector times in the results and the 
 
 ## Buttons
 
-The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of a lane or of none, start buttons and ready buttons. Add as many as you like, on any device with inputs for them: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs, nor on a Bepfe-Impulselektronik, whose inputs are light sensors only.
+The **Buttons** tab lists every button and switch at the track in one table: chaos buttons of one lane, of several or of none, start buttons and ready buttons. Add as many as you like, on any device with inputs for them: the Cockpit-XP Arduino Due, the Cockpit-XP USB-Box, an OSRP device or the Raspberry Pi's own pins. Not on an LED start light, which has no inputs, nor on a Bepfe-Impulselektronik, whose inputs are light sensors only.
 
 1. Click **Add button**. A new row "Button 1", "Button 2", … appears.
 2. Set its pin and **active when**. An input may have other uses too: see [One input for several things](#one-input-for-several-things).

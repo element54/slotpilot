@@ -11,6 +11,7 @@ The API is described as OpenAPI 3.1: every running service serves the specificat
 **Logging in.** Reading what anyone may see needs no login:
 
 - the run under way, results and their exports, records, statistics, race series and race evenings and their exports;
+- the announcements as the service speaks them (`GET /api/speech`) and its voices (`GET /api/speech/voices`);
 - what the slide show of the race views shows (`GET /api/slideshow`), a fun fact and a quiz question among it, and its images;
 - driver photos, car images, winner melodies and track profile logos;
 - presets, the certificate settings (`GET /api/settings/certificates`) and the certificate designs of packages (`GET /api/certificate-designs`, `GET /api/certificate-designs/{package}/{part}`);
@@ -105,7 +106,7 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 
 **Who drives next.** One list of drivers, the field, holds for every kind of run and stays when another kind, race profile or track is chosen. The status has it in `field` (component `FieldEntry`): in race control's order each entry with its `driver`, `car`, `team` and `drivers`, and the `lane` it has (counting from 0; `null`: it waits). A race in heats and a qualifying take everyone in it; every other run those on the lanes. These commands change it, only in setup and while a practice is driven (see below):
 
-- `assign_lane` puts a driver (or a team) on a lane and into the field. Whoever is in the field already moves there and changes places with the driver on it; anyone else comes in for them. With `driver` `null` the driver on the lane leaves the field, or waits if others are waiting.
+- `assign_lane` puts a driver (or a team) on a lane and into the field. Whoever is in the field already moves there and changes places with the driver on it; anyone else comes in for them. With `driver` `null` the driver on the lane leaves the field, or waits if others are waiting. A lane the track does not have is refused with `unknown_lane`, here and by `place_entrant`.
 - `add_entrants` adds at the end (who is in it already stays as they are), `remove_entrant` takes one out, `move_entrant` changes the order, `place_entrant` gives a lane or none, and `set_entrants` sets the whole list. Lanes that are free go to the new entries, and a lane that becomes free to the first who waits.
 - Nobody can be in it twice (`driver_twice`).
 - A race without heats and a mini race do not start while someone has no lane: `start` is refused with `drivers_without_lane`, and the snapshot names them in `drivers_without_lane` (missing when there are none). Practice starts with those on the lanes.
@@ -130,6 +131,8 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - Where the driver on a lane has another row of the standings than the lane, as one at a time, `chaos_called` names the rows in `rows` and the start lights in `false_start_rows`.
 - There is one saved result. Its entries have `runs` (each `run` from 1, `lane`, `laps`, `timed_laps`), into which the entry's laps fall one after the other, and as `lane` that of the best lap; its events have their `run`. Penalties and corrections of the result take a `run`; without it the last is meant.
 
+**Chaos buttons of several lanes.** In a track profile a chaos button or switch that lanes share is one entry of `buttons` for each lane, with the same `device`, `input`, `active` and `kind`. A press is one chaos: the announcement `chaos_called` then has all its lanes in `lanes` (counting from 0), and the `chaos` event of a saved result has them in `lanes` too (counting from 1); `lane` is the first of them. For a button of a single lane or of none, `lanes` is missing. In `events.csv`, `lane` and `driver` name them all. The snapshot's `track` lists the lanes of each such button in `shared_chaos`.
+
 **Ready buttons at the track.** A track profile may wire ready buttons, each of a lane (entries of `buttons` with `"action": "ready"` and `lane`). Before a race starts from setup, and before each heat of a race in heats (never in practice, qualifying or a mini race, nor before a resume), the lanes with a driver and a ready button are asked: a press says the lane's driver is ready, a second press not ready any more.
 
 - The snapshot then has `ready` (component `Ready`): `lanes` (the track lanes asked, counting from 0), `ready` (those ready) and `required`; it is missing while nothing is asked. A lane waits again after every start and when it gets another driver, car or team, also if it then gets the first one back.
@@ -143,6 +146,12 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 - At its green the announcement `lane_go` (`lane`) comes; a pass before it is logged with `pass` `before_green` and does not count, and the first such pass after the first green is a reported `false_start`.
 - In setup the snapshot's `pursuit_without_qualifying` is true when the next start is a pursuit race without any qualifying time, so everyone starts together, and `pursuit_preview` lists the start gap each lane with a driver would get if the race started now (`lane`, `gap_ms`, and `best_ms`, the driver's best qualifying lap or `null`), worked out as the start works them out; it is missing in any other case.
 - Saved results have `start_gap_s` per entry (also in the results CSV) and a `lane_green` event per lane with a gap.
+
+**Speech.** Who speaks the announcements is a table of entries: a display takes the first one that speaks its language, and the next one if that fails or takes too long. All of it is experimental.
+
+- **Settings:** `GET` and `PUT /api/settings/speech` (administrators) have `speak`, whether announcements are spoken at all, `entries`, who speaks them in order of preference, and `fallback_after_s` (1 to 15), after how many seconds the next entry has its turn, beside `muted`, `short`, `prepare` and `pronunciations`. An entry is `{"id": "piper-de", "on": true, "language": "de", "kind": "piper", "voice": "de_DE-kerstin-medium"}`: `kind` is `piper`, `espeak-ng` or `browser`, `language` `null` for every language it can, and only Piper has a `voice`, `null` for the first one installed. A change names all of them; in the form of 0.3.0, with `output` and `voices`, it is refused with `bad_request`. The answer also has the `engines` found and in `paused` the entries skipped after errors.
+- **Hearing one:** `GET /api/speech?lang=de&entry=piper-de&text=Start` (no login) answers with the text as WAV, spoken by this entry within `fallback_after_s`. With `last=1`, for when there is nobody else to ask, it has 15 seconds; with `once=1` the text is not kept for the next time. Without `entry` the first entry of the service that can speaks. An entry that is not in the table, is switched off or is the browser is refused with `unknown_speech_entry` (404), and one without a voice for the language with `speech_unavailable` (503).
+- **The status** has in `speech` what a display needs: `speak`, `fallback_after_s` and the `entries` switched on, each with `id`, `kind`, `language` and `speaks`, the languages it has a voice for now (`null` for the browser, as only the display knows).
 
 **Extension packages.** A package holds parts, any mix of themes, layouts, certificate designs and plugins, each with an id within the package. Everywhere in the API a part is `<package>/<part>` (`club/colours`), and addressed by two parts of the path (`/api/themes/club/colours`). The themes built into SlotPilot keep their short ids (`slotpilot-neon`). Administrators manage packages under `/api/extensions` (experimental):
 
@@ -305,7 +314,7 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 - `PUT /api/evenings/{id}` changes one whole. Without `entrants` or `plan` it follows those of its series (`PUT /api/series/{id}/entrants` and `/plan`) until it begins; `own_entrants` and `own_plan` say whether it has its own.
 - `PUT /api/evenings/{id}/cancelled` cancels it, `PUT /api/evenings/{id}/series` puts it into a series or, with `null`, takes it out.
 - `DELETE /api/evenings/{id}` deletes it with its round in its series; up to 0.3.0 the round stayed. The results stay either way.
-- Every round of a series is one race evening, also one added with `POST /api/series/{id}/rounds`.
+- Every round of a series is one race evening, also one added with `POST /api/series/{id}/rounds`. One without a name of its own is headed `Day 1`, `Day 2` and so on in the series' CSV (`GET /api/series/{id}/export.csv`); up to 0.3.0 it was `Round 1`.
 
 **Beginning a race evening.** `POST /api/evenings/{id}/begin` (experimental, race control) sets up a planned evening: `track`, `entrants` (who is there, with their cars) and `plan` are each as planned when missing. It is all or nothing; refused, nothing in setup changed. `POST /api/evenings/{id}/reopen` opens one that closed again, with `section` to repeat that one.
 

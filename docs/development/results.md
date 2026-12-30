@@ -244,7 +244,7 @@ Certificates print one A4 page per entry of a result. They live at `/results/<id
   - the logo (shown by every design), the driver's photo and the car's image (motorsport);
   - the logo is the first that loads of the design's own (`designLogo` in `lib/certificateDesign/render.ts`), then the chain of [Printouts](#printouts):
     - `CertificatePrint.svelte` reads `PrintSettings` itself and takes `certificateLogos(designLogo, settings, trackLogo, themeLogo)` per design offered, so each preview shows its own; `loadedLogo` picks the first of the chain not known to fail once it has loaded;
-    - its caller gives `trackLogo`: the logo of a saved result's own track profile (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `EveningsPage.svelte`, `SeriesPage.svelte`);
+    - its caller gives `trackLogo`: the logo of a saved result's own track profile (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `RaceDaysPage.svelte`);
     - the logo shows once it is known whether there is a logo for printouts, so the track's does not flash first;
     - the five designs built in show it in their logo place and carry no SlotPilot logo or lettering of their own (Classic's line above the title is the signature's caption, left out without one; a test fills in each field of a design built in and looks for the name);
   - they are the current ones, found by the ids in the certificates and by trying to load them (`imagesOf(certificates, ...logos)` with the chain of logos of every design offered, each address once); past the browser's cache with the time the view opened as `?v=`, unless the address carries a version already, as the logo for printouts and the chosen track profile's do (`freshImageUrl`);
@@ -542,7 +542,7 @@ A race series (of drivers or of saved teams) counts the results assigned to its 
 The store's `series.rs` keeps them (tables `points_schemes`, `series`, `series_rounds` from a migration, which also gave `results` the column `imported`).
 
 - A `Series` has `kind` drivers or teams, `scheme` (a `PointsScheme` copied into the series), `drop_results`, `tie_break` (`places`/`last_round`/`shared`), `closed`, and `rounds` by date, then as made.
-- A `SeriesRound` has a name (may be empty and shows as round n), a date, an optional track profile id, and one `race` and one `qualifying` result, each `ON DELETE SET NULL`. Every round is one race evening ([Planned evenings](#planned-evenings)); `evening` and `cancelled` tell of it.
+- A `SeriesRound` has a name (may be empty and shows as "Day n"), a date, an optional track profile id, and one `race` and one `qualifying` result, each `ON DELETE SET NULL`. Every round is one race evening ([Planned evenings](#planned-evenings)); `evening` and `cancelled` tell of it.
 - `entrants` and `plan` are the series' regular drivers with their cars and what its evenings drive by default.
 - A `PointsScheme` gives:
   - `points` by place, or `linear` (the first gets as many as entries, each next one less);

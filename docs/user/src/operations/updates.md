@@ -204,10 +204,6 @@ Race control can name a run in setup before it starts it, or later on its result
 
 **Admin** → **System** → **Browser settings** now ticks what opens after the service starts: the start page and any number of presets (see [Opening a browser after the start](service-and-tray.md#opening-a-browser-after-the-start)). The earlier choice stays: **Nothing** has no box ticked, **Start page** the start page, and a preset that preset.
 
-### Changing drivers during practice
-
-While a [practice](../race-control/practice-qualifying-race.md#taking-turns-in-practice) is driven, race control can now put waiting drivers on a lane and relieve others. Before, that took a practice of its own for each driver. A practice in which nobody changes runs and is saved as before.
-
 ### Programs that use the API
 
 Programs that talk to SlotPilot's [API](../reference/api.md), such as a stream overlay, may need changes:
@@ -274,7 +270,7 @@ After the update:
 3. **Listen to the announcements** once, above all on a slow computer (see [Speech output](#speech-output)).
 4. If you have **programs of your own** that talk to SlotPilot, read [what changes for them](#programs-that-use-the-api-2).
 
-If another club still has 0.3.0 or older, it cannot import every profile you export: not a track profile with [marks per lap](../race-control/track-profiles.md#general) or with [one input for several things](../race-control/track-profiles.md#one-input-for-several-things), nor a race profile with rain at random or with a qualifying **In groups, everyone on every lane**.
+If another club still has 0.3.0 or older, it cannot import your track and race profiles any more: each now has an ID of its own that those versions do not know. Nor can it import a result with something new in it, above all that of a race ending with the metre lap. The other club needs 0.4.0 for that. What it exports, you can import as before.
 
 ### Series and race days
 
@@ -295,7 +291,7 @@ SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the
 
 ### Practice and qualifying with more drivers than lanes
 
-- **Practice**: drivers without a lane wait in the list, and you put them on a lane whenever you like, while the practice runs (see [Taking turns in practice](../race-control/practice-qualifying-race.md#taking-turns-in-practice)).
+- **Practice**: drivers without a lane wait in the list, and you put them on a lane whenever you like, while the practice runs (see [Taking turns in practice](../race-control/practice-qualifying-race.md#taking-turns-in-practice)). Before, that took a practice of its own for each driver. A practice in which nobody changes runs and is saved as before.
 - **Qualifying** takes everyone in the list, in groups or one after another (see [Qualifying](../race-control/practice-qualifying-race.md#qualifying)). Your race profiles stay as they are; their format **Everyone at once** is now called **In groups, everyone once**, and **One at a time** is **One at a time on the same lane**. As long as every driver has a lane, both run as before. New is the format **In groups, everyone on every lane**.
 
 ### Metre laps
