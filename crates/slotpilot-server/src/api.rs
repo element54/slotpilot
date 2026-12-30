@@ -605,18 +605,20 @@ error_codes! {
     InvalidBackupSettings = (BAD_REQUEST, "Invalid backup settings"),
     /// No backup file of the service has this name.
     UnknownBackup = (NOT_FOUND, "Unknown backup"),
-    /// The backup before a data import or before taking one back could not
+    /// The backup before an import or before taking one back could not
     /// be made, so nothing was changed.
     BackupFailed = (INTERNAL_SERVER_ERROR, "Backup failed"),
     /// What an earlier data import brought cannot be read any more, so
     /// nothing was changed: going on would delete it. Taking back that
     /// import itself still works.
     ImportRecordsDamaged = (INTERNAL_SERVER_ERROR, "Import records damaged"),
-    /// Data of another race program is being imported, or an import taken
-    /// back: nothing starts and no second import runs until it is over.
+    /// Data of another race program or the package of a series is being
+    /// imported, or an import taken back: nothing starts and no second
+    /// import runs until it is over.
     ImportRunning = (CONFLICT, "Data import running"),
-    /// The files uploaded for a data import are not there (any more): they
-    /// are deleted an hour after they were last used.
+    /// The files uploaded for a data import, or the package of a series, are
+    /// not there (any more): they are deleted an hour after they were last
+    /// used.
     UnknownUpload = (NOT_FOUND, "Unknown upload"),
     /// The files for a data import are larger, or more, than the service
     /// accepts.
@@ -626,6 +628,26 @@ error_codes! {
     /// `bad_archive`, `still_in_use` (the other program is still running),
     /// `encrypted` or `damaged`; `file` names the file, if it is one.
     InvalidImportSource = (BAD_REQUEST, "Invalid import source"),
+    /// The file is not the package of a series, or a damaged one; `reason`
+    /// says why: `bad_archive`, `not_a_package` or `bad_content`; `file`
+    /// names the file in it, if it is one.
+    InvalidSeriesPackage = (BAD_REQUEST, "Invalid series package"),
+    /// A newer SlotPilot wrote the package of the series: update this one
+    /// first.
+    SeriesPackageTooNew = (CONFLICT, "Series package too new"),
+    /// The package of a series is larger, or has more in it, than one may.
+    SeriesPackageTooLarge = (PAYLOAD_TOO_LARGE, "Series package too large"),
+    /// What was chosen for the package of a series does not go together;
+    /// `reason` says why: `open` (it has to be said who or what it is),
+    /// `unknown_item` (the package has no such driver, car or team to say it
+    /// of), `unknown_target` (nobody and nothing here has that id) or
+    /// `same_target` (two of the package would be the same here); `field`
+    /// is the UUID in the package.
+    InvalidSeriesPackageChoice = (BAD_REQUEST, "Invalid series package choice"),
+    /// Something here was changed since the preview of the package, or other
+    /// choices were sent than it showed: nothing was imported, a new preview
+    /// shows how it is now.
+    SeriesPackageOutdated = (CONFLICT, "Series package preview outdated"),
     /// There is no source format with that id.
     UnknownImportFormat = (NOT_FOUND, "Unknown source format"),
     /// What was chosen for a data import does not go together; `reason`

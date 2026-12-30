@@ -293,6 +293,25 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 **Importing a result into a series.** `POST /api/series/{id}/import` (experimental) refuses a file with 409 `ambiguous_driver` when a name in it may be several drivers and `drivers` does not say which; up to 0.2.0 it took the first of the name.
 
+**Taking over the package of a series.** Another SlotPilot wrote it (`POST /api/series/{id}/package` there); taking it over needs race control and setup (`not_in_setup` otherwise). All of it is experimental.
+
+1. `POST /api/series-packages` with the ZIP file as the body (`Content-Type: application/zip`, at most 2 GiB) checks it and answers 201 with the `id` of the upload, which is deleted an hour after it was last used, and its `content`: the series (`here` is the one it is here, or `null` for a new one) and every driver, car and team not known here yet. Each has `suggested`, the id of the one here with the same name, or `null` for a new one, and `candidates`; where `open` is `true` nobody can tell and a choice is needed. `GET` and `DELETE /api/series-packages/{id}` read it again and delete it.
+2. `POST /api/series-packages/{id}/preview` with the choices tells what would change, without changing anything. In the choices everything is named by its `uuid` in the package, everything here by its id; what they leave out goes as suggested:
+
+   ```json
+   {
+     "drivers": {"0c8d…": 12, "5e1f…": null},
+     "conflicts": {"9a77…": "here"},
+     "leave_out": ["77b0…"],
+     "take_deleted": []
+   }
+   ```
+
+   The answer lists the series, race days, results, drivers, cars, teams and race profiles with their `status`: `new`, `updated` (changed there only), `conflict` (changed on both sides: `conflict` says when and which side is preselected, the later one), `kept` (the state here stays, `reason` says why), `unchanged` or `deleted` (it was deleted here; not taken unless `take_deleted` names it). `taken` is what happens with these choices, `differences` what differs. What something taken over needs is `required` and cannot be left out: whoever a result or a field names, a driver's usual car. The results of a race day go with it.
+3. `POST /api/series-packages/{id}/import` with `{"state": …, "choices": …}`, the preview's `state` and the same choices, makes a backup and takes it over, all or nothing. It answers the series here, the `backup` and the counts. It is refused if anything here changed since the preview (`series_package_outdated`) or a race day of the series is under way (`series_under_way`).
+
+A photo or melody is named by its file in the package, `photos/….jpg` or `melodies/….mp3`, which `GET /api/series-packages/{id}/photos/….jpg` serves.
+
 **Teams in the overview of a race evening.** In `GET /api/evenings/{id}` (experimental) the `key` of a team put together for a race is made of its drivers' ids (`n3+7`), up to 0.2.0 of its name, so that two teams of the same name stay apart.
 
 **The lap log.** `GET /api/laps` (experimental, race control) lists every lap driven on the track, newest first, also those of runs thrown away and those driven without a run (`kind` `free`, never with a driver).

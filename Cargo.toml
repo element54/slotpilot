@@ -52,7 +52,7 @@ mdns-sd = "0.22"
 # Bluetooth LE for OSRP devices: BlueZ over D-Bus on Linux, WinRT on Windows,
 # CoreBluetooth on macOS.
 btleplug = "0.13"
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 # libdbus, which btleplug uses on Linux, compiled from bundled sources, so
 # no libdbus-1-dev or pkg-config is needed (as SQLite with `bundled`).
 dbus = { version = "0.9", features = ["vendored"] }
@@ -88,7 +88,7 @@ md-5 = "0.11"
 # The service's own memory use (resident set size) for the service page.
 memory-stats = "1"
 # The OpenAPI specification of the HTTP API, made from the handlers and types.
-utoipa = "6"
+utoipa = { version = "6", features = ["uuid"] }
 utoipa-axum = "0.3"
 # Swagger UI for the specification. `vendored` takes its files from a crate
 # instead of downloading them from GitHub while building, so the service

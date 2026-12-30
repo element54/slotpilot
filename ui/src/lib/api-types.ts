@@ -3437,6 +3437,151 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/series-packages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload the package of a series
+     * @description The request body is the ZIP file `POST /api/series/{id}/package` of
+     *     another installation gave (at most 2 GiB, also unpacked). It is checked
+     *     and kept for an hour after it was last used; nothing is taken over yet.
+     *     The answer names every driver, car and team of it that is not known here
+     *     yet, with a suggestion who or what it is.
+     *
+     *     Role: race control.
+     */
+    post: operations['uploadSeriesPackage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series-packages/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read an uploaded package
+     * @description As the upload answered it, with who and what is known here now.
+     *
+     *     Role: race control.
+     */
+    get: operations['getSeriesPackage'];
+    put?: never;
+    post?: never;
+    /**
+     * Delete an uploaded package
+     * @description What was imported from it stays.
+     *
+     *     Role: race control.
+     */
+    delete: operations['deleteSeriesPackage'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series-packages/{id}/import': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Import a package
+     * @description Takes over what the preview showed, all of it or nothing, after a backup
+     *     as before an import of data. The upload stays until it expires.
+     *
+     *     Role: race control.
+     */
+    post: operations['importSeriesPackage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series-packages/{id}/melodies/{file}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A winner melody in a package
+     * @description Of a driver or team, as a difference names it.
+     *
+     *     Role: race control.
+     */
+    get: operations['getSeriesPackageMelody'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series-packages/{id}/photos/{file}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A photo in a package
+     * @description Of a driver or car, as `photo` names it, e.g. to show both of a
+     *     conflict.
+     *
+     *     Role: race control.
+     */
+    get: operations['getSeriesPackagePhoto'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/series-packages/{id}/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * See what importing a package would change
+     * @description Tries it out with the choices sent; nothing is changed. A choice for
+     *     every driver, car and team that is `open` has to be among them.
+     *
+     *     Role: race control.
+     */
+    post: operations['previewSeriesPackage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/series/schemes': {
     parameters: {
       query?: never;
@@ -8658,12 +8803,17 @@ export interface components {
      *     - `backup_too_large` (413): The backup is larger than the service accepts.
      *     - `invalid_backup_settings` (400): The settings of automatic backups are not usable: a time that is not `HH:MM`, fewer than 1 or more than 1000 to keep, or a folder that is not an absolute path.
      *     - `unknown_backup` (404): No backup file of the service has this name.
-     *     - `backup_failed` (500): The backup before a data import or before taking one back could not be made, so nothing was changed.
+     *     - `backup_failed` (500): The backup before an import or before taking one back could not be made, so nothing was changed.
      *     - `import_records_damaged` (500): What an earlier data import brought cannot be read any more, so nothing was changed: going on would delete it. Taking back that import itself still works.
-     *     - `import_running` (409): Data of another race program is being imported, or an import taken back: nothing starts and no second import runs until it is over.
-     *     - `unknown_upload` (404): The files uploaded for a data import are not there (any more): they are deleted an hour after they were last used.
+     *     - `import_running` (409): Data of another race program or the package of a series is being imported, or an import taken back: nothing starts and no second import runs until it is over.
+     *     - `unknown_upload` (404): The files uploaded for a data import, or the package of a series, are not there (any more): they are deleted an hour after they were last used.
      *     - `import_too_large` (413): The files for a data import are larger, or more, than the service accepts.
      *     - `invalid_import_source` (400): The files uploaded cannot be read as the source format chosen; `reason` says why: `files_missing`, `several_copies`, `bad_archive`, `still_in_use` (the other program is still running), `encrypted` or `damaged`; `file` names the file, if it is one.
+     *     - `invalid_series_package` (400): The file is not the package of a series, or a damaged one; `reason` says why: `bad_archive`, `not_a_package` or `bad_content`; `file` names the file in it, if it is one.
+     *     - `series_package_too_new` (409): A newer SlotPilot wrote the package of the series: update this one first.
+     *     - `series_package_too_large` (413): The package of a series is larger, or has more in it, than one may.
+     *     - `invalid_series_package_choice` (400): What was chosen for the package of a series does not go together; `reason` says why: `open` (it has to be said who or what it is), `unknown_item` (the package has no such driver, car or team to say it of), `unknown_target` (nobody and nothing here has that id) or `same_target` (two of the package would be the same here); `field` is the UUID in the package.
+     *     - `series_package_outdated` (409): Something here was changed since the preview of the package, or other choices were sent than it showed: nothing was imported, a new preview shows how it is now.
      *     - `unknown_import_format` (404): There is no source format with that id.
      *     - `invalid_import_choice` (400): What was chosen for a data import does not go together; `reason` says why: `no_day`, `unknown_key`, `name_circle`, `unknown_driver`, `unknown_team`, `unknown_track`, `track_not_clear` or `records`.
      *     - `unknown_import` (404): No data import with that id; it may have been taken back.
@@ -8843,6 +8993,11 @@ export interface components {
       | 'unknown_upload'
       | 'import_too_large'
       | 'invalid_import_source'
+      | 'invalid_series_package'
+      | 'series_package_too_new'
+      | 'series_package_too_large'
+      | 'invalid_series_package_choice'
+      | 'series_package_outdated'
       | 'unknown_import_format'
       | 'invalid_import_choice'
       | 'unknown_import'
@@ -12646,6 +12801,11 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_source'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series_package'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_package_too_new'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_package_too_large'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series_package_choice'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_package_outdated'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import_format'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_import_choice'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_import'
@@ -14550,6 +14710,346 @@ export interface components {
      * @enum {string}
      */
     SeriesKind: 'drivers' | 'teams';
+    /** @description A driver, car or team here that may be one of the package. */
+    SeriesPackageCandidate: {
+      /** Format: int64 */
+      id: number;
+      /** @description Another installation said it is the same. */
+      known: boolean;
+      name: string;
+      traits: components['schemas']['SeriesPackageTraits'];
+    };
+    /**
+     * @description What to do with a package. What it does not name goes as suggested, a
+     *     conflict as preselected.
+     */
+    SeriesPackageChoices: {
+      /** @default {} */
+      cars?: {
+        [key: string]: number | null;
+      };
+      /**
+       * @description Which state of what was changed on both sides is taken, by UUID.
+       * @default {}
+       */
+      conflicts?: {
+        [key: string]: components['schemas']['SeriesPackageSide'];
+      };
+      /**
+       * @description Who the unknown drivers of the package are, by UUID: the id of the
+       *     one here, or `null` for a new one.
+       * @default {}
+       */
+      drivers?: {
+        [key: string]: number | null;
+      };
+      /**
+       * @description What is not taken over though it is new, by UUID. Without effect on
+       *     what something taken over needs (`required`).
+       * @default []
+       */
+      leave_out?: string[];
+      /**
+       * @description What was deleted here and is taken over all the same, by UUID.
+       * @default []
+       */
+      take_deleted?: string[];
+      /** @default {} */
+      teams?: {
+        [key: string]: number | null;
+      };
+    };
+    /** @description Something changed on both sides. */
+    SeriesPackageConflict: {
+      /**
+       * @description When it was changed last, in UTC by the clock of each side; `null` if
+       *     not known.
+       */
+      here_changed_at: string | null;
+      /** @description The side changed later, or here if nobody knows. */
+      preselected: components['schemas']['SeriesPackageSide'];
+      /** @description The side taken with these choices. */
+      side: components['schemas']['SeriesPackageSide'];
+      there_changed_at: string | null;
+    };
+    /**
+     * @description What a package holds, and who and what of it is not known here by a
+     *     UUID.
+     */
+    SeriesPackageContent: {
+      /** @description The SlotPilot version that wrote it. */
+      app_version: string;
+      cars: components['schemas']['SeriesPackageUnknown'][];
+      /** @description When it was written, in UTC by the clock there. */
+      created_at: string;
+      /** @description How many race days it has, and how many of them were driven. */
+      days: number;
+      driven_days: number;
+      /** @description The drivers nobody here is known as yet; empty if everybody is. */
+      drivers: components['schemas']['SeriesPackageUnknown'][];
+      results: number;
+      series: components['schemas']['SeriesPackageSeries'];
+      teams: components['schemas']['SeriesPackageUnknown'][];
+    };
+    /** @description A value that is another one here than in the package. */
+    SeriesPackageDifference: {
+      field: components['schemas']['SeriesPackageField'];
+      /**
+       * @description The value as the API has it elsewhere: a name, a number, `true`,
+       *     `2027-03-14`; `null` for none and for a list. A photo or melody is
+       *     its file in the package (`photos/….jpg`), of one here its name only.
+       */
+      here: string | null;
+      /**
+       * @description Of a list what only the one here has: entrants, sections of a plan
+       *     (`race: Sprint`), drivers of a team, penalties, corrections. Both are
+       *     empty if only the order differs.
+       */
+      only_here?: string[];
+      only_there?: string[];
+      there: string | null;
+    };
+    /** @description What a package was taken over as. */
+    SeriesPackageDone: {
+      counts: {
+        [key: string]: components['schemas']['SeriesPackageTally'];
+      };
+      notes: components['schemas']['SeriesPackageNote'][];
+      /** @description The series here. */
+      series: components['schemas']['SeriesPackageNamed'];
+    };
+    /**
+     * @description A field of something in a package.
+     * @enum {string}
+     */
+    SeriesPackageField:
+      | 'name'
+      | 'short_name'
+      | 'spoken_name'
+      | 'photo'
+      | 'melody'
+      | 'entrants'
+      | 'plan'
+      | 'kind'
+      | 'points'
+      | 'linear'
+      | 'fastest_lap'
+      | 'pole'
+      | 'participation'
+      | 'drop_results'
+      | 'tie_break'
+      | 'closed'
+      | 'date'
+      | 'track'
+      | 'cancelled'
+      | 'driven'
+      | 'race'
+      | 'qualifying'
+      | 'first_name'
+      | 'last_name'
+      | 'birth_date'
+      | 'guest'
+      | 'preferred_car'
+      | 'maker'
+      | 'model'
+      | 'scale'
+      | 'class'
+      | 'members'
+      | 'certificate'
+      | 'penalties'
+      | 'corrections'
+      | 'standings'
+      | 'document';
+    /** @description What an import did. */
+    SeriesPackageImported: components['schemas']['SeriesPackageDone'] & {
+      /** @description The name of the backup made before. */
+      backup: string;
+    };
+    /** @description What the package means for one thing. */
+    SeriesPackageItem: {
+      /** @description Of `conflict`. */
+      conflict?: components['schemas']['SeriesPackageConflict'];
+      /**
+       * @description Of a race day the day driven or planned, of a result the day,
+       *     `YYYY-MM-DD` in the time of the service.
+       */
+      date?: string;
+      /**
+       * Format: uuid
+       * @description Of a result the race day it is of, by UUID; with the day it is taken
+       *     over or left out.
+       */
+      day?: string;
+      /** @description When it was deleted here, in UTC, of `deleted`. */
+      deleted_at?: string;
+      /** @description What differs, of `updated`, `conflict` and `kept`. */
+      differences?: components['schemas']['SeriesPackageDifference'][];
+      /** @description Of a race day: whether it was driven where the package was written. */
+      driven?: boolean;
+      /** @description Of a heat its number. */
+      heat?: number;
+      /**
+       * Format: int64
+       * @description The one here; `null` if there is none.
+       */
+      id: number | null;
+      /**
+       * @description Of a race day it may be empty: then its place in the series says its
+       *     number. Of a result that of its race profile, unless race control
+       *     named the run.
+       */
+      name: string;
+      /** @description Why the state here stays, of `kept`. */
+      reason?: components['schemas']['SeriesPackageKeptReason'];
+      /** @description Something else taken over needs it, so leaving it out has no effect. */
+      required: boolean;
+      /** @description Of a result. */
+      result_kind?: components['schemas']['ResultKind'];
+      status: components['schemas']['SeriesPackageItemStatus'];
+      /** @description Whether the state of the package is taken over. */
+      taken: boolean;
+      /** @description The name of the track of a race day or a result. */
+      track?: string;
+      /** Format: uuid */
+      uuid: string;
+    };
+    /**
+     * @description How the state of the package compares with what is here.
+     * @enum {string}
+     */
+    SeriesPackageItemStatus: 'new' | 'updated' | 'conflict' | 'kept' | 'unchanged' | 'deleted';
+    /**
+     * @description Why something here stays as it is.
+     * @enum {string}
+     */
+    SeriesPackageKeptReason: 'newer_here' | 'driven_here' | 'not_in_series' | 'own_profile';
+    /** @description Something here. */
+    SeriesPackageNamed: {
+      /** Format: int64 */
+      id: number;
+      name: string;
+    };
+    /** @description Something to tell whoever takes the package over. */
+    SeriesPackageNote: {
+      count: number;
+      /** @description What it is about, by name. */
+      name?: string;
+      what: components['schemas']['SeriesPackageNoteKind'];
+    };
+    /**
+     * @description What a note says.
+     * @enum {string}
+     */
+    SeriesPackageNoteKind: 'similar_results' | 'results_replaced';
+    /** @description What to import, as a preview showed it. */
+    SeriesPackageOrder: {
+      /** @description The choices of the preview. */
+      choices?: components['schemas']['SeriesPackageChoices'];
+      /** @description The `state` of the preview. */
+      state: string;
+    };
+    /** @description What taking the package over with some choices would change. */
+    SeriesPackagePreview: {
+      cars: components['schemas']['SeriesPackageItem'][];
+      /** @description What would happen, by kind. */
+      counts: {
+        [key: string]: components['schemas']['SeriesPackageTally'];
+      };
+      /** @description In the order the series has them. */
+      days: components['schemas']['SeriesPackageItem'][];
+      drivers: components['schemas']['SeriesPackageItem'][];
+      notes: components['schemas']['SeriesPackageNote'][];
+      race_profiles: components['schemas']['SeriesPackageItem'][];
+      results: components['schemas']['SeriesPackageItem'][];
+      series: components['schemas']['SeriesPackageItem'];
+      /**
+       * @description Says what is here and what was chosen: sent with the import, which is
+       *     refused once either is another.
+       */
+      state: string;
+      teams: components['schemas']['SeriesPackageItem'][];
+    };
+    /** @description The series of a package. */
+    SeriesPackageSeries: {
+      here: components['schemas']['SeriesPackageNamed'] | null;
+      kind: components['schemas']['SeriesKind'];
+      name: string;
+      /** Format: uuid */
+      uuid: string;
+    };
+    /**
+     * @description One of two states of something.
+     * @enum {string}
+     */
+    SeriesPackageSide: 'here' | 'there';
+    /** @description How many of a kind. */
+    SeriesPackageTally: {
+      /** @description Stays as it is here though the package has it otherwise. */
+      kept: number;
+      /** @description Not taken over, so it is not here afterwards. */
+      left_out: number;
+      /** @description Made here. */
+      new: number;
+      /** @description The same on both sides. */
+      unchanged: number;
+      /** @description Changed here. */
+      updated: number;
+    };
+    /**
+     * @description What tells one of the same name from another; left out where there is
+     *     nothing.
+     */
+    SeriesPackageTraits: {
+      /** @description Of a driver, `YYYY-MM-DD`. */
+      birth_date?: string;
+      /** @description Of a car. */
+      maker?: string;
+      /** @description The names of a team's drivers. */
+      members?: string[];
+      model?: string;
+      /**
+       * @description Of a driver or car: the photo in the package, below the upload's
+       *     address (`photos/….jpg`); not for one here.
+       */
+      photo?: string;
+      /**
+       * Format: int32
+       * @description The denominator of 1:n.
+       */
+      scale?: number;
+      /** @description Of a driver or team. */
+      short_name?: string;
+    };
+    /** @description A driver, car or team of the package that is not known here by a UUID. */
+    SeriesPackageUnknown: {
+      /**
+       * @description What here it may be: of the same name or already known by one of its
+       *     UUIDs. A choice may name any other too.
+       */
+      candidates: components['schemas']['SeriesPackageCandidate'][];
+      name: string;
+      /**
+       * @description It may be several here, or several of the package may be the same
+       *     here: a choice has to say which.
+       */
+      open: boolean;
+      /**
+       * Format: int64
+       * @description Who or what it is here, by id, unless a choice says otherwise;
+       *     `null` is a new one, or nobody can tell (`open`).
+       */
+      suggested: number | null;
+      traits: components['schemas']['SeriesPackageTraits'];
+      /** Format: uuid */
+      uuid: string;
+    };
+    /** @description A package uploaded, kept until it was not used for an hour. */
+    SeriesPackageUpload: {
+      content: components['schemas']['SeriesPackageContent'];
+      /** @description When it is deleted unless it is used again, in UTC. */
+      expires_at: string;
+      id: string;
+    };
     /** @description What every evening of a series drives. */
     SeriesPlan: {
       /** @description At most 40 sections; empty: no plan. */
@@ -28401,6 +28901,555 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+    };
+  };
+  uploadSeriesPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The package */
+    requestBody?: {
+      content: {
+        'application/zip': unknown;
+      };
+    };
+    responses: {
+      /** @description What it holds */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesPackageUpload'];
+        };
+      };
+      /** @description The upload broke off (`bad_request`), or it is not the package of a series or a damaged one (`invalid_series_package`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series_package';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description A newer SlotPilot wrote it, so this one has to be updated first (`series_package_too_new`), or not in setup (`not_in_setup`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_package_too_new'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup';
+          };
+        };
+      };
+      /** @description Larger than a package may be (`series_package_too_large`) */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_package_too_large';
+          };
+        };
+      };
+    };
+  };
+  getSeriesPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What it holds */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesPackageUpload'];
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+    };
+  };
+  deleteSeriesPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+    };
+  };
+  importSeriesPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesPackageOrder'];
+      };
+    };
+    responses: {
+      /** @description What it did */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesPackageImported'];
+        };
+      };
+      /** @description Not JSON of this form (`bad_request`), or the choices do not go together (`invalid_series_package_choice`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series_package_choice';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+      /** @description Something here or the choices are not as in the preview (`series_package_outdated`), not in setup (`not_in_setup`), a race day of the series is under way (`series_under_way`), or an import runs (`import_running`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_package_outdated'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_under_way'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#import_running';
+          };
+        };
+      };
+      /** @description Nothing was changed: no backup could be made (`backup_failed`) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#backup_failed';
+          };
+        };
+      };
+    };
+  };
+  getSeriesPackageMelody: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+        /** @description The melody's file */
+        file: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The sound file */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'audio/mpeg': unknown;
+          'audio/ogg': unknown;
+          'audio/wav': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more, or no such melody in it (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+    };
+  };
+  getSeriesPackagePhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+        /** @description The photo's file */
+        file: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The photo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more, or no such photo in it (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+    };
+  };
+  previewSeriesPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The upload's id */
+        id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['SeriesPackageChoices'];
+      };
+    };
+    responses: {
+      /** @description What it would change */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['SeriesPackagePreview'];
+        };
+      };
+      /** @description Not JSON of this form (`bad_request`), or the choices do not go together (`invalid_series_package_choice`) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_series_package_choice';
+          };
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such upload any more (`unknown_upload`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_upload';
+          };
+        };
+      };
+      /** @description Not in setup (`not_in_setup`), or a race day of the series is under way (`series_under_way`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_under_way';
           };
         };
       };

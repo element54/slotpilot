@@ -4070,7 +4070,7 @@ const de = {
     'Die Sicherung davor ließ sich nicht anlegen, deshalb wurde nichts geändert.',
   'api_error.import_records_damaged':
     'Was ein früherer Import gebracht hat, lässt sich nicht mehr lesen, deshalb wurde nichts geändert. Diesen Import zurücknehmen oder eine Sicherung wiederherstellen.',
-  'api_error.import_running': 'Es läuft bereits ein Datenimport. Bitte warten, bis er fertig ist.',
+  'api_error.import_running': 'Es läuft bereits ein Import. Bitte warten, bis er fertig ist.',
   'api_error.unknown_upload':
     'Die hochgeladenen Dateien sind nicht mehr da. Bitte noch einmal auswählen.',
   'api_error.import_too_large': 'Die Dateien sind größer, als der Dienst annimmt.',
@@ -4078,6 +4078,13 @@ const de = {
   'api_error.unknown_import_format': 'Dieses Quellformat gibt es nicht.',
   'api_error.invalid_import_choice': 'Diese Auswahl passt nicht zusammen.',
   'api_error.unknown_import': 'Diesen Import gibt es nicht (mehr).',
+  'api_error.invalid_series_package': 'Diese Datei ist kein brauchbares Serienpaket.',
+  'api_error.series_package_too_new':
+    'Dieses Serienpaket stammt von einem neueren SlotPilot. Aktualisiere zuerst diese Installation.',
+  'api_error.series_package_too_large': 'Das Serienpaket ist größer, als der Dienst annimmt.',
+  'api_error.invalid_series_package_choice': 'Diese Auswahl passt nicht zusammen.',
+  'api_error.series_package_outdated':
+    'Seit der Vorschau hat sich hier etwas geändert. Es wurde nichts übernommen; bitte die Vorschau noch einmal ansehen.',
   'api_error.unknown_backup': 'Diese Sicherungsdatei gibt es nicht (mehr).',
   'api_error.invalid_roster': 'Die Datei mit Fahrern oder Autos ist ungültig.',
   'api_error.profile_exists': 'Ein Profil mit dieser Kennung gibt es schon.',

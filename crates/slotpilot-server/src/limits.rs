@@ -17,7 +17,7 @@ use slotpilot_store::{
     speech_entries, theme,
 };
 
-use crate::data_import_api::uploads::KEPT_FOR;
+use crate::uploads::KEPT_FOR;
 use crate::{auth, command_log_api, cors, signup_api, speech, speech_settings_api, speech_table};
 
 /// Each limit by the name the UI reads it by; the file has them sorted by

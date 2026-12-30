@@ -76,7 +76,7 @@ pub enum MelodyError {
 }
 
 impl AudioType {
-    const ALL: [AudioType; 3] = [AudioType::Mp3, AudioType::Ogg, AudioType::Wav];
+    pub(crate) const ALL: [AudioType; 3] = [AudioType::Mp3, AudioType::Ogg, AudioType::Wav];
 
     /// The type of a sound file from its first bytes; `None` for anything
     /// other than MP3 (with an ID3 tag, or starting with an MPEG audio

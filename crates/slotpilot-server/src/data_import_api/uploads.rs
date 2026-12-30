@@ -1,130 +1,69 @@
-//! The files uploaded for a data import: each upload in a folder of its
-//! own below the data folder, deleted once it was not used for a while and
-//! at the next start of the service.
+//! The files uploaded for a data import, and what was read of them.
 
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::ops::Deref;
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
 
 use slotpilot_core::LockExt;
 use slotpilot_import::{Fit, ImportError, Limits, Model, Source, detect, format, read};
-use tempfile::TempDir;
 
-use crate::bytes::{hex, random_bytes};
+use crate::uploads::{KEPT_FOR, Uploads};
 
-/// Below the data folder; no backup has it.
+/// Below the data folder.
 const FOLDER: &str = "import-uploads";
 
-/// How long an upload stays after it was last used.
-pub const KEPT_FOR: Duration = Duration::from_secs(60 * 60);
-
-/// Uploads kept at once; the one not used for longest goes for a new one.
-const MAX_UPLOADS: usize = 4;
+pub type Upload = crate::uploads::Upload<SourceFiles>;
 
 #[derive(Clone)]
 pub struct ImportUploads {
-    folder: Arc<PathBuf>,
+    uploads: Uploads<SourceFiles>,
     pub limits: Limits,
-    kept_for: Duration,
-    uploads: Arc<Mutex<HashMap<String, Arc<Upload>>>>,
 }
 
 impl ImportUploads {
-    /// Uploads below `data_dir`; what an earlier start left goes.
+    /// Uploads below `data_dir`.
     pub fn new(data_dir: &Path) -> Self {
         Self::with(data_dir, Limits::default(), KEPT_FOR)
     }
 
     pub fn with(data_dir: &Path, limits: Limits, kept_for: Duration) -> Self {
-        let folder = data_dir.join(FOLDER);
-        if let Err(error) = fs::remove_dir_all(&folder)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            tracing::warn!("cannot clear {}: {error}", folder.display());
-        }
         Self {
-            folder: Arc::new(folder),
+            uploads: Uploads::new(data_dir.join(FOLDER), kept_for),
             limits,
-            kept_for,
-            uploads: Arc::default(),
         }
     }
 
+    /// A new upload, still empty.
     pub fn create(&self) -> io::Result<Arc<Upload>> {
-        fs::create_dir_all(&*self.folder)?;
-        let dir = tempfile::Builder::new()
-            .prefix("upload-")
-            .tempdir_in(&*self.folder)?;
-        let upload = Arc::new(Upload {
-            id: hex(&random_bytes::<16>()),
+        let dir = self.folder()?;
+        let files = SourceFiles {
             source: Mutex::new(Source::new(dir.path(), self.limits)),
             models: Mutex::default(),
-            used: Mutex::new((Instant::now(), SystemTime::now())),
-            dir,
-        });
-        let mut uploads = self.uploads.lock_or_recover();
-        while uploads.len() >= MAX_UPLOADS {
-            let oldest = uploads.values().min_by_key(|upload| upload.last_used());
-            let Some(oldest) = oldest.map(|upload| upload.id.clone()) else {
-                break;
-            };
-            uploads.remove(&oldest);
-        }
-        uploads.insert(upload.id.clone(), upload.clone());
-        Ok(upload)
-    }
-
-    /// The upload `id`, which counts as used now.
-    pub fn get(&self, id: &str) -> Option<Arc<Upload>> {
-        self.expire();
-        let upload = self.uploads.lock_or_recover().get(id).cloned()?;
-        *upload.used.lock_or_recover() = (Instant::now(), SystemTime::now());
-        Some(upload)
-    }
-
-    /// Deletes the upload `id` with its files; says whether it was there.
-    pub fn delete(&self, id: &str) -> bool {
-        self.uploads.lock_or_recover().remove(id).is_some()
-    }
-
-    /// Deletes the uploads not used for a while. One in use right now goes
-    /// once that is done.
-    pub fn expire(&self) {
-        let kept_for = self.kept_for;
-        self.uploads
-            .lock_or_recover()
-            .retain(|_, upload| upload.last_used().elapsed() < kept_for);
-    }
-
-    /// When `upload` goes unless it is used again.
-    pub fn expires_at(&self, upload: &Upload) -> SystemTime {
-        upload.used.lock_or_recover().1 + self.kept_for
+        };
+        Ok(self.keep(dir, files))
     }
 }
 
-pub struct Upload {
-    pub id: String,
+impl Deref for ImportUploads {
+    type Target = Uploads<SourceFiles>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.uploads
+    }
+}
+
+/// The files of an upload.
+pub struct SourceFiles {
     source: Mutex<Source>,
     /// What was read of it, by the id of the format.
     models: Mutex<HashMap<&'static str, Arc<Model>>>,
-    used: Mutex<(Instant, SystemTime)>,
-    /// Goes last: with it the files.
-    dir: TempDir,
 }
 
-impl Upload {
-    fn last_used(&self) -> Instant {
-        self.used.lock_or_recover().0
-    }
-
-    /// An unnamed file to receive one in, beside those kept.
-    pub fn receiver(&self) -> io::Result<File> {
-        tempfile::tempfile_in(self.dir.path())
-    }
-
+impl SourceFiles {
     fn changed(&self) -> MutexGuard<'_, Source> {
         let source = self.source.lock_or_recover();
         self.models.lock_or_recover().clear();

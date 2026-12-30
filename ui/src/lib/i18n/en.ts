@@ -4018,7 +4018,7 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.backup_failed': 'The backup before it could not be made, so nothing was changed.',
   'api_error.import_records_damaged':
     'What an earlier import brought cannot be read any more, so nothing was changed. Take that import back or restore a backup.',
-  'api_error.import_running': 'A data import runs already. Please wait until it is done.',
+  'api_error.import_running': 'An import runs already. Please wait until it is done.',
   'api_error.unknown_upload':
     'The uploaded files are not there any more. Please choose them again.',
   'api_error.import_too_large': 'The files are larger than the service accepts.',
@@ -4026,6 +4026,13 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_import_format': 'This source format does not exist.',
   'api_error.invalid_import_choice': 'This choice does not go together.',
   'api_error.unknown_import': 'This import does not exist (any more).',
+  'api_error.invalid_series_package': 'This file is not a usable series package.',
+  'api_error.series_package_too_new':
+    'This series package was made by a newer SlotPilot. Update this installation first.',
+  'api_error.series_package_too_large': 'The series package is larger than the service accepts.',
+  'api_error.invalid_series_package_choice': 'This choice does not go together.',
+  'api_error.series_package_outdated':
+    'Something here changed since the preview. Nothing was taken over; please look at the preview again.',
   'api_error.unknown_backup': 'This backup file does not exist (any more).',
   'api_error.invalid_roster': 'The file of drivers or cars is invalid.',
   'api_error.profile_exists': 'A profile with this id exists already.',

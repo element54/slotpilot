@@ -156,7 +156,7 @@ pub enum PhotoError {
 }
 
 impl ImageType {
-    const ALL: [ImageType; 4] = [
+    pub(crate) const ALL: [ImageType; 4] = [
         ImageType::Jpeg,
         ImageType::Png,
         ImageType::Webp,

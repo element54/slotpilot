@@ -723,7 +723,7 @@ fn mark_changed(app: &App, item: impl Item) -> Result<(), ApiError> {
 /// A melody read (on a blocking thread) as the answer: the sound file with
 /// the type its first bytes told when it was saved, never sniffed by the
 /// browser, cacheable since its address carries a version.
-fn melody_response(
+pub(crate) fn melody_response(
     melody: Result<std::io::Result<Option<Melody>>, tokio::task::JoinError>,
     unknown: ErrorCode,
 ) -> Response {

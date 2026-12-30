@@ -33,7 +33,7 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 ### backup_failed
 
-**500 Internal Server Error.** The backup before a data import, or before taking one back, could not be made, so nothing was changed. The log says why, e.g. a full disk.
+**500 Internal Server Error.** The backup before an import, or before taking one back, could not be made, so nothing was changed. The log says why, e.g. a full disk.
 
 ### backup_too_large
 
@@ -183,7 +183,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### import_running
 
-**409 Conflict.** Data of another race program is being imported, or an import taken back: nothing starts and no second import runs until it is over.
+**409 Conflict.** Data of another race program or the package of a series is being imported, or an import taken back: nothing starts and no second import runs until it is over.
 
 ### import_too_large
 
@@ -272,6 +272,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 ### invalid_series
 
 **400 Bad Request.** A series drops at most 100 results, and a race day's date is `YYYY-MM-DD`.
+
+### invalid_series_package
+
+**400 Bad Request.** The file is not the package of a series, or a damaged one. `reason` says why: `bad_archive` (no ZIP archive, or a damaged one), `not_a_package` (an archive of something else) or `bad_content` (a file in it does not have what it should); `file` names the file in it, if it is one.
+
+### invalid_series_package_choice
+
+**400 Bad Request.** What was chosen for the package of a series does not go together. `reason` says why: `open` (it has to be said who or what it is), `unknown_item` (the package has no such driver, car or team to say it of), `unknown_target` (nobody and nothing here has that id) or `same_target` (two of the package would be the same here); `field` is the UUID in the package.
 
 ### invalid_setting_value
 
@@ -504,6 +512,18 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **409 Conflict.** A race day of the series is under way: finish it first.
 
+### series_package_outdated
+
+**409 Conflict.** Something here was changed since the preview of the package, or other choices were sent than it showed. Nothing was imported; a new preview shows how it is now.
+
+### series_package_too_large
+
+**413 Content Too Large.** The package of a series is larger, or has more in it, than one may: 2 GiB, also unpacked.
+
+### series_package_too_new
+
+**409 Conflict.** A newer SlotPilot wrote the package of the series: update this one first.
+
 ### setup_done
 
 **409 Conflict.** The first administrator exists already.
@@ -698,7 +718,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_upload
 
-**404 Not Found.** The files uploaded for a data import are not there (any more): they are deleted an hour after they were last used.
+**404 Not Found.** The files uploaded for a data import, or the package of a series, are not there (any more): they are deleted an hour after they were last used.
 
 ### unknown_user
 
@@ -782,7 +802,7 @@ More drivers are chosen than the track has lanes, and this kind of run would lea
 
 ### import_running
 
-Data of another race program is being imported, or an import taken back: nothing starts or resumes until it is over.
+Data of another race program or the package of a series is being imported, or an import taken back: nothing starts or resumes until it is over.
 
 ### invalid
 

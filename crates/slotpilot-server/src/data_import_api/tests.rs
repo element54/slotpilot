@@ -52,7 +52,7 @@ fn fixture_with(limits: Limits, kept_for: Duration) -> Fixture {
 }
 
 fn fixture() -> Fixture {
-    fixture_with(Limits::default(), uploads::KEPT_FOR)
+    fixture_with(Limits::default(), crate::uploads::KEPT_FOR)
 }
 
 const NEW: &str = "cxp-sqlite";
@@ -414,7 +414,7 @@ async fn uploads_are_bounded_and_go_away() {
         total_bytes: 2_000,
         ..Limits::default()
     };
-    let f = fixture_with(limits, uploads::KEPT_FOR);
+    let f = fixture_with(limits, crate::uploads::KEPT_FOR);
     let id = f.upload().await;
     for (name, bytes) in [("cpv2stamm", 1_001), ("all.zip", 2_001)] {
         let (status, answer) = f.send(&id, name, vec![0; bytes]).await;
