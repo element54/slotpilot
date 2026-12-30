@@ -451,6 +451,10 @@ struct SeriesBody {
     #[schema(required = true)]
     #[serde(deserialize_with = "Option::deserialize")]
     series: Option<i64>,
+    /// What the evening is then, whole, as `PUT /api/evenings/{id}` takes
+    /// it; missing or `null`: with all it had.
+    #[serde(default)]
+    evening: Option<EveningInput>,
 }
 
 /// Put a race evening into a series, or take it out
@@ -460,6 +464,9 @@ struct SeriesBody {
 /// before it. One of another series leaves that one. Taken out, it stays
 /// with all it had, of its own, and its round goes: the results stay saved,
 /// but count for the series no more.
+///
+/// With `evening` it is changed in the same step, all or nothing. The
+/// drivers and the plan it had before need not fit the series then.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -472,13 +479,18 @@ struct SeriesBody {
     request_body = SeriesBody,
     responses(
         (status = OK, description = "The evening as changed", body = DayDto),
-        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`)"),
-        (status = NOT_FOUND, description = "No such evening (`unknown_evening`) or series \
-                                            (`unknown_series`)"),
+        (status = BAD_REQUEST, description = "Not the expected JSON (`bad_request`), or \
+                                              `evening` is refused as when it is changed \
+                                              (`empty_name`, `name_too_long`, \
+                                              `driver_twice`, `invalid_evening`)"),
+        (status = NOT_FOUND, description = "No such evening (`unknown_evening`), series \
+                                            (`unknown_series`), driver (`unknown_driver`), car \
+                                            (`unknown_car`) or team (`unknown_team`)"),
         (status = CONFLICT, description = "The series, or the one it leaves, is closed \
                                            (`series_closed`); its drivers or its race do not \
                                            fit the series (`wrong_entrants`); it never began \
-                                           and only stands for a race assigned to its round \
+                                           and only stands for a race assigned to its round, or \
+                                           it began, so who drives and the plan stay \
                                            (`evening_not_planned`)"),
         NeedsLogin,
     )
@@ -491,9 +503,15 @@ async fn assign_series(
 ) -> ApiResult<Json<DayDto>> {
     let Json(body) = body?;
     with_app(&state, &headers, true, move |app| {
-        let changed = app.change_days(|db| match body.series {
-            Some(series) => db.put_in_series(EveningId(id), SeriesId(series), None),
-            None => db.take_out_of_series(EveningId(id)),
+        let entrants = body
+            .evening
+            .as_ref()
+            .and_then(|new| new.entrants.as_deref());
+        check_entrants(app, entrants.unwrap_or_default())?;
+        let changed = app.change_days(|db| match (body.series.map(SeriesId), &body.evening) {
+            (series, Some(input)) => db.move_day(EveningId(id), series, input),
+            (Some(series), None) => db.put_in_series(EveningId(id), series, None),
+            (None, None) => db.take_out_of_series(EveningId(id)),
         });
         Ok(Json(changed.map_err(plan_error)?.into()))
     })
@@ -1222,6 +1240,27 @@ mod tests {
         assert_eq!(status, StatusCode::OK, "{day}");
         assert_eq!(day["day"]["round"]["series"], series);
         assert_eq!(day["day"]["entrants"][0]["driver"], bert);
+
+        // In one step with what it is then, or not at all.
+        let body = json!({"series": teams, "evening": {"name": "Ours", "entrants": [alone(bert)]}});
+        assert_matches(schema("EveningSeriesBody"), &body);
+        let (status, _) = call(Method::PUT, &of, body).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let unknown = json!({"series": teams, "evening": {"entrants": [alone(999)]}});
+        let (status, _) = call(Method::PUT, &of, unknown).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (_, still) = f.call(Method::GET, &path, false, None).await;
+        assert_eq!(still["evening"], day);
+        for series in [teams, series] {
+            let body = json!({"series": series, "evening": {"date": "2027-01-10"}});
+            let (status, day) = call(Method::PUT, &of, body).await;
+            assert_eq!(status, StatusCode::OK, "{day}");
+            assert_eq!(day["day"]["round"]["series"], series);
+            assert_eq!(day["day"]["date"], "2027-01-10");
+            assert_eq!(day["day"]["own_entrants"], false);
+        }
+        let body = json!({"entrants": [alone(bert)]});
+        assert_eq!(call(Method::PUT, &one, body).await.0, StatusCode::OK);
 
         let planning = |evening: Value| json!({"series": series, "evenings": [evening]});
         for (method, path, body, status, code) in [

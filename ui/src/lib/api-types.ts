@@ -2017,6 +2017,9 @@ export interface paths {
      *     with all it had, of its own, and its round goes: the results stay saved,
      *     but count for the series no more.
      *
+     *     With `evening` it is changed in the same step, all or nothing. The
+     *     drivers and the plan it had before need not fit the series then.
+     *
      *     Role: race control.
      */
     put: operations['assignEveningSeries'];
@@ -9131,6 +9134,7 @@ export interface components {
       series: number;
     };
     EveningSeriesBody: {
+      evening?: components['schemas']['EveningInput'] | null;
       /**
        * Format: int64
        * @description The series' id; `null`: of no series any more.
@@ -23955,7 +23959,7 @@ export interface operations {
           'application/json': components['schemas']['RaceDay'];
         };
       };
-      /** @description Not the expected JSON (`bad_request`) */
+      /** @description Not the expected JSON (`bad_request`), or `evening` is refused as when it is changed (`empty_name`, `name_too_long`, `driver_twice`, `invalid_evening`) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -23963,7 +23967,12 @@ export interface operations {
         content: {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
-            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request';
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_evening';
           };
         };
       };
@@ -23994,7 +24003,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such evening (`unknown_evening`) or series (`unknown_series`) */
+      /** @description No such evening (`unknown_evening`), series (`unknown_series`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -24004,11 +24013,14 @@ export interface operations {
             /** @enum {string} */
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
           };
         };
       };
-      /** @description The series, or the one it leaves, is closed (`series_closed`); its drivers or its race do not fit the series (`wrong_entrants`); it never began and only stands for a race assigned to its round (`evening_not_planned`) */
+      /** @description The series, or the one it leaves, is closed (`series_closed`); its drivers or its race do not fit the series (`wrong_entrants`); it never began and only stands for a race assigned to its round, or it began, so who drives and the plan stay (`evening_not_planned`) */
       409: {
         headers: {
           [name: string]: unknown;

@@ -8288,6 +8288,17 @@
       },
       "EveningSeriesBody": {
         "properties": {
+          "evening": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EveningInput",
+                "description": "What the evening is then, whole, as `PUT /api/evenings/{id}` takes\nit; missing or `null`: with all it had."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "series": {
             "description": "The series' id; `null`: of no series any more.",
             "format": "int64",
@@ -40333,7 +40344,7 @@
     },
     "/api/evenings/{id}/series": {
       "put": {
-        "description": "Into an open series as a new round, with its name, date, track, drivers\nand plan; one that was driven brings its final race and the qualifying\nbefore it. One of another series leaves that one. Taken out, it stays\nwith all it had, of its own, and its round goes: the results stay saved,\nbut count for the series no more.\n\nRole: race control.",
+        "description": "Into an open series as a new round, with its name, date, track, drivers\nand plan; one that was driven brings its final race and the qualifying\nbefore it. One of another series leaves that one. Taken out, it stays\nwith all it had, of its own, and its round goes: the results stay saved,\nbut count for the series no more.\n\nWith `evening` it is changed in the same step, all or nothing. The\ndrivers and the plan it had before need not fit the series then.\n\nRole: race control.",
         "operationId": "assignEveningSeries",
         "parameters": [
           {
@@ -40380,7 +40391,11 @@
                       "properties": {
                         "type": {
                           "enum": [
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request"
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#bad_request",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#empty_name",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#name_too_long",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#driver_twice",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_evening"
                           ],
                           "type": "string"
                         }
@@ -40391,7 +40406,7 @@
                 }
               }
             },
-            "description": "Not the expected JSON (`bad_request`)"
+            "description": "Not the expected JSON (`bad_request`), or `evening` is refused as when it is changed (`empty_name`, `name_too_long`, `driver_twice`, `invalid_evening`)"
           },
           "401": {
             "content": {
@@ -40456,7 +40471,10 @@
                         "type": {
                           "enum": [
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening",
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series"
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team"
                           ],
                           "type": "string"
                         }
@@ -40467,7 +40485,7 @@
                 }
               }
             },
-            "description": "No such evening (`unknown_evening`) or series (`unknown_series`)"
+            "description": "No such evening (`unknown_evening`), series (`unknown_series`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`)"
           },
           "409": {
             "content": {
@@ -40494,7 +40512,7 @@
                 }
               }
             },
-            "description": "The series, or the one it leaves, is closed (`series_closed`); its drivers or its race do not fit the series (`wrong_entrants`); it never began and only stands for a race assigned to its round (`evening_not_planned`)"
+            "description": "The series, or the one it leaves, is closed (`series_closed`); its drivers or its race do not fit the series (`wrong_entrants`); it never began and only stands for a race assigned to its round, or it began, so who drives and the plan stay (`evening_not_planned`)"
           }
         },
         "security": [

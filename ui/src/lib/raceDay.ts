@@ -313,25 +313,12 @@ export async function saveDay(
     await api.planEvenings(series, [input]);
     return;
   }
-  const { id } = before;
-  const moves = (before.day.round?.series ?? null) !== series;
-  if (moves && series !== null) {
-    if (before.started_at === null) {
-      // Those it had need not fit the series, which it gets its from.
-      const { entrants, plan } = input;
-      const name = input.name || before.title;
-      await api.updateEvening(id, {
-        ...input,
-        name,
-        entrants: entrants ?? [],
-        plan: plan ?? [],
-      });
-    }
-    await api.setEveningSeries(id, series);
+  if ((before.day.round?.series ?? null) === series) {
+    await api.updateEvening(before.id, input);
+  } else {
+    // In one step: refused, or with the connection lost, the day keeps all.
+    await api.setEveningSeries(before.id, series, input);
   }
-  await api.updateEvening(id, input);
-  // Only now, as it needs a name and drivers of its own outside a series.
-  if (moves && series === null) await api.setEveningSeries(id, null);
 }
 
 /** Whether a day's series is closed, so that nothing of it changes. */

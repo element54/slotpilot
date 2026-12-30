@@ -607,6 +607,35 @@ impl Database {
         })
     }
 
+    /// Puts evening `id` into `series`, or takes it out (`None`), and
+    /// changes it to `input`, as [`update_day`](Self::update_day) does: all
+    /// or nothing. The entrants and the plan it had need not fit the
+    /// series, as those of `input` count, or else the series' own.
+    pub fn move_day(
+        &self,
+        id: EveningId,
+        series: Option<SeriesId>,
+        input: &EveningInput,
+    ) -> Result<Evening, PlanError> {
+        self.atomically(|_| {
+            let evening = self.evening_to_change(id)?;
+            let own = evening.day.round.as_ref().map(|round| round.series);
+            if own != series.map(|series| series.0) {
+                self.take_out_of_series(id)?;
+                if let Some(series) = series {
+                    if !evening.has_begun() {
+                        self.conn().execute(
+                            "UPDATE evenings SET entrants = '[]', plan = '[]' WHERE id = ?1",
+                            [id.0],
+                        )?;
+                    }
+                    self.put_in_series(id, series, None)?;
+                }
+            }
+            self.update_day(id, input)
+        })
+    }
+
     /// Begins `evening`, planned, as `start` says; only while no other is
     /// open. Who drives where and what stay as they are now, whatever
     /// becomes of the series; the series and its other evenings do not
@@ -1600,6 +1629,67 @@ mod tests {
             club.db.put_in_series(ids[0], SeriesId(teams.id), None),
             Err(PlanError::Series(SeriesError::Closed))
         ));
+    }
+
+    #[test]
+    fn an_evening_moves_as_changed_or_stays_as_it_was() {
+        let club = club();
+        let db = &club.db;
+        let teams = db
+            .create_series(&SeriesInput {
+                name: "Teams".to_owned(),
+                kind: crate::SeriesKind::Teams,
+                ..SeriesInput::default()
+            })
+            .unwrap();
+        let teams = SeriesId(teams.id);
+        let own = EveningInput {
+            entrants: Some(vec![alone(club.drivers[0])]),
+            plan: Some(plan(&[SectionKind::Race])),
+            ..named("Club night")
+        };
+        let id = db.plan_evenings(None, std::slice::from_ref(&own)).unwrap()[0];
+        let before = club.evening(id);
+
+        // Refused, whatever for: with all it had, where it was.
+        db.set_series_closed(club.series, true).unwrap();
+        let following = named("");
+        let closed = db.move_day(id, Some(club.series), &following);
+        assert!(matches!(
+            closed,
+            Err(PlanError::Series(SeriesError::Closed))
+        ));
+        assert_eq!(club.evening(id), before);
+        db.set_series_closed(club.series, false).unwrap();
+        assert!(matches!(
+            db.move_day(id, Some(teams), &own),
+            Err(PlanError::Series(SeriesError::WrongEntrants))
+        ));
+        assert_eq!(club.evening(id), before);
+
+        // The drivers it had need not fit the series whose it takes.
+        let moved = db.move_day(id, Some(teams), &following).unwrap();
+        assert_eq!(moved.day.round.as_ref().unwrap().series, teams.0);
+        assert!(!moved.day.own_entrants && !moved.day.own_plan);
+        assert_eq!(moved.name, "");
+        // On to another series, with drivers of its own.
+        let moved = db.move_day(id, Some(club.series), &own).unwrap();
+        assert_eq!(moved.day.round.as_ref().unwrap().series, club.series.0);
+        assert_eq!(moved.day.entrants, own.entrants.clone().unwrap());
+        assert_eq!(moved.name, "Club night");
+        assert!(db.series(teams).unwrap().unwrap().rounds.is_empty());
+        // Out of it, which needs a name.
+        assert!(matches!(
+            db.move_day(id, None, &following),
+            Err(PlanError::Evening(EveningError::EmptyName))
+        ));
+        assert_eq!(club.evening(id), moved);
+        let out = db.move_day(id, None, &own).unwrap();
+        assert_eq!(out.day.round, None);
+        assert_eq!(
+            (out.name, out.day.entrants),
+            (own.name, own.entrants.unwrap())
+        );
     }
 
     #[test]

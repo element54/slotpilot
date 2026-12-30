@@ -886,10 +886,12 @@ export class Api {
     } satisfies Schemas['EveningCancelled']);
   }
 
-  /** Puts an evening into a series as a round, or takes it out (`null`). */
-  setEveningSeries(id: number, series: number | null): Promise<Evening> {
+  /** Puts an evening into a series as a round, or takes it out (`null`),
+   * and changes it to `evening` in the same step, all or nothing. */
+  setEveningSeries(id: number, series: number | null, evening: EveningInput): Promise<Evening> {
     return this.#request('PUT', `/api/evenings/${id}/series`, {
       series,
+      evening,
     } satisfies Schemas['EveningSeriesBody']);
   }
 

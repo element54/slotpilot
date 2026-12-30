@@ -314,7 +314,7 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 - `POST /api/evenings/plan` plans 1 to 100 at once, all or none: of their own, or with `series` as rounds of that series.
 - `PUT /api/evenings/{id}` changes one whole. Without `entrants` or `plan` it follows those of its series (`PUT /api/series/{id}/entrants` and `/plan`) until it begins; `own_entrants` and `own_plan` say whether it has its own.
-- `PUT /api/evenings/{id}/cancelled` cancels it, `PUT /api/evenings/{id}/series` puts it into a series or, with `null`, takes it out.
+- `PUT /api/evenings/{id}/cancelled` cancels it, `PUT /api/evenings/{id}/series` puts it into a series or, with `null`, takes it out; with `evening` (as `PUT /api/evenings/{id}` takes it) it is changed in the same step, all or nothing.
 - `DELETE /api/evenings/{id}` deletes it with its round in its series; up to 0.3.0 the round stayed. The results stay either way.
 - Every round of a series is one race evening, also one added with `POST /api/series/{id}/rounds`. One without a name of its own is headed `Day 1`, `Day 2` and so on in the series' CSV (`GET /api/series/{id}/export.csv`); up to 0.3.0 it was `Round 1`.
 

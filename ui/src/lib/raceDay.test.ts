@@ -374,11 +374,7 @@ describe('saving the form of a race day', () => {
   it('puts one into a series, whose drivers and plan it then has', async () => {
     const { api, calls } = fake();
     await saveDay(api, alone, 7, input);
-    expect(calls).toEqual([
-      ['update', 5, { ...input, name: 'Club night', entrants: [], plan: [] }],
-      ['series', 5, 7],
-      ['update', 5, input],
-    ]);
+    expect(calls).toEqual([['series', 5, 7, input]]);
   });
 
   it('puts one that began into a series as it is', async () => {
@@ -386,19 +382,13 @@ describe('saving the form of a race day', () => {
     const begun = { ...alone, started_at: '2027-01-08T18:00:00Z' };
     const { name, date, track } = input;
     await saveDay(api, begun, 7, { name, date, track });
-    expect(calls).toEqual([
-      ['series', 5, 7],
-      ['update', 5, { name, date, track }],
-    ]);
+    expect(calls).toEqual([['series', 5, 7, { name, date, track }]]);
   });
 
-  it('takes one out of its series once it has all of its own', async () => {
+  it('takes one out of its series with all of its own', async () => {
     const { api, calls } = fake();
     const own = { ...input, name: 'Club night', entrants: [], plan: [] };
     await saveDay(api, ofSeries, null, own);
-    expect(calls).toEqual([
-      ['update', 5, own],
-      ['series', 5, null],
-    ]);
+    expect(calls).toEqual([['series', 5, null, own]]);
   });
 });

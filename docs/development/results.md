@@ -677,7 +677,8 @@ At most one evening is open (`AlreadyOpen`).
   - `set_series_entrants`, `set_series_plan`: what its evenings not begun follow;
   - `update_day`: name, date and track at any time, the entrants and the plan until it begins (under way, who drives is who is in setup);
   - `set_evening_cancelled`: the round stays, without a race; a result assigned to it by choice brings it back;
-  - `take_out_of_series`: the evening stays with all it had as its own, the round goes.
+  - `take_out_of_series`: the evening stays with all it had as its own, the round goes;
+  - `move_day`: into another series or out of one, and changed as `update_day` does, in one step, so a refusal leaves the evening with all it had. The form of a race day saves with it (`saveDay` in `ui/src/lib/raceDay.ts`).
 - **Who fits a series** (`entrants_fit`): no team in a series of drivers, only saved teams in one of teams (`WrongEntrants`). It holds for the series' entrants and for those of its evenings, when they are set and when the kind of the series changes. A saved team deleted later may leave its driver there; the evening is then refused when it begins.
 - **Its UUID** is that of the round too ([UUIDs, changes and deletions](users-and-api.md#uuids-changes-and-deletions)).
 - **Its name** may be empty in a series; `Evening::title` is then the series' name with the round's number (`title` in the API, `evening.name` in the snapshot).
@@ -778,7 +779,7 @@ Setup had a series and round chosen, which every result saved went to (`series` 
   - templates (`POST`, `PUT`/`DELETE /api/evenings/templates/{id}`);
   - planning, each through `App::change_days`, which reads the evening under way again and publishes:
     - `POST /api/evenings/plan` (`{series?, evenings: [EveningInput]}`, all or none);
-    - `PUT …/{id}` (`EveningInput`, whole), `…/{id}/cancelled` (`{cancelled}`), `…/{id}/series` (`{series: id | null}`);
+    - `PUT …/{id}` (`EveningInput`, whole), `…/{id}/cancelled` (`{cancelled}`), `…/{id}/series` (`{series: id | null, evening?: EveningInput}`);
     - `DELETE …/{id}`, with its round (the results stay);
     - in the series' API `PUT /api/series/{id}/entrants` and `…/plan`;
   - `POST /api/evenings` (`{template, name}`, only in setup; `not_in_setup`, `unknown_profile`, `evening_open`);
