@@ -8,3 +8,7 @@ version = "0.2.0"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
+
+# A workspace of its own: Cargo takes it for no member of the root's, which only
+# patches it in, and cargo-machete reads every manifest by itself.
+[workspace]

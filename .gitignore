@@ -1,5 +1,7 @@
 # Rust
 /target/
+# cargo-machete has Cargo write it; the crate has no dependencies.
+/crates/slotpilot-server/third-party/swagger-ui/Cargo.lock
 
 # UI
 node_modules/
