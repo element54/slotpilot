@@ -346,6 +346,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/cars/{id}/connections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Drop a car's connections to other installations
+     * @description For a wrong match when the package of a series was taken over: the UUIDs
+     *     by which others know the car are forgotten, so the next package asks
+     *     again who it is. The car and its results stay as they are.
+     *
+     *     Role: race control.
+     */
+    delete: operations['disconnectCar'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/cars/{id}/photo': {
     parameters: {
       query?: never;
@@ -1603,6 +1627,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/drivers/{id}/connections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Drop a driver's connections to other installations
+     * @description For a wrong match when the package of a series was taken over: the UUIDs
+     *     by which others know the driver are forgotten, so the next package asks
+     *     again who it is. The driver and its results stay as they are.
+     *
+     *     Role: race control.
+     */
+    delete: operations['disconnectDriver'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/drivers/{id}/melody': {
     parameters: {
       query?: never;
@@ -2297,6 +2345,32 @@ export interface paths {
      *     Role: none.
      */
     get: operations['getPluginFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/foreign-tracks/{uuid}/logo': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The logo of a track of another installation
+     * @description Of a track without a profile here that came with the package of a
+     *     series, by the UUID a race day (`foreign_track`) or a result
+     *     (`track.uuid`) names it by. For everyone, as that of a track profile.
+     *     The `track_logo` of a result and of a race evening gives this address
+     *     with a version, so it may be cached.
+     *
+     *     Role: none.
+     */
+    get: operations['getForeignTrackLogo'];
     put?: never;
     post?: never;
     delete?: never;
@@ -5280,6 +5354,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/teams/{id}/connections': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /**
+     * Drop a team's connections to other installations
+     * @description For a wrong match when the package of a series was taken over: the UUIDs
+     *     by which others know the team are forgotten, so the next package asks
+     *     again who it is. The team and its results stay as they are.
+     *
+     *     Role: race control.
+     */
+    delete: operations['disconnectTeam'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/teams/{id}/melody': {
     parameters: {
       query?: never;
@@ -6597,6 +6695,11 @@ export interface components {
     /** @description A car. */
     Car: {
       class: string | null;
+      /**
+       * @description Whether another installation knows the car by a UUID of its own, since
+       *     the car was matched when a package of a series was taken over.
+       */
+      connected: boolean;
       /** Format: int64 */
       id: number;
       maker: string | null;
@@ -8395,6 +8498,11 @@ export interface components {
        *     at most the year.
        */
       birth_date: string | null;
+      /**
+       * @description Whether another installation knows the driver by a UUID of its own, since
+       *     the driver was matched when a package of a series was taken over.
+       */
+      connected: boolean;
       first_name: string;
       /**
        * @description Whether the driver is a guest: entered by name in setup or signed up
@@ -9173,6 +9281,12 @@ export interface components {
     EveningDetail: {
       evening: components['schemas']['RaceDay'];
       overview: components['schemas']['EveningOverview'];
+      /**
+       * @description Where the logo of the evening's track is served, versioned, also for
+       *     a track of another installation; `null` without one or without a
+       *     track.
+       */
+      track_logo: string | null;
     };
     /** @description What the user enters to plan or change an evening. */
     EveningInput: {
@@ -14466,6 +14580,11 @@ export interface components {
       run: string;
       /** @description The rounds of series it is assigned to. */
       series: components['schemas']['Assignment'][];
+      /**
+       * @description Where the logo of the track it was driven on is served, versioned,
+       *     also for a track of another installation; `null` without one.
+       */
+      track_logo: string | null;
     };
     /** @description A track profile with its id. */
     SavedTrackProfile: {
@@ -16446,6 +16565,11 @@ export interface components {
     };
     /** @description A team. */
     Team: {
+      /**
+       * @description Whether another installation knows the team by a UUID of its own, since
+       *     the team was matched when a package of a series was taken over.
+       */
+      connected: boolean;
       /** Format: int64 */
       id: number;
       /** @description Where the winner melody is served, versioned; `None` without one. */
@@ -18500,6 +18624,66 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such car (`unknown_car`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car';
+          };
+        };
+      };
+    };
+  };
+  disconnectCar: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The car's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dropped, or there were none */
       204: {
         headers: {
           [name: string]: unknown;
@@ -22911,6 +23095,66 @@ export interface operations {
       };
     };
   };
+  disconnectDriver: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The driver's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dropped, or there were none */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such driver (`unknown_driver`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver';
+          };
+        };
+      };
+    };
+  };
   getDriverMelody: {
     parameters: {
       query?: {
@@ -25353,6 +25597,47 @@ export interface operations {
             type?:
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_extension'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_found';
+          };
+        };
+      };
+    };
+  };
+  getForeignTrackLogo: {
+    parameters: {
+      query?: {
+        /** @description The logo's version, as `track_logo` gives it; ignored */
+        v?: string;
+      };
+      header?: never;
+      path: {
+        /** @description The track's UUID */
+        uuid: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The logo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/jpeg': unknown;
+          'image/png': unknown;
+          'image/svg+xml': unknown;
+          'image/webp': unknown;
+        };
+      };
+      /** @description No such track known here, or no logo (`unknown_track`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track';
           };
         };
       };
@@ -34757,6 +35042,66 @@ export interface operations {
     requestBody?: never;
     responses: {
       /** @description Deleted */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such team (`unknown_team`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
+          };
+        };
+      };
+    };
+  };
+  disconnectTeam: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The team's id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Dropped, or there were none */
       204: {
         headers: {
           [name: string]: unknown;

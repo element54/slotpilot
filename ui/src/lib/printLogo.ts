@@ -5,12 +5,12 @@
 // display's theme in its light version, else SlotPilot's (light, as paper
 // is white). A certificate puts its
 // design's own logo in front. A saved result and its certificates use the
-// logo of the result's own track profile; everything else uses the chosen
-// track profile's. A logo that does not load gives way to the next
+// logo of the track it was driven on, a race day on a track of another
+// installation the one of that; everything else uses the chosen track
+// profile's. A logo that does not load gives way to the next
 // (PrintHeader.svelte, `loadedLogo`, `firstThatLoads`).
 // See docs/development/ui.md, "Printing".
-import type { Api, Evening, PrintSettings, SavedResult } from './api';
-import { trackLogoUrl } from './certificates';
+import type { Api, EveningDetail, PrintSettings, SavedResult } from './api';
 import { slotpilotLogo } from './views/logo';
 
 /** SlotPilot's logo on paper, the end of every chain. */
@@ -75,25 +75,25 @@ export async function firstThatLoads(
   return null;
 }
 
-/** The track logo of a printout: that of the track profile a `saved` result
- * was driven on (which may be gone: then it does not load; none for a track
- * of another installation), otherwise that of the chosen track profile. */
+/** The track logo of a printout: that of the track a `saved` result was
+ * driven on, also one of another installation, otherwise that of the chosen
+ * track profile. */
 export function printTrackLogo(
   settings: PrintSettings | null,
-  saved?: Pick<SavedResult, 'own_track'> | null,
+  saved?: Pick<SavedResult, 'track_logo'> | null,
 ): string | null {
-  if (saved) return saved.own_track === null ? null : trackLogoUrl(saved.own_track);
+  if (saved) return saved.track_logo;
   const chosen = settings?.track_logo;
   return given(chosen) ? chosen : null;
 }
 
 /** The track logo of a race day's printouts: that of the chosen track
- * profile, but none for a day on a track of another installation. */
+ * profile, for a day on a track of another installation that of it. */
 export function dayTrackLogo(
   settings: PrintSettings | null,
-  { day }: Pick<Evening, 'day'>,
+  { evening, track_logo }: Pick<EveningDetail, 'evening' | 'track_logo'>,
 ): string | null {
-  return day.foreign_track ? null : printTrackLogo(settings);
+  return evening.day.foreign_track ? track_logo : printTrackLogo(settings);
 }
 
 /** Where the logos of printouts are served; `null` when the service

@@ -28,6 +28,7 @@ const driver = (id: number, name: string, more: Partial<Driver> = {}): Driver =>
   photo: null,
   melody: null,
   preferred_car: null,
+  connected: false,
   guest: false,
   ...more,
 });

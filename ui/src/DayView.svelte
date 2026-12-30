@@ -166,7 +166,7 @@
       {t}
       logos={printoutLogos(
         printSettings,
-        dayTrackLogo(printSettings, shown),
+        dayTrackLogo(printSettings, detail),
         appearance.logo('display', 'light'),
       )}
     />

@@ -39,9 +39,11 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use slotpilot_store::photo_image::prepare;
+use slotpilot_store::uuids::{Uuid, parse_uuid};
 use slotpilot_store::{
-    MAX_PHOTO_BYTES, Photo, PhotoError, ProfileDir, ProfileError, ProfileKind, Profiles,
-    RaceProfile, Role, SaveError, TrackLogo, TrackProfile, is_safe_id,
+    ForeignTrackLogo, ForeignTrackLogos, MAX_PHOTO_BYTES, Photo, PhotoError, ProfileDir,
+    ProfileError, ProfileKind, Profiles, RaceProfile, Role, SaveError, TrackLogo, TrackProfile,
+    is_safe_id,
 };
 
 use utoipa::ToSchema;
@@ -93,6 +95,7 @@ pub(crate) fn routes() -> OpenApiRouter<ProfileState> {
             Role::Admin,
             MAX_PHOTO_BYTES + 1,
         ))
+        .routes(routes!(foreign_track_logo))
         .routes(routes!(list_races, create_race))
         .routes(routes!(import_race))
         .routes(routes!(race, update_race, delete_race))
@@ -214,6 +217,13 @@ impl Kind for TrackProfile {
 pub fn track_logo_url(dir: &ProfileDir, id: &str) -> Option<String> {
     let owner = TrackLogo::of(id)?;
     photo_version(&dir.track_logos(), owner).map(|version| logo_url(id, version))
+}
+
+/// Where the logo of the track of another installation `uuid` is served;
+/// `None` without one.
+pub fn foreign_track_logo_url(logos: &ForeignTrackLogos, uuid: Uuid) -> Option<String> {
+    let version = photo_version(logos, ForeignTrackLogo(uuid))?;
+    Some(format!("/api/foreign-tracks/{uuid}/logo?v={version}"))
 }
 
 /// Where the logo of the track profile `id` is served: the id
@@ -793,6 +803,50 @@ async fn track_logo(State(state): State<ProfileState>, Path(id): Path<String>) -
     })
     .await;
     photo_response(logo, ErrorCode::UnknownProfile)
+}
+
+/// The logo of a track of another installation
+///
+/// Of a track without a profile here that came with the package of a
+/// series, by the UUID a race day (`foreign_track`) or a result
+/// (`track.uuid`) names it by. For everyone, as that of a track profile.
+/// The `track_logo` of a result and of a race evening gives this address
+/// with a version, so it may be cached.
+///
+/// Role: none.
+#[utoipa::path(
+    get,
+    path = "/api/foreign-tracks/{uuid}/logo",
+    tag = "profiles",
+    operation_id = "getForeignTrackLogo",
+    extensions(("x-stability" = json!("experimental"))),
+    params(
+        ("uuid" = String, Path, description = "The track's UUID"),
+        ("v" = Option<String>, Query, description = "The logo's version, as `track_logo` gives \
+                                                     it; ignored"),
+    ),
+    responses(
+        (status = OK, description = "The logo; an SVG image with a `Content-Security-Policy` \
+                                       that keeps it from running or loading anything",
+         content(("image/jpeg"), ("image/png"), ("image/webp"), ("image/svg+xml"))),
+        (status = NOT_FOUND, description = "No such track known here, or no logo \
+                                            (`unknown_track`)"),
+    )
+)]
+async fn foreign_track_logo(
+    State(state): State<ProfileState>,
+    Path(uuid): Path<String>,
+) -> Response {
+    let app = state.app.clone();
+    let logo = tokio::task::spawn_blocking(move || match parse_uuid(&uuid) {
+        Some(uuid) => {
+            let logos = app.roster().photos().foreign_tracks();
+            logos.read(ForeignTrackLogo(uuid))
+        }
+        None => Ok(None),
+    })
+    .await;
+    photo_response(logo, ErrorCode::UnknownTrack)
 }
 
 /// Replace a track profile's logo

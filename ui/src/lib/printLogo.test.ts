@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Api, Evening, PrintSettings } from './api';
+import type { Api, EveningDetail, PrintSettings } from './api';
 import {
   dayTrackLogo,
   SLOTPILOT_PRINT_LOGO,
@@ -118,14 +118,11 @@ describe('firstThatLoads', () => {
 });
 
 describe('printTrackLogo', () => {
-  it("takes a saved result's own track profile, not the chosen one", () => {
-    const result = { own_track: 'old track' };
-    expect(printTrackLogo(settings(PRINT, TRACK), result)).toBe('/api/tracks/old%20track/logo');
-    expect(printTrackLogo(null, result)).toBe('/api/tracks/old%20track/logo');
-  });
-
-  it('gives none for a result from a track of another installation', () => {
-    expect(printTrackLogo(settings(PRINT, TRACK), { own_track: null })).toBeNull();
+  it('takes the track a saved result was driven on, not the chosen one', () => {
+    const result = { track_logo: '/api/foreign-tracks/u/logo?v=1' };
+    expect(printTrackLogo(settings(PRINT, TRACK), result)).toBe(result.track_logo);
+    expect(printTrackLogo(null, result)).toBe(result.track_logo);
+    expect(printTrackLogo(settings(PRINT, TRACK), { track_logo: null })).toBeNull();
   });
 
   it('takes the chosen track profile without a result', () => {
@@ -140,21 +137,22 @@ describe('printTrackLogo', () => {
   });
 
   it('puts the logo of a result in front of the chain', () => {
-    const result = { own_track: 'club' };
+    const result = { track_logo: '/api/tracks/club/logo?v=3' };
     const none = settings(null, '/api/tracks/other/logo');
-    expect(printoutLogos(none, printTrackLogo(none, result), null)[0]).toBe(
-      '/api/tracks/club/logo',
-    );
+    expect(printoutLogos(none, printTrackLogo(none, result), null)[0]).toBe(result.track_logo);
   });
 });
 
 describe('dayTrackLogo', () => {
-  const on = (foreign_track?: { uuid: string; name: string }) =>
-    ({ day: { track: null, foreign_track } }) as unknown as Evening;
+  const on = (track_logo: string | null, foreign_track?: { uuid: string; name: string }) =>
+    ({ evening: { day: { track: null, foreign_track } }, track_logo }) as unknown as EveningDetail;
 
   it('never puts the track here above a day on another one', () => {
-    expect(dayTrackLogo(settings(null, TRACK), on())).toBe(TRACK);
-    expect(dayTrackLogo(settings(null, TRACK), on({ uuid: 'u', name: 'Guests' }))).toBeNull();
+    const guests = { uuid: 'u', name: 'Guests' };
+    const logo = '/api/foreign-tracks/u/logo?v=1';
+    expect(dayTrackLogo(settings(null, TRACK), on(null))).toBe(TRACK);
+    expect(dayTrackLogo(settings(null, TRACK), on(logo, guests))).toBe(logo);
+    expect(dayTrackLogo(settings(null, TRACK), on(null, guests))).toBeNull();
   });
 });
 

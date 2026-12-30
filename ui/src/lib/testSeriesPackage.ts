@@ -79,6 +79,7 @@ export const driverHere = (id: number, change: Partial<Driver> = {}): Driver => 
   photo: null,
   melody: null,
   preferred_car: null,
+  connected: false,
   guest: false,
   ...change,
 });

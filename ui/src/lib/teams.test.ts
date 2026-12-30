@@ -47,6 +47,7 @@ const teams: Team[] = [
     spoken_name: null,
     members: [2, 1, 3],
     melody: null,
+    connected: false,
   },
 ];
 

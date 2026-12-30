@@ -273,6 +273,10 @@ async fn results_without_known_drivers_are_shown_and_exported() {
         db: f.db.clone(),
         tracks: f.app.own_tracks().clone(),
         run_under_way: Arc::new(|| None),
+        track_logo: {
+            let app = f.app.clone();
+            Arc::new(move |own, foreign| app.track_logo(own, foreign))
+        },
         replays: {
             let app = f.app.clone();
             Arc::new(move |id| app.replay_of(id))

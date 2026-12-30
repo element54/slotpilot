@@ -71,6 +71,7 @@ const PUBLIC_READS: &[&str] = &[
     "/api/teams/{id}/melody",
     "/api/cars/{id}/photo",
     "/api/tracks/{id}/logo",
+    "/api/foreign-tracks/{uuid}/logo",
     "/api/speech",
     "/api/speech/voices",
     "/api/qr",

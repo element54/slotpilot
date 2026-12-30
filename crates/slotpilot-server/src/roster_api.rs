@@ -72,6 +72,9 @@ pub(crate) fn routes() -> OpenApiRouter<RosterState> {
             Role::RaceControl,
             MAX_MELODY_BYTES + 1,
         ))
+        .routes(routes!(disconnect_driver))
+        .routes(routes!(disconnect_car))
+        .routes(routes!(disconnect_team))
         .routes(routes!(teams, create_team))
         .routes(routes!(update_team, delete_team))
         .routes(large_bodies(
@@ -146,6 +149,9 @@ struct DriverDto {
     /// which lane assignment suggests; `None` without one.
     #[schema(required = true)]
     preferred_car: Option<i64>,
+    /// Whether another installation knows the driver by a UUID of its own, since
+    /// the driver was matched when a package of a series was taken over.
+    connected: bool,
 }
 
 /// A car.
@@ -166,6 +172,9 @@ struct CarDto {
     /// Where the car's image is served, versioned; `None` without one.
     #[schema(required = true)]
     photo: Option<String>,
+    /// Whether another installation knows the car by a UUID of its own, since
+    /// the car was matched when a package of a series was taken over.
+    connected: bool,
 }
 
 /// A team to create, or a team's new fields.
@@ -201,6 +210,9 @@ struct TeamDto {
     /// Where the winner melody is served, versioned; `None` without one.
     #[schema(required = true)]
     melody: Option<String>,
+    /// Whether another installation knows the team by a UUID of its own, since
+    /// the team was matched when a package of a series was taken over.
+    connected: bool,
 }
 
 impl From<TeamBody> for TeamInput {
@@ -217,6 +229,7 @@ impl From<TeamBody> for TeamInput {
 fn team_dto(app: &App, team: Team) -> TeamDto {
     TeamDto {
         melody: app.roster().team_ref(&team).melody,
+        connected: connected(app, team.id),
         id: team.id.0,
         name: team.name,
         short_name: team.short_name,
@@ -282,6 +295,22 @@ async fn staff<T: Send + 'static>(
     result.unwrap_or_else(|error| Err(ApiError::Code(internal(error))))
 }
 
+/// Whether `item` has UUIDs of other installations; no if nobody can tell.
+fn connected(app: &App, item: impl Item) -> bool {
+    let connected = app.roster().db().is_connected(item);
+    connected.unwrap_or_else(|error| {
+        internal(error);
+        false
+    })
+}
+
+/// Forgets the UUIDs of other installations `item` has.
+fn disconnect(app: &App, item: impl Item) -> Result<StatusCode, ApiError> {
+    let done = app.roster().db().disconnect(item);
+    done.map_err(|error| ApiError::Code(internal(error)))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 fn date_text(driver: &Driver) -> Option<String> {
     let date = driver.birth_date.as_ref()?;
     Some(date.as_str().to_owned())
@@ -289,7 +318,10 @@ fn date_text(driver: &Driver) -> Option<String> {
 
 fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
     let shown = app.roster().driver_ref(driver);
+    // Not in the answer itself, which holds the database to its end.
+    let connected = connected(app, driver.id);
     DriverDto {
+        connected,
         id: shown.id,
         name: shown.name,
         first_name: shown.first_name,
@@ -313,6 +345,7 @@ fn driver_dto(app: &App, driver: &Driver) -> DriverDto {
 fn car_dto(app: &App, car: Car) -> CarDto {
     CarDto {
         photo: app.roster().car_photo(car.id),
+        connected: connected(app, car.id),
         id: car.id.0,
         name: car.name,
         maker: car.maker,
@@ -718,6 +751,102 @@ async fn delete_photo(
 fn mark_changed(app: &App, item: impl Item) -> Result<(), ApiError> {
     let marked = app.roster().db().mark_changed(item);
     marked.map_err(|error| ApiError::Code(internal(error)))
+}
+
+/// Drop a driver's connections to other installations
+///
+/// For a wrong match when the package of a series was taken over: the UUIDs
+/// by which others know the driver are forgotten, so the next package asks
+/// again who it is. The driver and its results stay as they are.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/drivers/{id}/connections",
+    tag = "drivers",
+    operation_id = "disconnectDriver",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The driver's id")),
+    responses(
+        (status = NO_CONTENT, description = "Dropped, or there were none"),
+        (status = NOT_FOUND, description = "No such driver (`unknown_driver`)"),
+        NeedsLogin,
+    )
+)]
+async fn disconnect_driver(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Read, move |app| {
+        let driver = find_driver(app, DriverId(id))?;
+        disconnect(app, driver.id)
+    })
+    .await
+}
+
+/// Drop a car's connections to other installations
+///
+/// For a wrong match when the package of a series was taken over: the UUIDs
+/// by which others know the car are forgotten, so the next package asks
+/// again who it is. The car and its results stay as they are.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/cars/{id}/connections",
+    tag = "cars",
+    operation_id = "disconnectCar",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The car's id")),
+    responses(
+        (status = NO_CONTENT, description = "Dropped, or there were none"),
+        (status = NOT_FOUND, description = "No such car (`unknown_car`)"),
+        NeedsLogin,
+    )
+)]
+async fn disconnect_car(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Read, move |app| {
+        let car = find_car(app, CarId(id))?;
+        disconnect(app, car.id)
+    })
+    .await
+}
+
+/// Drop a team's connections to other installations
+///
+/// For a wrong match when the package of a series was taken over: the UUIDs
+/// by which others know the team are forgotten, so the next package asks
+/// again who it is. The team and its results stay as they are.
+///
+/// Role: race control.
+#[utoipa::path(
+    delete,
+    path = "/api/teams/{id}/connections",
+    tag = "teams",
+    operation_id = "disconnectTeam",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The team's id")),
+    responses(
+        (status = NO_CONTENT, description = "Dropped, or there were none"),
+        (status = NOT_FOUND, description = "No such team (`unknown_team`)"),
+        NeedsLogin,
+    )
+)]
+async fn disconnect_team(
+    State(state): State<RosterState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    staff(&state, &headers, Access::Read, move |app| {
+        let team = find_team(app, TeamId(id))?;
+        disconnect(app, team.id)
+    })
+    .await
 }
 
 /// A melody read (on a blocking thread) as the answer: the sound file with
@@ -2113,7 +2242,7 @@ mod tests {
             json!({"id": 1, "name": "Anna Berg", "first_name": "Anna", "last_name": "Berg",
                    "short_name": "BER",
                    "spoken_name": null, "birth_date": null, "guest": false, "photo": null, "melody": null,
-                   "preferred_car": null})
+                   "preferred_car": null, "connected": false})
         );
 
         let reply = f
@@ -2177,6 +2306,60 @@ mod tests {
         assert_eq!(reply.json(), test_support::problem_named("bad_request"));
     }
 
+    /// A wrong match with somebody of another club is taken back.
+    #[tokio::test]
+    async fn the_connections_to_other_installations_are_dropped() {
+        use slotpilot_store::uuids::new_uuid;
+        let f = fixture();
+        let theirs = [new_uuid(), new_uuid(), new_uuid()];
+        let ids = {
+            let db = f.app.roster().db();
+            let driver = db.create_driver(&DriverInput::named("Anna", "ANN"));
+            let driver = driver.unwrap().id;
+            let car = CarInput {
+                name: "Red".to_owned(),
+                ..CarInput::default()
+            };
+            let car = db.create_car(&car).unwrap().id;
+            let team = TeamInput {
+                name: "Reds".to_owned(),
+                short_name: "RED".to_owned(),
+                spoken_name: None,
+                members: vec![driver],
+            };
+            let team = db.create_team(&team).unwrap().id;
+            db.add_uuid(driver, theirs[0]).unwrap();
+            db.add_uuid(car, theirs[1]).unwrap();
+            db.add_uuid(team, theirs[2]).unwrap();
+            [driver.0, car.0, team.0]
+        };
+        let connected = async |plural: &str| {
+            let reply = f.call(Method::GET, &format!("/api/{plural}"), None).await;
+            reply.json()[0]["connected"].clone()
+        };
+        for (kind, id) in ["driver", "car", "team"].into_iter().zip(ids) {
+            let plural = format!("{kind}s");
+            assert_eq!(connected(&plural).await, true, "{kind}");
+            let path = format!("/api/{plural}/{id}/connections");
+            let reply = f.send(Method::DELETE, &path, false, "", Vec::new()).await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+            for _ in 0..2 {
+                let reply = f.call(Method::DELETE, &path, None).await;
+                assert_eq!(reply.status, StatusCode::NO_CONTENT);
+            }
+            assert_eq!(connected(&plural).await, false, "{kind}");
+            let path = format!("/api/{plural}/999/connections");
+            let reply = f.call(Method::DELETE, &path, None).await;
+            let unknown = test_support::problem_named(&format!("unknown_{kind}"));
+            assert_eq!(reply.json(), unknown);
+        }
+        // Its own one stays.
+        let db = f.app.roster().db();
+        let driver = DriverId(ids[0]);
+        assert!(db.further_uuids(driver).unwrap().is_empty());
+        assert!(db.uuid(driver).unwrap().is_some());
+    }
+
     #[tokio::test]
     async fn teams_are_created_listed_changed_and_deleted() {
         let f = fixture();
@@ -2196,7 +2379,7 @@ mod tests {
         assert_eq!(
             reply.json(),
             json!({"id": 1, "name": "Racers", "short_name": "RAC", "spoken_name": null,
-                   "members": [anna], "melody": null})
+                   "members": [anna], "melody": null, "connected": false})
         );
         let reply = f
             .call(
@@ -2234,6 +2417,7 @@ mod tests {
         let mut expected = car.clone();
         expected["id"] = json!(1);
         expected["photo"] = json!(null);
+        expected["connected"] = json!(false);
         assert_eq!(reply.json(), expected);
 
         let reply = f
@@ -2242,7 +2426,7 @@ mod tests {
         assert_eq!(
             reply.json(),
             json!({"id": 1, "name": "BMW", "maker": null, "model": null, "scale": null,
-                   "class": null, "photo": null})
+                   "class": null, "photo": null, "connected": false})
         );
         assert_eq!(
             f.call(Method::GET, "/api/cars", None).await.json()[0]["name"],

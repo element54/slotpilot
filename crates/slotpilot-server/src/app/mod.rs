@@ -18,6 +18,7 @@ use slotpilot_cc_adalight::Lamp;
 use slotpilot_cc_sim::{SIMULATOR_LANES, SimError, Simulator};
 use slotpilot_core::LockExt;
 use slotpilot_store::lap_log::LapBatch;
+use slotpilot_store::uuids::Uuid;
 use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandButton, CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions,
@@ -36,7 +37,7 @@ use serde::Serialize;
 
 use crate::devices::{DeviceEvent, DeviceGroup, DeviceId, device_list, has_timing_inputs};
 use crate::plugin_log::PluginLogs;
-use crate::profile_api::track_logo_url;
+use crate::profile_api::{foreign_track_logo_url, track_logo_url};
 use crate::protocol::{
     AppearanceNotice, CarRef, ClientMessage, ControllerError, DeviceClock, DeviceDto, DeviceState,
     EntrantInput, ErrorCode, LampDto, PodiumSeriesDto, ProfileRef, RaceStatus, ReplayScope,

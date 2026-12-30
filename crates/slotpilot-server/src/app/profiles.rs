@@ -135,6 +135,16 @@ impl App {
         self.publish();
     }
 
+    /// Where the logo of a track is served: of the track profile `own` if
+    /// it is one of here, else of that of another installation `foreign`;
+    /// `None` without one.
+    pub fn track_logo(&self, own: Option<&str>, foreign: Option<Uuid>) -> Option<String> {
+        match own {
+            Some(own) => track_logo_url(&self.profile_dir, own),
+            None => foreign_track_logo_url(&self.roster.photos().foreign_tracks(), foreign?),
+        }
+    }
+
     /// Where the logo of the chosen track profile is served, with its
     /// version, as the snapshot's `track.logo` gives it; `None` without
     /// one.

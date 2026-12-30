@@ -2339,6 +2339,10 @@
               "null"
             ]
           },
+          "connected": {
+            "description": "Whether another installation knows the car by a UUID of its own, since\nthe car was matched when a package of a series was taken over.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -2382,7 +2386,8 @@
           "model",
           "scale",
           "class",
-          "photo"
+          "photo",
+          "connected"
         ],
         "type": "object"
       },
@@ -6736,6 +6741,10 @@
               "null"
             ]
           },
+          "connected": {
+            "description": "Whether another installation knows the driver by a UUID of its own, since\nthe driver was matched when a package of a series was taken over.",
+            "type": "boolean"
+          },
           "first_name": {
             "type": "string"
           },
@@ -6802,7 +6811,8 @@
           "guest",
           "photo",
           "melody",
-          "preferred_car"
+          "preferred_car",
+          "connected"
         ],
         "type": "object"
       },
@@ -7921,11 +7931,19 @@
           },
           "overview": {
             "$ref": "#/components/schemas/EveningOverview"
+          },
+          "track_logo": {
+            "description": "Where the logo of the evening's track is served, versioned, also for\na track of another installation; `null` without one or without a\ntrack.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "evening",
-          "overview"
+          "overview",
+          "track_logo"
         ],
         "type": "object"
       },
@@ -21069,6 +21087,13 @@
               "$ref": "#/components/schemas/Assignment"
             },
             "type": "array"
+          },
+          "track_logo": {
+            "description": "Where the logo of the track it was driven on is served, versioned,\nalso for a track of another installation; `null` without one.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -21080,6 +21105,7 @@
           "consistency",
           "imported",
           "own_track",
+          "track_logo",
           "data_import",
           "counts_for_records",
           "series",
@@ -25360,6 +25386,10 @@
       "Team": {
         "description": "A team.",
         "properties": {
+          "connected": {
+            "description": "Whether another installation knows the team by a UUID of its own, since\nthe team was matched when a package of a series was taken over.",
+            "type": "boolean"
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -25400,7 +25430,8 @@
           "short_name",
           "spoken_name",
           "members",
-          "melody"
+          "melody",
+          "connected"
         ],
         "type": "object"
       },
@@ -30453,6 +30484,117 @@
           "cars"
         ],
         "x-stability": "stable"
+      }
+    },
+    "/api/cars/{id}/connections": {
+      "delete": {
+        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the car are forgotten, so the next package asks\nagain who it is. The car and its results stay as they are.\n\nRole: race control.",
+        "operationId": "disconnectCar",
+        "parameters": [
+          {
+            "description": "The car's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dropped, or there were none"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such car (`unknown_car`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Drop a car's connections to other installations",
+        "tags": [
+          "cars"
+        ],
+        "x-stability": "experimental"
       }
     },
     "/api/cars/{id}/photo": {
@@ -38315,6 +38457,117 @@
         "x-stability": "stable"
       }
     },
+    "/api/drivers/{id}/connections": {
+      "delete": {
+        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the driver are forgotten, so the next package asks\nagain who it is. The driver and its results stay as they are.\n\nRole: race control.",
+        "operationId": "disconnectDriver",
+        "parameters": [
+          {
+            "description": "The driver's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dropped, or there were none"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such driver (`unknown_driver`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Drop a driver's connections to other installations",
+        "tags": [
+          "drivers"
+        ],
+        "x-stability": "experimental"
+      }
+    },
     "/api/drivers/{id}/melody": {
       "delete": {
         "description": "Role: race control.",
@@ -42808,6 +43061,73 @@
         "summary": "A file of a package's plugins, by the version of its code",
         "tags": [
           "extensions"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/foreign-tracks/{uuid}/logo": {
+      "get": {
+        "description": "Of a track without a profile here that came with the package of a\nseries, by the UUID a race day (`foreign_track`) or a result\n(`track.uuid`) names it by. For everyone, as that of a track profile.\nThe `track_logo` of a result and of a race evening gives this address\nwith a version, so it may be cached.\n\nRole: none.",
+        "operationId": "getForeignTrackLogo",
+        "parameters": [
+          {
+            "description": "The track's UUID",
+            "in": "path",
+            "name": "uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The logo's version, as `track_logo` gives it; ignored",
+            "in": "query",
+            "name": "v",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {},
+              "image/png": {},
+              "image/svg+xml": {},
+              "image/webp": {}
+            },
+            "description": "The logo; an SVG image with a `Content-Security-Policy` that keeps it from running or loading anything"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such track known here, or no logo (`unknown_track`)"
+          }
+        },
+        "summary": "The logo of a track of another installation",
+        "tags": [
+          "profiles"
         ],
         "x-stability": "experimental"
       }
@@ -60289,6 +60609,117 @@
           }
         ],
         "summary": "Change a team",
+        "tags": [
+          "teams"
+        ],
+        "x-stability": "experimental"
+      }
+    },
+    "/api/teams/{id}/connections": {
+      "delete": {
+        "description": "For a wrong match when the package of a series was taken over: the UUIDs\nby which others know the team are forgotten, so the next package asks\nagain who it is. The team and its results stay as they are.\n\nRole: race control.",
+        "operationId": "disconnectTeam",
+        "parameters": [
+          {
+            "description": "The team's id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Dropped, or there were none"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No valid login (`unauthorized`)."
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "The login's role may not do this, or the request came from a page of\nanother site (`forbidden`)."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    },
+                    {
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "No such team (`unknown_team`)"
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Drop a team's connections to other installations",
         "tags": [
           "teams"
         ],

@@ -439,6 +439,29 @@ impl Database {
         )? > 0)
     }
 
+    /// Whether `item` has further UUIDs: another installation knows it by
+    /// one of its own.
+    pub fn is_connected<I: Item>(&self, item: I) -> Result<bool, DbError> {
+        let connected = self
+            .conn()
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM item_uuids
+                     WHERE kind = ?1 AND item = ?2 AND NOT own)",
+            )?
+            .query_row(params![I::KIND.as_str(), item.number()], |row| row.get(0))?;
+        Ok(connected)
+    }
+
+    /// Forgets every further UUID of `item`, as
+    /// [`remove_uuid`](Self::remove_uuid) does one.
+    pub fn disconnect<I: Item>(&self, item: I) -> Result<(), DbError> {
+        self.conn().execute(
+            "DELETE FROM item_uuids WHERE kind = ?1 AND item = ?2 AND NOT own",
+            params![I::KIND.as_str(), item.number()],
+        )?;
+        Ok(())
+    }
+
     /// Makes every UUID of `from`, about to be deleted, a further one of
     /// `to`, which takes its place and went on from its versions: whoever
     /// knows `from` finds `to`.

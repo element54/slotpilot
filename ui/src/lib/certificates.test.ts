@@ -295,13 +295,13 @@ describe('certificates', () => {
       certificateLogos(
         null,
         settings(logo),
-        printTrackLogo(settings(logo), { own_track: 'home track' }),
+        printTrackLogo(settings(logo), { track_logo: '/api/tracks/home%20track/logo?v=1' }),
         null,
       );
     expect(logo('/api/print-logo?v=5')[0]).toBe('/api/print-logo?v=5');
-    expect(logo(null)[0]).toBe('/api/tracks/home%20track/logo');
+    expect(logo(null)[0]).toBe('/api/tracks/home%20track/logo?v=1');
     expect(imagesOf(printed, ...logo(null))).toEqual([
-      '/api/tracks/home%20track/logo',
+      '/api/tracks/home%20track/logo?v=1',
       SLOTPILOT_PRINT_LOGO,
       '/api/drivers/1/photo',
     ]);
@@ -373,6 +373,7 @@ describe('certificates', () => {
       consistency: [],
       imported: false,
       own_track: null,
+      track_logo: null,
       data_import: null,
       counts_for_records: true,
       series: [],

@@ -78,6 +78,7 @@ const detail: EveningDetail = {
     running: null,
     series: null,
   },
+  track_logo: null,
   overview: {
     sections: [
       section('practice', 'done', 10),

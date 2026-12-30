@@ -77,7 +77,7 @@ What is stored is never written again for it. Everything that hands results out 
 
 `App` holds the profiles' ids and UUIDs as `SharedTracks`, read anew whenever the profile files may have changed (`read_own_tracks`), also during a run. A change counts as one of the results (`results_touched`), so what is kept by `Database::results_stamp` is worked out again.
 
-Lanes are shown as the result has them, for an older one as its profile here has them now: in a replay (`App::lanes_of`) and in the UI (`resultLanes` in `lib/lanes.ts`, by the `own_track` that `GET /api/results/{id}` gives). A result of another installation never gets the lanes or the logo of a profile here that merely has the same id.
+Lanes are shown as the result has them, for an older one as its profile here has them now: in a replay (`App::lanes_of`) and in the UI (`resultLanes` in `lib/lanes.ts`, by the `own_track` that `GET /api/results/{id}` gives). A result of another installation never gets the lanes or the logo of a profile here that merely has the same id: its logo is that of [the foreign track](series-package.md#tracks-of-other-installations), in a replay and as `track_logo` of the result (`App::track_logo`).
 
 ### The track's own past
 
@@ -259,7 +259,7 @@ Certificates print one A4 page per entry of a result. They live at `/results/<id
   - the logo (shown by every design), the driver's photo and the car's image (motorsport);
   - the logo is the first that loads of the design's own (`designLogo` in `lib/certificateDesign/render.ts`), then the chain of [Printouts](#printouts):
     - `CertificatePrint.svelte` reads `PrintSettings` itself and takes `certificateLogos(designLogo, settings, trackLogo, themeLogo)` per design offered, so each preview shows its own; `loadedLogo` picks the first of the chain not known to fail once it has loaded;
-    - its caller gives `trackLogo`: the logo of a saved result's own track profile (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `RaceDaysPage.svelte`), none for an evening on a track of another installation (`dayTrackLogo`);
+    - its caller gives `trackLogo`: the logo of the track a saved result was driven on (`CertificatesPage.svelte`), of the chosen one for a race evening and a series (`printTrackLogo(printSettings)` in `RaceDaysPage.svelte`), that of its track for an evening on one of another installation (`dayTrackLogo`);
     - the logo shows once it is known whether there is a logo for printouts, so the track's does not flash first;
     - the five designs built in show it in their logo place and carry no SlotPilot logo or lettering of their own (Classic's line above the title is the signature's caption, left out without one; a test fills in each field of a design built in and looks for the name);
   - they are the current ones, found by the ids in the certificates and by trying to load them (`imagesOf(certificates, ...logos)` with the chain of logos of every design offered, each address once); past the browser's cache with the time the view opened as `?v=`, unless the address carries a version already, as the logo for printouts and the chosen track profile's do (`freshImageUrl`);
@@ -274,7 +274,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
   - `GET /api/settings/print` for everyone (in `PUBLIC_READS`): `PrintSettings {logo, track_logo}`, each the address with a version (the file's modification time, as for photos) or `null`. `track_logo` is the logo of the chosen track profile (`App::chosen_track_logo`), as the snapshot's `track.logo`.
   - `GET /api/print-logo` for everyone (in `PUBLIC_READS`): the image as `photo_response` serves photos (`nosniff`, cached, `SVG_POLICY` for SVG); 404 `unknown_profile` without one, as for a track profile without a logo.
   - `PUT /api/print-logo` (administrators, the raw image up to 25 MiB, `unsupported_photo`, `invalid_svg`, `photo_too_large`) and `DELETE /api/print-logo` (administrators; none is no error) both answer `PrintSettings`.
-- **UI.** `api.printSettings()`, `api.putPrintLogo(file)` and `api.deletePrintLogo()` (`ui/src/lib/api/client.ts`). The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of the track profile it was driven on (none for a track of another installation), a race evening, a series and the poster that of the chosen one (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
+- **UI.** `api.printSettings()`, `api.putPrintLogo(file)` and `api.deletePrintLogo()` (`ui/src/lib/api/client.ts`). The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of the track it was driven on, a race evening on a track of another installation the one of that, other evenings, a series and the poster that of the chosen track profile (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
 
 ### The results page
 

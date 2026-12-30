@@ -23,6 +23,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_core::{LockExt, MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS};
 use slotpilot_store::certificates::CertificateChoice;
+use slotpilot_store::uuids::Uuid;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
     Invalid, OUTLIER_PERCENTS, OwnTracks, PenaltyTarget, RaceResult, RecordError,
@@ -51,6 +52,9 @@ pub struct ResultState {
     /// The id of the run the session holds, if any: its results change
     /// through race control, not here.
     pub run_under_way: Arc<dyn Fn() -> Option<String> + Send + Sync>,
+    /// Where the logo of a track is served: of the track profile with the
+    /// id, else of the track of another installation with the UUID.
+    pub track_logo: TrackLogoAddress,
     /// The replay of a saved result, as the race views play it.
     pub replays: Arc<dyn Fn(i64) -> Result<Replay, protocol::ErrorCode> + Send + Sync>,
     /// The ghosts' laps of every track, kept until the saved results
@@ -65,6 +69,9 @@ pub struct ResultState {
 /// The names of the penalty catalog of race profile `id` as it is now;
 /// none if it is gone.
 pub type RaceCatalog = Arc<dyn Fn(&str) -> Vec<String> + Send + Sync>;
+
+/// Where the logo of a track is served ([`crate::app::App::track_logo`]).
+pub type TrackLogoAddress = Arc<dyn Fn(Option<&str>, Option<Uuid>) -> Option<String> + Send + Sync>;
 
 /// The laps to drive against of every track, with the results stamp they
 /// were worked out at.
@@ -209,6 +216,10 @@ struct Detail {
     /// whatever its id.
     #[schema(required = true)]
     own_track: Option<String>,
+    /// Where the logo of the track it was driven on is served, versioned,
+    /// also for a track of another installation; `null` without one.
+    #[schema(required = true)]
+    track_logo: Option<String>,
     /// The data import that brought it from another race program; `null`
     /// for a result measured here.
     #[schema(required = true)]
@@ -226,10 +237,16 @@ struct Detail {
 }
 
 /// `saved` as answered, with the consistency rating of its entries and its
-/// track among `own`.
-fn detail(db: &Database, own: &OwnTracks, mut saved: SavedResult) -> Result<Detail, ApiError> {
+/// track among `own`, whose logo `track_logo` knows.
+fn detail(
+    db: &Database,
+    own: &OwnTracks,
+    track_logo: &TrackLogoAddress,
+    mut saved: SavedResult,
+) -> Result<Detail, ApiError> {
     own.place(&mut saved);
     let own_track = own.track_of(&saved).map(str::to_owned);
+    let track_logo = track_logo(own_track.as_deref(), saved.result.track.uuid);
     let consistency = rate(db, &saved)?;
     let counts_for_records = saved.counts_for_records();
     let series = db.assignments(saved.id).map_err(internal)?;
@@ -243,6 +260,7 @@ fn detail(db: &Database, own: &OwnTracks, mut saved: SavedResult) -> Result<Deta
         consistency,
         imported: saved.imported,
         own_track,
+        track_logo,
         data_import: saved.past.map(|past| past.import),
         counts_for_records,
         series,
@@ -456,8 +474,9 @@ async fn result(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Detail>> {
     let own = state.tracks.now();
+    let logo = state.track_logo.clone();
     with_db(&state, &headers, false, move |db| {
-        Ok(Json(detail(db, &own, find(db, id)?)?))
+        Ok(Json(detail(db, &own, &logo, find(db, id)?)?))
     })
     .await
 }
@@ -754,6 +773,7 @@ async fn change_result(
 ) -> ApiResult<Json<Detail>> {
     let run_under_way = state.run_under_way.clone();
     let own = state.tracks.now();
+    let logo = state.track_logo.clone();
     with_giver(state, headers, true, move |db, giver| {
         let mut saved = find(db, id)?;
         // The session is asked before the database is used, so the locks
@@ -769,7 +789,7 @@ async fn change_result(
         db.update_result(saved.id, &saved.result)
             .map_err(internal)?;
         command_log::write(db, &command_log::on_result(&saved, done, giver));
-        Ok(Json(detail(db, &own, saved)?))
+        Ok(Json(detail(db, &own, &logo, saved)?))
     })
     .await
 }
@@ -1050,6 +1070,7 @@ async fn set_certificate(
         return Err(ApiError::Code(ErrorCode::BadRequest));
     }
     let own = state.tracks.now();
+    let logo = state.track_logo.clone();
     with_db(&state, &headers, true, move |db| {
         if !db
             .set_result_certificate(ResultId(id), Some(&texts))
@@ -1057,7 +1078,7 @@ async fn set_certificate(
         {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
-        Ok(Json(detail(db, &own, find(db, id)?)?))
+        Ok(Json(detail(db, &own, &logo, find(db, id)?)?))
     })
     .await
 }
@@ -1086,6 +1107,7 @@ async fn forget_certificate(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Detail>> {
     let own = state.tracks.now();
+    let logo = state.track_logo.clone();
     with_db(&state, &headers, true, move |db| {
         if !db
             .set_result_certificate(ResultId(id), None)
@@ -1093,7 +1115,7 @@ async fn forget_certificate(
         {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
-        Ok(Json(detail(db, &own, find(db, id)?)?))
+        Ok(Json(detail(db, &own, &logo, find(db, id)?)?))
     })
     .await
 }
@@ -1469,6 +1491,7 @@ mod tests {
                 db: db.clone(),
                 tracks: tracks.clone(),
                 run_under_way: Arc::new(|| Some("live".to_owned())),
+                track_logo: Arc::new(|_, _| None),
                 replays: {
                     let db = db.clone();
                     Arc::new(move |id| {
@@ -1688,6 +1711,10 @@ mod tests {
             db: db.clone(),
             tracks: app.own_tracks().clone(),
             run_under_way: Arc::new(|| None),
+            track_logo: {
+                let app = app.clone();
+                Arc::new(move |own, foreign| app.track_logo(own, foreign))
+            },
             replays: {
                 let app = app.clone();
                 Arc::new(move |id| app.replay_of(id))
@@ -1736,6 +1763,10 @@ mod tests {
             db: db.clone(),
             tracks: app.own_tracks().clone(),
             run_under_way: Arc::new(|| None),
+            track_logo: {
+                let app = app.clone();
+                Arc::new(move |own, foreign| app.track_logo(own, foreign))
+            },
             replays: {
                 let app = app.clone();
                 Arc::new(move |id| app.replay_of(id))
@@ -1763,6 +1794,72 @@ mod tests {
         );
         assert_eq!(app.replay_json(), r#"{"type":"replay","replay":null}"#);
         let _ = app.feed();
+    }
+
+    /// Its logo is that of the package it came with: in the result, in its
+    /// replay and at its own address.
+    #[tokio::test]
+    async fn a_result_of_a_foreign_track_has_the_logo_of_that_track() {
+        use crate::roster::tests::PNG;
+        let folder = tempfile::tempdir().unwrap();
+        let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
+        let (app, _events) = crate::app::tests::app_on(&folder, db.clone());
+        let uuid = slotpilot_store::new_uuid();
+        let mut result = sample();
+        // The id says nothing here, though a profile has it.
+        result.track.id = "standard".to_owned();
+        result.track.uuid = Some(uuid);
+        let save = |result: &RaceResult| {
+            let db = db.lock().unwrap();
+            db.save_imported_result("theirs", result).unwrap().0
+        };
+        let id = save(&result);
+        let logo = || app.track_logo(None, Some(uuid));
+        assert_eq!(logo(), None);
+        let logos = app.roster().photos().foreign_tracks();
+        logos
+            .save(slotpilot_store::ForeignTrackLogo(uuid), PNG)
+            .unwrap();
+        let address = logo().unwrap();
+        assert!(address.starts_with(&format!("/api/foreign-tracks/{uuid}/logo?v=")));
+
+        let service = router(ResultState {
+            auth: Auth::shared(db.clone()),
+            db: db.clone(),
+            tracks: app.own_tracks().clone(),
+            run_under_way: Arc::new(|| None),
+            track_logo: {
+                let app = app.clone();
+                Arc::new(move |own, foreign| app.track_logo(own, foreign))
+            },
+            replays: Arc::new(|_| Err(protocol::ErrorCode::UnknownResult)),
+            ghosts: GhostCache::default(),
+            extensions: app.extensions().clone(),
+            race_catalog: Arc::new(|_| Vec::new()),
+        })
+        .merge(crate::profile_api::router(
+            crate::profile_api::ProfileState {
+                auth: Auth::shared(db.clone()),
+                app: app.clone(),
+            },
+        ))
+        .split_for_parts()
+        .0;
+        let get = async |path: &str| {
+            let request = test_support::request(Method::GET, path, None);
+            test_support::send(&service, request.body(Body::empty()).unwrap()).await
+        };
+        let detail = get(&format!("/api/results/{id}")).await.json();
+        assert_eq!(detail["own_track"], Value::Null);
+        assert_eq!(detail["track_logo"], address);
+        let replay = app.replay_of(id).unwrap();
+        assert_eq!(replay.snapshot(0).track.logo, Some(address.clone()));
+        assert_eq!(get(&address).await.status, StatusCode::OK);
+        let other = slotpilot_store::new_uuid();
+        for uuid in [other.to_string(), "..%2Fstandard".to_owned()] {
+            let reply = get(&format!("/api/foreign-tracks/{uuid}/logo")).await;
+            test_support::assert_problem(&reply, ErrorCode::UnknownTrack);
+        }
     }
 
     #[tokio::test]

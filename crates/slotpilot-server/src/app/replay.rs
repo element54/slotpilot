@@ -31,7 +31,7 @@ impl App {
         let run = own.placed(run);
         // A track of another installation may have the id of one here.
         let track = own.track_of(&chosen);
-        let logo = track.and_then(|track| track_logo_url(&self.profile_dir, track));
+        let logo = self.track_logo(track, chosen.result.track.uuid);
         let mut known = Known {
             lanes: self.lanes_of(&chosen.result.track, track),
             logo,

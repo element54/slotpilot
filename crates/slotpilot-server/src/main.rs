@@ -784,6 +784,10 @@ async fn run(
                 let app = app.clone();
                 Arc::new(move || app.run_id())
             },
+            track_logo: {
+                let app = app.clone();
+                Arc::new(move |own, foreign| app.track_logo(own, foreign))
+            },
             replays: {
                 let app = app.clone();
                 Arc::new(move |id| app.replay_of(id))

@@ -77,6 +77,8 @@ The two installations may have made the same driver, car or team by hand before 
 - **`open`**: several here may be it, or several of the package may be the same one here. Then a choice is needed; nothing is guessed, and two of a package never become one here.
 - Nobody of that name: a new one. A choice may name anybody all the same.
 
+A match stays: the UUIDs there become further ones of the item here. `DELETE /api/drivers/{id}/connections` (also for cars and teams) forgets them after a wrong match, so the next package asks again. It does not undo what was taken over, and somebody who came here as new has the UUID there as their own, which stays.
+
 ## What it changes here
 
 `plan.rs` works out what taking a package over with some choices does, without writing anything: for the preview, on a copy of the database, and again for the import, which does just that. The `state` of a preview is the hash of all it says, of everything it looked at here and of the choices; the import makes the plan anew and is refused if the state is another one (`Outdated`).
@@ -116,7 +118,7 @@ The two installations may have made the same driver, car or team by hand before 
 
 ## Tracks of other installations
 
-`foreign_tracks` has what is known here of a track without a profile here: UUID, name, lanes with name, colour and length, and `as_of`, when its own installation said so. Its logo is `photos/tracks/<uuid>.<ext>` (`Photos::foreign_tracks`), so backups hold it.
+`foreign_tracks` has what is known here of a track without a profile here: UUID, name, lanes with name, colour and length, and `as_of`, when its own installation said so. Its logo is `photos/tracks/<uuid>.<ext>` (`Photos::foreign_tracks`), so backups hold it; `GET /api/foreign-tracks/{uuid}/logo` serves it, and `App::track_logo` gives the address to the results, race days and replays on that track.
 
 - **A race day on one** names it in `foreign_track`, a column of `evenings` and of `series_rounds` beside `track_id`, which names profiles here only. At most one of the two is set, and what the evening has of its own comes before the round's. The API gives `foreign_track` with UUID and name, and `track` is then `null`.
 - **Changing the day**: a `track` takes the place of the foreign one. Without `track`, `foreign_track` chooses one known here by its UUID, `null` takes it away, and if it is missing the day stays on it. So a client that does not know the field loses nothing. A day that begins is on the track chosen in setup.

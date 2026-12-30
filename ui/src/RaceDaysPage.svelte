@@ -475,7 +475,7 @@
     subtitle={printed.subtitle}
     trackLogo={dayDetail === null
       ? printTrackLogo(printSettings)
-      : dayTrackLogo(printSettings, dayDetail.evening)}
+      : dayTrackLogo(printSettings, dayDetail)}
     onkeep={() => {}}
     onreset={() => printed && (certificateTexts = printed.texts())}
     resetDisabled={false}

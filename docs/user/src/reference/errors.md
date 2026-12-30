@@ -714,7 +714,7 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 ### unknown_track
 
-**404 Not Found.** The track profile of the race day does not exist: choose another or put it back.
+**404 Not Found.** The track profile of the race day does not exist: choose another or put it back. For `GET /api/foreign-tracks/{uuid}/logo`: no such track of another installation is known here, or it has no logo.
 
 ### unknown_upload
 

@@ -124,6 +124,7 @@ fn fixture() -> Fixture {
         db: db.clone(),
         tracks: app.own_tracks().clone(),
         run_under_way: Arc::new(|| None),
+        track_logo: Arc::new(|_, _| None),
         replays: Arc::new(|_| Err(crate::protocol::ErrorCode::UnknownResult)),
         ghosts: GhostCache::default(),
         extensions: app.extensions().clone(),

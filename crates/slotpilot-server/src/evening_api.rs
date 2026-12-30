@@ -195,6 +195,11 @@ impl From<Evening> for DayDto {
 struct EveningDetailDto {
     evening: DayDto,
     overview: EveningOverview,
+    /// Where the logo of the evening's track is served, versioned, also for
+    /// a track of another installation; `null` without one or without a
+    /// track.
+    #[schema(required = true)]
+    track_logo: Option<String>,
 }
 
 /// List the evenings
@@ -816,9 +821,13 @@ async fn detail(
         let db = app.roster().db();
         let evening = find(&db, id)?;
         let overview = db.evening_overview(&evening).map_err(internal)?;
+        let day = &evening.day;
+        let foreign = day.foreign_track.as_ref().map(|track| track.uuid);
+        let track_logo = app.track_logo(day.track.as_deref(), foreign);
         Ok(Json(EveningDetailDto {
             evening: evening.into(),
             overview,
+            track_logo,
         }))
     })
     .await
@@ -1167,6 +1176,14 @@ mod tests {
         );
 
         let path = format!("/api/evenings/{}", planned[0]["id"]);
+        let logo = || f.call(Method::GET, &path, false, None);
+        assert_eq!(logo().await.1["track_logo"], Value::Null);
+        let logos = f.app.roster().photos().foreign_tracks();
+        let owner = slotpilot_store::ForeignTrackLogo(uuid);
+        logos.save(owner, crate::roster::tests::PNG).unwrap();
+        let shown = logo().await.1["track_logo"].as_str().unwrap().to_owned();
+        assert_eq!(Some(shown), f.app.track_logo(None, Some(uuid)));
+
         let change = |body: Value| f.call(Method::PUT, &path, true, Some(body));
         let (_, changed) = change(json!({"name": "Renamed", "track": null})).await;
         assert_eq!(changed["day"]["foreign_track"], foreign);

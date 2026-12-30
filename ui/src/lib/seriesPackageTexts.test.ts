@@ -39,7 +39,11 @@ describe('texts of a series package', () => {
     );
     expect(traitsText(t, 'en', {})).toBe('');
     const team = { id: 1, name: 'Owls', short_name: 'OWL', spoken_name: null, melody: null };
-    const here = { drivers: [driverHere(4)], cars: [], teams: [{ ...team, members: [4, 9] }] };
+    const here = {
+      drivers: [driverHere(4)],
+      cars: [],
+      teams: [{ ...team, members: [4, 9], connected: false }],
+    };
     expect(hereEntries(t, 'en', here, 'teams')[0].detail).toBe('OWL · Here 4');
   });
 
