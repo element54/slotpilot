@@ -4189,7 +4189,7 @@
             "type": "object"
           },
           {
-            "description": "End the current qualifying run or heat early; its laps count.\n\nRole: race control.",
+            "description": "End the current qualifying run or heat early; its laps count. A heat\nending with the metre lap that is the last one of a driver in it\nwaits for the metre laps then (`state` `metre_laps`), as after its\ntime, and is not ended again (`not_allowed`).\n\nRole: race control.",
             "properties": {
               "type": {
                 "enum": [

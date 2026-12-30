@@ -86,7 +86,10 @@ pub enum ClientMessage {
         #[schema(nullable = false)]
         metre_laps: Option<Vec<DriverMetreLapDto>>,
     },
-    /// End the current qualifying run or heat early; its laps count.
+    /// End the current qualifying run or heat early; its laps count. A heat
+    /// ending with the metre lap that is the last one of a driver in it
+    /// waits for the metre laps then (`state` `metre_laps`), as after its
+    /// time, and is not ended again (`not_allowed`).
     ///
     /// Role: race control.
     EndRun,

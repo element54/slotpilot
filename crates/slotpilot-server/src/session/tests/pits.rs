@@ -1154,7 +1154,7 @@ fn a_run_begun_by_this_version_has_no_grid_even_from_an_older_file() {
     else {
         panic!("{journal:?}");
     };
-    assert_eq!(*rules_version, 11);
+    assert_eq!(*rules_version, 12);
     assert!(race.contains("average_dry_s") && !race.contains("every_s"));
 }
 

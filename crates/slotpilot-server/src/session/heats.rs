@@ -223,6 +223,10 @@ impl Session {
                 let last = meeting.heat_race().cloned();
                 let heat = meeting.current_heat();
                 meeting.end_heat(now).map_err(refused)?;
+                if meeting.heat_race().is_some() {
+                    // It waits for its metre laps, as after its time.
+                    return Ok(());
+                }
                 let events = heat_ended(last, announcer.take(), now);
                 end = Some(end_of_heat(meeting, entrants, heat));
                 events
@@ -312,6 +316,10 @@ impl Session {
         if self.rules_version < 10 {
             // Begun when every heat had metre laps of its own.
             meeting.add_up_metre_laps();
+        }
+        if self.rules_version < 12 {
+            // Begun when a heat ended early never asked for metre laps.
+            meeting.end_heats_without_metre_laps();
         }
         Ok(meeting)
     }

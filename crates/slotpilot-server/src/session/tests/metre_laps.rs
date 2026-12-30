@@ -1127,18 +1127,10 @@ fn a_race_in_heats_ended_early_counts_the_metre_laps_given() {
 
 #[test]
 fn metre_laps_of_an_earlier_heat_show_in_the_standings_after_later_ones() {
-    let format = MeetingFormat::HeatsAndFinal {
-        seeding: GroupSeeding::Consecutive,
-        heat_rotation: None,
-        finalists: Some(2),
-        final_rotation: None,
-    };
-    let mut setup = metre_format(format, &[1, 2, 3, 4, 5, 6]);
-    // Heat 1 is ended by hand, so its drivers have no metre lap yet.
-    setup.command_at(0, Command::Start).unwrap();
-    setup.pass(0, 3_000);
-    setup.pass(1, 3_500);
-    setup.command_at(5_000, Command::EndRun).unwrap();
+    // Of three drivers, one sits heat 2 out and has the last one to come.
+    let mut setup = metre_format(rotation(), &[1, 2, 3]);
+    to_time_up(&mut setup);
+    tick_at(&mut setup, 13_001);
     to_time_up_from(&mut setup, 20_000);
     setup.at(32_000);
     setup
@@ -1146,10 +1138,15 @@ fn metre_laps_of_an_earlier_heat_show_in_the_standings_after_later_ones() {
         .enter_metre_laps(&[Some(40), Some(30)])
         .unwrap();
     results(&mut setup);
-    // Before heat 3 the race ends with those of heat 1.
+    // Before heat 3 the race ends with the one of heat 1.
     setup.at(40_000);
-    let missing: Vec<_> = open(&setup).iter().map(|open| open.0).collect();
-    assert_eq!(missing.len(), 2);
+    let sat_out = |driver: &i64| !seats(&setup, 1).iter().any(|seat| seat.0 == *driver);
+    let missing: Vec<_> = open(&setup)
+        .iter()
+        .map(|open| open.0)
+        .filter(sat_out)
+        .collect();
+    assert_eq!(missing.len(), 1);
     let given: Vec<_> = missing.iter().map(|&driver| marks(driver, 55)).collect();
     setup.session.end_with_metre_laps(&given).unwrap();
     let (saved, _) = results(&mut setup);
@@ -1268,4 +1265,147 @@ fn only_a_heat_that_is_nobodys_last_rolls_out_by_itself() {
     tick_at(&mut setup, 30_001);
     assert_eq!(setup.session.snapshot().state, RaceStatus::MetreLaps);
     assert!(!setup.session.rolling_out());
+}
+
+/// A lap on each lane in the heat started at `start`, ended by race
+/// control 5 s after its start.
+fn end_heat_from(setup: &mut Setup, start: u64) {
+    setup.command_at(start, Command::Start).unwrap();
+    setup.pass(0, start + 2_000);
+    setup.pass(1, start + 2_500);
+    setup.command_at(start + 5_000, Command::EndRun).unwrap();
+}
+
+#[test]
+fn ending_the_last_heat_early_asks_for_the_metre_laps() {
+    let mut setup = metre_format(rotation(), &[1, 2]);
+    // Nobody's last heat ends at once.
+    end_heat_from(&mut setup, 0);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+    setup.session.take_announcements();
+    end_heat_from(&mut setup, 20_000);
+    let snapshot = setup.session.snapshot();
+    assert_eq!(snapshot.state, RaceStatus::MetreLaps);
+    assert_eq!(snapshot.elapsed_ms, 5_000);
+    assert!(!snapshot.track_power && !snapshot.race_clock_running);
+    assert_eq!(seats(&setup, 1)[0].1, OWED);
+    let said = setup.session.take_announcements();
+    assert!(said.contains(&AnnouncementDto::TimeUp), "{said:?}");
+    let over = |said: &AnnouncementDto| matches!(said, AnnouncementDto::MeetingOver { .. });
+    assert!(!said.iter().any(over), "{said:?}");
+    // The cars roll out, and a second click ends nothing.
+    setup.pass(0, 27_000);
+    setup.pass(1, 28_001);
+    assert_eq!(
+        setup.command_at(28_500, Command::EndRun),
+        Err(SessionError::NotAllowed)
+    );
+    results(&mut setup);
+    setup.at(30_000);
+    setup
+        .session
+        .enter_metre_laps(&[Some(40), Some(30)])
+        .unwrap();
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Over);
+    let laps: Vec<_> = overall(&setup).iter().map(|row| (row.1, row.2)).collect();
+    assert_eq!(laps, [(3, Some(40)), (2, Some(30))]);
+    let said = setup.session.take_announcements();
+    assert!(said.iter().any(over), "{said:?}");
+    let (saved, _) = results(&mut setup);
+    assert!(saved.iter().all(|result| result.metre_lap_end));
+    let ends = |e: &&slotpilot_store::ResultEvent| e.kind == ResultEventKind::End;
+    let heat = saved.iter().find(|r| r.kind == ResultKind::Heat).unwrap();
+    assert_eq!(heat.events.iter().filter(ends).count(), 1);
+}
+
+#[test]
+fn ending_a_heat_early_asks_only_for_those_whose_last_it_is() {
+    let mut setup = metre_format(rotation(), &[1, 2, 3]);
+    end_heat_from(&mut setup, 0);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+    end_heat_from(&mut setup, 20_000);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::MetreLaps);
+    let shown = seats(&setup, 1);
+    let owes: Vec<_> = shown.iter().filter(|seat| seat.1 == OWED).collect();
+    assert_eq!(owes.len(), 1);
+    setup.at(30_000);
+    setup
+        .session
+        .enter_metre_laps(&[Some(40), Some(30)])
+        .unwrap();
+    assert_eq!(setup.session.snapshot().state, RaceStatus::BetweenRuns);
+    // The other's is where the car goes on.
+    assert!(seats(&setup, 2).iter().any(|seat| seat.4.is_some()));
+    end_heat_from(&mut setup, 40_000);
+    setup.at(50_000);
+    setup.session.enter_metre_laps(&[Some(1), Some(2)]).unwrap();
+    assert!(overall(&setup).iter().all(|row| row.2.is_some()));
+}
+
+#[test]
+fn a_crash_after_ending_a_heat_early_continues_with_the_entry() {
+    let mut setup = metre_format(rotation(), &[1, 2]);
+    let mut journal = Vec::new();
+    end_heat_from(&mut setup, 0);
+    end_heat_from(&mut setup, 20_000);
+    setup.pass(0, 27_000);
+    journal_of(&mut setup, &mut journal);
+    let shown = (overall(&setup), standings(&setup));
+
+    let mut after = recovered(metre_format(rotation(), &[1, 2]), &journal, 90_000);
+    let snapshot = after.session.snapshot();
+    assert_eq!(snapshot.state, RaceStatus::MetreLaps);
+    assert_eq!(snapshot.elapsed_ms, 5_000);
+    assert_eq!((overall(&after), standings(&after)), shown);
+    after.at(91_000);
+    after
+        .session
+        .enter_metre_laps(&[Some(40), Some(30)])
+        .unwrap();
+    assert_eq!(after.session.snapshot().state, RaceStatus::Over);
+}
+
+#[test]
+fn a_race_begun_by_the_rules_before_ends_its_last_heat_without_metre_laps() {
+    let mut setup = metre_format(rotation(), &[1, 2]);
+    let mut journal = Vec::new();
+    end_heat_from(&mut setup, 0);
+    setup.command_at(20_000, Command::Start).unwrap();
+    setup.pass(0, 22_000);
+    journal_of(&mut setup, &mut journal);
+    for (version, state) in [(11, RaceStatus::Over), (12, RaceStatus::MetreLaps)] {
+        let old = raced_by(&journal, version);
+        let mut after = recovered(metre_format(rotation(), &[1, 2]), &old, 24_000);
+        after.command_at(1_000, Command::EndRun).unwrap();
+        assert_eq!(after.session.snapshot().state, state, "{version}");
+    }
+}
+
+#[test]
+fn a_team_that_changed_drivers_gives_its_metre_lap_when_the_heat_is_ended_early() {
+    let mut setup = metre_format(rotation(), &[1, 2]);
+    let mut first = entrant(1);
+    first.team = team(0).team;
+    first.drivers = vec![
+        DriverRef::named(1, "Driver 1", "DRV"),
+        DriverRef::named(11, "Driver 11", "DRV"),
+    ];
+    setup.session.set_entrants(vec![first, entrant(2)]).unwrap();
+    setup.session.set_start_order(StartOrder::Manual).unwrap();
+    end_heat_from(&mut setup, 0);
+    setup.command_at(20_000, Command::Start).unwrap();
+    let lane = seats(&setup, 1)
+        .iter()
+        .position(|seat| seat.0 == 1)
+        .unwrap();
+    setup.pass(lane, 22_000);
+    setup.at(23_000);
+    setup.session.change_driver(lane, 11).unwrap();
+    setup.command_at(25_000, Command::EndRun).unwrap();
+    assert_eq!(setup.session.snapshot().state, RaceStatus::MetreLaps);
+    // No change while the marks are entered.
+    assert!(setup.session.change_driver(lane, 1).is_err());
+    setup.at(30_000);
+    setup.session.enter_metre_laps(&[Some(5), Some(5)]).unwrap();
+    assert!(overall(&setup).contains(&(1, 2, Some(5))));
 }

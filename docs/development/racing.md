@@ -1342,6 +1342,8 @@ A team is one entrant like a driver. A final as a knock-out race finishes the la
 - `MeetingState::TimeUp` waits for those. A heat in which nobody owes one is over by itself once the cars have rolled out, `ROLL_OUT` after its time (`Race::owe_metre_laps`, `Race::rolled_out_by`), at the first tick, pass or command after that. What a second device reports later still is lost for it.
 - `Meeting::enter_metre_laps` takes marks by track lane, each optional. Those owed count, missing ones 0 (`HeatResult::metre_lap`); the others are positions.
 
+**A heat ended early.** `Meeting::end_heat` ends the time of the heat's race where it stands (`Race::end_time`, which runs the same `run_out` as the time itself) if one of its drivers owes a metre lap: `MeetingState::TimeUp`, with the roll-out, late reports and positions as after its time. In a pause no car rolls out. While it waits, only the entry ends the heat (`MetreLapsOwed`), so a second click skips nothing. Nobody owes one: it is over at once, without a roll-out. `RULES_VERSION` became 12 with it; a heat of an older journal is over at once (`Meeting::end_heats_without_metre_laps`).
+
 **Positions** say where a car stopped, in marks, and never count.
 
 - They are optional and come with the metre laps or later, until the race is over (`Meeting::note_positions`); a metre lap is one too.
@@ -1353,7 +1355,7 @@ The overall standings place by laps, then that metre lap (`MeetingStanding::metr
 
 ### Announcements
 
-`Announcer` announces the time up as in any time race, but no final laps, and no lead change when the metre laps are entered: the race over names the winner. A lap reported late is announced as any other, with the lead it takes.
+`Announcer` announces the time up as in any time race, also when race control ended the heat's time early, but no final laps, and no lead change when the metre laps are entered: the race over names the winner. A lap reported late is announced as any other, with the lead it takes.
 
 ### In the session
 

@@ -120,6 +120,8 @@ pub enum MeetingControlError {
     NoRain,
     /// Metre laps are only entered once the time of the heat ran out.
     NotTimeUp,
+    /// The heat waits for the metre laps of its drivers.
+    MetreLapsOwed,
 }
 
 /// What happened to a pass reported during a meeting.
@@ -390,6 +392,9 @@ pub struct Meeting {
     /// Every heat begins at the line and ends with metre laps, which are
     /// added up (see [`Meeting::add_up_metre_laps`]).
     adds_up_metre_laps: bool,
+    /// A heat race control ends is over at once, also where metre laps are
+    /// owed (see [`Meeting::end_heats_without_metre_laps`]).
+    ends_without_metre_laps: bool,
     /// Parallel to `heats`, one entry per seat: where the car stopped, in
     /// marks, if race control noted it.
     positions: Vec<Vec<Option<u32>>>,
@@ -466,6 +471,7 @@ impl Meeting {
             added_laps_at_last_pass: false,
             stops_dead: false,
             adds_up_metre_laps: false,
+            ends_without_metre_laps: false,
             positions: Vec::new(),
         };
         meeting.plan(Round::Heats, seats);
@@ -512,6 +518,13 @@ impl Meeting {
     /// first heat.
     pub fn add_up_metre_laps(&mut self) {
         self.adds_up_metre_laps = true;
+    }
+
+    /// Has [`Meeting::end_heat`] end every heat at once, without the metre
+    /// laps its drivers owe, as SlotPilot did before. Only for a run begun
+    /// so. Call it before the first heat.
+    pub fn end_heats_without_metre_laps(&mut self) {
+        self.ends_without_metre_laps = true;
     }
 
     /// Whether `result` holds laps not all completed at a known time, as
@@ -697,6 +710,15 @@ impl Meeting {
         };
         self.metre_lap_in(planned.round)
             && (self.adds_up_metre_laps || self.last_of_distance(heat, seat.participant))
+    }
+
+    /// Whether a driver of the heat under way owes a metre lap for it.
+    fn metre_laps_owed(&self) -> bool {
+        let heat = self.next_heat;
+        self.heats.get(heat).is_some_and(|planned| {
+            let mut seats = planned.seats.iter();
+            seats.any(|seat| self.owes_metre_lap(heat, seat.lane))
+        })
     }
 
     /// Whether race control may note where the car on track lane `lane` of
@@ -998,10 +1020,22 @@ impl Meeting {
     }
 
     /// Ends the heat under way at `at` with a result: its drivers keep the
-    /// laps they have. Ending the last heat ends the meeting.
+    /// laps they have. Ending the last heat ends the meeting. If one of its
+    /// drivers owes a metre lap ([`Meeting::owes_metre_lap`]), the heat
+    /// waits for the entry instead, as if its time had run out at `at`;
+    /// while it waits, only the entry ends it.
     pub fn end_heat(&mut self, at: Timestamp) -> Result<(), MeetingControlError> {
         self.work_out_time_up(at);
+        let waits = !self.ends_without_metre_laps && self.metre_laps_owed();
         let race = self.race_mut(MeetingControlError::NoHeat)?;
+        if waits {
+            if race.state() == RaceState::TimeUp {
+                return Err(MeetingControlError::MetreLapsOwed);
+            }
+            race.end_time(at).map_err(map_control_error)?;
+            self.sync(self.next_heat);
+            return Ok(());
+        }
         race.end(at).map_err(map_control_error)?;
         self.sync(self.next_heat);
         self.finish_heat();
@@ -3017,6 +3051,127 @@ mod tests {
             .end_with_metre_laps(&[(D, 3), (A, 2)], t(110_000))
             .unwrap();
         assert_eq!(meeting.bracket().unwrap().duels[0].winner, Some(1));
+    }
+
+    #[test]
+    fn a_heat_ended_early_waits_for_the_metre_laps_owed() {
+        // Heat 1 of three is nobody's last: it ends at once.
+        let mut meeting = metre_meeting(ROTATION, vec![A, B, C]);
+        meeting.start_heat(t(0)).unwrap();
+        meeting.record(0, t(20_000));
+        meeting.record(1, t(21_000));
+        meeting.end_heat(t(30_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::BetweenHeats);
+        assert_eq!(meeting.current_heat(), Some(1));
+        // Heat 2 is the last of one of its drivers.
+        let owes = owing(&meeting, 1);
+        assert_eq!(owes.len(), 1);
+        let (last, other) = (owes[0], 1 - owes[0]);
+        meeting.start_heat(t(100_000)).unwrap();
+        meeting.record(last, t(110_000));
+        meeting.end_heat(t(130_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        assert_eq!(meeting.heat_race().unwrap().elapsed(t(150_000)), ms(30_000));
+        // As after its time: the cars roll out for 3 s.
+        assert!(matches!(
+            meeting.record(last, t(132_000)),
+            MeetingPass::LapOffPace(_)
+        ));
+        assert!(matches!(
+            meeting.record(other, t(133_001)),
+            MeetingPass::Rejected(_)
+        ));
+        // A pass from before the end that is reported late counts.
+        assert!(matches!(
+            meeting.record(other, t(129_000)),
+            MeetingPass::Lap(_) | MeetingPass::LapOffPace(_) | MeetingPass::Started
+        ));
+        // It waits however long it takes, and ending it again skips nothing.
+        meeting.advance(t(300_000));
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        assert_eq!(
+            meeting.end_heat(t(300_000)),
+            Err(MeetingControlError::MetreLapsOwed)
+        );
+        let mut marks = vec![None; 2];
+        marks[last] = Some(40);
+        marks[other] = Some(7);
+        meeting.enter_metre_laps(&marks, t(301_000)).unwrap();
+        assert_eq!(meeting.current_heat(), Some(2));
+        assert_eq!(meeting.position(1, other), Some(7));
+        // So does the last heat of the race.
+        meeting.start_heat(t(400_000)).unwrap();
+        meeting.end_heat(t(410_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        meeting
+            .enter_metre_laps(&[Some(1), Some(2)], t(411_000))
+            .unwrap();
+        assert!(meeting.is_over());
+        assert!(metre_laps(&meeting).iter().all(|row| row.2.is_some()));
+    }
+
+    #[test]
+    fn a_heat_ended_in_a_pause_waits_for_the_metre_laps_but_no_car_rolls_out() {
+        for race_clock in [RaceClockOnPause::Stops, RaceClockOnPause::Runs] {
+            let mut rules = metre_rules(ROTATION);
+            rules.race.pause.race_clock = race_clock;
+            let mut meeting = Meeting::new(track(2), rules, vec![0, 1], vec![A, B]).unwrap();
+            drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 21_000)]);
+            meeting.advance(t(64_000));
+            meeting.start_heat(t(100_000)).unwrap();
+            meeting.record(0, t(110_000));
+            meeting.pause(t(120_000)).unwrap();
+            meeting.end_heat(t(125_000)).unwrap();
+            assert_eq!(meeting.state(), MeetingState::TimeUp);
+            assert!(matches!(
+                meeting.record(0, t(126_000)),
+                MeetingPass::Rejected(_)
+            ));
+            let end = if race_clock == RaceClockOnPause::Stops {
+                20_000
+            } else {
+                25_000
+            };
+            assert_eq!(meeting.heat_race().unwrap().elapsed(t(130_000)), ms(end));
+        }
+    }
+
+    #[test]
+    fn a_duel_ended_early_in_its_second_run_waits_for_the_metre_laps() {
+        let mut meeting = metre_meeting(MeetingFormat::Bracket, vec![A, B]);
+        meeting.start_heat(t(0)).unwrap();
+        meeting.end_heat(t(30_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::BetweenHeats);
+        meeting.start_heat(t(100_000)).unwrap();
+        meeting.end_heat(t(130_000)).unwrap();
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        meeting
+            .enter_metre_laps(&[Some(5), Some(9)], t(131_000))
+            .unwrap();
+        assert!(meeting.is_over());
+    }
+
+    #[test]
+    fn a_heat_begun_by_the_rules_before_ends_early_without_metre_laps() {
+        let mut meeting = metre_meeting(ROTATION, vec![A, B]);
+        meeting.end_heats_without_metre_laps();
+        drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 21_000)]);
+        meeting.advance(t(64_000));
+        meeting.start_heat(t(100_000)).unwrap();
+        meeting.record(0, t(120_000));
+        meeting.end_heat(t(130_000)).unwrap();
+        assert!(meeting.is_over());
+        assert!(metre_laps(&meeting).iter().all(|row| row.2.is_none()));
+        // Also while it waits for them.
+        let mut meeting = metre_meeting(ROTATION, vec![A, B]);
+        meeting.end_heats_without_metre_laps();
+        drive_to_time_up(&mut meeting, &[(0, 20_000), (1, 21_000)]);
+        meeting.advance(t(64_000));
+        meeting.start_heat(t(100_000)).unwrap();
+        meeting.advance(t(161_000));
+        assert_eq!(meeting.state(), MeetingState::TimeUp);
+        meeting.end_heat(t(162_000)).unwrap();
+        assert!(meeting.is_over());
     }
 
     #[test]

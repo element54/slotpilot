@@ -213,7 +213,7 @@ The buttons in the command bar change with the state of the run:
 | **Pause** | While the run runs | Pauses the run. The track power goes off. |
 | **Resume** | While the run is paused | Resumes the run, after the start lights if the race profile says so. |
 | **Next run**, **Next group**, **Next heat** | Between the runs of a qualifying, or between heats | Starts the run of the next group or driver, or the next heat. |
-| **End run**, **End group**, **End heat** | During a qualifying or a heat | Ends the current run, group or heat early; what was driven counts. |
+| **End run**, **End group**, **End heat** | During a qualifying or a heat | Ends the current run, group or heat early; what was driven counts. In a race ending with the metre lap, a heat asks for the [metre laps](heats.md#ending-a-heat-early) first if it is the last one of a driver. |
 | **Discard run**, **Discard group**, **Discard heat** | During a qualifying of several runs, or a heat | Drops the run, group or heat without a result. It is driven again next. |
 | **End with result** | While the run runs, is paused or between runs | Ends the whole run now. Drivers not at the finish are placed by the laps they have. |
 | **Restart** | Once the run has started | Throws the run away and goes back to setup with the same choices. The run begins again when you click **Start** and is announced as a restart. A run that was already over keeps its result. |

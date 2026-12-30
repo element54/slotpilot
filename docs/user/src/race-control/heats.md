@@ -79,7 +79,7 @@ With [ready buttons](practice-qualifying-race.md#ready-to-start) at the track, t
 
 While a heat runs:
 
-- **End heat** ends it early with a result: its drivers keep the laps they have.
+- **End heat** ends it early with a result: its drivers keep the laps they have. If it is the last heat of one of them and the race ends with the metre lap, it asks for the metre laps first, see [Ending a heat early](#ending-a-heat-early).
 - **Discard heat** drops it without a result. The same heat is driven again next.
 - **End with result** ends the whole race: the heat under way keeps its result, and heats not driven yet count nothing.
 
@@ -118,6 +118,15 @@ After a heat, the **Where the cars stand** box beside the standings has a field 
 - It is optional and counts for nothing. An empty field changes nothing in the race.
 - You can correct or clear it until the driver's next heat starts.
 - After **Discard heat**, the positions from before that heat apply again.
+
+### Ending a heat early
+
+**End heat** before the time of a heat is up works as if its time had run out at that moment, if it is the last heat of at least one of its drivers:
+
+1. The power goes off, and "Time is up" is announced. A car that crosses the line within 3 seconds still gets that lap, unless the heat was paused.
+2. Enter the metre laps of the drivers whose last heat it was and, if you like, where the other cars stand. Only then is the heat over, or with the last heat the race.
+
+If every driver in it has another heat to come, the heat is over at once, and the cars go on from where they stopped.
 
 ### Ending the race early
 

@@ -51,7 +51,10 @@ use crate::session::Command;
 /// - 11: rain at random is drawn by average times, a length for each phase;
 ///   before, on a grid of the race clock with a chance of rain at each
 ///   slot.
-pub const RULES_VERSION: u32 = 11;
+/// - 12: a heat ending with the metre lap that race control ends early waits
+///   for the metre laps its drivers owe, as after its time; before, it was
+///   over at once without them.
+pub const RULES_VERSION: u32 = 12;
 
 /// The oldest `RULES_VERSION` whose runs are continued, that of 0.1.0: the
 /// journal of an older version is cleared instead.

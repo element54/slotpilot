@@ -410,7 +410,10 @@ impl Announcer {
         }
         match self.mode {
             RaceMode::Laps(_) => false,
-            RaceMode::Time(duration) => race.elapsed(now) >= duration,
+            // Race control may have ended the time of a heat early.
+            RaceMode::Time(duration) => {
+                race.state() == RaceState::TimeUp || race.elapsed(now) >= duration
+            }
         }
     }
 

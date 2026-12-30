@@ -495,7 +495,9 @@ impl Session {
             // A pass after the pause is no reaction to the start.
             self.reactions.close();
         }
-        if after != before {
+        // A heat ended early that waits for its metre laps goes on as after
+        // its time: what is reported late still counts.
+        if after != before && after != RaceStatus::MetreLaps {
             // No sector spans a pause or a start.
             self.timing.interrupt();
             self.pits.interrupt();

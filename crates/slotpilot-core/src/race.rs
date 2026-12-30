@@ -917,6 +917,21 @@ impl Race {
         }
     }
 
+    /// Ends the time of a race ending with the metre lap at `at`, before it
+    /// ran out: the race waits for the metre laps then
+    /// ([`RaceState::TimeUp`]), as if its time had run out there.
+    pub(crate) fn end_time(&mut self, at: Timestamp) -> Result<(), ControlError> {
+        self.advance(at);
+        match self.state() {
+            RaceState::Over => Err(ControlError::Over),
+            RaceState::TimeUp => Ok(()),
+            RaceState::Running | RaceState::Paused => {
+                self.run_out(at);
+                Ok(())
+            }
+        }
+    }
+
     /// Race control enters the metre laps of a race whose time ran out
     /// ([`RaceState::TimeUp`]): how far each car got on its last lap, in
     /// marks, in lane order (a lane missing has 0; those of a lane that
