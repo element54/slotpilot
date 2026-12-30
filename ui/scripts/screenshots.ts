@@ -24,7 +24,8 @@
 // address, only where the computer's one network is a dummy interface with
 // an invented address (see `networkSettings`). Where a page shows the data
 // folder or the address, it shows those of a system service instead (see
-// `Camera.swaps`).
+// `Camera.swaps`). For the series package it starts two more services, one per
+// club (see `seriesPackage`).
 //
 // `pnpm screenshots <text>` takes only the shots whose file name contains
 // the text (`pnpm screenshots readme`: the README's); the service is seeded
@@ -2516,6 +2517,207 @@ async function networkSettings(browser: Browser, binary: string, camera: Camera)
   }
 }
 
+/** What the logo of an invented club's track shows. */
+const clubLogo = (color: string, name: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 100"><rect width="340" height="100" rx="18" fill="${color}"/><text x="170" y="66" font-size="44" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#fff">${name}</text></svg>`;
+
+/** A club of the pictures of the series package: a service of its own. */
+interface Club {
+  api: APIRequestContext;
+  page: Page;
+  watch: RaceWatch;
+}
+
+/** Drives race day `number` of the series at `club` with those of
+ * its drivers who have the last names `present`, the first the fastest. */
+async function driveDay({ api, watch }: Club, number: number, present: string[]) {
+  const people = await call<{ id: number; last_name: string }[]>(api, 'GET', '/api/drivers');
+  const cars = await call<{ id: number }[]>(api, 'GET', '/api/cars');
+  const ids = present.map((last) => {
+    const found = people.find((driver) => driver.last_name === last);
+    return found?.id ?? fail(`The driver ${last} is missing.`);
+  });
+  const days = await call<{ id: number; day: { round: { number: number } | null } }[]>(
+    api,
+    'GET',
+    '/api/evenings',
+  );
+  const day = days.find((each) => each.day.round?.number === number);
+  if (day === undefined) fail(`Race day ${number} is missing.`);
+  await call(api, 'POST', `/api/evenings/${day.id}/begin`, {
+    entrants: ids.map((driver, i) => ({ driver, car: cars[i].id })),
+  });
+  await sleep(500);
+  await command(api, { type: 'start' });
+  await driveSeated(api, watch, ids, 5);
+  await backToSetup(api, watch);
+  await sleep(500);
+}
+
+/** A series that two clubs drive on their own tracks, each with a service
+ * and data folder of its own. The first drives a race day; the second
+ * imports the series package (the picture of the matching), drives the
+ * next one and hands the series back, with a driver changed at both (the
+ * preview with a conflict). Then the page of the series at the first. */
+async function seriesPackage(browser: Browser, binary: string, camera: Camera) {
+  const file = (name: string) => `race-control/series-package-${name}.png`;
+  if (!['export', 'matching', 'preview'].some((name) => file(name).includes(filter))) return;
+  const servers: ChildProcess[] = [];
+  const folders: string[] = [];
+  const watches: RaceWatch[] = [];
+  const contexts: { close(): Promise<void> }[] = [];
+
+  const openClub = async (track: string, logo: [color: string, name: string]): Promise<Club> => {
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    const dataDir = newDataDir();
+    folders.push(dataDir);
+    const server = startServer(binary, port, dataDir);
+    servers.push(server);
+    await waitForServer(base, server);
+    const { context, api, page } = await openContext(browser, base);
+    contexts.push(context);
+    await setUpAdministrator(api, adminName, password);
+    const { id } = await call<{ id: string }>(api, 'POST', '/api/tracks', {
+      ...fourLanes,
+      name: track,
+    });
+    const answer = await api.put(`/api/tracks/${encodeURIComponent(id)}/logo`, {
+      data: Buffer.from(clubLogo(...logo)),
+      headers: { 'content-type': 'image/svg+xml' },
+    });
+    if (!answer.ok()) fail(`The logo of ${track}: ${answer.status()}`);
+    await command(api, { type: 'select_track', id });
+    const watch = new RaceWatch(base);
+    watches.push(watch);
+    return { api, page, watch };
+  };
+  const packed = async ({ api }: Club) => {
+    const [series] = await call<{ id: number }[]>(api, 'GET', '/api/series');
+    const answer = await api.post(`/api/series/${series.id}/package`);
+    if (!answer.ok()) fail(`The series package: ${answer.status()} ${await answer.text()}`);
+    return answer.body();
+  };
+  const choosePackage = async ({ page }: Club, buffer: Buffer) => {
+    await open(page, '/race-days/series/new/import');
+    await page
+      .locator('input[type=file]')
+      .setInputFiles({ name: 'series-package.zip', mimeType: 'application/zip', buffer });
+  };
+  const importNow = async ({ page }: Club) => {
+    await page.getByRole('button', { name: 'Import now' }).click();
+    await page.getByText('Series package imported').waitFor();
+  };
+  const shorten = async ({ api }: Club, last: string, short_name: string) => {
+    const people = await call<{ id: number; first_name: string; last_name: string }[]>(
+      api,
+      'GET',
+      '/api/drivers',
+    );
+    const driver = people.find(({ last_name }) => last_name === last);
+    if (driver === undefined) fail(`The driver ${last} is missing.`);
+    const { id, first_name, last_name } = driver;
+    await call(api, 'PUT', `/api/drivers/${id}`, { first_name, last_name, short_name });
+  };
+
+  try {
+    const home = await openClub(fourLanes.name, ['#1d4ed8', 'CLUB']);
+    const entrants: { driver: number; car: number | null }[] = [];
+    for (const [i, driver] of drivers.entries()) {
+      const { id } = await call<{ id: number }>(home.api, 'POST', '/api/drivers', driver);
+      const car = cars[i]
+        ? await call<{ id: number }>(home.api, 'POST', '/api/cars', cars[i])
+        : null;
+      entrants.push({ driver: id, car: car?.id ?? null });
+    }
+    const race = await newRaceProfile(home.api, {
+      name: 'Series race',
+      mode: { kind: 'laps', laps: 5 },
+    });
+    const made = await call<{ id: number }>(home.api, 'POST', '/api/series', {
+      name: 'Two Clubs Cup',
+      kind: 'drivers',
+      scheme: clubScheme,
+      tie_break: 'places',
+    });
+    await call(home.api, 'PUT', `/api/series/${made.id}/entrants`, { entrants });
+    await call(home.api, 'PUT', `/api/series/${made.id}/plan`, {
+      plan: [{ kind: 'race', race_profile: race }],
+    });
+    const track = await clubTrack(home.api);
+    await call(home.api, 'POST', '/api/evenings/plan', {
+      series: made.id,
+      evenings: [track, null, track, null].map((track, i) => ({
+        name: '',
+        date: new Date(Date.now() + (i - 1) * 14 * 86_400_000).toISOString().slice(0, 10),
+        track,
+      })),
+    });
+    await driveDay(home, 1, ['Lindqvist', 'Brandt', 'Ricci', 'Okafor']);
+
+    const guest = await openClub('Cellar Speedway', ['#b91c1c', 'CELLAR']);
+    for (const driver of [
+      drivers[0],
+      drivers[1],
+      // Spelled in another way, and two of one name.
+      { first_name: 'Elena', last_name: 'Rizzi', short_name: 'ERZ' },
+      { first_name: 'Tom', last_name: 'Okafor', short_name: 'TOK', birth_date: '1971-04-09' },
+      { first_name: 'Tom', last_name: 'Okafor', short_name: 'TO2', birth_date: '2004-08-21' },
+      { first_name: 'Greta', last_name: 'Holm', short_name: 'GHO' },
+    ]) {
+      await call(guest.api, 'POST', '/api/drivers', driver);
+    }
+    await call(guest.api, 'POST', '/api/cars', cars[0]);
+    await choosePackage(guest, await packed(home));
+    const who = (name: string) =>
+      guest.page.locator('.rows li', { hasText: name }).getByRole('combobox');
+    await who('Tom Okafor').waitFor();
+    await camera.shot(
+      guest.page,
+      file('matching'),
+      'matching step of the import of a series package',
+      { height: 940 },
+    );
+    for (const [name, here] of [
+      ['Tom Okafor', '1971'],
+      ['Elena Ricci', 'Elena Rizzi'],
+    ]) {
+      await who(name).click();
+      await who(name).press('ArrowDown');
+      await guest.page.locator('[role=option]', { hasText: here }).first().click();
+    }
+    await guest.page.getByRole('button', { name: 'Next', exact: true }).click();
+    await importNow(guest);
+    await driveDay(guest, 2, ['Hartley', 'Rizzi', 'Novak', 'Lindqvist']);
+
+    await shorten(home, 'Brandt', 'BRA');
+    // The times of changes are in seconds; the one in the package is newer.
+    await sleep(1100);
+    await shorten(guest, 'Brandt', 'JON');
+    await choosePackage(home, await packed(guest));
+    await home.page.getByText('Different here and in the package').waitFor();
+    await camera.shot(
+      home.page,
+      file('preview'),
+      'preview of the import of a series package, with a conflict',
+      { height: 900 },
+    );
+    await importNow(home);
+    await open(home.page, `/race-days/series/${made.id}/view`);
+    await camera.shot(
+      home.page,
+      file('export'),
+      'page of a series at two tracks, with the button to export its package',
+      { height: 1070 },
+    );
+  } finally {
+    for (const watch of watches) watch.close();
+    for (const context of contexts) await context.close();
+    for (const server of servers) await stopServer(server);
+    for (const folder of folders) removeDataDir(folder);
+  }
+}
+
 /** A poster for the slide show: a title and a line on a gradient. */
 const poster = (from: string, to: string, title: string, line: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
@@ -3465,6 +3667,7 @@ async function main() {
     browser = await chromium.launch({ executablePath });
     await tour(browser, base, camera, dataDir);
     await networkSettings(browser, binary, camera);
+    await seriesPackage(browser, binary, camera);
   } finally {
     await browser?.close();
     if (server !== null) await stopServer(server);

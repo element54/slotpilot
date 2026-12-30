@@ -33,7 +33,7 @@ Not in it are the lap log, certificate designs, logins and how a track is wired.
 1. Open the series in the tab **Series** of **Series & race days**.
 2. Click **Export series package**. Your browser saves a file such as `slotpilot-series-club-cup-2026-12-30.zip`.
 
-<!-- screenshot: page of a series at two tracks, with the button to export its package -->
+![The page of a series with the buttons Export series package and Import series package, below them the standings and the race days at two tracks, the one at the other track imported.](../images/race-control/series-package-export.png)
 
 While a race day of the series is under way, it cannot be exported. Finish the day first.
 
@@ -53,7 +53,7 @@ Until then nothing has changed here. Leave the page if you do not want the packa
 
 A driver of the series may have been on your list for years, because they race at both clubs. Matching makes sure that they do not end up there twice. The same goes for cars and teams.
 
-<!-- screenshot: matching step of the import of a series package -->
+![The step Matching: a driver who is still open, as two here have that name, a new driver with a similar name here, and below them the drivers and cars recognised and new.](../images/race-control/series-package-matching.png)
 
 - **Open**: several here may be meant. Choose one of them or **Create new**; the import waits until none is open.
 - **Similar here**: the name is spelled a little differently, e.g. "Elena Ricci" and "Elena Rizzi", or the birthday is the same. **Create new** is chosen. If it is the same person, choose them instead.
@@ -69,7 +69,7 @@ The first line sums up what comes, e.g. "1 new result, 3 changes, 1 conflict". B
 - **Deleted here**: you deleted it, the package still has it. It stays deleted unless you tick it. What something else in the package needs comes back by itself.
 - **Everything else**: what is new, changed or stays as it is. Open a line for the details; where there is a tick box, you can leave something out.
 
-<!-- screenshot: preview of the import of a series package, with a conflict -->
+![The step Preview: the line that sums up, a driver whose short name was changed at both tracks, with both sides beside each other and the newer one chosen, and everything else below.](../images/race-control/series-package-preview.png)
 
 What only one track changed is not asked about: the change is kept. A race day already driven here stays as it is, and results come with their race day.
 

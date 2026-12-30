@@ -127,6 +127,12 @@ The pictures of plugins (`pnpm screenshots plugin` takes them and the introducti
 
 A package is uploaded as a ZIP file the service itself made: copied in by hand, exported and deleted. Afterwards the script deletes all three.
 
+The pictures of a series at several tracks (`seriesPackage`; `pnpm screenshots series-package` takes only those) need two clubs, so after the tour the script starts a service with a fresh data folder for each, "Club track" and "Cellar Speedway", both with a logo:
+
+1. The first makes the "Two Clubs Cup" with four race days and drives Day 1.
+2. The second has a driver spelled in another way and two of one name when it imports the series package (`race-control/series-package-matching.png`). It then drives Day 2.
+3. Both change the short name of one driver, and the first imports the package of the second (`race-control/series-package-preview.png`, with a conflict). The page of the series there (`race-control/series-package-export.png`) shows both days.
+
 The feature cards of the introduction get pictures of their own, `intro/<card>.png` (`pnpm screenshots intro` takes only those): a cut of a page without the side menu, the part that tells what the card is about, so it can be read at the card's size.
 
 Each is taken from the same moment as the page's own shot, which the script opens again with the same login, the menu closed, in a window of its own size and at twice the pixels (three times for the small certificate previews), and then scales to 960×600, the cards' shape of 16:10 (`docs/user/css/gallery.css`). `IntroCrop` in the script says which elements each one shows.
