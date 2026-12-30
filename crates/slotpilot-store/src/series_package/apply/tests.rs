@@ -1048,6 +1048,15 @@ fn what_was_deleted_here_comes_back_only_if_chosen() {
     let gone = results.chain(&preview.drivers).chain(days);
     let gone = gone.filter(|item| item.status == ItemStatus::Deleted);
     choices.take_deleted = gone.map(|item| item.uuid).collect();
+    // Each may be left where it is again.
+    let ticked = away.preview(&package, &choices);
+    let results = ticked.results.iter().chain(&ticked.drivers);
+    let ticked = results
+        .chain(&ticked.days)
+        .filter(|item| item.status == ItemStatus::Deleted)
+        .map(|item| (item.taken, item.required))
+        .collect::<Vec<_>>();
+    assert_eq!(ticked, [(true, false); 4]);
     away.take_with(&package, &choices);
     assert_eq!(away.days(series).len(), 4);
     assert_eq!(away.table(series), season.club.table(season.series));

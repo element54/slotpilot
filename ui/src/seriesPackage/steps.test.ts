@@ -118,6 +118,17 @@ describe('the preview', () => {
     expect(boxes.map((box) => /disabled/.test(box))).toEqual([false, true]);
   });
 
+  it('lets a deleted result ticked to come back be unticked', () => {
+    const work = workWith();
+    work.takeDeleted('r', true);
+    work.preview = packagePreview({ results: [packageItem('r', 'deleted', { taken: true })] });
+    const [box] = shown(PreviewStep, work).match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
+    expect(box).toMatch(/checked/);
+    expect(box).not.toMatch(/disabled/);
+    work.takeDeleted('r', false);
+    expect(work.choices.takeDeleted).toEqual([]);
+  });
+
   it('says that a race deleted at another track still counts here', () => {
     const work = workWith();
     work.preview = packagePreview({

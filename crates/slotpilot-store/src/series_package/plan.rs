@@ -684,7 +684,9 @@ impl Planner<'_> {
                     let wanted = days_of_results[index].is_some()
                         || !self.choices.leave_out.contains(&item.uuid);
                     if with_day && chosen && wanted {
-                        step.required = days_of_results[index].is_some();
+                        // One deleted here is taken by choice, not with its day.
+                        step.required =
+                            step.status == ItemStatus::New && days_of_results[index].is_some();
                         step.take(self.names.result(&item.content), Taken::Theirs);
                     }
                 }
