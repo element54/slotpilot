@@ -836,6 +836,7 @@ async function racing(browser: Browser, base: string, camera: Camera, seeded: Se
     page,
     'race-control/results-print.png',
     'a saved race printed in dark mode: light, with the logo for printouts at the top right',
+    { height: 1100 },
   );
   await page.evaluate("window.dispatchEvent(new Event('afterprint'))");
   await page.emulateMedia({ media: null, colorScheme: 'light' });

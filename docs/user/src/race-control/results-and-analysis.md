@@ -85,7 +85,7 @@ The buttons at the top of a result:
 
 The overall result of a race in heats has no **Analysis** and **Event log** of its own; open them from its heats.
 
-![A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right and the name of the race in the title, without buttons.](../images/race-control/results-print.png)
+![A saved race as it prints from the dark colour scheme: light on white paper, the logo for printouts at the top right and the name of the race in the title, below it the classification, the penalty, the lap correction and the lap times of each driver, without buttons.](../images/race-control/results-print.png)
 
 ### Assigning a result to a series
 
