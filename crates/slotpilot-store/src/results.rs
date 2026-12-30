@@ -1405,10 +1405,18 @@ impl SavedResult {
     }
 }
 
+impl SavedResult {
+    /// Whether it was saved here after others driven later: taken over from
+    /// another race program or another installation.
+    fn came_later(&self) -> bool {
+        self.past.is_some() || self.imported
+    }
+}
+
 /// Puts `results` in the order they were driven, oldest first: the order
-/// they were saved in, unless some are of the past and were saved later.
+/// they were saved in, unless some were driven before they came here.
 pub(crate) fn in_driving_order(results: &mut [&SavedResult]) {
-    if results.iter().any(|saved| saved.past.is_some()) {
+    if results.iter().any(|saved| saved.came_later()) {
         results
             .sort_by(|a, b| (a.result.started_at.cmp(&b.result.started_at)).then(a.id.cmp(&b.id)));
     } else {
@@ -1654,15 +1662,16 @@ fn row_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
 pub struct UnreadResults(Vec<Row>);
 
 impl UnreadResults {
-    /// The results, newest first; documents that cannot be read are left
+    /// The results, the one driven last first; documents that cannot be read are left
     /// out.
     pub fn read(self) -> Vec<SavedResult> {
         let mut results: Vec<SavedResult> = self.0.into_iter().filter_map(saved).collect();
-        if results.iter().any(|saved| saved.past.is_some()) {
-            // Those of the past were saved later than driven.
-            results.sort_by(|a, b| {
-                (b.result.started_at.cmp(&a.result.started_at)).then(b.id.cmp(&a.id))
-            });
+        if results.iter().any(SavedResult::came_later) {
+            // By when they were driven, not by when they came here: by the
+            // end, so that the overall result of a race in heats, which
+            // begins with the first one, stays above all of them.
+            results
+                .sort_by(|a, b| (b.result.ended_at.cmp(&a.result.ended_at)).then(b.id.cmp(&a.id)));
         }
         results
     }
@@ -2453,6 +2462,34 @@ pub(crate) mod tests {
         assert_eq!(listed[0].result, practice);
         assert_eq!(db.result(first).unwrap().unwrap().result, sample());
         assert_eq!(db.result(ResultId(99)).unwrap(), None);
+    }
+
+    #[test]
+    fn a_result_of_another_installation_is_listed_by_when_it_was_driven() {
+        let db = Database::open_in_memory().unwrap();
+        let driven = |from: &str, to: &str| RaceResult {
+            started_at: format!("2026-12-{from}:00Z"),
+            ended_at: format!("2026-12-{to}:00Z"),
+            ..sample()
+        };
+        // A race in heats: its overall result begins with the first heat.
+        let heats = [("01T19:00", "01T19:05"), ("01T19:10", "01T19:15")];
+        let [first, second] =
+            heats.map(|(from, to)| db.save_result("a", &driven(from, to)).unwrap());
+        let overall = driven("01T19:00", "01T19:15");
+        let overall = db.save_result("a", &overall).unwrap();
+        let after = driven("20T19:00", "20T19:05");
+        let after = db.save_result("b", &after).unwrap();
+        let between = driven("10T19:00", "10T19:05");
+        let taken = db.save_imported_result("c", &between).unwrap();
+        let listed: Vec<_> = db.results().unwrap().iter().map(|r| r.id).collect();
+        assert_eq!(listed, [after, taken, overall, second, first]);
+        // Records and statistics leave the overall result out.
+        let results = db.results().unwrap();
+        let mut ordered: Vec<_> = results.iter().filter(|r| r.id != overall).collect();
+        in_driving_order(&mut ordered);
+        let ids: Vec<_> = ordered.iter().map(|r| r.id).collect();
+        assert_eq!(ids, [first, second, taken, after]);
     }
 
     #[test]
