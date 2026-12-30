@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { commandsFor } from './commands';
-import { keysOf, shortcutFor, usesKey } from './shortcuts';
+import { keysOf, releaseFocus, shortcutFor, usesKey } from './shortcuts';
 
 describe('shortcutFor', () => {
   it('starts with Enter, also the next run or heat', () => {
@@ -60,5 +60,29 @@ describe('usesKey', () => {
     expect(usesKey({ tagName: 'BUTTON' }, '2')).toBe(false);
     expect(usesKey({ tagName: 'BODY' }, 'Enter')).toBe(false);
     expect(usesKey(null, ' ')).toBe(false);
+  });
+});
+
+describe('releaseFocus', () => {
+  /** A click on what stands in a button, if in one. */
+  const click = (detail: number, inButton = true) => {
+    const blur = vi.fn();
+    const closest = (selector: string) => (inButton && selector === 'button' ? { blur } : null);
+    releaseFocus({ detail, target: { closest } as unknown as EventTarget });
+    return blur;
+  };
+
+  it('takes the focus from a button clicked by mouse or finger, so that space pauses', () => {
+    expect(click(1)).toHaveBeenCalledTimes(1);
+    expect(click(2)).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves it to a button pressed by the keyboard', () => {
+    expect(click(0)).not.toHaveBeenCalled();
+  });
+
+  it('takes it from nothing else, as a list to choose from would close', () => {
+    expect(click(1, false)).not.toHaveBeenCalled();
+    expect(() => releaseFocus({ detail: 1, target: null })).not.toThrow();
   });
 });

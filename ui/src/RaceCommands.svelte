@@ -23,7 +23,7 @@
   import Sun from '@lucide/svelte/icons/sun';
   import { turnsOf } from './lib/meeting';
   import { blockedBy, giveCommand, offeredCommands, weatherCall } from './lib/raceControl';
-  import { keysOf, type ShortcutKey } from './lib/shortcuts';
+  import { keysOf, releaseFocus, type ShortcutKey } from './lib/shortcuts';
   import { isCountingDown } from './lib/startLights';
 
   let {
@@ -140,7 +140,9 @@
   {/if}
 {/snippet}
 
-<div class="commands" class:folding={fold !== null}>
+<!-- It only sees the clicks on its buttons pass. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div class="commands" class:folding={fold !== null} onclickcapture={releaseFocus}>
   {#if onmetrelaps}
     <button class="command command-metre-laps" disabled={locked} onclick={onmetrelaps}>
       <span class="command-label"><Ruler />{t('metre_lap.open')}</span>
@@ -150,16 +152,7 @@
   {@render besideFirst?.()}
   {#if fold}
     {@const { open, ontoggle } = fold}
-    <button
-      class="command command-more"
-      aria-expanded={open}
-      onclick={(event) => {
-        // By mouse or finger it keeps no focus, so that the next space bar
-        // pauses and does not fold.
-        if (event.detail > 0) event.currentTarget.blur();
-        ontoggle();
-      }}
-    >
+    <button class="command command-more" aria-expanded={open} onclick={ontoggle}>
       <span class="command-label">
         <SlidersHorizontal />{t('action.controls')}
         {#if open}<ChevronDown />{:else}<ChevronUp />{/if}

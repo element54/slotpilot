@@ -133,7 +133,7 @@
   import { DayEnd } from '../lib/evening';
   import { dayUrl } from '../lib/menu';
   import { StartHold } from '../lib/startHold.svelte';
-  import { usesKey } from '../lib/shortcuts';
+  import { releaseFocus, usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
@@ -1139,7 +1139,13 @@
     </div>
   </div>
 {:else if settings.sound && !preview}
-  <button class="sound-toggle" onclick={() => setSound(!soundOn)}>
+  <button
+    class="sound-toggle"
+    onclick={(event) => {
+      releaseFocus(event);
+      setSound(!soundOn);
+    }}
+  >
     {soundOn ? t('view.sound_mute') : t('view.sound_unmute')}
   </button>
 {/if}

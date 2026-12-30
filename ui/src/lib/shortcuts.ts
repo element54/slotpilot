@@ -56,3 +56,12 @@ export function usesKey(target: KeyTarget | null, key: string): boolean {
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || target.isContentEditable) return true;
   return (key === 'Enter' || key === ' ') && ['BUTTON', 'A'].includes(tag);
 }
+
+/** Takes the focus from the button `click` hit by mouse or finger, so that
+ * the next space bar pauses and does not press it again; pressed by the
+ * keyboard (no `detail`) it keeps it. Heard on the way down (`capture`), so
+ * that a question the button asks gives it no focus back either. */
+export function releaseFocus(click: Pick<MouseEvent, 'detail' | 'target'>): void {
+  if (click.detail === 0) return;
+  (click.target as Element | null)?.closest<HTMLElement>('button')?.blur();
+}
