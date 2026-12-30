@@ -113,4 +113,12 @@ describe("race control's buttons over a view", () => {
     expect(body).toContain(t('positions.open'));
     expect(buttons(bar({ snapshot: between }))).not.toContain('positions');
   });
+
+  it('draw again in setup, after the start', () => {
+    const setup = snapshot({ state: 'setup' });
+    const body = bar({ snapshot: setup, ondraw: () => {} });
+    expect(buttons(body)).toEqual(['start', 'draw']);
+    expect(body).toContain(t('meeting.draw_again'));
+    expect(buttons(bar({ snapshot: setup }))).toEqual(['start']);
+  });
 });

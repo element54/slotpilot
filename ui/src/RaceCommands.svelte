@@ -18,6 +18,7 @@
   import Flag from '@lucide/svelte/icons/flag';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import Ruler from '@lucide/svelte/icons/ruler';
+  import Shuffle from '@lucide/svelte/icons/shuffle';
   import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
   import { turnsOf } from './lib/meeting';
@@ -33,6 +34,7 @@
     fold = null,
     onmetrelaps,
     onpositions,
+    ondraw,
     onleave,
     besideFirst,
     children,
@@ -50,6 +52,8 @@
     onmetrelaps?: () => void;
     /** With it, a button after the commands for where the cars stand. */
     onpositions?: () => void;
+    /** With it, one to draw again who drives when. */
+    ondraw?: () => void;
     /** A result is left. */
     onleave?: () => void;
     /** Stays mounted while the buttons change. */
@@ -168,6 +172,11 @@
   {#if onpositions}
     <button class="command command-positions" disabled={locked} onclick={onpositions}>
       <span class="command-label"><MapPin />{t('positions.open')}</span>
+    </button>
+  {/if}
+  {#if ondraw}
+    <button class="command command-draw" disabled={locked} onclick={ondraw}>
+      <span class="command-label"><Shuffle />{t('meeting.draw_again')}</span>
     </button>
   {/if}
   {#if children}

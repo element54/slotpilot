@@ -29,6 +29,7 @@
     busy = false,
     onmetrelaps,
     onpositions,
+    ondraw,
     onleave,
     t,
   }: {
@@ -49,6 +50,8 @@
     onmetrelaps?: () => void;
     /** Opens the dialog for where the cars stand, while it may be noted. */
     onpositions?: () => void;
+    /** Draws again who drives when, while that may be. */
+    ondraw?: () => void;
     /** A result is left. */
     onleave?: () => void;
     t: Translate;
@@ -105,6 +108,7 @@
       fold={folds && { ...folds, open, ontoggle: () => (open = !open) }}
       {onmetrelaps}
       {onpositions}
+      {ondraw}
       {onleave}
       {t}
     />

@@ -7,7 +7,8 @@
 import type { Role } from '../api';
 import { owesMetreLaps, positionFields } from '../markEntry';
 import { can } from '../permissions';
-import type { DeviceStatus, RaceCommand, Snapshot } from '../protocol';
+import { turnsOf } from '../meeting';
+import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from '../protocol';
 import { inHeats, isHeldBack, offeredCommands } from '../raceControl';
 import { shortcutFor } from '../shortcuts';
 import { isCountingDown } from '../startLights';
@@ -80,6 +81,25 @@ export function notesPositions(view: ViewId, snapshot: Snapshot, role: Role | nu
     inHeats(snapshot) &&
     positionFields(snapshot, (key) => key).length > 0
   );
+}
+
+/** What draws again on a view who drives when, as the race page offers it;
+ * `null` where it does not. In setup only: the groups or the order of a
+ * qualifying whose drivers take turns, and the start order of a race in
+ * heats if it is drawn. */
+export function drawAgain(
+  view: ViewId,
+  snapshot: Snapshot,
+  role: Role | null,
+): ClientMessage | null {
+  if (!offersBeside(view, snapshot, role) || !can(role, 'manage_roster')) return null;
+  const turns = turnsOf(snapshot);
+  if (snapshot.state !== 'setup' || turns === null) return null;
+  if (turns === 'heats') {
+    const { heats = [], order } = snapshot.meeting ?? {};
+    return heats.length > 0 && order === 'random' ? { type: 'draw_start_order' } : null;
+  }
+  return snapshot.qualifying.plan?.runs.length ? { type: 'draw_qualifying_order' } : null;
 }
 
 /** The command of a key on a view, as on the race page. While the display

@@ -13,9 +13,15 @@
 // (`drawsLayoutDraft`).
 
 import type { Role } from '../api';
-import type { DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
+import type { ClientMessage, DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
 import { replaySounds, type ReplayPosition } from '../replay';
-import { asksMetreLaps, keyCommand, notesPositions, showsRaceCommands } from './raceCommands';
+import {
+  asksMetreLaps,
+  drawAgain,
+  keyCommand,
+  notesPositions,
+  showsRaceCommands,
+} from './raceCommands';
 import type { ViewId } from './directory';
 import { canonicalViewAddress, viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
@@ -116,6 +122,12 @@ export function viewAsksMetreLaps(view: CommandedView): boolean {
 /** Whether race control may note where the cars stand on a view now. */
 export function viewNotesPositions(view: CommandedView): boolean {
   return offersControl(view, notesPositions);
+}
+
+/** What draws again on a view who drives when; `null`: nothing now. */
+export function viewDrawAgain(view: CommandedView): ClientMessage | null {
+  const drawn = view.snapshot && drawAgain(view.design, view.snapshot, view.role);
+  return offersControl(view, () => drawn !== null) ? drawn : null;
 }
 
 /** Whether the view's sound is on at first: `null` asks (a link with

@@ -58,6 +58,7 @@
     soundAtStart,
     speaks,
     viewAsksMetreLaps,
+    viewDrawAgain,
     viewKeyAction,
     viewLink,
     viewNotesPositions,
@@ -693,6 +694,8 @@
   $effect(() => {
     if (!positionsOpen) noting = false;
   });
+  /** What draws again who drives when, while race control may. */
+  const draw = $derived(viewDrawAgain(commanded));
   /** The race's own state, whatever a replay shows. */
   const raceState = $derived(connection.snapshot?.state ?? null);
   const hold = new StartHold();
@@ -958,6 +961,7 @@
       busy={menuOpen}
       onmetrelaps={metreLapsDue ? () => prompt.reopen() : undefined}
       onpositions={positionsOpen ? () => (noting = true) : undefined}
+      ondraw={draw ? () => send(draw) : undefined}
       onleave={() => snapshot && dayEnd.leave(snapshot)}
       {t}
     />

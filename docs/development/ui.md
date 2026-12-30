@@ -825,6 +825,7 @@ Before a start that not everyone is ready for while the race profile waits for e
 **Beside the commands** a race view offers race control what the race page has elsewhere, only when the race page would (`offersBeside` in `ui/src/lib/views/raceCommands.ts`), and neither on the chaos button nor in a countdown:
 
 - **Note positions** (`notesPositions`) between the heats, while `positionFields` names a car: `views/PositionsDialog.svelte` with the form of the race page's panel, `PositionsForm.svelte`. It closes once the positions are sent or the next heat begins. Sending them holds a start back as the metre laps do (`StartHold.hold`), since on the race page the fields stay and take one Enter too many.
+- **Draw again** (`drawAgain`) in setup: the groups or the order of a qualifying by turns (`draw_qualifying_order`), or the start order of a race in heats if it is drawn (`draw_start_order`). As on the race page nothing is asked first. Swapping two drivers stays on the race page.
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 

@@ -4,6 +4,7 @@ import { starterLayout } from '../blockLayouts/format';
 import type { Snapshot } from '../protocol';
 import {
   asksMetreLaps,
+  drawAgain,
   foldedCommands,
   keyCommand,
   notesPositions,
@@ -152,6 +153,55 @@ describe('notesPositions', () => {
   it('is neither for a display without a login nor for the chaos button', () => {
     expect(notesPositions('slotpilot-tv', between('position'), null)).toBe(false);
     expect(notesPositions('slotpilot-chaos', between('position'), 'admin')).toBe(false);
+  });
+});
+
+describe('drawAgain', () => {
+  const heats = [{ driven: false, seats: [{ lane: 0, driver: 1 }] }];
+  const qualifying = (more: object = {}) =>
+    ({
+      ...snapshot('setup'),
+      kind: 'qualifying',
+      qualifying: { lane: null, plan: { entrants: [], runs: heats } },
+      ...more,
+    }) as unknown as Snapshot;
+  const race = (order: string, more: object = {}) =>
+    ({
+      ...snapshot('setup'),
+      meeting: { order, entrants: [], heats },
+      ...more,
+    }) as unknown as Snapshot;
+  const draws = (shown: Snapshot) => drawAgain('slotpilot-tv', shown, 'race_control');
+
+  it('draws the groups or the order of a qualifying before its start', () => {
+    expect(draws(qualifying())).toEqual({ type: 'draw_qualifying_order' });
+    const alone = { lane: 2, plan: { entrants: [], runs: heats } };
+    expect(draws(qualifying({ qualifying: alone }))).toEqual({ type: 'draw_qualifying_order' });
+    for (const state of ['running', 'paused', 'between_runs', 'over']) {
+      expect(draws(qualifying({ state })), state).toBeNull();
+    }
+    expect(draws(qualifying({ start_lights: snapshot('setup', 2).start_lights }))).toBeNull();
+  });
+
+  it('draws none where nothing is drawn', () => {
+    expect(draws(qualifying({ qualifying: { lane: null, plan: null } }))).toBeNull();
+    const nobody = { lane: null, plan: { entrants: [], runs: [] } };
+    expect(draws(qualifying({ qualifying: nobody }))).toBeNull();
+    expect(draws(snapshot('setup'))).toBeNull();
+  });
+
+  it('draws the start order of a race in heats only where it is drawn', () => {
+    expect(draws(race('random'))).toEqual({ type: 'draw_start_order' });
+    expect(draws(race('manual'))).toBeNull();
+    expect(draws(race('qualifying'))).toBeNull();
+    expect(draws(race('random', { state: 'between_runs' }))).toBeNull();
+    // Left over from the race chosen before.
+    expect(draws(race('random', { kind: 'practice' }))).toBeNull();
+  });
+
+  it('is neither for a display without a login nor for the chaos button', () => {
+    expect(drawAgain('slotpilot-tv', qualifying(), null)).toBeNull();
+    expect(drawAgain('slotpilot-chaos', qualifying(), 'admin')).toBeNull();
   });
 });
 
