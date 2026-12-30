@@ -83,14 +83,31 @@ impl Session {
             return self.change_practice_field(change);
         }
         self.ensure_setup()?;
+        let before = self.drivers_next();
         change(&mut self.field)?;
-        if self.heats_next() || self.qualifying_draw_begun().is_some() {
-            // Other drivers than those the last start was for.
-            self.forget_pending();
-        }
         self.draw_newcomers();
         self.show_field();
+        self.forget_pending_of_others(&before);
         Ok(())
+    }
+
+    /// Who the next start is for: who starts on each lane, and where the
+    /// drivers take turns everyone in their order, by id.
+    fn drivers_next(&self) -> (Vec<Option<i64>>, Vec<i64>) {
+        let seats = self.shown_lane_entries(None).into_iter();
+        let ids = seats.map(|entry| entry.driver.map(|driver| driver.id));
+        let turns = self.heats_next() || self.qualifying_draw_begun().is_some();
+        let everyone = self.field.entrants().filter(|_| turns);
+        (ids.collect(), everyone.map(|e| e.driver.id).collect())
+    }
+
+    /// Forgets what waits for the next start, as the penalty for a false
+    /// start, if that is for other drivers than `before`: they had no part
+    /// in it.
+    fn forget_pending_of_others(&mut self, before: &(Vec<Option<i64>>, Vec<i64>)) {
+        if self.in_setup() && self.drivers_next() != *before {
+            self.forget_pending();
+        }
     }
 
     /// Draws the random start order again if someone in the field is not in
@@ -133,13 +150,7 @@ impl Session {
     /// changing places with who has it; without one they wait. Only in
     /// setup, and while a practice is driven.
     pub fn place_entrant(&mut self, id: i64, lane: Option<usize>) -> Result<(), SessionError> {
-        if self.heat.is_some() {
-            return self.change_practice_field(|field| field.place(id, lane));
-        }
-        self.ensure_setup()?;
-        self.field.place(id, lane)?;
-        self.show_field();
-        Ok(())
+        self.change_field(|field| field.place(id, lane))
     }
 
     /// Puts `entrant` on `lane`, or only `car` for nobody, which changes the
@@ -151,14 +162,7 @@ impl Session {
         entrant: Option<EntrantDto>,
         car: Option<CarRef>,
     ) -> Result<(), SessionError> {
-        if self.heat.is_some() {
-            return self.change_practice_field(|field| field.assign(lane, entrant, car));
-        }
-        self.ensure_setup()?;
-        self.field.assign(lane, entrant, car)?;
-        self.draw_newcomers();
-        self.show_field();
-        Ok(())
+        self.change_field(|field| field.assign(lane, entrant, car))
     }
 
     /// The field as the browsers see it: drivers who share their name with
@@ -216,8 +220,10 @@ impl Session {
     /// after a driver was renamed or deleted. A race under way keeps its
     /// own.
     pub fn refresh_field(&mut self, entrants: Vec<EntrantDto>, lane_cars: Vec<Option<CarRef>>) {
+        let before = self.drivers_next();
         self.field.refresh(entrants, lane_cars);
         self.show_field();
+        self.forget_pending_of_others(&before);
     }
 
     /// Chooses how the start order is decided. Only in setup.

@@ -781,3 +781,42 @@ fn the_replay_shows_the_runs_as_they_were_driven() {
         assert_eq!(shown, order);
     }
 }
+
+/// Drivers 1 to 3 or 4 in groups on two lanes, driver 1 having started too
+/// early on lane 0.
+fn after_a_false_start(ids: &[i64]) -> Setup {
+    let mut setup = taking_turns(2, 2, QualifyingStyle::Simultaneous, ids);
+    let mut profile = setup.session.profile().clone();
+    profile.start_lights = Some(lights(FalseStart::Abort));
+    profile.penalties.false_start = Some(Penalty::Laps(1));
+    let tracks = vec![real_track(2)];
+    setup.session.set_profiles(tracks, vec![profile]).unwrap();
+    setup.session.hold = || 0.0;
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 1_000);
+    setup.at(3_000);
+    setup
+}
+
+/// The penalties once the next start was given.
+fn penalties_after_the_start(mut setup: Setup) -> usize {
+    setup.command_at(10_000, Command::Start).unwrap();
+    tick_at(&mut setup, 14_300);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    setup.session.snapshot().penalties.len()
+}
+
+#[test]
+fn a_false_start_costs_nobody_put_on_the_lane_since() {
+    let setup = after_a_false_start(&[1, 2, 3, 4]);
+    assert_eq!(penalties_after_the_start(setup), 1);
+    // Another driver there.
+    let mut setup = after_a_false_start(&[1, 2, 3, 4]);
+    let other = Some(entrant(9));
+    setup.session.assign_lane(0, other, None).unwrap();
+    assert_eq!(penalties_after_the_start(setup), 0);
+    // They no longer take turns, and driver 1 has another lane or none.
+    let mut setup = after_a_false_start(&[1, 2, 3]);
+    setup.session.remove_entrant(1).unwrap();
+    assert_eq!(penalties_after_the_start(setup), 0);
+}
