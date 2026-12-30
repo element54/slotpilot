@@ -55,6 +55,7 @@ mod snapshot;
 mod start_buttons;
 mod start_lights;
 mod timing;
+mod turns_random;
 
 impl Session {
     /// The status, with a connected simulator and the default speech
@@ -348,6 +349,29 @@ fn results(setup: &mut Setup) -> (Vec<RaceResult>, Vec<String>) {
         }
     }
     (saved, forgotten)
+}
+
+/// The replay of `result` on a track of `lanes` lanes.
+fn replay_of(result: RaceResult, lanes: usize) -> crate::replay::Replay {
+    let saved = slotpilot_store::SavedResult {
+        id: slotpilot_store::ResultId(1),
+        run: "run".into(),
+        result,
+        certificate: None,
+        imported: false,
+        past: None,
+        name: None,
+    };
+    let lane = crate::replay::KnownLane {
+        name: None,
+        color: "#3b82f6".into(),
+        length_cm: None,
+    };
+    let known = crate::replay::Known {
+        lanes: vec![lane; lanes],
+        ..Default::default()
+    };
+    crate::replay::Replay::new(&saved, std::slice::from_ref(&saved), known).unwrap()
 }
 
 /// The journal as the database would hold it after the changes so far.

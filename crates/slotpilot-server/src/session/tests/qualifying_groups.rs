@@ -646,26 +646,7 @@ fn a_qualifying_of_an_older_journal_goes_on_with_those_on_the_lanes() {
 /// replay on a track of `lanes` lanes.
 fn replay_of(setup: &mut Setup, lanes: usize) -> (RaceResult, crate::replay::Replay) {
     let result = results(setup).0.remove(0);
-    let saved = slotpilot_store::SavedResult {
-        id: slotpilot_store::ResultId(1),
-        run: "run".into(),
-        result,
-        certificate: None,
-        imported: false,
-        past: None,
-        name: None,
-    };
-    let lane = crate::replay::KnownLane {
-        name: None,
-        color: "#3b82f6".into(),
-        length_cm: None,
-    };
-    let known = crate::replay::Known {
-        lanes: vec![lane; lanes],
-        ..Default::default()
-    };
-    let replay = crate::replay::Replay::new(&saved, std::slice::from_ref(&saved), known).unwrap();
-    (saved.result, replay)
+    (result.clone(), super::replay_of(result, lanes))
 }
 
 /// What the views show of a qualifying by turns: the runs with who drove

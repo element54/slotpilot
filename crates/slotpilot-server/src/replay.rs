@@ -1822,7 +1822,10 @@ impl Part {
         let Some(whole) = &self.whole else {
             return Vec::new();
         };
-        if !self.rows.iter().any(|row| 0 < row.from && row.from <= time) {
+        // Also one who only left their lane.
+        let changed =
+            |row: &Row| (0 < row.from && row.from <= time) || row.to.is_some_and(|to| to <= time);
+        if !self.rows.iter().any(changed) {
             return Vec::new();
         }
         let mut standings: Vec<(usize, PracticeStandingDto)> = Vec::new();
