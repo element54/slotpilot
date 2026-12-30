@@ -591,3 +591,36 @@ fn a_replay_shows_who_drove_when() {
         assert_eq!(percents(&shown), fuel, "at {at}");
     }
 }
+
+#[test]
+fn a_practice_all_who_drove_have_left_ends_with_its_time() {
+    let mut profile = race_profile("r", RaceMode::Laps(5));
+    profile.practice.end = PracticeEnd::TimeLimit(Duration::from_secs(20));
+    let mut setup = practice_of(profile, 3);
+    let mut journal = Vec::new();
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 4_000);
+    // Driver 3 relieves the only one who drove, and never passes.
+    place(&mut setup, 5_000, 3, Some(0));
+    tick_at(&mut setup, 19_900);
+    assert_eq!(setup.session.snapshot().state, RaceStatus::Running);
+    tick_at(&mut setup, 20_080);
+    let snapshot = setup.session.snapshot();
+    assert_eq!(snapshot.state, RaceStatus::Over);
+    assert_eq!(snapshot.elapsed_ms, 20_000);
+    journal_of(&mut setup, &mut journal);
+    let (saved, _) = results(&mut setup);
+    assert_eq!(entry_of(&saved[0], 1).laps, 1);
+
+    // After a crash there is nothing to go on with, and the result is there.
+    let mut profile = race_profile("r", RaceMode::Laps(5));
+    profile.practice.end = PracticeEnd::TimeLimit(Duration::from_secs(20));
+    let mut restarted = with_profile(profile);
+    restarted.session.offer_recovery(journal, None);
+    assert!(restarted.session.status_now().recovery.is_none());
+    let rebuilt = restarted.session.take_result_changes();
+    assert!(
+        matches!(&rebuilt[..], [ResultChange::SaveIfMissing { result, .. }]
+        if entry_of(result, 1).laps == 1)
+    );
+}

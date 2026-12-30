@@ -134,8 +134,16 @@ impl Session {
         self.unattended(|session| session.observe_run(now));
     }
 
+    /// Whether the practice under way is over by `now` though no pass ended
+    /// it: its time ran out after all who drove had made way.
+    pub(super) fn runs_out_undriven(&self, now: Timestamp) -> bool {
+        matches!(&self.heat, Some(Heat::Practice { practice, .. })
+            if practice.over_without_drivers(now).is_some())
+    }
+
     fn observe_run(&mut self, now: Timestamp) {
         let driving = self.heat_under_way();
+        let ran_out = self.runs_out_undriven(now);
         // The weather, the tire changes and the knock-outs up to now,
         // whenever looked at.
         match &mut self.heat {
@@ -143,6 +151,16 @@ impl Session {
             Some(Heat::Practice { practice, .. }) => practice.advance(now),
             Some(Heat::Meeting { meeting, .. }) => meeting.advance(now),
             _ => {}
+        }
+        // A practice whose time ran out with nobody left who drove is over
+        // without a pass.
+        if let Some(Heat::Practice { practice, .. }) = &self.heat
+            && ran_out
+            && practice.is_over()
+        {
+            self.journal(JournalEntry::HeatRolledOut {
+                at_ms: now.as_millis(),
+            });
         }
         // The last knock-out of a knock-out final ends its heat, and so do
         // the cars rolled out after the time, if nobody owes a metre lap.

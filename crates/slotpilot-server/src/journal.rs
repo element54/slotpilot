@@ -299,7 +299,8 @@ pub enum JournalEntry {
     /// The heat under way, whose time ran out for the metre lap, ended by
     /// itself as the clock went on, as none of its drivers owes one. From
     /// then on nothing reported late counts for it, so a replay must end it
-    /// at the same point.
+    /// at the same point. Likewise a practice whose time ran out after all
+    /// who drove had made way for others.
     HeatRolledOut { at_ms: u64 },
     /// Race control handed the team car of `lane` to `driver`.
     DriverChange {

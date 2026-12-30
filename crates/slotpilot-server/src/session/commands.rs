@@ -463,6 +463,11 @@ impl Session {
         {
             self.observe(now);
         }
+        // And that of a practice whose time ran out with nobody left who
+        // drove.
+        if self.runs_out_undriven(now) {
+            self.observe(now);
+        }
         let before = self.snapshot_at(now).state;
         // An end is logged where the run stood, before it ends.
         let ending = (self.run.is_some() && matches!(command, Command::End | Command::EndRun))

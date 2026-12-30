@@ -116,7 +116,8 @@ impl StintLog {
 /// ([`RacePass::Finished`]); its later passes are rejected. The practice is
 /// over once every lane that has had a counted pass has finished; lanes
 /// nobody drove are not waited for, nor is a driver whose lane another has
-/// taken over. Race control can end it at any time.
+/// taken over: if all who drove made way, the practice is over as its time
+/// is up ([`Practice::advance`]). Race control can end it at any time.
 #[derive(Debug, Clone)]
 pub struct Practice {
     ranking: PracticeRanking,
@@ -272,6 +273,7 @@ impl Practice {
 
     /// Records a pass at start/finish on `lane` (counting from 0).
     pub fn record(&mut self, lane: usize, at: Timestamp) -> RacePass {
+        self.end_without_drivers(at);
         let stint = self.race_lane(lane);
         let pass = self.race.record(stint, at);
         let log = match pass {
@@ -320,9 +322,32 @@ impl Practice {
     }
 
     /// Works out the weather and tire changes up to `now`, see
-    /// [`Race::advance`].
+    /// [`Race::advance`], and ends the practice when its time ran out by
+    /// then and nobody who drove has a lane any more.
     pub fn advance(&mut self, now: Timestamp) {
+        self.end_without_drivers(now);
         self.race.advance(now);
+    }
+
+    /// When the time ran out, if it did by `now` with nobody left to drive
+    /// their last lap: everyone who drove made way for others, who have not
+    /// passed yet.
+    pub fn over_without_drivers(&self, now: Timestamp) -> Option<Timestamp> {
+        let past = self.elapsed(now).checked_sub(self.limit?)?;
+        let drove = self.stints.iter().any(|stint| stint.driven);
+        if self.is_over() || !self.changed() || !drove || !self.all_done() {
+            return None;
+        }
+        Some(Timestamp::from_duration(
+            now.since_origin().saturating_sub(past),
+        ))
+    }
+
+    fn end_without_drivers(&mut self, now: Timestamp) {
+        if let Some(up) = self.over_without_drivers(now) {
+            // Cannot fail: the practice is not over yet.
+            let _ = self.race.end(up);
+        }
     }
 
     /// Race control calls rain or dry weather, see [`Race::call_weather`].
@@ -1037,6 +1062,35 @@ mod tests {
         practice.record(0, t(11_000));
         assert!(practice.is_over());
         assert!(!practice.everyone()[1].finished);
+    }
+
+    #[test]
+    fn once_all_who_drove_made_way_the_practice_ends_with_its_time() {
+        let mut practice = timed(2, 10_000);
+        practice.record(0, t(5_000));
+        practice.take_over(0, None, t(6_000));
+        practice.advance(t(9_999));
+        assert!(!practice.is_over());
+        assert_eq!(practice.over_without_drivers(t(9_999)), None);
+        assert_eq!(practice.over_without_drivers(t(10_080)), Some(t(10_000)));
+        practice.advance(t(10_080));
+        assert!(practice.is_over());
+        assert_eq!(practice.elapsed(t(12_000)), ms(10_000));
+        // Noticed only by a pass, it ends just so.
+        let mut practice = timed(2, 10_000);
+        practice.record(0, t(5_000));
+        practice.take_over(0, None, t(6_000));
+        let late = practice.record(0, t(10_050));
+        assert_eq!(late, RacePass::Rejected(RaceRejection::Over));
+        // Whoever began a lap still finishes it.
+        let mut practice = timed(2, 10_000);
+        practice.record(0, t(5_000));
+        practice.take_over(0, None, t(6_000));
+        practice.record(0, t(7_000));
+        practice.advance(t(11_000));
+        assert!(!practice.is_over());
+        practice.record(0, t(12_000));
+        assert!(practice.is_over());
     }
 
     #[test]
