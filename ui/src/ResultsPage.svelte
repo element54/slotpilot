@@ -818,7 +818,9 @@
                 <td class="num">
                   {formatSpread(rating?.spread_s)}
                   {#if rating && rating.left_out > 0}
-                    <div class="muted">{t('results.left_out', { count: rating.left_out })}</div>
+                    <div class="muted left-out">
+                      {t('results.left_out', { count: rating.left_out })}
+                    </div>
                   {/if}
                 </td>
               </tr>
@@ -870,7 +872,7 @@
       {/if}
 
       {#if (result.penalties ?? []).length > 0 || (mayPenalize && kinds.length > 0)}
-        <h3>{t('penalties.title')}</h3>
+        <h3 class:no-print={penaltyItems.length === 0}>{t('penalties.title')}</h3>
         <div class="stack">
           <RevocableList
             items={penaltyItems}
@@ -893,7 +895,7 @@
       {/if}
 
       {#if (result.corrections ?? []).length > 0 || (mayCorrect && correctable)}
-        <h3>{t('corrections.title')}</h3>
+        <h3 class:no-print={correctionItems.length === 0}>{t('corrections.title')}</h3>
         <div class="stack">
           <RevocableList
             items={correctionItems}
@@ -1244,6 +1246,12 @@
 
     .sheet table {
       break-inside: avoid;
+      /* So that the widest one, with cars and times, fits on the paper. */
+      font-size: 0.88em;
+    }
+
+    .left-out {
+      white-space: normal;
     }
 
     /* A heading goes to the new page with what it is above. */
