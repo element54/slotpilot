@@ -114,6 +114,10 @@ Each code with its HTTP status and what it means, in alphabetical order. Each op
 
 **400 Bad Request.** A name must not be empty.
 
+### evening_driven_elsewhere
+
+**409 Conflict.** The race day was driven on a track of another installation, so it is not opened again here.
+
 ### evening_finished
 
 **409 Conflict.** The race day is finished.

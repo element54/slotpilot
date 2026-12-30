@@ -481,6 +481,9 @@ error_codes! {
     /// The race evening is not planned any more: it began, its race was
     /// driven or it was cancelled.
     EveningNotPlanned = (CONFLICT, "Race evening not planned"),
+    /// The race evening was driven on a track of another installation, so
+    /// it is not opened again here.
+    EveningDrivenElsewhere = (CONFLICT, "Race evening driven elsewhere"),
     /// The track profile the race evening is planned on does not exist.
     UnknownTrack = (NOT_FOUND, "Unknown track profile"),
     /// A race profile of the race evening's plan does not exist.

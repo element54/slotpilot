@@ -358,9 +358,11 @@ export function mayCancel(day: Evening): boolean {
 }
 
 /** Whether a day driven may be opened again: one done only by a result
- * put there by hand has nothing to open. */
+ * put there by hand has nothing to open, and one driven on a track of
+ * another installation is not repeated on the track here. */
 export function mayReopen(day: Evening): boolean {
-  return day.status === 'done' && day.started_at !== null && !isFixed(day);
+  const here = !day.day.foreign_track;
+  return day.status === 'done' && day.started_at !== null && here && !isFixed(day);
 }
 
 /** What the buttons of a day do (DayActions.svelte). */

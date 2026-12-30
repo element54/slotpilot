@@ -3943,6 +3943,8 @@ const de = {
   'api_error.unknown_evening': 'Diesen Renntag gibt es nicht.',
   'api_error.unknown_evening_template': 'Diesen Ablauf gibt es nicht.',
   'api_error.unknown_section': 'Diesen Abschnitt gibt es nicht.',
+  'api_error.evening_driven_elsewhere':
+    'Dieser Renntag wurde auf einer anderen Bahn gefahren und lässt sich hier nicht wieder öffnen.',
   'api_error.evening_not_planned': 'Dieser Renntag hat schon begonnen, ist gefahren oder abgesagt.',
   'api_error.unknown_track':
     'Das Bahnprofil dieses Renntags gibt es nicht mehr. Wähle ein anderes.',

@@ -3897,6 +3897,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_evening': 'This race day does not exist.',
   'api_error.unknown_evening_template': 'This plan does not exist.',
   'api_error.unknown_section': 'This section does not exist.',
+  'api_error.evening_driven_elsewhere':
+    'This race day was driven at another track and cannot be opened again here.',
   'api_error.evening_not_planned': 'This race day has begun, was driven or is cancelled.',
   'api_error.unknown_track':
     'The track profile of this race day no longer exists. Choose another one.',

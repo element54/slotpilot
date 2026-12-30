@@ -746,6 +746,7 @@ It exports the `slotpilot.evening` file (`schemas/slotpilot.evening.v1.schema.js
 
 - All of it holds the lock of `publish`, so no browser sees a half of it.
 - Without a track of its own the evening takes the one chosen in setup, without anybody planned the drivers in setup; both are then the evening's.
+- `reopen_evening` refuses an evening driven on a track of another installation (`evening_driven_elsewhere`): its day would name the track there with a race driven here, which the next package takes to the others in place of theirs.
 - `reopen_evening` leaves out a track or a driver deleted since, `begin_evening` refuses them (`unknown_track`, `unknown_driver`).
 - A start right after another track was set up is refused with `not_connected` until its devices are connected (`App::devices_ready` asks the links for the track chosen itself, since another browser's choice may not have been published yet).
 
@@ -803,7 +804,7 @@ Setup had a series and round chosen, which every result saved went to (`series` 
     - in the series' API `PUT /api/series/{id}/entrants` and `…/plan`;
   - `POST /api/evenings` (`{template, name}`, only in setup; `not_in_setup`, `unknown_profile`, `evening_open`);
   - `POST …/{id}/begin` (`{track?, entrants?, plan?}`: who is there, else as planned; `unknown_track`, `unknown_race_profile`, `unknown_driver`, `unknown_car`, `unknown_team`, `driver_twice`, `wrong_entrants`, `series_closed`, `evening_not_planned`, `evening_open`, `not_in_setup`);
-  - `POST …/{id}/reopen` (`{section?}`, the one to repeat);
+  - `POST …/{id}/reopen` (`{section?}`, the one to repeat; `evening_driven_elsewhere`);
   - `POST …/{id}/skip` and `…/repeat` (`{section}`), `…/finish`.
 
 `GET /api/results/{id}` says which evening counts the result (`evening`, `RunEvening`, schema `ResultEvening`: id, name, section; `null` for none): `Database::evening_of_run` looks for the evening whose `runs()` hold the result's run (`Evening::section_of_run`), so every result of that run gets it, the heats of a race in heats as well as its overall result. A run under way, a run a repeat replaced and a run of a deleted evening belong to none. The evening is looked up when the result is read, never kept with it, so the evening's state stays the one source.

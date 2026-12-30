@@ -103,7 +103,7 @@ On the **Race** page, beside each section of the plan:
 
 **Finish early** below the plan ends the race day before its last section. SlotPilot asks first and names the sections still missing. This does not work while a run of the race day is under way.
 
-**Open again** in the tab **Dates** opens a closed race day, so that you can repeat sections. On its page, the repeat button beside a section opens it and sets up that section.
+**Open again** in the tab **Dates** opens a closed race day, so that you can repeat sections. On its page, the repeat button beside a section opens it and sets up that section. A race day driven at another club stays closed.
 
 ### After a crash or on another day
 

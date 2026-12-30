@@ -96,6 +96,7 @@ pub(crate) fn plan_error(error: PlanError) -> ApiError {
         PlanError::InvalidEntrants => ApiError::Code(ErrorCode::DriverTwice),
         PlanError::UnknownTrack => ApiError::Code(ErrorCode::UnknownTrack),
         PlanError::NotPlanned => ApiError::Code(ErrorCode::EveningNotPlanned),
+        PlanError::DrivenElsewhere => ApiError::Code(ErrorCode::EveningDrivenElsewhere),
     }
 }
 
@@ -634,8 +635,10 @@ struct ReopenBody {
                                             (`unknown_section`)"),
         (status = CONFLICT, description = "An evening is open (`evening_open`); a run is under \
                                            way or offered for recovery (`not_in_setup`); its \
-                                           series is closed (`series_closed`); it never began, \
-                                           or the section is still to drive (`not_allowed`)"),
+                                           series is closed (`series_closed`); it was driven on \
+                                           a track of another installation \
+                                           (`evening_driven_elsewhere`); it never began, or the \
+                                           section is still to drive (`not_allowed`)"),
         NeedsLogin,
     )
 )]

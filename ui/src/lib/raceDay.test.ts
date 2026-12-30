@@ -181,6 +181,9 @@ describe('the race days', () => {
     // Done by a result assigned by hand only: there is nothing to open.
     expect(mayReopen(evening(1, 'done', { started_at: null }))).toBe(false);
     expect(mayReopen(evening(1, 'under_way', begun))).toBe(false);
+    // Driven at another club.
+    const foreign_track = { uuid: 'u-1', name: 'Club next door' };
+    expect(mayReopen(evening(1, 'done', { ...begun, day: { foreign_track } }))).toBe(false);
   });
 });
 

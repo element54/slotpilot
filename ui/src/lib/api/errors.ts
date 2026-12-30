@@ -72,6 +72,7 @@ const knownCodes: Record<ApiErrorCode, true> = {
   evening_run_under_way: true,
   invalid_evening: true,
   evening_not_planned: true,
+  evening_driven_elsewhere: true,
   unknown_track: true,
   unknown_race_profile: true,
   invalid_result_file: true,

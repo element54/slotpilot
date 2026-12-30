@@ -8861,6 +8861,7 @@ export interface components {
      *     - `evening_run_under_way` (409): A run of the race evening is under way.
      *     - `invalid_evening` (400): An evening has 1 to 40 sections, each with a race profile, and its date is `YYYY-MM-DD`; 1 to 100 evenings are planned at once.
      *     - `evening_not_planned` (409): The race evening is not planned any more: it began, its race was driven or it was cancelled.
+     *     - `evening_driven_elsewhere` (409): The race evening was driven on a track of another installation, so it is not opened again here.
      *     - `unknown_track` (404): The track profile the race evening is planned on does not exist.
      *     - `unknown_race_profile` (404): A race profile of the race evening's plan does not exist.
      *     - `invalid_result_file` (400): Not a valid `slotpilot.result` file.
@@ -9045,6 +9046,7 @@ export interface components {
       | 'evening_run_under_way'
       | 'invalid_evening'
       | 'evening_not_planned'
+      | 'evening_driven_elsewhere'
       | 'unknown_track'
       | 'unknown_race_profile'
       | 'invalid_result_file'
@@ -12859,6 +12861,7 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_run_under_way'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_evening'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_not_planned'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_driven_elsewhere'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_race_profile'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_result_file'
@@ -24646,7 +24649,7 @@ export interface operations {
           };
         };
       };
-      /** @description An evening is open (`evening_open`); a run is under way or offered for recovery (`not_in_setup`); its series is closed (`series_closed`); it never began, or the section is still to drive (`not_allowed`) */
+      /** @description An evening is open (`evening_open`); a run is under way or offered for recovery (`not_in_setup`); its series is closed (`series_closed`); it was driven on a track of another installation (`evening_driven_elsewhere`); it never began, or the section is still to drive (`not_allowed`) */
       409: {
         headers: {
           [name: string]: unknown;
@@ -24658,6 +24661,7 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_open'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_in_setup'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#evening_driven_elsewhere'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_allowed';
           };
         };

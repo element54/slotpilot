@@ -217,6 +217,8 @@ pub enum PlanError {
     /// The evening is not planned any more: it began, its race was driven,
     /// or it was cancelled.
     NotPlanned,
+    /// The evening was driven on a track of another installation.
+    DrivenElsewhere,
 }
 
 impl fmt::Display for PlanError {
@@ -227,6 +229,7 @@ impl fmt::Display for PlanError {
             PlanError::InvalidEntrants => f.write_str("the entrants are not valid"),
             PlanError::UnknownTrack => f.write_str("no such foreign track"),
             PlanError::NotPlanned => f.write_str("the evening is not planned any more"),
+            PlanError::DrivenElsewhere => f.write_str("the evening was driven elsewhere"),
         }
     }
 }
@@ -733,9 +736,14 @@ impl Database {
         })
     }
 
-    /// Opens `evening`, finished, again; only while no other is open.
+    /// Opens `evening`, finished, again; only while no other is open. One
+    /// driven on a track of another installation stays closed: what is
+    /// driven here would take the place of its race there.
     pub fn reopen_evening(&self, evening: &mut Evening) -> Result<(), PlanError> {
         let mut saved = self.evening_to_change(EveningId(evening.id))?;
+        if saved.has_begun() && saved.day.foreign_track.is_some() {
+            return Err(PlanError::DrivenElsewhere);
+        }
         saved.reopen()?;
         if self.open_evening()?.is_some() {
             return Err(EveningError::AlreadyOpen.into());

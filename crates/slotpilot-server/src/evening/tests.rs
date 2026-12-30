@@ -3,9 +3,10 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 use slotpilot_cc::TrackEvent;
+use slotpilot_store::uuids::new_uuid;
 use slotpilot_store::{
-    Database, DriverInput, EveningTemplateInput, PointsScheme, Role, Series, SeriesInput,
-    TeamInput, TemplateSection,
+    Database, DriverInput, EveningTemplateInput, ForeignTrack, PointsScheme, Role, Series,
+    SeriesInput, TeamInput, TemplateSection,
 };
 
 use super::*;
@@ -583,6 +584,40 @@ fn the_final_race_and_its_qualifying_go_to_the_evening_s_round() {
     send(&app, json!({"type": "select_kind", "kind": "race"}));
     drive_on(&app, &events);
     assert_eq!(cup.counted(&app), [(false, false), (true, true)]);
+}
+
+#[test]
+fn an_evening_driven_at_another_installation_stays_closed() {
+    let (app, events, folder) = app();
+    let cup = cup(&app, &folder);
+    let id = cup.days[0];
+    app.begin_evening(id, Attendance::default()).unwrap();
+    drive_on(&app, &events);
+    drive_on(&app, &events);
+    let there = ForeignTrack {
+        uuid: new_uuid(),
+        name: "Club next door".to_owned(),
+        lanes: Vec::new(),
+        as_of: None,
+    };
+    {
+        let db = app.roster().db();
+        db.keep_foreign_track(&there).unwrap();
+        let on = EveningInput {
+            foreign_track: Some(Some(there.uuid.to_string())),
+            ..EveningInput::default()
+        };
+        db.update_day(EveningId(id), &on).unwrap();
+    }
+    // A run here would go into a day of the track there.
+    for section in [None, Some(1)] {
+        assert!(matches!(
+            app.reopen_evening(id, section),
+            Err(BeginError::Plan(PlanError::DrivenElsewhere))
+        ));
+    }
+    assert_eq!(stored(&app, id).status(), EveningStatus::Done);
+    assert_eq!(snapshot(&app)["track"]["id"], "away", "setup is as it was");
 }
 
 #[test]
