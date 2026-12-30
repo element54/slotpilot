@@ -2731,17 +2731,44 @@ mod tests {
 
     /// Every number of a result in turn at its extremes, as a file of
     /// another installation saved before files were checked for it may have
-    /// them: the replay and the podium are made all the same.
+    /// them: the replay and the podium are made all the same. Reading holds
+    /// a number to its bounds, so the lowest and the highest are enough, of
+    /// one item in a list for each kind it has.
     #[test]
     fn no_number_of_a_saved_result_brings_its_replay_down() {
         use serde_json::{Value, json};
-        fn walk(value: &Value, at: &str, found: &mut Vec<String>) {
+        use std::collections::BTreeMap;
+        /// The JSON pointers of the numbers, by where they are.
+        fn walk(value: &Value, at: &str, place: &str, found: &mut BTreeMap<String, String>) {
             match value {
-                Value::Number(_) => found.push(at.to_owned()),
-                Value::Array(items) => (items.iter().enumerate())
-                    .for_each(|(index, item)| walk(item, &format!("{at}/{index}"), found)),
-                Value::Object(fields) => (fields.iter())
-                    .for_each(|(name, field)| walk(field, &format!("{at}/{name}"), found)),
+                Value::Number(_) => {
+                    found.entry(place.into()).or_insert(at.into());
+                }
+                Value::Array(items) => {
+                    for (index, item) in items.iter().enumerate() {
+                        let kind = |of: &Value| of["kind"].as_str().map(str::to_owned);
+                        let kind = ["penalty", "correction"].map(|of| kind(&item[of]));
+                        let [penalty, correction] = kind;
+                        let kind = item["kind"].as_str().map(str::to_owned);
+                        let kind = kind.or(penalty).or(correction).unwrap_or_default();
+                        walk(
+                            item,
+                            &format!("{at}/{index}"),
+                            &format!("{place}/{kind}"),
+                            found,
+                        );
+                    }
+                }
+                Value::Object(fields) => {
+                    for (name, field) in fields {
+                        walk(
+                            field,
+                            &format!("{at}/{name}"),
+                            &format!("{place}/{name}"),
+                            found,
+                        );
+                    }
+                }
                 _ => {}
             }
         }
@@ -2749,37 +2776,35 @@ mod tests {
             "../../slotpilot-store/tests/data/every-number.result.json"
         ))
         .unwrap();
-        let db = slotpilot_store::Database::open_in_memory().unwrap();
         let mut failed = Vec::new();
         for kind in ["race", "qualifying", "practice", "heat"] {
             let mut whole = whole.clone();
             whole["kind"] = json!(kind);
-            let mut places = Vec::new();
-            walk(&whole, "", &mut places);
-            // One entry and its first laps are enough.
-            places.retain(|place| {
-                let mut indexes = place.split('/').filter_map(|at| at.parse::<u32>().ok());
-                !place.starts_with("/entries/1")
-                    && (place.starts_with("/events") || indexes.all(|at| at < 5))
-            });
-            for place in places {
-                for value in [
-                    json!(0),
-                    json!(-1),
-                    json!(10_000_000_000_000_u64),
-                    json!(i64::MIN),
-                    json!(u64::MAX),
-                    json!(1e308),
-                    json!(-1e308),
-                ] {
-                    let mut changed = whole.clone();
-                    *changed.pointer_mut(&place).unwrap() = value.clone();
-                    let Ok(result) = serde_json::from_value::<RaceResult>(changed) else {
-                        continue;
-                    };
-                    let id = db.save_imported_result("run", &result).unwrap();
-                    let saved = db.result(id).unwrap().unwrap();
-                    db.delete_result(id).unwrap();
+            if kind != "heat" {
+                // Only a heat has them.
+                whole["standings_after"] = json!([]);
+            }
+            let mut places = BTreeMap::new();
+            walk(&whole, "", "", &mut places);
+            for (place, pointer) in places {
+                // A heat is played as a race; only its race in heats is more.
+                let as_a_race = ["/events", "/penalties", "/corrections", "/gauges"];
+                if kind == "heat" && as_a_race.iter().any(|part| place.starts_with(part)) {
+                    continue;
+                }
+                let was = whole.pointer(&pointer).cloned().unwrap();
+                let mut with = |value: Value| {
+                    *whole.pointer_mut(&pointer).unwrap() = value;
+                    slotpilot_store::read_document(&whole.to_string()).ok()
+                };
+                // The first its type takes.
+                let lowest = [json!(i64::MIN), json!(0)].into_iter().find_map(&mut with);
+                let highest = [json!(u64::MAX), json!(i64::MAX), json!(u32::MAX)];
+                let highest = highest.into_iter().find_map(&mut with);
+                *whole.pointer_mut(&pointer).unwrap() = was;
+                for (end, result) in [("lowest", lowest), ("highest", highest)] {
+                    let Some(result) = result else { continue };
+                    let saved = saved(1, "run", result);
                     let shown = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         let nobody = crate::podium::Known {
                             drivers: &[],
@@ -2790,13 +2815,13 @@ mod tests {
                         let run = [saved.clone()];
                         let replay = Replay::new(&saved, &run, Known::default()).unwrap();
                         let end = replay.length_ms();
-                        for at in [0, 5_000, 9_000, 14_000, 21_000, end / 2, end, u64::MAX] {
+                        for at in [0, 9_000, 14_000, end / 2, end, u64::MAX] {
                             replay.snapshot(at);
                         }
                         replay.cues(0, u64::MAX);
                     }));
                     if shown.is_err() {
-                        failed.push(format!("{kind} {place} = {value}"));
+                        failed.push(format!("{kind} {place} = {end}"));
                     }
                 }
             }

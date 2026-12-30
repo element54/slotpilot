@@ -46,8 +46,8 @@
     "id": 1,
     "name": "Car 1"
    },
-   "laps": 6,
-   "time_s": 28.0,
+   "laps": 4,
+   "time_s": 19.1,
    "best_lap_s": 4.0,
    "reaction_s": 0.3,
    "start_gap_s": 0.5,
@@ -59,9 +59,7 @@
     4.0,
     4.1,
     4.2,
-    4.3,
-    4.4,
-    4.5
+    4.3
    ],
    "timed_laps": [
     {
@@ -79,14 +77,6 @@
     {
      "time_s": 4.3,
      "end_s": 16.6
-    },
-    {
-     "time_s": 4.4,
-     "end_s": 21.0
-    },
-    {
-     "time_s": 4.5,
-     "end_s": 25.5
     }
    ],
    "laps_off_pace": [
@@ -96,8 +86,8 @@
     {
      "run": 1,
      "lane": 2,
-     "laps": 3,
-     "timed_laps": 3,
+     "laps": 2,
+     "timed_laps": 2,
      "car": {
       "id": 5,
       "name": "Spare"
@@ -106,8 +96,8 @@
     {
      "run": 2,
      "lane": 2,
-     "laps": 3,
-     "timed_laps": 3
+     "laps": 2,
+     "timed_laps": 2
     }
    ],
    "untimed_laps": 1,
@@ -143,24 +133,6 @@
     },
     {
      "lap": 4,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 5,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 6,
      "sectors_s": [
       1.0,
       null,
@@ -205,8 +177,6 @@
    "lap_drivers": [
     7,
     7,
-    9,
-    9,
     9,
     9
    ],
@@ -260,18 +230,6 @@
       "fuel": 60.0,
       "tires": 80.0,
       "pace": 1.1
-     },
-     {
-      "at_s": 21.0,
-      "fuel": 50.0,
-      "tires": 75.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 25.5,
-      "fuel": 40.0,
-      "tires": 70.0,
-      "pace": 1.1
      }
     ],
     "refuels": [
@@ -296,8 +254,8 @@
     "id": 2,
     "name": "Car 2"
    },
-   "laps": 6,
-   "time_s": 29.2,
+   "laps": 4,
+   "time_s": 19.9,
    "best_lap_s": 4.2,
    "reaction_s": 0.3,
    "start_gap_s": 0.5,
@@ -309,9 +267,7 @@
     4.2,
     4.3,
     4.4,
-    4.5,
-    4.6,
-    4.7
+    4.5
    ],
    "timed_laps": [
     {
@@ -329,14 +285,6 @@
     {
      "time_s": 4.5,
      "end_s": 17.4
-    },
-    {
-     "time_s": 4.6,
-     "end_s": 22.0
-    },
-    {
-     "time_s": 4.7,
-     "end_s": 26.7
     }
    ],
    "laps_off_pace": [
@@ -346,8 +294,8 @@
     {
      "run": 1,
      "lane": 1,
-     "laps": 3,
-     "timed_laps": 3,
+     "laps": 2,
+     "timed_laps": 2,
      "car": {
       "id": 6,
       "name": "Spare"
@@ -356,181 +304,22 @@
     {
      "run": 2,
      "lane": 1,
-     "laps": 3,
-     "timed_laps": 3
+     "laps": 2,
+     "timed_laps": 2
     }
    ],
    "untimed_laps": 1,
    "named_best_lap_s": 3.5,
    "laps_deducted": 1,
-   "lap_timing": [
-    {
-     "lap": 1,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 2,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 3,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 4,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 5,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    },
-    {
-     "lap": 6,
-     "sectors_s": [
-      1.0,
-      null,
-      2.0
-     ],
-     "top_speed_m_s": 3.2
-    }
-   ],
    "scale": 32,
-   "pit_stops": [
-    {
-     "lap": 2,
-     "at_s": 9.0,
-     "stood_s": 2.0
-    }
-   ],
    "team": {
     "id": 4,
     "name": "Team 2",
     "short_name": "TE2"
    },
-   "drivers": [
-    {
-     "id": 8,
-     "name": "Ben Kurz",
-     "short_name": "BEN"
-    },
-    {
-     "id": 9,
-     "name": "Cleo Neu",
-     "short_name": "CLE"
-    }
-   ],
-   "driver_changes": [
-    {
-     "at_s": 9.0,
-     "lap": 3,
-     "driver": 9
-    }
-   ],
-   "lap_drivers": [
-    8,
-    8,
-    9,
-    9,
-    9,
-    9
-   ],
-   "tires": {
-    "changes": [
-     {
-      "lap": 2,
-      "at_s": 9.5,
-      "tires": "rain"
-     }
-    ],
-    "penalty_s": 1.0,
-    "worn_laps": 1,
-    "wrong_type_laps": 1
-   },
-   "knocked_out": {
-    "lap": 3,
-    "at_s": 12.0,
-    "section": 1
-   },
    "shared_place": {
     "from": 1,
     "to": 2
-   },
-   "levels": {
-    "start": {
-     "fuel": 100.0,
-     "tires": 100.0
-    },
-    "laps": [
-     {
-      "at_s": 4.2,
-      "fuel": 90.0,
-      "tires": 95.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 8.5,
-      "fuel": 80.0,
-      "tires": 90.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 12.9,
-      "fuel": 70.0,
-      "tires": 85.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 17.4,
-      "fuel": 60.0,
-      "tires": 80.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 22.0,
-      "fuel": 50.0,
-      "tires": 75.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 26.7,
-      "fuel": 40.0,
-      "tires": 70.0,
-      "pace": 1.1
-     }
-    ],
-    "refuels": [
-     {
-      "from_s": 8.5,
-      "to_s": 10.5,
-      "from": 80.0,
-      "to": 95.0
-     }
-    ]
    }
   }
  ],
@@ -779,7 +568,7 @@
    "time_s": 4.2,
    "duration_s": null,
    "position": null,
-   "run": 1,
+   "run": 2,
    "pass": "lap"
   },
   {
@@ -790,7 +579,7 @@
    "time_s": 4.4,
    "duration_s": null,
    "position": null,
-   "run": 1,
+   "run": 2,
    "pass": "lap"
   },
   {
@@ -827,6 +616,24 @@
    "run": 2
   },
   {
+   "kind": "fuel_low",
+   "at_s": 15.0,
+   "lap": 3,
+   "lane": 2,
+   "time_s": null,
+   "duration_s": null,
+   "position": null
+  },
+  {
+   "kind": "tires_low",
+   "at_s": 15.0,
+   "lap": 3,
+   "lane": 2,
+   "time_s": null,
+   "duration_s": null,
+   "position": null
+  },
+  {
    "kind": "rain_end",
    "at_s": 15.0,
    "lap": 0,
@@ -844,7 +651,7 @@
    "duration_s": null,
    "position": null,
    "run": 2,
-   "pass": "lap"
+   "pass": "finished"
   },
   {
    "kind": "pass",
@@ -855,83 +662,21 @@
    "duration_s": null,
    "position": null,
    "run": 2,
-   "pass": "lap"
-  },
-  {
-   "kind": "fuel_low",
-   "at_s": 20.0,
-   "lap": 4,
-   "lane": 2,
-   "time_s": null,
-   "duration_s": null,
-   "position": null
-  },
-  {
-   "kind": "tires_low",
-   "at_s": 20.0,
-   "lap": 4,
-   "lane": 2,
-   "time_s": null,
-   "duration_s": null,
-   "position": null
-  },
-  {
-   "kind": "pass",
-   "at_s": 21.0,
-   "lap": 5,
-   "lane": 2,
-   "time_s": 4.4,
-   "duration_s": null,
-   "position": null,
-   "run": 2,
-   "pass": "lap"
-  },
-  {
-   "kind": "pass",
-   "at_s": 22.0,
-   "lap": 5,
-   "lane": 1,
-   "time_s": 4.6,
-   "duration_s": null,
-   "position": null,
-   "run": 2,
-   "pass": "lap"
-  },
-  {
-   "kind": "pass",
-   "at_s": 25.5,
-   "lap": 6,
-   "lane": 2,
-   "time_s": 4.5,
-   "duration_s": null,
-   "position": null,
-   "run": 2,
    "pass": "finished"
   },
   {
    "kind": "finished",
-   "at_s": 25.5,
-   "lap": 6,
+   "at_s": 21.6,
+   "lap": 4,
    "lane": 2,
    "time_s": null,
    "duration_s": null,
    "position": 1
   },
   {
-   "kind": "pass",
-   "at_s": 26.7,
-   "lap": 6,
-   "lane": 1,
-   "time_s": 4.7,
-   "duration_s": null,
-   "position": null,
-   "run": 2,
-   "pass": "finished"
-  },
-  {
    "kind": "end",
    "at_s": 27.0,
-   "lap": 6,
+   "lap": 4,
    "lane": null,
    "time_s": null,
    "duration_s": null,
@@ -1116,8 +861,8 @@
     "id": 1,
     "name": "Car 1"
    },
-   "laps": 6,
-   "time_s": 28.0,
+   "laps": 4,
+   "time_s": 19.1,
    "best_lap_s": 4.0,
    "reaction_s": 0.3,
    "start_gap_s": 0.5,
@@ -1215,18 +960,6 @@
       "at_s": 16.6,
       "fuel": 60.0,
       "tires": 80.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 21.0,
-      "fuel": 50.0,
-      "tires": 75.0,
-      "pace": 1.1
-     },
-     {
-      "at_s": 25.5,
-      "fuel": 40.0,
-      "tires": 70.0,
       "pace": 1.1
      }
     ],

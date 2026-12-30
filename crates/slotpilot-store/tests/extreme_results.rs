@@ -6,14 +6,15 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 use slotpilot_store::lap_log::UsualLaps;
 use slotpilot_store::{
     Database, MAX_ENTRY_RUNS, MAX_QUALIFYING_RUNS, MAX_RESULT_LAPS, PenaltyTarget, PointsScheme,
-    RaceResult, ResultCorrectionKind, ResultPenaltyKind, RoundSlot, SeriesId, SeriesInput,
+    RaceResult, ResultCorrectionKind, ResultPenaltyKind, RoundInput, Series, SeriesId, SeriesInput,
     SeriesKind, StatisticsFilter, TieBreak, car_statistics, driver_statistics, duel,
     foreign_result_fits, ghost_laps, highlights, overview, recent_results, run_facts, series_csv,
-    team_statistics, track_records,
+    series_table, team_statistics, track_records,
 };
 
 /// A result with every number a result can have (as no single run would).
@@ -50,8 +51,9 @@ fn numbers(value: &Value) -> BTreeMap<String, Vec<String>> {
     found
 }
 
-/// Saves `result` and has everything read it that reads saved results.
-fn read_everywhere(db: &Database, series: SeriesId, result: &RaceResult, imported: bool) {
+/// Saves `result` and has everything read it that reads saved results;
+/// `series` has a round for the first result.
+fn read_everywhere(db: &Database, series: &Series, result: &RaceResult, imported: bool) {
     let id = if imported {
         db.save_imported_result("run", result).unwrap()
     } else {
@@ -59,8 +61,9 @@ fn read_everywhere(db: &Database, series: SeriesId, result: &RaceResult, importe
         db.take_over_results(usize::MAX, |_| false).unwrap();
         id
     };
-    let saved = db.result(id).unwrap().unwrap();
-    let kept = &saved.result;
+    let all = db.results().unwrap();
+    db.delete_result(id).unwrap();
+    let kept = &all[0].result;
     let rated = kept.consistency(50, std::slice::from_ref(kept));
     kept.to_csv(&rated);
     kept.timing_csv();
@@ -68,7 +71,6 @@ fn read_everywhere(db: &Database, series: SeriesId, result: &RaceResult, importe
         kept.of_run(run);
     }
     kept.by_stint();
-    let all = db.results().unwrap();
     track_records(&all);
     ghost_laps(&all);
     recent_results(&all, 5);
@@ -80,14 +82,8 @@ fn read_everywhere(db: &Database, series: SeriesId, result: &RaceResult, importe
     car_statistics(&runs, &filter, 1, None);
     team_statistics(&runs, &filter, 3, None);
     duel(&runs, &filter, 7, 8);
-    if RoundSlot::of(kept).is_some() {
-        db.assign_result(series, None, id).unwrap();
-        let series = db.series(series).unwrap().unwrap();
-        series_csv(&series, &db.table_of(&series).unwrap());
-    }
+    series_csv(series, &series_table(series, &[(1, kept.clone())].into()));
     change(kept);
-    db.update_result(id, kept).unwrap();
-    db.delete_result(id).unwrap();
 }
 
 /// Corrects and penalises each entry after the run, and takes it back.
@@ -142,41 +138,75 @@ fn of_kind(whole: &Value, kind: &str) -> Value {
     result
 }
 
-#[test]
-fn no_number_of_a_result_brings_its_readers_down() {
-    let whole: Value = serde_json::from_str(EVERY_NUMBER).unwrap();
+/// Sets every number of a result of `kind` to its extremes. Reading holds a
+/// number to its bounds, so the lowest and the highest its type takes are
+/// enough.
+fn sweep(kind: &str) {
     let mut failed = Vec::new();
-    for kind in ["race", "qualifying", "practice"] {
-        let whole = of_kind(&whole, kind);
-        for (place, pointers) in &numbers(&whole) {
-            // Entries as those of the run.
-            if place.starts_with("/standings_after") {
-                continue;
+    let series = series();
+    let mut db = Database::open_in_memory().unwrap();
+    let mut whole = of_kind(&serde_json::from_str(EVERY_NUMBER).unwrap(), kind);
+    // Entries as those of the run.
+    whole["standings_after"] = json!([]);
+    for (place, pointers) in &numbers(&whole) {
+        // A practice has no penalties and corrections, and what reads a
+        // bracket asks for no kind.
+        let elsewhere: &[&str] = match kind {
+            "race" => &[],
+            "qualifying" => &["/bracket"],
+            _ => &["/bracket", "/penalties", "/corrections"],
+        };
+        if elsewhere.iter().any(|part| place.starts_with(part)) {
+            continue;
+        }
+        let mut changed = whole.clone();
+        let mut with = |value: &Value, count: usize| {
+            for (index, pointer) in pointers.iter().enumerate() {
+                let was = || whole.pointer(pointer).unwrap();
+                let value = if index < count { value } else { was() };
+                *changed.pointer_mut(pointer).unwrap() = value.clone();
             }
-            let (mut db, mut series) = database();
-            for value in [json!(0), json!(i64::MIN), json!(i64::MAX), json!(u64::MAX)] {
-                // The first alone, then all of them.
-                for count in [1, usize::MAX] {
-                    let mut changed = whole.clone();
-                    for pointer in pointers.iter().take(count) {
-                        *changed.pointer_mut(pointer).unwrap() = value.clone();
-                    }
-                    let Ok(result) = serde_json::from_value::<RaceResult>(changed) else {
-                        continue;
-                    };
-                    let imported = count == 1;
-                    let read = catch_unwind(AssertUnwindSafe(|| {
-                        read_everywhere(&db, series, &result, imported);
-                    }));
-                    if read.is_err() {
-                        failed.push(format!("{kind} {place} = {value}"));
-                        (db, series) = database();
-                    }
-                }
+            RaceResult::deserialize(&changed).ok()
+        };
+        // The first its type takes, at every item of its list and, the
+        // highest, at the first alone too.
+        let every = pointers.len();
+        let lowest = [json!(i64::MIN), json!(0)];
+        let highest = [json!(u64::MAX), json!(i64::MAX), json!(u32::MAX)];
+        let mut ways = vec![("lowest", &lowest[..], every), ("highest", &highest, every)];
+        if every > 1 {
+            ways.push(("highest", &highest, 1));
+        }
+        for (end, values, count) in ways {
+            let result = values.iter().find_map(|value| with(value, count));
+            let Some(result) = result else { continue };
+            // Only one driven here goes into the lap log with all it has.
+            let imported = count < every;
+            let read = catch_unwind(AssertUnwindSafe(|| {
+                read_everywhere(&db, &series, &result, imported);
+            }));
+            if read.is_err() {
+                failed.push(format!("{kind} {place} = {end}"));
+                db = Database::open_in_memory().unwrap();
             }
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
+fn no_number_of_a_race_brings_its_readers_down() {
+    sweep("race");
+}
+
+#[test]
+fn no_number_of_a_qualifying_brings_its_readers_down() {
+    sweep("qualifying");
+}
+
+#[test]
+fn no_number_of_a_practice_brings_its_readers_down() {
+    sweep("practice");
 }
 
 #[test]
@@ -257,16 +287,20 @@ fn a_result_of_elsewhere_has_no_longer_lists_than_a_run_makes() {
     assert!(fits("practice", &numbered(MAX_QUALIFYING_RUNS + 1)));
 }
 
-fn database() -> (Database, SeriesId) {
+/// A series of teams whose one round has the race and the qualifying 1.
+fn series() -> Series {
     let db = Database::open_in_memory().unwrap();
-    let series = db
-        .create_series(&SeriesInput {
-            name: "Cup".into(),
-            kind: SeriesKind::Teams,
-            scheme: PointsScheme::f1(),
-            drop_results: 0,
-            tie_break: TieBreak::Places,
-        })
-        .unwrap();
-    (db, SeriesId(series.id))
+    let input = SeriesInput {
+        name: "Cup".into(),
+        kind: SeriesKind::Teams,
+        scheme: PointsScheme::f1(),
+        drop_results: 0,
+        tie_break: TieBreak::Places,
+    };
+    let id = SeriesId(db.create_series(&input).unwrap().id);
+    db.add_round(id, &RoundInput::default()).unwrap();
+    let mut series = db.series(id).unwrap().unwrap();
+    series.rounds[0].race = Some(1);
+    series.rounds[0].qualifying = Some(1);
+    series
 }

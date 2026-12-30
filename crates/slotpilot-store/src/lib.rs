@@ -221,7 +221,7 @@ pub use records::{
     GhostLap, GhostLaps, RecordLap, TrackRecords, ghost_laps, track_record, track_records,
 };
 pub use result_bounds::{
-    MAX_ENTRY_RUNS, MAX_QUALIFYING_RUNS, MAX_RESULT_LAPS, foreign_result_fits,
+    MAX_ENTRY_RUNS, MAX_QUALIFYING_RUNS, MAX_RESULT_LAPS, foreign_result_fits, read_document,
 };
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use result_import::{ForeignDriver, ImportMap, MAX_RESULT_ENTRIES, foreign_drivers, localize};

@@ -101,8 +101,9 @@ fn track_fits(result: &RaceResult) -> bool {
     }) && (lanes.is_empty() || driven.all(|lane| lane <= lanes.len()))
 }
 
-/// The result of a saved document, its numbers held to what they can be.
-pub(crate) fn read_document(document: &str) -> Result<RaceResult, serde_json::Error> {
+/// The result of a saved document, its numbers held to what they can be:
+/// how every result of the database is read.
+pub fn read_document(document: &str) -> Result<RaceResult, serde_json::Error> {
     let mut result = serde_json::from_str(document)?;
     hold(&mut result);
     Ok(result)
