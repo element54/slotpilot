@@ -488,6 +488,39 @@ fn a_repeated_import_changes_nothing() {
     assert_eq!(club.state(), state);
 }
 
+/// What is imported has UUIDs as if made by hand; imported again, nothing of
+/// it is changed, and taken back it is deleted here.
+#[test]
+fn an_import_keeps_the_uuids_consistent() {
+    let club = Club::new();
+    let first = club.import(&with_series(plain()));
+    crate::identity::tests::assert_all_have_one(&club.db);
+    let uuids = crate::identity::tests::uuids(&club.db);
+    let result = club.db.results().expect("results")[0].id;
+    let result = club.db.uuid(result).expect("a UUID").expect("a result");
+    let long_ago = "UPDATE items SET changed_at = '2020-01-01T00:00:00Z'";
+    club.db.conn().execute(long_ago, []).expect("set back");
+    let second = club.import(&with_series(plain()));
+    assert_eq!(crate::identity::tests::uuids(&club.db), uuids);
+    let changed: i64 = club
+        .db
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM items WHERE changed_at > '2021'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("a count");
+    assert_eq!(changed, 0);
+    // The second one still brings it.
+    club.undo(first.import);
+    let deleted = || club.db.deleted_here(crate::ItemKind::Result, result);
+    assert_eq!(deleted().expect("read"), None);
+    club.undo(second.import);
+    crate::identity::tests::assert_all_have_one(&club.db);
+    assert!(deleted().expect("read").is_some());
+}
+
 #[test]
 fn imports_are_taken_back_in_any_order() {
     let club = Club::new();

@@ -170,8 +170,20 @@ fn restoring_a_backup_of_before_the_lap_log_takes_its_results_over() {
     drive(&app, 3, &mut at);
     end(&app);
     app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
-    // As the database was before there was a lap log.
-    let before = "DROP TABLE import_records; DROP TABLE import_targets;
+    // As the database was before there was a lap log, or UUIDs with their
+    // triggers.
+    let triggers: Vec<String> = tables
+        .prepare("SELECT 'DROP TRIGGER ' || name FROM sqlite_master WHERE type = 'trigger'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    for drop in triggers {
+        tables.execute_batch(&drop).unwrap();
+    }
+    let before = "DROP TABLE item_uuids; DROP TABLE items; DROP TABLE deleted_items;
+         DROP TABLE item_versions; DROP TABLE import_records; DROP TABLE import_targets;
          DROP TABLE import_mappings; DROP TABLE imports; DROP VIEW lap_log; DROP TABLE laps; DROP TABLE lap_passes;
          DROP TABLE lap_drives; DROP TABLE lap_day_totals; DROP INDEX results_lap_log_due;
          ALTER TABLE results DROP COLUMN lap_log; ALTER TABLE results DROP COLUMN import;

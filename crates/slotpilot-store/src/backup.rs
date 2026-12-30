@@ -1634,6 +1634,8 @@ mod tests {
         assert_eq!(db.table_of(&series).unwrap().rows[0].total, 29);
         // And a backup of today brings the evenings planned back.
         let planned = db.all_evenings().unwrap();
+        crate::identity::tests::assert_all_have_one(&db);
+        let uuids = crate::identity::tests::uuids(&db);
         let backup = backup_of(target.path(), &db);
         let again = tempfile::tempdir().unwrap();
         stage(again.path(), &backup)
@@ -1642,6 +1644,7 @@ mod tests {
             .unwrap();
         let db = Database::open(&again.path().join(db::FILE_NAME)).unwrap();
         assert_eq!(db.all_evenings().unwrap(), planned);
+        assert_eq!(crate::identity::tests::uuids(&db), uuids);
     }
 
     #[test]
@@ -1675,6 +1678,7 @@ mod tests {
         let db = Database::open(&target.path().join(db::FILE_NAME)).unwrap();
         let names: Vec<_> = db.drivers().unwrap().into_iter().map(|d| d.name).collect();
         assert_eq!(names, [crate::DriverName::new("Anna", Some("Schmidt"))]);
+        crate::identity::tests::assert_all_have_one(&db);
     }
 
     #[test]

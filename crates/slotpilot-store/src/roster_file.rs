@@ -709,6 +709,8 @@ impl Database {
                             input.birth_date = None;
                         }
                         db.update_driver(id, &input)?;
+                        // Their photo and melody may be others too.
+                        db.mark_changed(id)?;
                         counts.replaced += 1;
                         id
                     }
@@ -752,6 +754,8 @@ impl Database {
                 let id = match existing {
                     Some(id) if replace.contains(&car.name) => {
                         db.update_car(id, &input)?;
+                        // Its image may be another too.
+                        db.mark_changed(id)?;
                         counts.replaced += 1;
                         id
                     }

@@ -99,6 +99,9 @@ impl Database {
     }
 
     fn write_members(&self, team: TeamId, members: &[DriverId]) -> Result<(), DbError> {
+        if self.members(team)? == members {
+            return Ok(());
+        }
         self.conn()
             .execute("DELETE FROM team_members WHERE team_id = ?1", [team.0])?;
         for (position, driver) in members.iter().enumerate() {

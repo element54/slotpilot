@@ -14,7 +14,7 @@ The four guides under "Start here" walk through the work around the code. The fi
 ## By area
 
 - [architecture.md](architecture.md): The decided architecture and the crates, the constraints that shape the code, how the core and the server fit together (connections, the session, commands, setup choices, crash recovery, latency, chaos), and serving the UI and the handbook with the content security policy of its pages.
-- [users-and-api.md](users-and-api.md): Users, logins and roles, the first administrator, what the side menu shows to whom, the HTTP API, its OpenAPI description and its errors (RFC 9457 problems), the UI's generated types, API tokens.
+- [users-and-api.md](users-and-api.md): The database with its migrations and the UUIDs of what goes to other installations, users, logins and roles, the first administrator, what the side menu shows to whom, the HTTP API, its OpenAPI description and its errors (RFC 9457 problems), the UI's generated types, API tokens.
 - [drivers-cars-teams.md](drivers-cars-teams.md): Drivers, cars, the drivers of the next run, teams and the guests' sign-up by QR code.
 - [profiles.md](profiles.md): Track and race profiles as files, their API and their editors.
 - [racing.md](racing.md): What runs and how a run goes: heats, fuel events, sector times, pit stops, tires and rain, driving style, consistency, knock-out races, brackets, pursuit races, start lights, reaction times, track power and chaos buttons, penalties, lap corrections, the event log.

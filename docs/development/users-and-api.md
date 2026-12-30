@@ -13,7 +13,7 @@ People log in with a local user name and password and get a session cookie; prog
 
 Sections:
 
-- [Users and logins](#users-and-logins): the database, passwords and sessions, the first administrator, API tokens and credentials, race control open to everyone, roles, and the side menu, the analysis page and the paths of the app's pages.
+- [Users and logins](#users-and-logins): the database, the UUIDs of what goes to other installations, passwords and sessions, the first administrator, API tokens and credentials, race control open to everyone, roles, and the side menu, the analysis page and the paths of the app's pages.
 - [HTTP API description](#http-api-description): making the specification, the types in the UI, conventions, errors, stability, tests, WebSocket messages, security schemes, CORS and commands over HTTP.
 - [API tokens page](#api-tokens-page): where administrators make and revoke tokens.
 
@@ -33,7 +33,33 @@ Users log in with a password; what they may do depends on their role. Programs u
   - an exported result with a penalty and a correction;
   - a database at schema version 9 with users, drivers, a car, a team, a lane, a preset, results and the command log.
 
-  The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads, and gets the schema of a new database. So do a database of 0.2.0 (schema version 12, `tests/data/v0.2.0/schema.sql`) and one of 0.3.0 (19, `tests/data/v0.3.0/schema.sql`); version 13 added the drivers' birth dates, and version 19 gives the remembered devices of the Cockpit-XP connectors their new ids (`COCKPITXP_IDS` in `device_pins.rs`), so their pins stay known, version 20 marks the laps of the lap log off pace, and version 21 makes race evenings plannable and gives every round of a series one (`PLANNED_EVENINGS` in `evening_plan.rs`, [Planned evenings](results.md#planned-evenings)), and version 23 joins those evenings with the rounds their race was assigned to by hand (`EVENINGS_ASSIGNED_BY_HAND`); a restored backup goes through the same migrations.
+  The profiles load and stay as they are, the result reads and matches its schema, the database migrates and reads, and gets the schema of a new database. So do a database of 0.2.0 (schema version 12, `tests/data/v0.2.0/schema.sql`) and one of 0.3.0 (19, `tests/data/v0.3.0/schema.sql`); version 13 added the drivers' birth dates, and version 19 gives the remembered devices of the Cockpit-XP connectors their new ids (`COCKPITXP_IDS` in `device_pins.rs`), so their pins stay known, version 20 marks the laps of the lap log off pace, and version 21 makes race evenings plannable and gives every round of a series one (`PLANNED_EVENINGS` in `evening_plan.rs`, [Planned evenings](results.md#planned-evenings)), and version 23 joins those evenings with the rounds their race was assigned to by hand (`EVENINGS_ASSIGNED_BY_HAND`), and version 24 gives everything that can go to another installation a UUID ([UUIDs](#uuids-changes-and-deletions)); a restored backup goes through the same migrations.
+
+### UUIDs, changes and deletions
+
+A driver, car, team, series, race day or result that goes from one installation to another and back is recognised by a UUID, never by its name. `identity.rs` keeps it and what a preview needs to know. The ids the database assigns stay what the program and its API go by; the UUIDs are neither in the API nor in the export files of drivers and cars.
+
+- **Its own UUID** (`uuid`): random (version 4), given when the item is made, by the migration to what was there (`UUIDS`), and never changed by editing. One made from another installation's takes over theirs right after it is made, in the same `atomically` step (`give_uuid`).
+- **Further UUIDs** (`add_uuid`, `further_uuids`, `remove_uuid`): the same driver, car or team made on several installations, as race control matched them. `item_of_uuid` finds an item by any of its UUIDs; one UUID is of at most one item of its kind (`UuidError::Taken`). `items_of_uuids` answers more than one item when what is one elsewhere is several here.
+- **A race day** is an evening: a round of a series and its evening are one and share the UUID of the evening, which outlives the round when it leaves the series (`evening_of_round`). An evening that takes the place of one only planned has that one's UUIDs as further ones, and its versions, so whoever knows the planned one finds it; an evening that began and is replaced stands alone with its own.
+- **The last change** (`changed_at`, UTC): made, edited or driven here. `None` is not known: not changed since the update that brought this. Saving without a change is none. Members of a team, the name of a run and the round of an evening count as changes of the team, the results and the race day; what the lap log notes on a result does not. What is taken from another installation keeps their time (`set_changed_at`, last of all, since every change sets it to now).
+- **Which state is newer** (`identity/lineage.rs`): between more than two installations neither the time of a change nor the state last sent can tell. So every state of an item that is sent has a random version id, and the item carries the versions it went through (`Versions`, the latest last, at most `MAX_VERSIONS`, 200) into the file. The hash of its content at the latest version stays here and tells whether it was changed since.
+  - `versions_to_send` when a file is written: an item changed since its latest version, or never sent, gets a new one.
+  - `changed_where` when one is read: `Nowhere`, both have the same content; `Here`, their latest version is among the ones here, so they have nothing newer; `There`, the latest here is among theirs and nothing was changed here since; `Both` else, also for items never exchanged: somebody has to decide.
+  - `settle_versions` once the item is written, with what became of it (`Taken`): the item then has the versions of both. Where one of two states was chosen over the other, keeping the one here gives it a new version, so everyone else takes it without being asked; where theirs was taken, their latest is the latest here. Nothing is noted for an item left undecided.
+  - A list cut off at its limit, or a backup restored, leads at worst to a question, never to a state lost unasked.
+- **The hash** (`content_hash`) is of the item in the form it has in the file, and never compared with one made elsewhere:
+  - without the time of its last change, its versions, its further UUIDs and any id of the database;
+  - what it refers to named by the UUID it has here, so what comes from there is translated first;
+  - a field added later left out while it has its default, or all sent before looks changed.
+- **Deletions** (`deleted_here`): when an item with a UUID, its own or a further one, was deleted here. It is forgotten once an item with that UUID is here again. Results of a run thrown away and what an undone data import takes with it count as deleted too.
+
+The tables: `items` (kind, id and last change), `item_uuids`, `deleted_items` and `item_versions`. **Triggers** on the tables of the items keep the first three, so nothing written past the functions of a module is missed, a cascade of a foreign key included. Two things to mind:
+
+- A migration that makes one of these tables anew drops its triggers and has to make them again, and one that drops a column has to drop the trigger naming it first; a new column that is part of the item goes into its trigger.
+- Photos, car images and melodies are files the database does not see: whoever writes or removes one calls `mark_changed`.
+
+A restored backup brings its UUIDs along. One from before this version gets new ones: installations that already know its items by the old ones are matched again.
 
 ### Passwords, sessions and refused logins
 

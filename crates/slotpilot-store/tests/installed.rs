@@ -37,7 +37,7 @@ use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::lap_log::UsualLaps;
 use slotpilot_store::{
     Appearance, ButtonKind, CertificateDesign, CommandAction, Database, DeviceId, EveningId,
-    EveningStatus, ExtensionKind, FalseStart, Level, LightType, ProfileDir, RaceProfile,
+    EveningStatus, ExtensionKind, FalseStart, Item, Level, LightType, ProfileDir, RaceProfile,
     RaceResult, RecordLap, Role, SeriesId, SpeechEntryKind, SpeechSettings, StartLight, StartMode,
     StatisticsFilter, TrackButton, TrackProfile, Uuid, car_statistics, driver_statistics,
     pending_migrations, run_facts, track_record, track_records, write_update_backup,
@@ -602,7 +602,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 23));
+    assert_eq!((pending.from, pending.to), (12, 24));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
@@ -621,7 +621,7 @@ fn the_database_of_version_0_3_0_gets_the_schema_of_a_new_one() {
     let path = folder.path().join("slotpilot.db");
     write_installed(&path, "0.3.0");
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (19, 23));
+    assert_eq!((pending.from, pending.to), (19, 24));
     drop(Database::open(&path).unwrap());
     assert_eq!(schema_of(&path), new_schema());
 }
@@ -794,6 +794,76 @@ fn series_and_evenings_of_installed_versions_stay() {
             })
             .unwrap();
         assert_eq!(broken, 0);
+    }
+}
+
+/// Everything an installed version kept that goes to another installation
+/// gets a UUID with the update, once, and nothing says when it changed.
+#[test]
+fn whatever_installed_versions_kept_gets_a_uuid() {
+    fn collect<I: Item>(db: &Database, ids: impl IntoIterator<Item = I>, uuids: &mut Vec<String>) {
+        for id in ids {
+            let uuid = db.uuid(id).unwrap().expect("every item has a UUID");
+            assert_eq!(uuid.get_version_num(), 4);
+            assert_eq!(
+                db.item_of_uuid::<I>(uuid).unwrap().unwrap().number(),
+                id.number()
+            );
+            assert_eq!(db.changed_at(id).unwrap(), None);
+            uuids.push(uuid.to_string());
+        }
+    }
+    let all = |db: &Database| {
+        let mut uuids = Vec::new();
+        collect(
+            db,
+            db.drivers().unwrap().iter().map(|driver| driver.id),
+            &mut uuids,
+        );
+        collect(db, db.cars().unwrap().iter().map(|car| car.id), &mut uuids);
+        collect(
+            db,
+            db.teams().unwrap().iter().map(|team| team.id),
+            &mut uuids,
+        );
+        let series = db.series_list().unwrap();
+        collect(
+            db,
+            series.iter().map(|series| SeriesId(series.id)),
+            &mut uuids,
+        );
+        let evenings = db.all_evenings().unwrap();
+        collect(
+            db,
+            evenings.iter().map(|evening| EveningId(evening.id)),
+            &mut uuids,
+        );
+        collect(
+            db,
+            db.results().unwrap().iter().map(|saved| saved.id),
+            &mut uuids,
+        );
+        uuids
+    };
+    for version in ["0.1.0", "0.2.0", "0.3.0"] {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("slotpilot.db");
+        write_installed(&path, version);
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.execute_batch(
+            "INSERT INTO drivers (first_name, short_name) VALUES ('Cleo', 'CLE');
+             INSERT INTO cars (name) VALUES ('Old 911');
+             INSERT INTO teams (name, short_name) VALUES ('Old boys', 'OLD');",
+        )
+        .unwrap();
+        drop(conn);
+        let db = Database::open(&path).unwrap();
+        let uuids = all(&db);
+        assert!(uuids.len() > 15, "{version}: {}", uuids.len());
+        let distinct: std::collections::HashSet<_> = uuids.iter().collect();
+        assert_eq!(distinct.len(), uuids.len(), "{version}");
+        drop(db);
+        assert_eq!(all(&Database::open(&path).unwrap()), uuids, "{version}");
     }
 }
 

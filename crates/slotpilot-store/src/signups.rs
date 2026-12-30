@@ -687,6 +687,7 @@ impl Database {
                         && photos.find(driver_id).map_err(SignupError::Io)?.is_none()
                     {
                         driver_photo = Some((driver_id, guest_photo));
+                        db.mark_changed(driver_id)?;
                     }
                     Some(driver_id)
                 }

@@ -27,6 +27,9 @@
 //!   it back ([`data_import`]);
 //! - race series with their rounds and points schemes, their tables worked
 //!   out from the results assigned ([`series`]);
+//! - the UUIDs that tell drivers, cars, teams, series, race days and
+//!   results apart across installations, when each was changed and what was
+//!   deleted ([`identity`]);
 //! - race evenings: templates of their sections and the evenings with
 //!   where each stands ([`evening`]), their overview worked out from the
 //!   results of their runs ([`evening_overview`]), and planning them,
@@ -79,6 +82,7 @@ pub mod extension_state;
 pub mod extensions;
 pub mod form;
 pub mod fun_facts;
+pub mod identity;
 pub mod journal;
 pub mod lanes;
 pub mod lap_log;
@@ -168,6 +172,9 @@ pub use extensions::{
     Removed as RemovedPart, STANDARD_THEME, STANDARD_THEME_NAME, ThemeChange, ThemeEntry,
     ThemeSlot, Uploaded, Withdrawn, is_part_id, is_reserved_id, is_valid_id, part_id,
     split_part_id,
+};
+pub use identity::{
+    ChangedWhere, Item, ItemKind, MAX_VERSIONS, Taken, UuidError, Versions, content_hash,
 };
 pub use journal::JournalWrite;
 pub use lanes::LaneAssignment;

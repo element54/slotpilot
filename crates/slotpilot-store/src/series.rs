@@ -720,19 +720,30 @@ impl Database {
 
     /// Plans a round of an open series, an evening not begun.
     pub fn add_round(&self, series: SeriesId, input: &RoundInput) -> Result<RoundId, SeriesError> {
-        self.series_to_change(series, true)?;
-        let input = input.checked()?;
         self.atomically(|_| {
-            self.conn().execute(
-                "INSERT INTO series_rounds (series_id, name, date, track_id)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![series.0, input.name, input.date, input.track],
-            )?;
-            let round = RoundId(self.conn().last_insert_rowid());
+            let round = self.add_round_without_evening(series, input)?;
             self.add_evening_of_round(round)?;
-            results_touched();
             Ok(round)
         })
+    }
+
+    /// Adds a round to an open series for an evening that is there; whoever
+    /// calls it makes that one the round's in the same step.
+    pub(crate) fn add_round_without_evening(
+        &self,
+        series: SeriesId,
+        input: &RoundInput,
+    ) -> Result<RoundId, SeriesError> {
+        self.series_to_change(series, true)?;
+        let input = input.checked()?;
+        self.conn().execute(
+            "INSERT INTO series_rounds (series_id, name, date, track_id)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![series.0, input.name, input.date, input.track],
+        )?;
+        let round = RoundId(self.conn().last_insert_rowid());
+        results_touched();
+        Ok(round)
     }
 
     /// The series round `round` belongs to.

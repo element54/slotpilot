@@ -674,6 +674,7 @@ At most one evening is open (`AlreadyOpen`).
   - `set_evening_cancelled`: the round stays, without a race; a result assigned to it by choice brings it back;
   - `take_out_of_series`: the evening stays with all it had as its own, the round goes.
 - **Who fits a series** (`entrants_fit`): no team in a series of drivers, only saved teams in one of teams (`WrongEntrants`). It holds for the series' entrants and for those of its evenings, when they are set and when the kind of the series changes. A saved team deleted later may leave its driver there; the evening is then refused when it begins.
+- **Its UUID** is that of the round too ([UUIDs, changes and deletions](users-and-api.md#uuids-changes-and-deletions)).
 - **Its name** may be empty in a series; `Evening::title` is then the series' name with the round's number (`title` in the API, `evening.name` in the snapshot).
 - **Deleting** never deletes a result:
 

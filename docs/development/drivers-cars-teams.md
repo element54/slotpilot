@@ -19,6 +19,8 @@ Sections:
 
 ## Drivers, cars and the field
 
+Drivers, cars and teams have a UUID beside their id, by which other installations know them: [UUIDs, changes and deletions](users-and-api.md#uuids-changes-and-deletions). A photo or melody is part of them, so saving or removing one calls `mark_changed`.
+
 Drivers and cars are in the same database (`drivers.rs`, `cars.rs`).
 
 ### Driver names

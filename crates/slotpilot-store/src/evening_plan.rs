@@ -297,8 +297,9 @@ impl Database {
         Ok(())
     }
 
-    /// Makes `evening`, begun, the one of `round`, instead of the one
-    /// planned there or an earlier one that drove for it.
+    /// Makes `evening` the one of `round`, instead of the one planned there,
+    /// whose UUIDs it takes on, or an earlier one that drove for it, which
+    /// stays with its own.
     pub(crate) fn make_evening_of_round(
         &self,
         evening: EveningId,
@@ -308,15 +309,15 @@ impl Database {
             if before.id == evening.0 {
                 return Ok(());
             }
+            if !before.has_begun() {
+                self.pass_uuids_on(EveningId(before.id), evening)?;
+            }
             self.free_round(&before)?;
         }
-        let changed = self.conn().execute(
+        self.conn().execute(
             "UPDATE evenings SET round_id = ?2 WHERE id = ?1",
             [evening.0, round.0],
         )?;
-        if changed == 0 {
-            self.add_evening_of_round(round)?;
-        }
         Ok(())
     }
 
@@ -579,7 +580,7 @@ impl Database {
                 }
                 Some(_) => return Err(SeriesError::UnknownRound.into()),
                 None => {
-                    let round = self.add_round(
+                    let round = self.add_round_without_evening(
                         series,
                         &RoundInput {
                             name: evening.name,

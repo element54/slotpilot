@@ -21,7 +21,7 @@ use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::{
     Car, CarId, CarInput, CarsFile, DbError, Driver, DriverChoice, DriverId, DriverInput,
-    DriverName, DriversFile, ImageType, ImportCounts, ImportError, Invalid, MAX_MELODY_BYTES,
+    DriverName, DriversFile, ImageType, ImportCounts, ImportError, Invalid, Item, MAX_MELODY_BYTES,
     MAX_PHOTO_BYTES, Match, Melodies, Melody, MelodyError, Photo, PhotoError, PhotoOwner,
     RecordError, Replace, Role, RosterFileError, Team, TeamId, TeamInput, utc_timestamp,
 };
@@ -674,6 +674,7 @@ async fn upload_photo(
             .photos()
             .save(driver.id, &body)
             .map_err(photo_error)?;
+        mark_changed(app, driver.id)?;
         Ok(Json(driver_dto(app, &driver)))
     })
     .await
@@ -706,9 +707,17 @@ async fn delete_photo(
             .photos()
             .remove(driver.id)
             .map_err(|error| ApiError::Code(internal(error)))?;
+        mark_changed(app, driver.id)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
+}
+
+/// Notes that `item` was changed now, as its photo or melody is a file the
+/// database knows nothing of.
+fn mark_changed(app: &App, item: impl Item) -> Result<(), ApiError> {
+    let marked = app.roster().db().mark_changed(item);
+    marked.map_err(|error| ApiError::Code(internal(error)))
 }
 
 /// A melody read (on a blocking thread) as the answer: the sound file with
@@ -844,6 +853,7 @@ async fn upload_melody(
     staff(&state, &headers, Access::Change, move |app| {
         let driver = find_driver(app, DriverId(id))?;
         save_melody(app.roster().melodies(), driver.id, &body)?;
+        mark_changed(app, driver.id)?;
         Ok(Json(driver_dto(app, &driver)))
     })
     .await
@@ -876,6 +886,7 @@ async fn delete_melody(
             .melodies()
             .remove(driver.id)
             .map_err(|error| ApiError::Code(internal(error)))?;
+        mark_changed(app, driver.id)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -955,6 +966,7 @@ async fn upload_team_melody(
     staff(&state, &headers, Access::Change, move |app| {
         let team = find_team(app, TeamId(id))?;
         save_melody(app.roster().team_melodies(), team.id, &body)?;
+        mark_changed(app, team.id)?;
         Ok(Json(team_dto(app, team)))
     })
     .await
@@ -987,6 +999,7 @@ async fn delete_team_melody(
             .team_melodies()
             .remove(team.id)
             .map_err(|error| ApiError::Code(internal(error)))?;
+        mark_changed(app, team.id)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1343,6 +1356,7 @@ async fn upload_car_photo(
             .car_photos()
             .save(car.id, &body)
             .map_err(photo_error)?;
+        mark_changed(app, car.id)?;
         Ok(Json(car_dto(app, car)))
     })
     .await
@@ -1375,6 +1389,7 @@ async fn delete_car_photo(
             .car_photos()
             .remove(car.id)
             .map_err(|error| ApiError::Code(internal(error)))?;
+        mark_changed(app, car.id)?;
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -2511,6 +2526,55 @@ mod tests {
         put("/api/drivers/1/melody", MP3.to_vec()).await;
         f.call(Method::DELETE, "/api/drivers/1", None).await;
         assert_eq!(f.app.roster().melodies().find(DriverId(1)).unwrap(), None);
+    }
+
+    /// Photos and melodies are files the database does not see, but part of
+    /// what the item is.
+    #[tokio::test]
+    async fn photos_and_melodies_change_whose_they_are() {
+        const BEFORE: &str = "2020-01-01T00:00:00Z";
+        fn age(f: &Fixture, item: impl Item) {
+            f.app
+                .roster()
+                .db()
+                .set_changed_at(item, Some(BEFORE))
+                .unwrap();
+        }
+        let f = fixture();
+        let anna = json!({"first_name": "Anna", "short_name": "ANN"});
+        f.call(Method::POST, "/api/drivers", Some(anna)).await;
+        f.call(Method::POST, "/api/cars", Some(json!({"name": "GT3"})))
+            .await;
+        let team = json!({"name": "Racers", "short_name": "RAC"});
+        f.call(Method::POST, "/api/teams", Some(team)).await;
+        for (path, body) in [
+            ("/api/drivers/1/photo", PNG),
+            ("/api/drivers/1/melody", MP3),
+            ("/api/cars/1/photo", PNG),
+            ("/api/teams/1/melody", MP3),
+        ] {
+            for method in [Method::PUT, Method::DELETE] {
+                age(&f, DriverId(1));
+                age(&f, CarId(1));
+                age(&f, TeamId(1));
+                let reply = f
+                    .send(method.clone(), path, true, "image/png", body.to_vec())
+                    .await;
+                assert!(reply.status.is_success(), "{method} {path}");
+                let changed = {
+                    let db = f.app.roster().db();
+                    [
+                        ("drivers", db.changed_at(DriverId(1))),
+                        ("cars", db.changed_at(CarId(1))),
+                        ("teams", db.changed_at(TeamId(1))),
+                    ]
+                };
+                for (kind, at) in changed {
+                    let changed = at.unwrap().as_deref() != Some(BEFORE);
+                    assert_eq!(changed, path.contains(kind), "{method} {path}: {kind}");
+                }
+            }
+        }
     }
 
     #[tokio::test]
