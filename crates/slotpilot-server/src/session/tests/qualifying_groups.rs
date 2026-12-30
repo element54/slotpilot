@@ -642,10 +642,59 @@ fn a_qualifying_of_an_older_journal_goes_on_with_those_on_the_lanes() {
     assert_eq!(laps_by_lane(&now), laps_by_lane(&before));
 }
 
-/// The replay of a qualifying by turns, shown run by run or not, plays to
-/// its end.
+/// The saved result of the qualifying of `setup`, over by now, and its
+/// replay on a track of `lanes` lanes.
+fn replay_of(setup: &mut Setup, lanes: usize) -> (RaceResult, crate::replay::Replay) {
+    let result = results(setup).0.remove(0);
+    let saved = slotpilot_store::SavedResult {
+        id: slotpilot_store::ResultId(1),
+        run: "run".into(),
+        result,
+        certificate: None,
+        imported: false,
+        past: None,
+        name: None,
+    };
+    let lane = crate::replay::KnownLane {
+        name: None,
+        color: "#3b82f6".into(),
+        length_cm: None,
+    };
+    let known = crate::replay::Known {
+        lanes: vec![lane; lanes],
+        ..Default::default()
+    };
+    let replay = crate::replay::Replay::new(&saved, std::slice::from_ref(&saved), known).unwrap();
+    (saved.result, replay)
+}
+
+/// What the views show of a qualifying by turns: the runs with who drove
+/// them, the standings over all, and those of the run on show.
+type Shown = (
+    Vec<crate::protocol::QualifyingRunDto>,
+    (Option<usize>, Option<usize>),
+    Vec<crate::protocol::QualifyingStandingDto>,
+    Vec<(usize, usize, Option<u64>)>,
+);
+
+fn shown(snapshot: &Snapshot) -> Shown {
+    let mut plan = snapshot.qualifying.plan.clone().unwrap();
+    for run in &mut plan.runs {
+        run.seats.sort_by_key(|seat| seat.lane);
+    }
+    let rows = snapshot.standings.iter();
+    (
+        plan.runs,
+        (plan.current_run, plan.shown_run),
+        plan.standings,
+        rows.map(|s| (s.lane, s.laps, s.best_lap_ms)).collect(),
+    )
+}
+
+/// The replay of a qualifying by turns shows one run after the other with
+/// the standings over all, as they were live.
 #[test]
-fn the_result_of_every_style_can_be_replayed() {
+fn the_replay_shows_the_runs_as_they_were_driven() {
     let styles = [
         QualifyingStyle::Simultaneous,
         QualifyingStyle::EveryLane,
@@ -653,35 +702,82 @@ fn the_result_of_every_style_can_be_replayed() {
     ];
     for style in styles {
         let mut setup = taking_turns(2, 2, style, &[1, 2, 3]);
-        for run in 0.. {
-            let start = run * 20_000;
+        setup.session.take_announcements();
+        let mut live = Vec::new();
+        let mut said = Vec::new();
+        for run in 0_u64.. {
+            let start = 1_000 + run * 40_000;
+            if run == 1 {
+                // Thrown away: the replay knows nothing of it.
+                setup.command_at(start - 20_000, Command::Start).unwrap();
+                setup.pass(1, start - 18_000);
+                setup
+                    .command_at(start - 15_000, Command::DiscardHeat)
+                    .unwrap();
+                setup.session.take_announcements();
+            }
+            drive_run(&mut setup, start, [4_000 - 100 * run, 3_000 + 50 * run]);
+            let end = start + 19_000;
+            if run == 0 {
+                setup.at(end);
+                let laps = PenaltyDto::Laps { laps: 1 };
+                let given = setup.session.give_penalty(1, Some(0), laps, None);
+                given.unwrap();
+            }
+            if setup.session.snapshot().state == RaceStatus::Running {
+                setup.command_at(end, Command::EndRun).unwrap();
+            }
+            live.push(setup.session.snapshot());
+            said.extend(setup.session.take_announcements());
             if setup.session.is_over() {
                 break;
             }
-            drive_run(&mut setup, start, [4_000, 3_000]);
-            if !setup.session.is_over() {
-                let _ = setup.command_at(start + 19_000, Command::EndRun);
-            }
         }
-        let result = results(&mut setup).0.remove(0);
-        let saved = slotpilot_store::SavedResult {
-            id: slotpilot_store::ResultId(1),
-            run: "run".into(),
-            result,
-            certificate: None,
-            imported: false,
-            past: None,
-            name: None,
+        let (result, replay) = replay_of(&mut setup, 2);
+        let starts = replay.part_starts();
+        assert_eq!(starts.len(), live.len(), "{style:?}");
+        for (run, live) in live.iter().enumerate() {
+            let next = starts.get(run + 1);
+            let at = next.map_or(replay.length_ms(), |start| start - 1);
+            let replayed = replay.snapshot(at);
+            assert_eq!(replayed.state, live.state, "{style:?}, run {run}");
+            assert_eq!(shown(&replayed), shown(live), "{style:?}, run {run}");
+            assert_eq!(lane_drivers(&replayed), lane_drivers(live), "{style:?}");
+            let podium = |snapshot: &Snapshot| {
+                let podium = snapshot.podium.as_ref().or(snapshot.heat_podium.as_ref());
+                let entries = podium.unwrap().entries.iter();
+                entries
+                    .map(|e| (e.position, e.lane, e.driver.as_ref().map(|d| d.id), e.laps))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(podium(&replayed), podium(live), "{style:?}, run {run}");
+            // In the middle of the run.
+            let during = replay.snapshot(starts[run] + 3_500);
+            assert_eq!(during.state, RaceStatus::Running);
+            let plan = during.qualifying.plan.unwrap();
+            assert_eq!((plan.current_run, plan.shown_run), (Some(run), Some(run)));
+            assert!(!during.qualifying.run.is_empty());
+        }
+        let over = |said: &[AnnouncementDto]| -> Vec<String> {
+            let of_runs = said.iter().filter(|event| {
+                matches!(
+                    event,
+                    AnnouncementDto::QualifyingGroupOver { .. }
+                        | AnnouncementDto::QualifyingRunOver { .. }
+                        | AnnouncementDto::MeetingOver { .. }
+                        | AnnouncementDto::RaceOver { .. }
+                )
+            });
+            of_runs
+                .map(|event| serde_json::to_string(event).unwrap())
+                .collect()
         };
-        let known = crate::replay::Known::default();
-        let replay =
-            crate::replay::Replay::new(&saved, std::slice::from_ref(&saved), known).unwrap();
-        let end = replay.length_ms();
-        for at in (0..=end).step_by(500).chain([end]) {
-            replay.snapshot(at);
-        }
-        let last = replay.snapshot(end);
-        assert_eq!(last.state, RaceStatus::Over, "{style:?}");
-        assert_eq!(last.standings.len(), 3, "{style:?}");
+        assert_eq!(over(&replay.cues(0, replay.length_ms())), over(&said));
+        let entries = result.entries.iter();
+        let order: Vec<_> = entries.map(|e| e.driver.as_ref().unwrap().id).collect();
+        let last = replay.snapshot(replay.length_ms());
+        let plan = last.qualifying.plan.unwrap();
+        let shown: Vec<_> = plan.standings.iter().map(|s| s.driver).collect();
+        assert_eq!(shown, order);
     }
 }

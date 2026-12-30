@@ -114,6 +114,7 @@ A Le Mans start begins with the announcement `to_start_positions`; a start by ra
 
 - The snapshot's `track` and `standings` are those of the run on show, and `qualifying.run` lists its lanes while it is under way. `qualifying.plan` (component `QualifyingPlan`) has the whole, in setup too: `entrants`, `runs` (each with its `seats`, `lane` and the driver's id, and whether it was `driven`), `current_run` (under way or next) and `shown_run`, both counting from 0, and the `standings` over all runs: `driver`, `laps`, `best_lap_ms`, the `lane` of that lap, `finished`, `laps_deducted`, `disqualified`.
 - Who drives in which run and on which lane is drawn. In setup `{"type": "draw_qualifying_order"}` draws again and `{"type": "set_qualifying_order", "drivers": [3, 1, 2]}` takes the order by hand: every driver of the field once, else `invalid`. Both are refused with `not_allowed` when nobody takes turns.
+- Between the runs `heat_podium` has the classification of the run just driven, by best lap, as between heats.
 - The end of a run is announced as `qualifying_group_over` (`group`, counting from 1, and `leader`, who leads over all runs, or `null`), one at a time as `qualifying_run_over`; the end of the qualifying as `meeting_over` with the driver on pole as `winner`.
 - `discard_heat` drops the run under way, which is driven again; it is announced as `heat_discarded` with the number of the run.
 - Penalties and corrections have the run in `heat` (from 0). The commands take it too; without it the driver's latest run is meant.

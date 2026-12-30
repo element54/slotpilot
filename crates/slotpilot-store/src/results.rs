@@ -460,6 +460,40 @@ impl ResultEntry {
             .map_or(self.lane, |stint| stint.lane)
     }
 
+    /// The entry in run `run` of a qualifying of several, alone: its laps
+    /// and lane there; `None` if it did not take part.
+    fn of_run(&self, run: usize) -> Option<ResultEntry> {
+        let stint = self
+            .stints()
+            .into_iter()
+            .find(|stint| stint.run == Some(run))?;
+        // Laps counted on from the runs before.
+        let (laps, timed) = (stint.laps, stint.timed);
+        Some(ResultEntry {
+            lane: stint.lane,
+            laps: laps.len(),
+            laps_off_pace: (self.laps_off_pace.iter())
+                .filter_map(|lap| lap.checked_sub(laps.start))
+                .filter(|&lap| 1 <= lap && lap <= laps.len())
+                .collect(),
+            lap_timing: (self.lap_timing.iter())
+                .filter(|timing| timed.contains(&timing.lap.saturating_sub(1)))
+                .map(|timing| ResultLapTiming {
+                    lap: timing.lap - timed.start,
+                    ..timing.clone()
+                })
+                .collect(),
+            lap_times_s: self.lap_times_s[laps].to_vec(),
+            timed_laps: self.timed_laps[timed].to_vec(),
+            // Which run a stop was in, only the event log says.
+            pit_stops: Vec::new(),
+            best_lap_s: None,
+            named_best_lap_s: None,
+            runs: Vec::new(),
+            ..self.clone()
+        })
+    }
+
     /// Whether the entry drove on lane `lane` in run `run` of a qualifying;
     /// `None` if it does not say.
     fn drove_in(&self, run: Option<usize>, lane: usize) -> Option<bool> {
@@ -1570,6 +1604,68 @@ struct ResultFile<'a> {
 }
 
 impl RaceResult {
+    /// The runs of a qualifying of several that were driven, from 1 in
+    /// driving order; none in any other result, and in one saved before
+    /// events said their run.
+    pub fn runs_driven(&self) -> Vec<usize> {
+        let mut runs: Vec<usize> = (self.events.iter())
+            .filter(|event| event.kind == ResultEventKind::Start)
+            .filter_map(|event| event.run)
+            .collect();
+        runs.sort_unstable();
+        runs.dedup();
+        runs
+    }
+
+    /// Run `run` (from 1) of a qualifying of several as a result of its
+    /// own: who drove in it, on their lanes, placed by its laps alone, with
+    /// its events, penalties and corrections. Who was disqualified in a run
+    /// before still is.
+    pub fn of_run(&self, run: usize) -> RaceResult {
+        let mut result = self.clone();
+        result.entries = (self.entries.iter())
+            .filter_map(|entry| entry.of_run(run))
+            .collect();
+        result.events.retain(|event| event.run == Some(run));
+        for event in &mut result.events {
+            event.run = None;
+        }
+        for entry in &mut result.entries {
+            entry.finished = result
+                .events
+                .iter()
+                .any(|event| event.pass == Some(PassStatus::Finished) && event.lane == entry.lane);
+        }
+        result.penalties = (self.penalties.iter())
+            .filter_map(|penalty| {
+                let entry = (result.entries.iter()).find(|entry| entry.driver == penalty.driver)?;
+                let earlier = penalty.run? < run
+                    && matches!(penalty.penalty, ResultPenaltyKind::Disqualified {});
+                if penalty.run != Some(run) && !earlier {
+                    return None;
+                }
+                Some(ResultPenalty {
+                    lane: entry.lane,
+                    at_s: if earlier { Some(0.0) } else { penalty.at_s },
+                    run: None,
+                    ..penalty.clone()
+                })
+            })
+            .collect();
+        (result.corrections).retain(|correction| correction.run == Some(run));
+        for correction in &mut result.corrections {
+            correction.run = None;
+        }
+        // Each is brought in line with its penalties and moves on doing so.
+        let lanes: Vec<_> = result.entries.iter().map(|entry| entry.lane).collect();
+        for lane in lanes {
+            if let Some(index) = result.entries.iter().position(|entry| entry.lane == lane) {
+                result.classify(index);
+            }
+        }
+        result
+    }
+
     /// The result as a JSON file, without the name of its run.
     pub fn to_json(&self) -> String {
         self.to_file_json(None)

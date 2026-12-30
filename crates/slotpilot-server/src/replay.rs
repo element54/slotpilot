@@ -21,7 +21,8 @@
 //! Every run of a result is a part of the replay: a run alone is one part,
 //! the overall result of a race in heats has its heats one after another,
 //! each followed by its finish screen, and the overall winner screen at the
-//! end. The time of the replay runs as the run did, from the start of its
+//! end. So has the result of a qualifying whose drivers took turns its runs
+//! (groups, or one driver each). The time of the replay runs as the run did, from the start of its
 //! first part. [`ReplayPlayer`] plays a replay at a speed, paused or not,
 //! and jumps.
 
@@ -40,10 +41,11 @@ use crate::podium::{self, Known as PodiumKnown};
 use crate::protocol::{
     AnnouncementDto, CarRef, ConsumptionDto, DriverRef, EntrantDto, ErrorCode, FuelDto, GapDto,
     HeatDto, LaneDto, MeetingDto, MeetingStandingDto, Mode, PenaltyDto, PodiumDto, PodiumRanking,
-    PracticeDto, ProfileRef, QualifyingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto,
-    ReplayDto, ReplayScope, RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot,
-    StandingDto, StartLightsDto, StartModeDto, StartOrder, TeamRef, ThirstDto, TireRulesDto,
-    TiresDto, TrackDto, WeatherComingDto, WeatherDto, lap_number,
+    PracticeDto, ProfileRef, QualifyingDto, QualifyingPlanDto, QualifyingRunDto, QualifyingSeatDto,
+    QualifyingStandingDto, RECENT_LAPS, RaceStatus, RankingDto, RefuelDto, ReplayDto, ReplayScope,
+    RoundDto, RoundStandingsDto, SeatDto, SessionKind, Snapshot, StandingDto, StartLightsDto,
+    StartModeDto, StartOrder, TeamRef, ThirstDto, TireRulesDto, TiresDto, TrackDto,
+    WeatherComingDto, WeatherDto, lap_number,
 };
 
 /// The speeds a replay plays at.
@@ -123,6 +125,18 @@ impl Known {
         )
     }
 
+    /// The entry's driver or team as it was planned; `None` without a
+    /// driver.
+    fn entrant(&self, entry: &ResultEntry) -> Option<EntrantDto> {
+        let drivers = entry.drivers.iter();
+        Some(EntrantDto {
+            driver: self.driver(entry.driver.as_ref()?),
+            car: self.car(entry),
+            team: self.team(entry),
+            drivers: drivers.map(|driver| self.driver(driver)).collect(),
+        })
+    }
+
     fn podium(&self, ranking: PodiumRanking, result: &RaceResult) -> PodiumDto {
         let mut podium = podium::podium(
             ranking,
@@ -175,6 +189,8 @@ pub struct Replay {
     finale: Option<(u64, PodiumDto)>,
     /// The race in heats the parts are heats of.
     meeting: Option<MeetingContext>,
+    /// The qualifying by turns the parts are runs of.
+    turns: Option<TurnsContext>,
     known: Known,
     length_ms: u64,
     /// Every announcement, by the time of the replay.
@@ -207,6 +223,12 @@ impl Replay {
             }
             _ => None,
         };
+        let turns = TurnsContext::of(&chosen.result, &known);
+        let runs: Vec<(usize, RaceResult)> = turns.as_ref().map_or_else(Vec::new, |turns| {
+            let runs = turns.driven.iter();
+            runs.map(|&run| (run, chosen.result.of_run(run + 1)))
+                .collect()
+        });
         let played: Vec<(Option<usize>, &RaceResult)> = match chosen.result.kind {
             ResultKind::Meeting => heats
                 .iter()
@@ -221,15 +243,19 @@ impl Replay {
                     .unwrap_or(0);
                 vec![(Some(index), &chosen.result)]
             }
+            _ if turns.is_some() => runs.iter().map(|(run, of)| (Some(*run), of)).collect(),
             _ => vec![(None, &chosen.result)],
         };
-        let finale_wanted = chosen.result.kind == ResultKind::Meeting;
+        let finale_wanted = chosen.result.kind == ResultKind::Meeting || turns.is_some();
+        let one_by_one = turns.as_ref().is_some_and(|turns| turns.lane.is_some());
         let mut parts = Vec::new();
         let mut start = 0;
         let count = played.len();
         for (number, (heat, result)) in played.into_iter().enumerate() {
             let last = number + 1 == count;
-            let screen = if heat.is_some() && !(last && finale_wanted) {
+            let screen = if one_by_one && !last {
+                BETWEEN_RUNS_MS
+            } else if heat.is_some() && !(last && finale_wanted) {
                 HEAT_SCREEN_MS
             } else if finale_wanted {
                 0
@@ -241,6 +267,10 @@ impl Replay {
             parts.push(part);
         }
         let finale = finale_wanted.then(|| {
+            if turns.is_some() {
+                let podium = known.podium(PodiumRanking::Qualifying, &chosen.result);
+                return (start, podium);
+            }
             let podium = overall.map_or_else(
                 || PodiumDto {
                     ranking: PodiumRanking::Race,
@@ -260,6 +290,17 @@ impl Replay {
                 cues.push((part.start + at, cue.clone()));
             }
             let end = part.start + part.run_ms;
+            if let (Some(turns), Some(run)) = (&turns, part.heat) {
+                let standings = turns.standings(&parts[..=index], part.run_ms, true);
+                if let Some(cue) = turns.run_over(run, &standings) {
+                    cues.push((end, cue));
+                }
+                if last {
+                    let winner = turns.leader(&turns.at_the_end);
+                    cues.push((end, AnnouncementDto::MeetingOver { winner }));
+                }
+                continue;
+            }
             match (part.heat, &meeting) {
                 (Some(_), Some(_)) if last && finale_wanted => {
                     let winner = overall
@@ -290,6 +331,7 @@ impl Replay {
             rest: parts.collect(),
             finale,
             meeting,
+            turns,
             known,
             length_ms,
             cues,
@@ -346,15 +388,31 @@ impl Replay {
                     heat.driven = true;
                 }
             }
+            if let (Some(turns), Some(run)) = (&self.turns, last.heat) {
+                let standings = turns.at_the_end.clone();
+                snapshot.qualifying.plan = Some(turns.dto(run, None, true, standings));
+            }
             return snapshot;
         }
-        let part = self
-            .rest
+        let parts: Vec<&Part> = std::iter::once(&self.first).chain(&self.rest).collect();
+        let index = parts
             .iter()
-            .rev()
-            .find(|part| part.start <= at_ms)
-            .unwrap_or(&self.first);
-        part.snapshot(at_ms.saturating_sub(part.start), self)
+            .rposition(|part| part.start <= at_ms)
+            .unwrap_or(0);
+        let part = parts[index];
+        let time = at_ms.saturating_sub(part.start);
+        let mut snapshot = part.snapshot(time, self);
+        if let (Some(turns), Some(run)) = (&self.turns, part.heat) {
+            let over = time >= part.run_ms;
+            let current = if over {
+                parts.get(index + 1).and_then(|part| part.heat)
+            } else {
+                Some(run)
+            };
+            let standings = turns.standings(parts[..=index].iter().copied(), time, over);
+            snapshot.qualifying.plan = Some(turns.dto(run, current, over, standings));
+        }
+        snapshot
     }
 }
 
@@ -381,16 +439,7 @@ impl MeetingContext {
                 if entrants.iter().any(|known| known.driver.id == driver.id) {
                     continue;
                 }
-                entrants.push(EntrantDto {
-                    driver: known.driver(driver),
-                    car: known.car(entry),
-                    team: known.team(entry),
-                    drivers: entry
-                        .drivers
-                        .iter()
-                        .map(|driver| known.driver(driver))
-                        .collect(),
-                });
+                entrants.extend(known.entrant(entry));
             }
         }
         let finals = heats.iter().any(|heat| {
@@ -504,6 +553,207 @@ impl MeetingContext {
     }
 }
 
+/// The qualifying by turns a replay's runs belong to: who drove when, for
+/// the views' plan of the runs and the standings over all of them.
+#[derive(Debug, Clone)]
+struct TurnsContext {
+    entrants: Vec<EntrantDto>,
+    /// Who drove on which lane in each run.
+    runs: Vec<Vec<QualifyingSeatDto>>,
+    /// The runs driven, by index.
+    driven: Vec<usize>,
+    /// The lane all drove on one after another; `None` for groups.
+    lane: Option<usize>,
+    /// The standings of the result.
+    at_the_end: Vec<QualifyingStandingDto>,
+}
+
+impl TurnsContext {
+    /// Of `result`, unless it is of one run, does not say its runs (as those
+    /// saved up to 0.3.0), or everyone went one after another but had a lane
+    /// of their own on the views.
+    fn of(result: &RaceResult, known: &Known) -> Option<Self> {
+        let driven: Vec<usize> = result.runs_driven().iter().map(|run| run - 1).collect();
+        if result.kind != ResultKind::Qualifying || driven.is_empty() {
+            return None;
+        }
+        let seats = result.entries.iter().flat_map(|entry| {
+            let driver = entry.driver.as_ref().map(|driver| driver.id);
+            entry.runs.iter().map(move |drive| (drive, driver))
+        });
+        let mut runs: Vec<Vec<QualifyingSeatDto>> = Vec::new();
+        for (drive, driver) in seats {
+            if runs.len() < drive.run {
+                runs.resize(drive.run, Vec::new());
+            }
+            runs[drive.run - 1].push(QualifyingSeatDto {
+                lane: drive.lane - 1,
+                // Whoever takes turns is a driver.
+                driver: driver?,
+            });
+        }
+        for seats in &mut runs {
+            seats.sort_by_key(|seat| seat.lane);
+        }
+        let lane = runs.first().and_then(|seats| seats.first())?.lane;
+        let one_by_one = (runs.iter()).all(|seats| seats.len() == 1 && seats[0].lane == lane);
+        let lanes = known.lanes.len();
+        if one_by_one && (lanes == 0 || result.entries.len() <= lanes) {
+            return None;
+        }
+        let entry_of = |id: i64| {
+            let mut entries = result.entries.iter();
+            entries.find(|entry| entry.driver.as_ref().is_some_and(|driver| driver.id == id))
+        };
+        let mut entrants: Vec<EntrantDto> = Vec::new();
+        for seat in runs.iter().flatten() {
+            if entrants.iter().any(|known| known.driver.id == seat.driver) {
+                continue;
+            }
+            entrants.extend(entry_of(seat.driver).and_then(|entry| known.entrant(entry)));
+        }
+        let at_the_end = result.entries.iter().filter_map(|entry| {
+            Some(QualifyingStandingDto {
+                driver: entry.driver.as_ref()?.id,
+                laps: entry.laps,
+                best_lap_ms: entry.best_lap_s.map(millis),
+                lane: entry.best_lap_s.and(entry.lane).map(|lane| lane - 1),
+                finished: entry.finished,
+                laps_deducted: entry.laps_deducted,
+                disqualified: entry.disqualified,
+            })
+        });
+        Some(TurnsContext {
+            entrants,
+            driven,
+            lane: one_by_one.then_some(lane),
+            at_the_end: at_the_end.collect(),
+            runs,
+        })
+    }
+
+    /// Where everyone stands over the runs of `parts` at `time` of the last
+    /// of them, or once it is `over`.
+    fn standings<'a>(
+        &self,
+        parts: impl IntoIterator<Item = &'a Part>,
+        time: u64,
+        over: bool,
+    ) -> Vec<QualifyingStandingDto> {
+        struct Held {
+            dto: QualifyingStandingDto,
+            /// Runs driven to their end, and the run of the best lap.
+            finished: usize,
+            best_in: usize,
+        }
+        let mut held: Vec<Held> = (self.entrants.iter())
+            .map(|entrant| Held {
+                dto: QualifyingStandingDto {
+                    driver: entrant.driver.id,
+                    laps: 0,
+                    best_lap_ms: None,
+                    lane: None,
+                    finished: false,
+                    laps_deducted: 0,
+                    disqualified: false,
+                },
+                finished: 0,
+                best_in: 0,
+            })
+            .collect();
+        let mut parts = parts.into_iter().enumerate().peekable();
+        while let Some((number, part)) = parts.next() {
+            let now = parts.peek().is_none() && !over;
+            let standings = if now {
+                part.standings(time, false)
+            } else {
+                part.standings(part.run_ms, true)
+            };
+            for standing in standings {
+                let row = part.rows.iter().find(|row| row.lane == standing.lane);
+                let driver = row.and_then(|row| part.result.entries[row.entry].driver.as_ref());
+                let Some(held) = driver
+                    .and_then(|driver| held.iter_mut().find(|held| held.dto.driver == driver.id))
+                else {
+                    continue;
+                };
+                held.dto.laps += standing.laps;
+                held.dto.laps_deducted += standing.laps_deducted;
+                held.dto.disqualified = standing.disqualified;
+                held.finished += usize::from(standing.finished);
+                let best = standing.best_lap_ms;
+                if best.is_some_and(|best| held.dto.best_lap_ms.is_none_or(|held| best < held)) {
+                    held.dto.best_lap_ms = best;
+                    held.dto.lane = Some(standing.lane);
+                    held.best_in = number;
+                }
+            }
+        }
+        for held in &mut held {
+            let runs = self.runs.iter().flatten();
+            let to_drive = runs.filter(|seat| seat.driver == held.dto.driver).count();
+            held.dto.finished = held.finished == to_drive;
+        }
+        held.sort_by_key(|held| {
+            let best = held.dto.best_lap_ms;
+            (held.dto.disqualified, best.is_none(), best, held.best_in)
+        });
+        held.into_iter().map(|held| held.dto).collect()
+    }
+
+    /// Who is first of `standings`, with a time.
+    fn leader(&self, standings: &[QualifyingStandingDto]) -> Option<DriverRef> {
+        let first = standings.first()?;
+        if first.disqualified || first.best_lap_ms.is_none() {
+            return None;
+        }
+        let mut entrants = self.entrants.iter();
+        let first = entrants.find(|entrant| entrant.driver.id == first.driver)?;
+        Some(first.driver.clone())
+    }
+
+    /// What is announced at the end of run `run`, after which `standings`
+    /// are.
+    fn run_over(&self, run: usize, standings: &[QualifyingStandingDto]) -> Option<AnnouncementDto> {
+        let Some(lane) = self.lane else {
+            return Some(AnnouncementDto::QualifyingGroupOver {
+                group: run + 1,
+                leader: self.leader(standings),
+            });
+        };
+        let driver = self.runs.get(run)?.first()?.driver;
+        let place = standings.iter().position(|s| s.driver == driver)?;
+        Some(AnnouncementDto::QualifyingRunOver {
+            lane,
+            position: place + 1,
+        })
+    }
+
+    /// The plan as the views see it with run `shown` on the lanes, before
+    /// it is over or after.
+    fn dto(
+        &self,
+        shown: usize,
+        current: Option<usize>,
+        over: bool,
+        standings: Vec<QualifyingStandingDto>,
+    ) -> QualifyingPlanDto {
+        let runs = self.runs.iter().enumerate();
+        QualifyingPlanDto {
+            entrants: self.entrants.clone(),
+            runs: runs
+                .map(|(run, seats)| QualifyingRunDto {
+                    seats: seats.clone(),
+                    driven: self.driven.contains(&run) && (run < shown || (over && run == shown)),
+                })
+                .collect(),
+            current_run: current,
+            shown_run: Some(shown),
+            standings,
+        }
+    }
+}
+
 /// One run of a replay.
 #[derive(Debug, Clone)]
 struct Part {
@@ -511,7 +761,8 @@ struct Part {
     start: u64,
     result: RaceResult,
     kind: SessionKind,
-    /// The heat (counting from 0) of a race in heats it is.
+    /// The heat of a race in heats or the run of a qualifying by turns it
+    /// is, counting from 0.
     heat: Option<usize>,
     /// The lanes shown: the track's, or one per entry in a qualifying
     /// one at a time.
@@ -1047,10 +1298,19 @@ impl Part {
                 .map(|lane| lane_info(lane.map_or(0, |lane| lane - 1)))
                 .collect()
         };
-        // Which entry drove which run: by lane, else (one at a time) by the
-        // first lap's time, else in order.
+        // Which entry drove which run: as the result says, else by lane,
+        // else (one at a time) by the first lap's time, else in order.
         let mut segment_of: Vec<Option<usize>> = vec![None; result.entries.len()];
-        if unique {
+        for (index, entry) in result.entries.iter().enumerate() {
+            let run = entry.runs.first().map(|drive| drive.run);
+            segment_of[index] = run.and_then(|run| {
+                let mut groups = groups.iter();
+                groups.position(|events| events.iter().any(|event| event.run == Some(run)))
+            });
+        }
+        if segment_of.iter().any(Option::is_some) {
+            // It says so.
+        } else if unique {
             for (index, entry) in result.entries.iter().enumerate() {
                 segment_of[index] = groups
                     .iter()
@@ -1561,17 +1821,15 @@ impl Part {
                 .map(|row| row.lane)
                 .collect()
         };
-        let podium =
-            (over && self.heat.is_none() && self.kind != SessionKind::Practice).then(|| {
-                let ranking = if self.kind == SessionKind::Qualifying {
-                    PodiumRanking::Qualifying
-                } else {
-                    PodiumRanking::Race
-                };
-                known.podium(ranking, &self.result)
-            });
+        let ranking = if self.kind == SessionKind::Qualifying {
+            PodiumRanking::Qualifying
+        } else {
+            PodiumRanking::Race
+        };
+        let podium = (over && self.heat.is_none() && self.kind != SessionKind::Practice)
+            .then(|| known.podium(ranking, &self.result));
         let heat_podium =
-            (over && self.heat.is_some()).then(|| known.podium(PodiumRanking::Race, &self.result));
+            (over && self.heat.is_some()).then(|| known.podium(ranking, &self.result));
         let meeting = self
             .heat
             .zip(replay.meeting.as_ref())
@@ -1634,7 +1892,7 @@ impl Part {
             },
             qualifying: QualifyingDto {
                 length: mode,
-                lane: None,
+                lane: replay.turns.as_ref().and_then(|turns| turns.lane),
                 run: if self.kind == SessionKind::Qualifying {
                     run_rows
                 } else {
@@ -1760,12 +2018,19 @@ impl Part {
                         entry.finished,
                     )
                 } else {
+                    // A qualifying strikes the best laps instead.
+                    let (off, struck) = match self.kind {
+                        SessionKind::Qualifying => (0, deducted),
+                        _ => (deducted, 0),
+                    };
+                    let mut best_first = at_pace.clone();
+                    best_first.sort_unstable();
                     (
-                        driven.len().saturating_sub(deducted),
+                        driven.len().saturating_sub(off),
                         deducted,
                         penalty_ms,
                         disqualified,
-                        at_pace.iter().min().copied(),
+                        best_first.get(struck).copied(),
                         row.finish.is_some_and(|at| at <= time),
                     )
                 };

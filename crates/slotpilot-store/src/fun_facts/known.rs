@@ -96,6 +96,7 @@ impl<'a> Known<'a> {
         let mut before: BTreeMap<i64, [u64; 3]> = BTreeMap::new();
         for entry in &run.entries {
             let drove = entry.drove.iter().filter(|drove| drove.laps > 0);
+            let on_lanes = drove.clone();
             let drove = drove.filter_map(|drove| Some((drove.driver.as_ref()?.id, drove.laps)));
             let took_part = entry
                 .people()
@@ -112,8 +113,16 @@ impl<'a> Known<'a> {
                 let laps = laps as u64;
                 career.laps += laps;
                 *career.laps_by_day.entry(own.day).or_default() += laps;
-                let lane = (run.track.id.clone(), entry.lane);
-                *career.laps_by_lane.entry(lane).or_default() += laps;
+            }
+            for drove in on_lanes {
+                let Some(driver) = &drove.driver else {
+                    continue;
+                };
+                let career = self.careers.entry(driver.id).or_default();
+                for &(lane, laps) in &drove.lanes {
+                    let lane = (run.track.id.clone(), lane);
+                    *career.laps_by_lane.entry(lane).or_default() += laps as u64;
+                }
             }
             for person in entry.people().filter(|_| raced) {
                 let career = self.careers.entry(person.id).or_default();

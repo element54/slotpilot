@@ -316,6 +316,7 @@ fn round_ms(seconds: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::result_penalties::ResultPenaltyKind;
     use crate::results::tests::sample;
 
     /// The sample's winner: lane 2, driver 7, laps of 4.1 and 4.0 s, done
@@ -807,6 +808,44 @@ mod tests {
         }
         result.classify(0);
         result
+    }
+
+    #[test]
+    fn a_run_of_several_is_a_result_of_its_own() {
+        let mut result = in_two_runs();
+        let laps = |laps| ResultPenaltyKind::Laps { laps };
+        let give = |result: &mut RaceResult, driver, run, penalty| {
+            result
+                .give_penalty(of_driver(driver, Some(run)), penalty, None)
+                .unwrap();
+        };
+        give(&mut result, 7, 2, laps(1));
+        // (driver, lane, best lap, laps), best first.
+        let first = result.of_run(1);
+        assert_eq!(
+            ranking(&first),
+            [(8, Some(2), Some(3.9), 2), (7, Some(1), Some(4.1), 2)]
+        );
+        assert!(first.penalties.is_empty());
+        assert_eq!(first.entries[1].lap_times_s, [4.2, 4.1]);
+        let second = result.of_run(2);
+        assert_eq!(
+            ranking(&second),
+            [(7, Some(2), Some(4.3), 2), (8, Some(1), Some(4.5), 1)]
+        );
+        assert_eq!(second.entries[0].laps_deducted, 1);
+        assert_eq!(
+            (second.entries[0].position, second.entries[1].position),
+            (1, 2)
+        );
+
+        give(&mut result, 8, 1, ResultPenaltyKind::Disqualified {});
+        assert!(result.of_run(1).entries[1].disqualified);
+        assert!(result.of_run(2).entries[1].disqualified, "in the next too");
+        give(&mut result, 7, 2, ResultPenaltyKind::Disqualified {});
+        let first = result.of_run(1);
+        assert_eq!(first.entries[0].driver.as_ref().unwrap().id, 7);
+        assert!(!first.entries[0].disqualified, "not in the one before");
     }
 
     fn of_driver(driver: i64, run: Option<usize>) -> PenaltyTarget {

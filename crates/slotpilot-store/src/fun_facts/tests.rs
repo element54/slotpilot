@@ -693,6 +693,34 @@ fn a_nemesis_is_told_only_of_somebody_who_wins_too() {
     );
 }
 
+/// In a qualifying each lap counts for the lane it was driven on, not for
+/// that of the best lap.
+#[test]
+fn a_qualifying_on_every_lane_favours_none() {
+    let club = Club::new();
+    let mut everywhere = on_lane(3, entry(1, 1, 600));
+    everywhere.runs = vec![drive(1, 1, 200), drive(2, 2, 200), drive(3, 3, 200)];
+    let others = vec![everywhere, entry(2, 2, 5), on_lane(1, entry(3, 3, 5))];
+    let of = |entries| run(ResultKind::Qualifying, "2026-03-01T18:00:00Z", entries);
+    club.save(&of(others.clone()));
+    assert_eq!(club.of("favourite_lane"), []);
+
+    let club = Club::new();
+    let mut others = others;
+    others[0].runs.clear();
+    club.save(&of(others));
+    assert_eq!(club.of("favourite_lane").len(), 1, "on lane 3 alone");
+}
+
+fn drive(run: usize, lane: usize, laps: usize) -> crate::results::ResultRun {
+    crate::results::ResultRun {
+        run,
+        lane,
+        laps,
+        timed_laps: laps,
+    }
+}
+
 #[test]
 fn a_favourite_lane_stands_out() {
     let club = Club::new();

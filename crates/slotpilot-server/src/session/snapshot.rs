@@ -441,12 +441,52 @@ impl Session {
             .chain(qualifiers.filter_map(|entry| entry.team.clone()))
     }
 
+    /// The classification of run `shown`, just driven, of a qualifying by
+    /// turns, as [`Self::heat_podium`].
+    fn run_podium(
+        &self,
+        run: &RunRecord,
+        qualifying: &Qualifying,
+        qualifiers: &Qualifiers,
+        shown: usize,
+    ) -> Option<PodiumDto> {
+        let between = qualifying.state() == QualifyingState::BetweenRuns;
+        if !between || !qualifying.run_driven(shown) {
+            return None;
+        }
+        let result = results::qualifying_result(
+            &run.info,
+            qualifying,
+            qualifiers,
+            Some(shown),
+            run.length?,
+            self.measurements(),
+        );
+        let drivers: Vec<DriverRef> = qualifiers
+            .entries()
+            .filter_map(|e| e.driver.clone())
+            .collect();
+        let cars: Vec<CarRef> = qualifiers.entries().filter_map(|e| e.car.clone()).collect();
+        let teams: Vec<TeamRef> = self.entrant_teams().collect();
+        let known = podium::Known {
+            drivers: &drivers,
+            cars: &cars,
+            teams: &teams,
+        };
+        let mut podium = podium::podium(PodiumRanking::Qualifying, &result, known, None);
+        podium.track_record = record_in(&podium, run.record.as_ref());
+        Some(podium)
+    }
+
     /// The classification of heat `shown`, just driven, for the finish
     /// screen between the heats of a race in heats; `None` once the next
     /// heat was called up, and after the last, when [`Self::podium`] has
     /// the overall result.
     fn heat_podium(&self, shown: Option<usize>) -> Option<PodiumDto> {
         let (run, shown) = (self.run.as_ref()?, shown?);
+        if let Some((qualifying, qualifiers)) = self.heat.as_ref().and_then(Heat::qualifying) {
+            return self.run_podium(run, qualifying, qualifiers, shown);
+        }
         let Some(Heat::Meeting {
             meeting, entrants, ..
         }) = &self.heat
@@ -472,12 +512,7 @@ impl Session {
         };
         let mut podium = podium::podium(PodiumRanking::Race, &result, known, None);
         // The run's record only if it was driven in this heat.
-        podium.track_record = run.record.clone().filter(|record| {
-            podium
-                .entries
-                .iter()
-                .any(|entry| entry.lane == record.lane && entry.best_lap_ms == Some(record.time_ms))
-        });
+        podium.track_record = record_in(&podium, run.record.as_ref());
         Some(podium)
     }
 
@@ -717,6 +752,15 @@ impl Session {
             rounds,
         })
     }
+}
+
+/// The track record a run beat, if somebody of `podium` drove it.
+fn record_in(podium: &PodiumDto, record: Option<&RecordBeatenDto>) -> Option<RecordBeatenDto> {
+    let record = record?;
+    let mut entries = podium.entries.iter();
+    entries
+        .any(|entry| entry.lane == record.lane && entry.best_lap_ms == Some(record.time_ms))
+        .then(|| record.clone())
 }
 
 /// Whether the car of `seat` starts heat `heat` within its lap. Of the

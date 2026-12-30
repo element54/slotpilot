@@ -221,6 +221,20 @@ pub struct Drove {
     /// program only names it; `None` if the entry was disqualified, or if
     /// none of the past is long enough to be credible.
     pub best_s: Option<f64>,
+    /// How many of them on which lane: on several in a qualifying whose
+    /// drivers change lanes.
+    pub lanes: Vec<(Option<usize>, usize)>,
+}
+
+impl Drove {
+    /// Counts `laps` more, driven on `lane`.
+    fn count(&mut self, lane: Option<usize>, laps: usize) {
+        self.laps += laps;
+        match self.lanes.iter_mut().find(|(on, _)| *on == lane) {
+            Some((_, held)) => *held += laps,
+            None => self.lanes.push((lane, laps)),
+        }
+    }
 }
 
 impl RunFacts {
@@ -447,7 +461,7 @@ fn drove(saved: &SavedResult, entry: &ResultEntry, from: f64) -> Vec<Drove> {
         let index = part_of(&mut drove, entry.lap_driver(lap));
         let held = &mut drove[index];
         if lap < entry.laps {
-            held.laps += 1;
+            held.count(entry.lane_of_lap(lap), 1);
             last = Some(index);
         }
         if !entry.disqualified
@@ -464,7 +478,7 @@ fn drove(saved: &SavedResult, entry: &ResultEntry, from: f64) -> Vec<Drove> {
     let more = entry.laps.saturating_sub(entry.lap_times_s.len());
     if more > 0 {
         let index = last.unwrap_or_else(|| part_of(&mut drove, entry.driver.as_ref()));
-        drove[index].laps += more;
+        drove[index].count(entry.lane, more);
     }
     if let Some((best, driver)) = saved.named_best(entry, from) {
         let index = part_of(&mut drove, driver);
@@ -484,6 +498,7 @@ fn part_of(drove: &mut Vec<Drove>, driver: Option<&ResultDriver>) -> usize {
             driver: driver.cloned(),
             laps: 0,
             best_s: None,
+            lanes: Vec::new(),
         });
         drove.len() - 1
     })
@@ -580,6 +595,7 @@ impl Database {
                     driver,
                     laps,
                     best_s: None,
+                    lanes: vec![(row.get(5)?, laps)],
                 }],
                 spread_s: None,
                 reaction_s: None,

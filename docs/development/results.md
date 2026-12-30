@@ -287,7 +287,8 @@ The server's `replay.rs` builds, purely from a saved result:
 
 - **Laps and holds.** Each entry's laps at their `timed_laps` end times; pauses, chaos and lost connections as holds of the clock; the result as saved (penalties, corrections) and its podium at the end.
 - **Segments.**
-  - Runs whose lanes were shared (a qualifying of several runs) play one segment after another.
+  - A qualifying [by turns](racing.md#qualifying-by-turns) plays one part per run driven, as a race in heats its heats: each is a result of its own (`RaceResult::of_run`), with the run's drivers on their lanes. Between the runs the state is `between_runs` with `heat_podium`, 10 s after a group and 5 s after a single driver, and at the end the overall podium. `TurnsContext` makes `qualifying.plan` with the standings over all runs so far and announces the end of each group.
+  - One after another where every driver has a lane of the track plays one segment after another, with everyone in the standings; each entry's `runs` say in which it drove. Results of up to 0.3.0 name no runs and play as before.
   - The overall result of a race in heats plays its heats in order with the heat's finish screen between (`HEAT_SCREEN_MS`, state `between_runs` with `heat_podium` and `meeting`) and the overall podium at the end (`END_SCREEN_MS`).
   - A heat alone plays as a race.
 - **Imported results** of a [data import](data-import.md):

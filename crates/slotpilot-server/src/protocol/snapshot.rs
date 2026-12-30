@@ -133,7 +133,9 @@ pub struct Snapshot {
     /// screen, on its track lanes: never the final result, which is
     /// `podium`. `None` from the moment the start lights count down to the
     /// next heat, or it starts, also if that was called off; `None` after
-    /// the last heat and outside a race in heats.
+    /// the last heat and outside a race in heats. Likewise between the runs
+    /// of a qualifying whose drivers take turns (`qualifying.plan`), of the
+    /// run just driven.
     #[schema(required = true)]
     pub heat_podium: Option<PodiumDto>,
     /// The series and round the race evening shown in `evening` is, as

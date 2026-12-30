@@ -112,7 +112,7 @@ A `Qualifiers` comes in two kinds:
 
 **Runs:**
 
-- The end of each run announces `qualifying_group_over` with the group (from 1) and who leads over all runs so far; one at a time it is `qualifying_run_over`. After the last the end of the qualifying follows as `meeting_over` with the driver on pole, who may not be on the track any more.
+- Between runs the snapshot has the finished run's classification in `heat_podium`, for the screen between the runs. The end of each run announces `qualifying_group_over` with the group (from 1) and who leads over all runs so far; one at a time it is `qualifying_run_over`. After the last the end of the qualifying follows as `meeting_over` with the driver on pole, who may not be on the track any more.
 - `end_run` ends the run under way, which counts as far as it got.
 - `discard_heat` drops the run under way: its laps, penalties, corrections, times and log entries go (`drop_run`), the other runs stay, and the same drivers drive it again.
 - A penalty or correction names its run in `heat`; without one the driver's latest is meant. One for an earlier run works as long as the qualifying is under way, and stands in the log on the clock of that run.
@@ -874,7 +874,7 @@ What happens before a start (a countdown, a run thrown away just before, a false
 
 Cars reaching and leaving a refuel point apart from start/finish are logged (`refuel_enter`, `refuel_exit`); an exit only if the car had reached the refuel point (`RunLog::departed`), or every lap would log one where start/finish is the exit of the refuel zone. Refuelling stops, those too, carry where they happened (`place`: `start_finish`, `sensor`, `zone`).
 
-`RunLog::events` gives them by the race clock, those of a qualifying of several runs run by run, as each run has a race clock of its own. Each has its `run` (`Moment::run`, saved from 1): the drivers of a run cannot be told by the lane, and a run driven again has two starts. The replay of the saved result still tells the runs apart by their `start` entries. Results of up to 0.3.0 have the runs of such a qualifying mixed, so their replay shows them mixed too.
+`RunLog::events` gives them by the race clock, those of a qualifying of several runs run by run, as each run has a race clock of its own. Each has its `run` (`Moment::run`, saved from 1): the drivers of a run cannot be told by the lane, and a run driven again has two starts. The replay goes by it ([Replays](results.md#replays)). Results of up to 0.3.0 have the runs of such a qualifying mixed, so their replay shows them mixed too.
 
 ### Feeding and replay
 

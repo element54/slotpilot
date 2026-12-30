@@ -63,8 +63,9 @@ pub(super) fn most_laps_in_a_day(known: &Known) -> Facts {
 pub(super) fn favourite_lane(known: &Known) -> Facts {
     let mut lanes: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
     for (_, run) in known.runs() {
-        let driven = run.entries.iter().filter(|entry| entry.total_laps > 0);
-        let driven = driven.filter_map(|entry| entry.lane);
+        let driven = run.entries.iter().flat_map(|entry| &entry.drove);
+        let driven = driven.flat_map(|drove| &drove.lanes);
+        let driven = driven.filter_map(|&(lane, _)| lane);
         lanes.entry(&run.track.id).or_default().extend(driven);
     }
     let mut found = Vec::new();

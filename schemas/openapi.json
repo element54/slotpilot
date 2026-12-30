@@ -22708,7 +22708,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/Podium",
-                "description": "Between the heats of a race in heats, the classification of the heat\njust driven (`meeting.shown_heat`) for the race views' finish\nscreen, on its track lanes: never the final result, which is\n`podium`. `None` from the moment the start lights count down to the\nnext heat, or it starts, also if that was called off; `None` after\nthe last heat and outside a race in heats."
+                "description": "Between the heats of a race in heats, the classification of the heat\njust driven (`meeting.shown_heat`) for the race views' finish\nscreen, on its track lanes: never the final result, which is\n`podium`. `None` from the moment the start lights count down to the\nnext heat, or it starts, also if that was called off; `None` after\nthe last heat and outside a race in heats. Likewise between the runs\nof a qualifying whose drivers take turns (`qualifying.plan`), of the\nrun just driven."
               },
               {
                 "type": "null"
