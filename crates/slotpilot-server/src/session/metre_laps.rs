@@ -139,8 +139,7 @@ impl Session {
 
     /// Runs `end`, which ends the race in heats, with the metre laps
     /// `given`. A heat saved before gets the metre lap of its driver now,
-    /// so it is saved again, with every heat after it: their standings
-    /// count it too.
+    /// so it is saved again.
     pub(super) fn ending_with(
         &mut self,
         given: &[DriverMetreLapDto],
@@ -153,8 +152,8 @@ impl Session {
         outcome?;
         let after = self.metre_laps_by_heat();
         let first = (0..after.len()).find(|&heat| before.get(heat) != Some(&after[heat]));
-        for heat in first.into_iter().flat_map(|first| first..after.len()) {
-            self.save_again(Some(heat));
+        if first.is_some() {
+            self.save_again(first);
         }
         Ok(())
     }

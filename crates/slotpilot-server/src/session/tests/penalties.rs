@@ -674,3 +674,71 @@ fn corrections_in_heats_and_qualifying() {
     assert_eq!(row.laps, 3);
     assert_eq!(row.recent_laps_ms, [2_000, 3_000, 3_000]);
 }
+
+/// The penalty and laps of `driver` in the standings after heat `heat`
+/// (counting from 1), as saved last in `saved`.
+fn saved_after(saved: &[RaceResult], heat: usize, driver: i64) -> Option<(f64, usize)> {
+    let number = |r: &&RaceResult| r.heat.as_ref().map(|heat| heat.number) == Some(heat);
+    let result = saved.iter().rev().find(number)?;
+    let of = |e: &&slotpilot_store::ResultEntry| {
+        e.driver.as_ref().map(|driver| driver.id) == Some(driver)
+    };
+    let entry = result.standings_after.iter().find(of)?;
+    Some((entry.penalty_s, entry.laps))
+}
+
+#[test]
+fn the_standings_after_the_heats_keep_a_finalists_penalties() {
+    let format = MeetingFormat::HeatsAndFinal {
+        seeding: GroupSeeding::Consecutive,
+        heat_rotation: None,
+        finalists: Some(2),
+        final_rotation: None,
+    };
+    let mut setup = meeting(2, 1, format, &[1, 2, 3, 4]);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 3_000);
+    setup.pass(1, 4_000);
+    setup.command_at(10_000, Command::Start).unwrap();
+    let penalty = PenaltyDto::Time { time_ms: 500 };
+    setup.at(11_000);
+    setup.session.give_penalty(1, None, penalty, None).unwrap();
+    setup.pass(1, 12_500);
+    setup.pass(0, 13_500);
+    // Driver 4 is in the final now, with the penalty of heat 2.
+    let snapshot = setup.session.snapshot();
+    assert!(
+        snapshot.meeting.unwrap().standings[..2]
+            .iter()
+            .any(|s| s.driver == 4)
+    );
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved_after(&saved, 2, 4), Some((0.5, 1)));
+}
+
+#[test]
+fn a_change_to_an_earlier_heat_shows_in_the_standings_after_later_ones() {
+    let mut setup = meeting(2, 1, rotation(), &[1, 2]);
+    for at in [0, 10_000] {
+        setup.command_at(at, Command::Start).unwrap();
+        setup.pass(0, at + 3_000);
+        setup.pass(1, at + 4_000);
+    }
+    let driver = plan(&setup.session.snapshot())[0][0].1;
+    results(&mut setup);
+    setup.at(20_000);
+    let penalty = PenaltyDto::Time { time_ms: 500 };
+    setup
+        .session
+        .give_penalty(0, Some(0), penalty, None)
+        .unwrap();
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved_after(&saved, 1, driver), Some((0.5, 1)));
+    assert_eq!(saved_after(&saved, 2, driver), Some((0.5, 2)));
+    setup
+        .session
+        .correct(0, Some(0), CorrectionDto::AdjustLaps { laps: 1 })
+        .unwrap();
+    let (saved, _) = results(&mut setup);
+    assert_eq!(saved_after(&saved, 2, driver), Some((0.5, 3)));
+}

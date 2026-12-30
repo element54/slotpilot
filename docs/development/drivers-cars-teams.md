@@ -278,7 +278,7 @@ Each heat begins with the starting driver and its own `Crews` (`heat_begins` kee
 Heat results carry, shown on the results page:
 
 - each team's changes and lap drivers;
-- `standings_after`: the standings of the heat's round right after it (`Meeting::standings_after` in core, rows built like the overall result by `standing_rows`).
+- `standings_after`: the standings of the heat's round right after it (`Meeting::standings_after` in core, rows built like the overall result by `standing_rows`). A penalty, correction or metre lap of an earlier heat saves the heats after it again too, as long as the run is here (`save_again`).
 
 `FieldAdd.svelte` offers saved teams beside drivers (`teamEntrant`, `availableTeams`, `entrantName` in `ui/src/lib/meeting.ts`).
 

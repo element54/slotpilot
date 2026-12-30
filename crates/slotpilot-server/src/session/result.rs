@@ -345,13 +345,14 @@ impl Session {
     }
 
     /// A penalty changed what was saved of the run, of heat `heat` in a
-    /// race in heats: it is saved again, replacing the earlier result.
+    /// race in heats: it is saved again, replacing the earlier result, with
+    /// every heat after it, as their standings count it too.
     pub(super) fn save_again(&mut self, heat: Option<usize>) {
         let Some(run) = &mut self.run else {
             return;
         };
         if let Some(heat) = heat {
-            run.heats_saved.retain(|&saved| saved != heat);
+            run.heats_saved.retain(|&saved| saved < heat);
         }
         run.saved = false;
     }

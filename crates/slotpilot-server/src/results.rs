@@ -698,7 +698,7 @@ pub fn heat_result(
         meeting,
         entrants,
         &meeting.standings_after(index),
-        index + 1,
+        Some(index),
     );
     heat_result.standings_after = result(info, ResultKind::Meeting, None, None, after).entries;
     heat_result
@@ -765,7 +765,7 @@ pub fn running_heat_result(
 /// The overall result of `meeting`.
 pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]) -> RaceResult {
     let standings = meeting.standings();
-    let rows = standing_rows(meeting, entrants, &standings, meeting.heats().len());
+    let rows = standing_rows(meeting, entrants, &standings, None);
     let length = Some(length_of(meeting.rules().race.mode));
     // Its order comes from heats and final, even a knock-out final.
     let mut result = ranked(
@@ -822,28 +822,36 @@ fn result_bracket(bracket: &BracketView, entrants: &[EntrantDto]) -> ResultBrack
     }
 }
 
-/// The standings of a race in heats as result rows, figures from the heats
-/// before heat `until`.
+/// The standings of a race in heats as result rows: overall, or right
+/// after heat `after`.
 fn standing_rows(
     meeting: &Meeting,
     entrants: &[EntrantDto],
     standings: &[MeetingStanding],
-    until: usize,
+    after: Option<usize>,
 ) -> Vec<Row> {
+    let heats = meeting.heats();
+    let until = after.map_or(heats.len(), |heat| heat + 1);
+    let round = after
+        .and_then(|heat| heats.get(heat))
+        .map(|heat| heat.round);
     standings
         .iter()
         .map(|s| {
-            // A finalist's figures are those of the final, everyone
-            // else's those of the heats.
-            let counted = if s.finalist {
+            // After a heat the figures are those of its round, overall a
+            // finalist's those of the final and everyone else's those of
+            // the heats.
+            let counted = if let Some(round) = round {
+                round
+            } else if s.finalist {
                 Round::Final
             } else if s.place.is_some() {
                 Round::Bracket
             } else {
                 Round::Heats
             };
-            let penalty = (0..meeting.heats().len().min(until))
-                .filter(|&i| meeting.heats()[i].round == counted)
+            let penalty = (0..heats.len().min(until))
+                .filter(|&i| heats[i].round == counted)
                 .filter_map(|i| meeting.heat_results(i))
                 .flatten()
                 .filter(|r| r.participant == s.participant)
