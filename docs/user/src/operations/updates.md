@@ -302,13 +302,31 @@ SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the
 
 - **Laps read "123,47"** instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too. If you enter in the track profile how many [marks per lap](../race-control/track-profiles.md#general) the track has, the marks are filled up with zeros: "123,047".
 - **In a race in heats, only a driver's last heat ends with the metre lap** (see [The metre lap in heats](../race-control/heats.md#the-metre-lap-in-heats)). Before, SlotPilot asked for it after every heat and added all of them up, and every heat started at the line. Now the cars go on in the next heat from where they stopped, so leave them at their mark or put them there on their new lane. This holds for the race profiles you already have, without a change to them.
-- **End heat** before the time is up asks for the metre laps too, if it is a driver's last heat. Before, the heat was over without them.
-- **End with result** before the time is up asks for the metre laps still missing (see [The metre lap](../race-control/practice-qualifying-race.md#the-metre-lap)). Before, nobody got one then.
+- **Ending a heat** before the time is up asks for the metre laps too, if it is a driver's last heat. Before, the heat was over without them.
+- **Ending the race** before the time is up asks for the metre laps still missing (see [The metre lap](../race-control/practice-qualifying-race.md#the-metre-lap)). Before, nobody got one then.
 - **A lap begun in one heat and completed in the next**, or completed rolling out after the time was up, still counts as a lap, but its time no longer does: not for best laps, records, averages or the consistency rating. Lists of laps mark it with "*".
 
 ### Race control in the race views
 
-Logged in as race control, you can run a race from every race view: the buttons are there during a run too, under **Controls**, and the metre laps are asked for in a dialog over the view (see [Running the race from a display](../race-control/race-views.md#running-the-race-from-a-display)). The **Race** page can switch to a view by itself when you start. Displays without a login show no buttons, as before.
+Logged in as race control, you can run a race, and a whole race day once it has begun, from every race view, also with a single monitor (see [Running the race from a display](../race-control/race-views.md#running-the-race-from-a-display)).
+
+- **Buttons during a run**: they are there then too, under **Controls**. Displays without a login show none, as before.
+- **A display that only shows**: links and presets you already have show the buttons too once race control is logged in there. For a TV, untick **Show race control's buttons** (see [A display that only shows](../race-control/race-views.md#a-display-that-only-shows)).
+- **Show after the start** is new on the **Race** page: it opens one of your presets when you start (see [Show a race view after the start](../race-control/practice-qualifying-race.md#show-a-race-view-after-the-start)).
+
+### Names of race control's buttons
+
+Each button now says whether it acts on the heat or on the whole race (see [Race control's buttons](../race-control/practice-qualifying-race.md#race-controls-buttons)):
+
+| In 0.3.0 | Now, for example |
+|---|---|
+| **Next heat**, **Next run** | **Start heat 2**, **Start group 2**, **Start Mia's run** |
+| **End heat**, **End run** | **End heat 2**, **End group 2**, **End Mia's run** |
+| **Discard heat** | **Discard heat 2** |
+| **End with result** | **End race**, in a race in heats **End whole race** |
+| **Restart**, **Discard** | **Restart race**, **Discard race**, in a race in heats **Restart whole race**, **Discard whole race** |
+
+A qualifying in which everyone drives at once has only **End qualifying**: **End run** did the same.
 
 ### Certificates of a series
 
@@ -316,7 +334,7 @@ The date filled in is now that of the last race day driven. Before, it was the l
 
 ### Discarding a qualifying
 
-**Discard** with the result of a qualifying on screen now also drops its start order and its best laps. Before, the next race still started by them.
+Discarding a qualifying with its result on screen now also drops its start order and its best laps. Before, the next race still started by them.
 
 ### Penalties for a false start
 

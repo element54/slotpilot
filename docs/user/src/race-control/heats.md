@@ -45,7 +45,7 @@ With a race profile with heats, everyone in the list **Drivers and cars** on the
 1. Below the list, choose a driver or a saved team under **Add a driver or team …**. Repeat for every driver, or click **Whole club** for all of them but guests. Somebody SlotPilot does not know you enter by [typing the name](drivers-cars-teams.md#typing-a-name).
 2. Choose the **Car** at each driver's row.
 3. Under **Start order**, at the top of the list, choose how the order is decided:
-   - **drawn**: at random. Click **Draw again** for a new draw.
+   - **drawn**: at random. Click **Draw again** for a new draw, also [from a race view](race-views.md#drawing-again-and-noting-positions).
    - **by hand**: move drivers with **Move up** and **Move down**.
    - **by qualifying**: by the last qualifying. Drivers not in it start last. Without a qualifying yet, or after the last one was discarded, the order of the list applies.
 4. **Remove** takes a driver off the list, the bin below it everyone.
@@ -75,13 +75,13 @@ With [ready buttons](practice-qualifying-race.md#ready-to-start) at the track, t
 ## Running the heats
 
 1. Click **Start** for the first heat.
-2. After each heat the state is **Between runs**. Click **Next heat** to start the next one.
+2. After each heat the state is **Between runs**. Click **Start heat 2**, and so on, to start the next one.
 
 While a heat runs:
 
-- **End heat** ends it early with a result: its drivers keep the laps they have. If it is the last heat of one of them and the race ends with the metre lap, it asks for the metre laps first, see [Ending a heat early](#ending-a-heat-early).
-- **Discard heat** drops it without a result. The same heat is driven again next.
-- **End with result** ends the whole race: the heat under way keeps its result, and heats not driven yet count nothing.
+- **End heat 2** ends only this heat early, with a result: its drivers keep the laps they have. If it is the last heat of one of them and the race ends with the metre lap, it asks for the metre laps first, see [Ending a heat early](#ending-a-heat-early).
+- **Discard heat 2** drops only this heat, without a result. The same heat is driven again next.
+- **End whole race** ends the race: the heat under way keeps its result, and heats not driven yet count nothing.
 
 The end of each heat is announced as "Heat … over", the end of the whole race with the overall winner.
 
@@ -103,25 +103,25 @@ In a time race ending with the [metre lap](practice-qualifying-race.md#the-metre
 - The **Metre lap** box asks for the drivers whose last heat this was. Drivers with more heats to come are below them, under **Start of the next heat: optional, does not count**.
 - The power comes back on between the heats: hands off the controllers until the cars stand where they start.
 - A car that did not cross the line in its first heat, because it stood before the line at the start, starts from there again.
-- **Discard heat**: put the cars back where they stood before it.
+- After discarding a heat, put the cars back where they stood before it.
 - **Heats and final**: the heats are one distance, and the final is a new one. Everyone starts it at the line, and its own metre lap counts.
 - **Tournament bracket**: each duel is one distance over its two runs, so the metre lap after the second run counts. The next round starts at the line.
-- **End with result** before all heats are driven asks for the metre laps still missing, see [Ending the race early](#ending-the-race-early).
+- **End whole race** before all heats are driven asks for the metre laps still missing, see [Ending the race early](#ending-the-race-early).
 
 > **Note:** Race profiles made before follow this rule too: earlier versions asked for the metre lap after every heat, added all of them up, and started every heat at the line. Saved results stay as they are.
 
 ### Noting where the cars stand
 
-After a heat, the **Where the cars stand** box beside the standings has a field for every driver who drives on from where their car stopped, also for those who sit out the next heat. Enter the mark and click **Note positions**. In the last heat of some drivers, you can enter it for the others in the **Metre lap** box right away.
+After a heat, the **Where the cars stand** box beside the standings has a field for every driver who drives on from where their car stopped, also for those who sit out the next heat. Enter the mark and click **Note positions**. In a race view, [**Note positions**](race-views.md#drawing-again-and-noting-positions) opens the same fields. In the last heat of some drivers, you can enter it for the others in the **Metre lap** box right away.
 
 - The heat plan then says **Starts at 47** at the driver's next heat, and so does the [finish screen of the heat](#the-finish-screen-of-a-heat). Without an entry both say **Starts where the car stands**.
 - It is optional and counts for nothing. An empty field changes nothing in the race.
 - You can correct or clear it until the driver's next heat starts.
-- After **Discard heat**, the positions from before that heat apply again.
+- After a heat is discarded, the positions from before it apply again.
 
 ### Ending a heat early
 
-**End heat** before the time of a heat is up works as if its time had run out at that moment, if it is the last heat of at least one of its drivers:
+Ending a heat, e.g. with **End heat 2**, before its time is up works as if its time had run out at that moment, if it is the last heat of at least one of its drivers:
 
 1. The power goes off, and "Time is up" is announced. A car that crosses the line within 3 seconds still gets that lap, unless the heat was paused.
 2. Enter the metre laps of the drivers whose last heat it was and, if you like, where the other cars stand. Only then is the heat over, or with the last heat the race.
@@ -130,11 +130,11 @@ If every driver in it has another heat to come, the heat is over at once, and th
 
 ### Ending the race early
 
-If you click **End with result** before every driver has a metre lap, a dialog asks for the missing ones, so that everyone is ranked alike:
+If you click **End whole race** before every driver has a metre lap, a dialog asks for the missing ones, so that everyone is ranked alike:
 
 1. While a heat is still under way, pause it first, so that the cars stand still.
 2. Enter for each driver how far their car got on the last lap they drove. The position you noted last is filled in; **Outdated: has driven on since** marks one from before the driver's latest heat. An empty field counts 0.
-3. Click **End with result**. The race is over, the heats not driven yet are left out, and the metre laps cannot be changed afterwards. **Cancel** or Esc goes back to the race.
+3. Click **End whole race**. The race is over, the heats not driven yet are left out, and the metre laps cannot be changed afterwards. **Cancel** or Esc goes back to the race.
 
 In a tournament bracket it asks only for the drivers of duels in their second run, as no other duel can be decided.
 

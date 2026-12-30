@@ -76,9 +76,9 @@ Only one race day is under way at a time.
 2. Click **Start**. Drive the section like any other run.
 3. When it is over, its result is saved. You can still give [penalties and corrections](penalties-and-corrections.md).
 4. Click the button that names the next step, e.g. **Next: Qualifying**. It sets up the next section. Nothing starts by itself.
-5. After the last section the button is **Finish race day**. It closes the day and shows its page with [the overview](#the-overview) and, in a series, the table.
+5. After the last section the button is **Finish race day**. It closes the day. The **Race** page then opens the day's page with [the overview](#the-overview) and, in a series, the table; a race view [stays and shows the day](race-views.md#the-finished-race-day).
 
-The button is on the **Race** page and, logged in as race control, in the [race views](race-views.md#running-the-race-from-a-display). So you can drive a whole race day from a tablet at the track.
+The button is on the **Race** page and, logged in as race control, in the [race views](race-views.md#running-the-race-from-a-display). So once the day has begun, you can drive all of it from one screen, e.g. a tablet at the track (see [A race day on one monitor](race-views.md#a-race-day-on-one-monitor)).
 
 With more drivers than lanes, a practice lets them [take turns](practice-qualifying-race.md#taking-turns-in-practice), a qualifying drives them [in groups or one after another](practice-qualifying-race.md#qualifying), and a race needs a race profile with [heats](heats.md).
 

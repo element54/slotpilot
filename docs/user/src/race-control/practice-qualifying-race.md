@@ -53,6 +53,8 @@ SlotPilot keeps what you chose in setup, also over a restart of the service: the
 
 With more drivers than lanes, those left over stand under **Without a lane** and wait. To let one of them drive, choose them on a lane, where they come first in the list. If a lane is free, the arrow at their row puts them on it. **Remove** takes somebody off the list. When a driver with a lane leaves the list, the first who waits moves up.
 
+In a race view, race control opens the list with [**Drivers**](race-views.md#changing-the-drivers).
+
 What starts with drivers without a lane:
 
 | Kind | What happens |
@@ -80,9 +82,9 @@ The race views count to the changed length, e.g. "3 / 15" laps or the time left 
 The **Name of the race** names the next run once it begins, after the start lights. All results of the run share it, e.g. the heats and the overall result of a race in heats. Wherever a result shows, the name comes before the kind of run, e.g. "Club race December · Heat 3": in the results and their printouts, certificates and exports, the analysis, the event log, the replay, the slide show, race series, race days, records and the race control log. Without a name, a result is titled by the kind of run.
 
 - While the run is under way, the command bar shows its name beside the race clock, also after you renamed it on its result. A name changed in another browser shows there once the run is paused, resumed or ends.
-- **Next run**, **Next group** and **Next heat** do not change the name: the run goes on.
+- Starting the next heat, group or driver does not change the name: the run goes on.
 - The name belongs to the setup and is kept by SlotPilot, also over a restart of the service: every browser of race control shows the same name, and a change shows on the others once you leave the field, press **Enter** or stop typing for a moment.
-- It stays after **Start**, so after **Restart** or **Discard** the next **Start** names the run again. **Set up next** empties it for the next run.
+- It stays after **Start**, so once you restart or discard the run, the next **Start** names it again. **Set up next** empties it for the next run.
 - The field is on the **Race** page only, but a start from the buttons over a race view names the run with it too.
 - Name or rename a run later on its result (see [A result](results-and-analysis.md#a-result)).
 
@@ -99,7 +101,7 @@ At the end, the best placed driver is announced.
 
 #### Taking turns in practice
 
-With more drivers than lanes, let them take turns in one practice: put a driver on a lane while the others wait, and relieve them whenever you like. While a practice runs or is paused, also after chaos, the **Race** page shows race control the list **Drivers and cars** below the standings, as in setup:
+With more drivers than lanes, let them take turns in one practice: put a driver on a lane while the others wait, and relieve them whenever you like. While a practice runs or is paused, also after chaos, the **Race** page shows race control the list **Drivers and cars** below the standings, as in setup. In a race view, [**Drivers**](race-views.md#changing-the-drivers) opens it.
 
 - **Put somebody on a lane**: under **Without a lane**, click the arrow with the number of the lane at their row. If somebody drives there, they make way and wait; free lanes stand out in colour. Or choose them in the lane's **Driver** box.
 - **Swap two lanes**: choose the driver of one lane in the **Driver** box of the other. Both keep their cars.
@@ -139,8 +141,8 @@ SlotPilot draws who drives in which group and on which lane. If everyone has a l
 
 Below the drivers, setup shows what was drawn: **Groups** with the drivers of each group on their lanes, or one at a time **Order** with the drivers one after the other. The drivers above then have no lane to choose. To change the draw:
 
-- **Draw again** draws everyone anew.
-- To swap two drivers, click one of them in the plan, then the other. They trade places in every group they drive in. **Esc**, or a second click on the first, calls it off. With the keyboard, go to a driver with the Tab key and press **Enter** or the space bar.
+- **Draw again** draws everyone anew, also [from a race view](race-views.md#drawing-again-and-noting-positions).
+- To swap two drivers, on the **Race** page only, click one of them in the plan, then the other. They trade places in every group they drive in. **Esc**, or a second click on the first, calls it off. With the keyboard, go to a driver with the Tab key and press **Enter** or the space bar.
 
 Once the qualifying has started, the groups stay as they are.
 
@@ -150,15 +152,15 @@ Once the qualifying has started, the groups stay as they are.
 
 1. Click **Start** for the first group or driver.
 2. When they are done, the state is **Between groups**, or one at a time **Between runs**. A group's end is announced with its number and who leads the qualifying so far.
-3. Click **Next group**, or one at a time **Next run**, to go on.
+3. Click the button that starts the next group or driver, e.g. **Start group 2** or **Start Mia's run**.
 
 The **Race** page shows who drives now or next, the standings of the group on the track, the groups with **running**, **next** or **driven**, and beside them the **Overall standings** by best lap.
 
-![The Race page between two groups: the button Next group, the groups with the first driven and the second next, and the overall standings by best lap.](../images/race-control/qualifying-groups-between.png)
+![The Race page between two groups: the button Start group 2, the groups with the first driven and the second next, and the overall standings by best lap.](../images/race-control/qualifying-groups-between.png)
 
-- **End group** or **End run** ends the group or driver under way early; the laps driven count.
-- **Discard group** or **Discard run** drops what they have driven since their start. The same drivers drive it again next.
-- **End with result** ends the whole qualifying with the laps driven so far.
+- **End group 2** or **End Mia's run** ends the group or driver under way early; the laps driven count.
+- **Discard group 2** or **Discard Mia's run** drops what they have driven since their start. The same drivers drive it again next. One at a time, it is there only with more drivers than lanes.
+- **End whole qualifying** ends the qualifying with the laps driven so far.
 
 Race views name the group or driver in their title. The fastest lap they show and highlight is that of everyone so far, also if its driver is not on the track any more. The places are those within the group; one at a time, the driver's place among all so far. Between the groups the views show a finish screen like that [of a heat](heats.md#the-finish-screen-of-a-heat): the group just driven, the next one and the overall standings; one at a time the standings of all so far and who is next.
 
@@ -201,8 +203,8 @@ On the same laps, more marks win; on the same marks too, whoever completed the l
 
 - Without power the cars still roll a little. A car that crosses the line within 3 seconds after the end gets that lap too, and its metre lap then begins at the line. The lap counts for the distance only: its time is never a best lap and counts for no average or record (lists of laps mark it with "*"), and it uses no fuel and no tires. Confirm the metre laps once every car stands still.
 - A car that crossed the line just before the end still gets its lap when the device reports the pass a moment later, for example after a short break of its connection, as long as you have not confirmed the metre laps or ended the race.
-- **End with result** while the metre laps are entered ends the race without them. It asks first and says what is lost: the metre laps do not count and cannot be added afterwards. Confirm with **End without metre laps**. In a race in heats it asks for the missing metre laps instead (see [Ending the race early](heats.md#ending-the-race-early)). **Discard** and **Restart** work as ever.
-- **End with result** before the time is up asks for the metre laps, too, so that everyone is ranked alike. Press **Pause** first, so that the cars stand. Then enter how far each car got on its last lap and click **End with result** in the dialog; an empty field counts 0, and the metre laps cannot be changed afterwards. **Cancel** or Esc goes back to the race.
+- **End race** while the metre laps are entered ends the race without them. It asks first and says what is lost: the metre laps do not count and cannot be added afterwards. Confirm with **End race without metre laps**. In a race in heats it asks for the missing metre laps instead (see [Ending the race early](heats.md#ending-the-race-early)). **Discard race** and **Restart race** work as ever.
+- **End race** before the time is up asks for the metre laps, too, so that everyone is ranked alike. Press **Pause** first, so that the cars stand. Then enter how far each car got on its last lap and click **End race** in the dialog; an empty field counts 0, and the metre laps cannot be changed afterwards. **Cancel** or Esc goes back to the race.
 - In a [race in heats](heats.md) the metre lap counts only after a driver's last heat, see [The metre lap in heats](heats.md#the-metre-lap-in-heats).
 - If the service stops while the metre laps are entered, continuing the race after the restart brings you back to the entry. Metre laps confirmed before are kept.
 
@@ -237,7 +239,10 @@ Its result is saved as a mini race. A mini race never counts for a series or a r
 
 ## Race control's buttons
 
-The buttons in the command bar change with the state of the run:
+The buttons in the command bar change with the state of the run, and each says what it acts on:
+
+- **One heat, group or driver** of the run, by its number or name: **End heat 2**, **Discard group 3**, **Start Mia's run**, **Start final**.
+- **All of it**: **End race**, **End qualifying**, **End practice** or **End mini race**. Where it has heats, groups or drivers one at a time, the button says so: **End whole race**, **End whole qualifying**. These stand apart from those for the part under way.
 
 | Button | When | What it does |
 |---|---|---|
@@ -245,33 +250,32 @@ The buttons in the command bar change with the state of the run:
 | **Call off start** | While the start lights count down | Stops the countdown. Nothing has started. |
 | **Pause** | While the run runs | Pauses the run. The track power goes off. |
 | **Resume** | While the run is paused | Resumes the run, after the start lights if the race profile says so. |
-| **Next run**, **Next group**, **Next heat** | Between the runs of a qualifying, or between heats | Starts the run of the next group or driver, or the next heat. |
-| **End run**, **End group**, **End heat** | During a qualifying or a heat | Ends the current run, group or heat early; what was driven counts. In a race ending with the metre lap, a heat asks for the [metre laps](heats.md#ending-a-heat-early) first if it is the last one of a driver. |
-| **Discard run**, **Discard group**, **Discard heat** | During a qualifying of several runs, or a heat | Drops the run, group or heat without a result. It is driven again next. |
-| **End with result** | While the run runs, is paused or between runs | Ends the whole run now. Drivers not at the finish are placed by the laps they have. |
-| **Restart** | Once the run has started | Throws the run away and goes back to setup with the same choices. The run begins again when you click **Start** and is announced as a restart. A run that was already over keeps its result. |
-| **Discard** | Once the run has started | Throws the run away without a result. A result saved already is deleted. With a qualifying already over, its start order and best laps go too: until the next one there is no order **by qualifying** and no start gap. |
+| **Start heat 2**, **Start group 2**, **Start Mia's run** | Between heats, or between the groups or drivers of a qualifying | Starts the next heat, group or driver. |
+| **End heat 2**, **End group 2**, **End Mia's run** | During a heat, or a qualifying of several groups or drivers | Ends only the heat, group or driver under way early; what was driven counts. In a race ending with the metre lap, a heat asks for the [metre laps](heats.md#ending-a-heat-early) first if it is the last one of a driver. |
+| **Discard heat 2**, **Discard group 2**, **Discard Mia's run** | During a heat, or a qualifying of several groups or drivers | Drops only the heat, group or driver under way, without a result. It is driven again next. |
+| **End race**, **End whole race** | While the run runs, is paused or between runs | Ends all of it now, as the button says **with result**. Drivers not at the finish are placed by the laps they have. |
+| **Restart race**, **Restart whole race** | Once the run has started | Throws all of it away and goes back to setup with the same choices. The run begins again when you click **Start** and is announced as a restart. A run that was already over keeps its result. |
+| **Discard race**, **Discard whole race** | Once the run has started | Throws all of it away without a result. A result saved already is deleted. With a qualifying already over, its start order and best laps go too: until the next one there is no order **by qualifying** and no start gap. |
 | **Set up next** | Once the run is over | Goes back to setup for the next run. During a [race day](series-and-race-days.md#during-the-race-day) the button names the next step instead, e.g. **Next: Qualifying**. |
 
-**End with result**, **Discard**, **Discard run**, **Discard group**, **Discard heat** and **Restart** ask first, since they cannot be undone.
+Ending all of it, discarding and restarting ask first, since they cannot be undone.
 
-![The command bar while a race runs: the race clock with the name of the race beside it, the buttons Pause, End with result, Restart and Discard, and below them the line with the newest race events.](../images/race-control/practice-qualifying-race-commands.png)
+![The command bar while a race runs: the race clock with the name of the race beside it, the buttons Pause, End race, Restart race and Discard race, and below them the line with the newest race events.](../images/race-control/practice-qualifying-race-commands.png)
 
 While a race or practice with rain runs or is paused, the bar also has a **Rain** or **Dry** button (see [Fuel and pit stops](fuel-and-pit-stops.md)).
 
 ### Show a race view after the start
 
-Beside **Start** (between runs and heats beside **Next run**, **Next group** or **Next heat**), **Show after the start** chooses what this browser shows once the start is given:
+Beside **Start** (between heats, groups or drivers beside the start of the next one), **Show after the start** chooses what this browser shows once the start is given:
 
 - **Stay here**: the **Race** page stays (the default).
-- **Race views**: one of the [race views](race-views.md), with its settings at their defaults.
-- **Presets**: one of your [saved presets](race-views.md#presets), with its lanes, look and sound.
+- one of your [saved presets](race-views.md#presets), with its lanes, look and sound, also one not marked **Show in menu**. Without any preset, a link leads to **Set up a display**, where you [save one](race-views.md#saving-a-preset).
 
 The view opens in the same tab, right after the click or **Enter**, so you see the start lights there. The browser's back button brings you back to the **Race** page.
 
 - The choice is kept in this browser. Other browsers have their own, and only the one that gave the start changes its page.
 - If the start is refused, or you answer a question before it with no, the **Race** page stays.
-- A start by a start button at the track or from a race view changes no page. **Restart** goes back to setup and stays there; the **Start** after it counts.
+- A start by a start button at the track or from a race view changes no page. **Restart race** goes back to setup and stays there; the **Start** after it counts.
 - If the preset is deleted, the field shows **Stay here** again. A renamed preset stays chosen.
 
 > **Note:** A view with sound asks for a click first, and until then only a pause works as a key (see [Sound on a display](race-views.md#sound-on-a-display)).
@@ -280,10 +284,18 @@ The view opens in the same tab, right after the click or **Enter**, so you see t
 
 On the **Race** page (in the race views too while you are logged in as race control, except **?**):
 
-- **Enter**: start, next run or next heat (asking first while not everyone is ready, see [Ready to start](#ready-to-start));
+- **Enter**: start, also the next heat, group or driver (asking first while not everyone is ready, see [Ready to start](#ready-to-start));
 - **Space**: pause and resume;
 - **Esc**: pause; it also calls off the start lights' countdown. In the form for a penalty or a correction it closes the form instead, and the run goes on;
 - **?**: the list of shortcuts.
+
+While a dialog is open, e.g. a question or the list of drivers:
+
+- **Space** still pauses the run or calls the countdown off, unless you are typing text in a field. The dialog stays open and the question unanswered, and a second press does not resume.
+- **Enter** presses the button in focus. In a question that asks before something is lost, that is **Cancel** at first.
+- **Esc** closes the dialog and does not pause.
+
+After you leave a result, enter metre laps, or end, discard or restart something, **Start** and **Enter** wait 1.5 seconds, so that one press too many starts nothing. In a race view they also wait after you note positions.
 
 With the simulator, the list also shows the keys that stand in for the track's sensors (see [Your first race with the simulator](../getting-started/first-race.md)).
 
@@ -291,7 +303,7 @@ With the simulator, the list also shows the keys that stand in for the track's s
 
 ### Running the race from a race view
 
-Logged in as race control, you can also run the race from a race view, e.g. from the big screen: see [Running the race from a display](race-views.md#running-the-race-from-a-display).
+Logged in as race control, you can also run the race, or a whole race day, from a race view on a single monitor: see [Running the race from a display](race-views.md#running-the-race-from-a-display).
 
 ### Starting by a button at the track
 
@@ -300,10 +312,10 @@ Start buttons wired to the track's devices (see [Start buttons](track-profiles.m
 | When | What a press does |
 |---|---|
 | In setup | Starts the run as you set it up, as **Start** does: with the start lights of the race profile and the name of the next run. |
-| Between heats, or between the runs of a qualifying | Starts the next heat or run, as **Next heat**, **Next group** or **Next run** does. |
+| Between heats, or between the runs of a qualifying | Starts the next heat, group or driver, as the button does, e.g. **Start heat 2**. |
 | While the run is paused | Resumes, as **Resume** does. |
 | While the run runs, or the start lights count down | Nothing. |
-| Once the run is over | Nothing: a button never restarts. Click **Set up next** or **Restart**. |
+| Once the run is over | Nothing: a button never restarts. Click **Set up next** or **Restart race**. |
 
 A button needs no login: whoever can reach it may start, as with a chaos button. It is held back by what holds back **Start** and **Resume**: a device that is missing or still matching its clock, a firmware update, a race in heats without drivers, a chaos switch that is on, and a run waiting to be continued after a crash (see [After a crash](#after-a-crash)); with **Start only when all are ready** in the race profile also a driver not ready yet (see [Ready to start](#ready-to-start)).
 

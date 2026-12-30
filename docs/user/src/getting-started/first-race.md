@@ -79,7 +79,7 @@ The page reminds you with "Simulator: keys 1–2 for passes, ? for all keyboard 
 2. Click **Start**. Practice starts at once, without start lights.
 3. Press **1** and **2** now and then. The standings show the laps, the last and the best lap time of each driver, and the fuel left in each tank.
 4. Hold a key down for a few seconds: that car stands on the start/finish sensor and refuels.
-5. Click **End with result** and confirm with **End with result**.
+5. Click **End practice** and confirm with **End practice**.
 
 The practice is over and saved as a result. Click **Set up next** to go back to setup.
 
@@ -93,9 +93,9 @@ The practice is over and saved as a result. Click **Set up next** to go back to 
 
 Once both drivers have finished, the race is over. The other buttons while a race runs:
 
-- **End with result** ends it early with the standings so far.
-- **Restart** throws the standings away and goes back to setup, so the race starts again from scratch when you click **Start**.
-- **Discard** throws it away without a result.
+- **End race** ends it early with the standings so far as its result.
+- **Restart race** throws the standings away and goes back to setup, so the race starts again from scratch when you click **Start**.
+- **Discard race** throws it away without a result.
 
 Details: [Practice, qualifying and race](../race-control/practice-qualifying-race.md).
 

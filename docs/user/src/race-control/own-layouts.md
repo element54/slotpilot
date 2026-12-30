@@ -226,6 +226,8 @@ Where race control's buttons show depends on the blocks every variant of the lay
 - With `race-control` in every variant, the buttons are in that block, also during a run, and never over the layout. Race control's keys (**Enter**, **Space**, **Esc**) work as on the other race views.
 - With the phone in every variant, the layout acts as the phone view: race control's buttons over it, beside the phone's own pause and resume only **Controls** with the others, the lanes chosen on the display, and a warning tone when the connection is lost during a run.
 - With the chaos button in every variant, the layout acts as the chaos button: for race control its buttons take the chaos button's place while nothing runs, there are no keys, and a lost connection always sounds a warning.
-- Otherwise race control's buttons lie over the layout, which makes room for them, during a run only **Pause** and **Controls**, as over the TV big screen; a block `race-control` in only some variants then stays empty.
+- Otherwise race control's buttons lie over the layout, which makes room for them, folded during a run as over the TV big screen (see [During a run](race-views.md#during-a-run)); a block `race-control` in only some variants then stays empty.
 
 A layout with the chaos button in any of its variants is, like the chaos button, never covered: no winner screen, finish screen of a heat or slide show lies over it, so the button can always be pressed.
+
+Where the buttons lie over the layout or below the phone's own, **Show race control's buttons** in the [display settings](race-views.md#a-display-that-only-shows) switches them off for a display.

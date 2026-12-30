@@ -11,7 +11,7 @@ This page helps you find the results of past runs, print and export them, read a
 
 SlotPilot saves every run that ends with a result: practice, qualifying, races and mini races, and in a race in heats each heat and the overall result.
 
-- When race control clicks **End with result**, the run is saved as it stands.
+- When race control ends a run early, e.g. with **End race**, it is saved as it stands.
 - A run that race control discards leaves no result.
 
 A saved result keeps:

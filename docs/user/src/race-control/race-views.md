@@ -113,8 +113,9 @@ Open the link on the display, send it, or scan the QR code with a phone. The lin
 | **Theme** | The look of this display: **As set: …** (the theme set for all displays, see [Choosing a theme](../operations/themes-and-extensions.md#choosing-a-theme)), **Standard**, or one of the themes that come with SlotPilot or of your own. Changing the theme set for all displays later does not change this display's own. | **As set: …** |
 | **Language** | **Like the browser**, **Deutsch** or **English**, for the texts and the announcements. | **Like the browser** |
 | **Speed** | The speeds of the last and best lap: **off**, **model** (the model's own) or **scaled up** (by the race profile's scale, else the car's). | **scaled up** |
-| **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat and the plan of a race day. | on |
+| **Winner screen after heats, races and qualifying** | Shows the [winner screen](#the-winner-screen), the finish screen of a heat, the plan of a race day and the [finished race day](#the-finished-race-day). | on |
 | **Start lights on the display** | Shows the [start lights](#start-lights-on-the-displays) over the view. | on |
+| **Show race control's buttons** | Lets race control [run the race from this display](#running-the-race-from-a-display) once logged in on it. Off, the display [only shows](#a-display-that-only-shows). Not on the chaos button, nor on layouts with the chaos button or race control's buttons as a block. | on |
 | **Slide show while idle** | Shows the [slide show](slide-show.md) between races. Not on the phone. | on |
 | **Rain animation** | Lets it rain over the view while it rains in the race (see [Fuel and pit stops](fuel-and-pit-stops.md)). Not on the phone and the timing tower. | on |
 | **Ghost lap** | In the driver cockpits, the lane boards, the phone and layouts with the block `ghost`, `cockpit-cards`, `cockpit-columns`, `lane-boards` or `phone`: a [ghost lap](#ghost-lap) to drive against, with **Drive against**. | off |
@@ -221,40 +222,110 @@ A short gap, e.g. the moment a phone takes to reconnect after a login, raises no
 
 ## Running the race from a display
 
-You can set the race up on the **Race** page, switch to the big screen and run it from there. The **Race** page can also switch by itself when you start: choose the view or preset under **Show after the start** (see [Show a race view after the start](practice-qualifying-race.md#show-a-race-view-after-the-start)).
+Logged in as race control, you can run the race from every race view. So one monitor is enough: set up on the **Race** page, start, and stay in the race view from then on. Penalties, corrections and other exceptions are [on the **Race** page only](#what-stays-on-the-race-page).
 
-- **Buttons**: logged in as race control, every race view shows race control's buttons, over the view or at the bottom of the winner screen. In setup, during the countdown, in a pause, between runs and once the race is over all of them show; during a run only **Pause** and **Controls** (see [During a run](#during-a-run)).
-- **Questions**: **End with result** asks as on the **Race** page, also for [metre laps still missing](practice-qualifying-race.md#the-metre-lap).
+### A race day on one monitor
+
+1. On the **Race** page, click **Drive** beside today's race day, say who is there and click **Begin race day** (see [Beginning a race day](series-and-race-days.md#beginning-a-race-day)). The first section is set up, here a practice.
+2. Under **Show after the start**, choose the [preset](#presets) to run the day from (see [Show a race view after the start](practice-qualifying-race.md#show-a-race-view-after-the-start)), and click **Start**. The race view opens. Or open it first and click **Start** there.
+3. **Practice**: with more drivers than lanes, let them take turns with [**Drivers**](#changing-the-drivers). Without a time limit, end it with **Controls** and **End practice**.
+4. **Qualifying**: click **Next: Qualifying**. The view shows who drives first on which lane, and what comes after. Click **Start**, and for each further group **Start group 2** and so on.
+5. **Race**: click **Next: Race**, then **Start**. In a race in heats, go on with **Start heat 2** and so on. The view asks for the [metre laps](#entering-the-metre-lap-in-a-race-view) by itself, and the drivers of teams change with [**Driver change**](#changing-the-driver-of-a-team).
+6. Click **Finish race day**. The view stays and shows [the finished race day](#the-finished-race-day).
+
+A single race works the same way: set it up on the **Race** page and run it from the view. **Set up next** and **Start** drive the same again.
+
+### The buttons
+
+- **Where**: over the view, or at the bottom of a screen that covers it, such as the winner screen. In setup, during the countdown, in a pause, between runs and once the race is over all of them show; during a run they [fold](#during-a-run).
+- **What they act on**: each says whether it is for the heat or the whole race, e.g. **End heat 2** and **End whole race** (see [Race control's buttons](practice-qualifying-race.md#race-controls-buttons)).
+- **Questions**: they ask as on the **Race** page, also for [metre laps still missing](practice-qualifying-race.md#the-metre-lap).
 - **Room**: the views built in and layouts of your own make room for the buttons and draw everything a little smaller. Views of plugins do not, there the buttons lie over the bottom edge.
 - **Keys**: **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)).
 - **Notices**: beside the buttons the view says what the **Race** page says in its notices, e.g. why a start is held back.
 
 While a run waits to be recovered after a crash, the view links to the **Race** page instead of offering a start.
 
+> **Note:** Displays without a login show no buttons. The keys do not work on the chaos button; while a display still asks about its sound, only a pause works.
+
 ### During a run
 
 - **Pause** pauses at once.
-- **Controls** brings out the other buttons, e.g. **End heat** or **End group**, **Discard heat** or **Discard group**, **End with result** and **Rain**. They go again 8 seconds after you last used them, or with another click on **Controls**. They stay while a question or the menu is open, and while you move through them with the Tab key.
+- **Controls** brings out the other buttons, e.g. **End heat 2** and **Discard heat 2**, **End whole race** and **Rain**. They go again 8 seconds after you last used them, or with another click on **Controls**. They stay while a question or the menu is open, and while you move through them with the Tab key.
+- **Drivers** in a practice and **Driver change** with teams always show beside **Pause**.
 - The phone view has buttons of its own to pause and resume. There **Controls** is below them, also in a pause.
 - The chaos button shows no buttons of race control during a run. A layout of your own with race control's buttons in a block always shows all of them there.
 
-Penalties, corrections, a change of drivers, who is ready and the plan of a race day are on the **Race** page only.
-
 ![The TV big screen during a race, logged in as race control: at its lower edge Pause, Controls and the buttons it brought out.](../images/race-control/race-view-controls.png)
+
+### Changing the drivers
+
+**Drivers** opens the list **Drivers and cars** of the **Race** page over the view, in setup and during a practice until its time is up. The button says who waits for a lane, e.g. "Drivers · 2 waiting" with their names.
+
+- **In a practice**, put those who wait on a lane, relieve others, add somebody or change a car (see [Taking turns in practice](practice-qualifying-race.md#taking-turns-in-practice)). The cars drive on meanwhile; **Space** pauses them.
+- **In setup**, also between the sections of a race day, add who comes later and remove who leaves (see [Choosing the drivers](practice-qualifying-race.md#choosing-the-drivers)). For a race in heats the list has the start order too.
+- When too many drivers hold a start back, **Change drivers** beside the notice opens the list as well.
+
+**Close** or **Esc** closes it. It closes by itself once the drivers cannot be changed any more. Between heats or groups there is no such button.
+
+<!-- screenshot: the Drivers dialog over a race view during a practice, with a driver without a lane -->
+![The Drivers dialog over a race view during a practice: the driver and car of each lane, below them somebody without a lane with a button for each lane, and the state of the practice beside Close.](../images/race-control/race-view-drivers.png)
+
+### Changing the driver of a team
+
+While a practice or race with a [team](drivers-cars-teams.md#teams) of several drivers runs or is paused, **Driver change** opens a dialog with a row for each team and a large button for each of its drivers. Click who takes over.
+
+- The driver at the controller is marked **At the controller**. With planned changes, the row says which comes next. Once one waits to be made, the button says **Driver change due**.
+- With one team on the track, the dialog closes after the change. With several it stays open for the next one, until you click **Close** or press **Esc**.
+- **Space** pauses the race from the dialog.
+
+<!-- screenshot: the dialog for a driver change over a race view during a team race -->
+![The dialog "Driver change: who takes over?" over a race view during a team race: a row for each team with its drivers as large buttons, the one driving marked At the controller.](../images/race-control/race-view-driver-change.png)
+
+### Drawing again and noting positions
+
+Two more buttons show where they are of use, but not on the chaos button:
+
+- **Draw again**, in setup: draws [the groups](practice-qualifying-race.md#the-groups) or the order of a qualifying anew, or the start order of a race in heats if it is **drawn**. It does not ask first.
+- **Note positions**, between the heats of a race ending with the metre lap: opens the fields to [note where the cars stand](heats.md#noting-where-the-cars-stand).
 
 ### Entering the metre lap in a race view
 
 When the time of a race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) is up, the **Metre lap** dialog opens by itself on every race view logged in as race control, but not on the chaos button. In a race in heats it opens only when somebody has driven their last heat.
 
 1. Enter the marks as in the **Metre lap** box of the **Race** page. In a race in heats you can also note where the other cars stand, which is optional.
-2. Click **Confirm**, or press Enter in the last field. The dialog closes on every display as soon as one of them has confirmed.
-3. In a race in heats go on with **Next heat**, in a [qualifying in groups](practice-qualifying-race.md#the-groups) with **Next group**. The button and the key **Enter** wait 1.5 seconds, so that one press too many starts no heat.
+2. Click **Confirm**, or press **Enter** in the last field. The dialog closes on every display as soon as one of them has confirmed.
+3. In a race in heats go on with the next one, e.g. **Start heat 3**.
 
 ![The Metre lap dialog over the TV big screen once the time is up, with a field for each lane and the marks typed in.](../images/race-control/metre-lap-view.png)
 
-**Later** or Esc closes the dialog on this display for this heat, also after a reload. **Enter metre laps** beside race control's buttons opens it again.
+**Later** or **Esc** closes the dialog on this display for this heat, also after a reload. **Enter metre laps** beside race control's buttons opens it again.
 
-> **Note:** Displays without a login show no buttons. The keys do not work on the chaos button; while a display still asks about its sound, only a pause works.
+### The finished race day
+
+After **Finish race day**, or **Finish early** on the **Race** page, the race views show the day: who won, the pole and the fastest lap, [the overview](series-and-race-days.md#the-overview), the table of the series and the next race day. Of a long table they show the top.
+
+It stays, also after a reload, until race control sets up something else, starts a run or begins another race day, or the service restarts. Then the views and the slide show are back. Above race control's buttons stands what **Start** begins: mostly the last race once more.
+
+The chaos button, the bracket and displays with their [winner screen](#the-winner-screen) off do not show it.
+
+<!-- screenshot: the finished race day on a display, with the overview, the table of the series and the next race day -->
+![The finished race day on a display: the winner, the pole and the fastest lap at the top, below them the overview of the day beside the table of the series, and the next race day.](../images/race-control/race-view-day-finished.png)
+
+### What stays on the Race page
+
+- [Setting up a run](practice-qualifying-race.md#setting-up-a-run) with its kind, profiles, length and name, and beginning a race day;
+- [penalties and corrections](penalties-and-corrections.md);
+- swapping two drivers in [the groups](practice-qualifying-race.md#the-groups) of a qualifying;
+- setting somebody [ready](practice-qualifying-race.md#ready-to-start) by hand in a race in heats;
+- [skipping and repeating](series-and-race-days.md#skipping-repeating-and-finishing) a section, and **Finish early**;
+- continuing a run [after a crash](practice-qualifying-race.md#after-a-crash).
+
+### A display that only shows
+
+For a TV that nobody runs the race from, untick **Show race control's buttons** in the [display settings](#display-settings). Even logged in as race control, it then has no buttons, dialogs or keys of race control: **Space** and **Esc** do not pause either.
+
+What belongs to the view itself stays: the [chaos button](#the-chaos-button), the phone's own **Chaos**, **Pause** and **Resume**, and race control's buttons as a [block](own-layouts.md#blocks-of-commands) of a layout.
 
 ## Start lights on the displays
 
@@ -313,7 +384,7 @@ Confetti falls for 15 s (not on devices set to reduce motion) and a fanfare play
 Other screens in the same place:
 
 - **Between the heats** of a race in heats, a finish screen in the same look shows the heat's result, the standings so far and who drives next, with the metre lap also at which mark each car starts (see [The finish screen of a heat](heats.md#the-finish-screen-of-a-heat)). A [qualifying in groups](practice-qualifying-race.md#running-the-groups) has one between the groups, too.
-- **During a race day**, while it is open, the views show in setup who drives next and its plan (see [During the race day](series-and-race-days.md#during-the-race-day)).
+- **During a race day**, while it is open, the views show in setup who drives next and its plan (see [During the race day](series-and-race-days.md#during-the-race-day)). Afterwards they show [the finished race day](#the-finished-race-day).
 - **Tournament bracket**: in a race with one, the views show the bracket between the duels, and below it who drives next on which lane.
 
-**Winner screen after heats, races and qualifying** switches the winner screen, the finish screen of a heat and the plan of a race day off for a display.
+**Winner screen after heats, races and qualifying** switches all of these screens off for a display.

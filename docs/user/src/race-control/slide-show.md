@@ -7,9 +7,11 @@ While race control is in setup and nothing is under way, the race views show a s
 When it does not show:
 
 - A winner screen stays until race control is back in setup.
-- While a race day is open, its plan stays on the displays instead.
+- While a race day is open, its plan stays on the displays instead, and after it [the finished race day](race-views.md#the-finished-race-day) until race control sets up something else.
 - The phone, the chaos button, the bracket and layouts with a chaos button have no slide show.
 - Each other display can switch it off with **Slide show while idle** (see [Display settings](race-views.md#display-settings)).
+
+On a display with [race control's buttons](race-views.md#running-the-race-from-a-display), a line above them names what **Start** begins and who drives next on which lane.
 
 ## Setting it up
 
