@@ -42,7 +42,7 @@ With **Heats and final**, the final can also be a knock-out race: switch on **Fi
 
 With a race profile with heats, everyone in the list **Drivers and cars** on the **Race** page takes part, however many lanes there are. It is the same list as for every other run (see [Choosing the drivers](practice-qualifying-race.md#choosing-the-drivers)), so drivers you put on the lanes for practice are in it already.
 
-1. Below the list, choose a driver or a saved team under **Add a driver or team …**. Repeat for every driver, or click **Whole club** for all of them. Somebody SlotPilot does not know you enter by [typing the name](drivers-cars-teams.md#typing-a-name).
+1. Below the list, choose a driver or a saved team under **Add a driver or team …**. Repeat for every driver, or click **Whole club** for all of them but guests. Somebody SlotPilot does not know you enter by [typing the name](drivers-cars-teams.md#typing-a-name).
 2. Choose the **Car** at each driver's row.
 3. Under **Start order**, at the top of the list, choose how the order is decided:
    - **drawn**: at random. Click **Draw again** for a new draw.
