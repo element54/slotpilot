@@ -614,7 +614,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     // An open dialog keeps the keys, wherever the focus is.
-    if (menuOpen || openModals.count > 0) return;
+    if (openModals.count > 0) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (usesKey(event.target as HTMLElement | null, event.key)) return;
     const action = viewKeyAction(event.key, {
@@ -627,6 +627,7 @@
       replay: replay !== null,
       choosing,
       repeat: event.repeat,
+      menu: menuOpen,
     });
     if (action === null) return;
     event.preventDefault();

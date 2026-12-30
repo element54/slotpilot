@@ -38,8 +38,9 @@ const replay = (speed = 1) => ({ result: 0, scope: 'own', speed, paused: true })
 
 /** A view of race control logged in, as the frame of a preview has it: the
  * frame sends the administrator's cookie. */
-const view = (preview: boolean, state = 'setup', key = 'Enter') =>
+const view = (preview: boolean, state = 'setup', key = 'Enter', menu = false) =>
   viewKeyAction(key, {
+    menu,
     preview,
     design: 'slotpilot-tv',
     snapshot: snapshot(state),
@@ -50,6 +51,16 @@ const view = (preview: boolean, state = 'setup', key = 'Enter') =>
     choosing: false,
     repeat: false,
   });
+
+describe('a race view with its side menu open', () => {
+  it('stops the race with the space bar and leaves every other key to the menu', () => {
+    expect(view(false, 'running', ' ', true)).toEqual({ command: 'pause' });
+    expect(view(false, 'paused', ' ', true)).toBeNull();
+    expect(view(false, 'running', 'Escape', true)).toBeNull();
+    expect(view(false, 'setup', 'Enter', true)).toBeNull();
+    expect(view(false, 'running', 'ArrowRight', true)).toBeNull();
+  });
+});
 
 describe('a race view as a preview, with race control logged in', () => {
   it('takes no login: nothing of race control shows or acts', () => {

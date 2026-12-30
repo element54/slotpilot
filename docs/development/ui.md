@@ -846,7 +846,7 @@ Before a start that not everyone is ready for while the race profile waits for e
 - The dialog shows what lies hidden behind it: whether the practice runs, a command refused, a lost connection. Only its list scrolls. The focus begins at the list, not in a field, so that no tablet brings out its keyboard; the button pressed by mouse or finger keeps no focus, so that the next space bar pauses.
 - Escape closes an open list of a combo box first, then the dialog. The space bar pauses a practice from the dialog (`spaceBehindDialog`), unless a field has the focus; while the practice is paused it does nothing, so that it never presses the button clicked last once more.
 
-Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
+Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does. With the side menu open only the space bar does, and only to pause.
 
 ### After the start
 

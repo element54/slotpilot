@@ -40,7 +40,8 @@ export type KeyAction = { command: RaceCommand } | { step: Step } | null;
 
 /** What `key` does on a view; nothing in a preview. Commands only for a
  * snapshot of the race (not a replay), not while the phone asks for its
- * lanes, and not for a key held down. */
+ * lanes, and not for a key held down. With the side menu open the keys are
+ * the menu's, but the space bar still stops the race. */
 export function viewKeyAction(
   key: string,
   view: {
@@ -53,9 +54,14 @@ export function viewKeyAction(
     replay: boolean;
     choosing: boolean;
     repeat: boolean;
+    menu: boolean;
   },
 ): KeyAction {
   if (view.preview) return null;
+  if (view.menu) {
+    const action = key === ' ' ? viewKeyAction(key, { ...view, menu: false }) : null;
+    return action !== null && 'command' in action && action.command === 'pause' ? action : null;
+  }
   if (view.snapshot && !view.replay && !view.choosing && !view.repeat) {
     const command = keyCommand(
       key,
