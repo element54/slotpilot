@@ -22,6 +22,7 @@ A plan says what is driven in which order. The tab **Plans** of **Series & race 
 
 - A plan has 1 to 40 sections. They are driven in this order, each under its race profile.
 - A race right after a qualifying of the day starts in the order of that qualifying.
+- With more drivers than lanes, the drivers of a practice section [take turns on the lanes](practice-qualifying-race.md#taking-turns-in-practice), and those of a qualifying section drive [in groups or one after another](practice-qualifying-race.md#qualifying).
 - A race section may use any race format of its race profile: laps, time, heats and final, everyone on every lane, a knock-out race, a tournament bracket or a consistency race.
 - A race day may have several races.
 

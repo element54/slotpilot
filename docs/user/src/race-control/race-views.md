@@ -35,6 +35,7 @@ What every design has in common:
 
 - A driver at the finish gets the same chequered-flag mark.
 - The speeds of the last and best lap show where the track profile gives the lane's length.
+- In a practice whose drivers [take turns](practice-qualifying-race.md#taking-turns-in-practice), views with one list, such as the standings and the **Timing tower**, show everyone who has driven, also without a lane now; a display of chosen lanes shows only those lanes. Views with a card or board per lane show who drives there.
 - In a consistency race the views show each driver's spread and how far the last lap was off their mean instead of the gap.
 - With tires, a sun for slicks or a rain cloud for rain tires beside each driver, in red and blinking while they are wrong for the weather (see [Tires in the rain](fuel-and-pit-stops.md#tires-in-the-rain)): with tire wear on a bar that shows the wear too; the sports gauges, the chronograph and the vintage board show only the type, while the race has rain. The chaos button and the tournament bracket show no tires.
 - One logo: the logo of the track profile (see [Track logo](track-profiles.md#track-logo)), else the logo of the display's [theme](../operations/themes-and-extensions.md), else the SlotPilot logo.

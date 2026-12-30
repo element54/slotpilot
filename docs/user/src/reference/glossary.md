@@ -250,6 +250,7 @@ English terms as the handbook and the English UI use them, with the German UI te
 | **Start order** | Startreihenfolge | The order of the drivers of a race in heats or a tournament bracket: drawn, by hand or by qualifying. See [Choosing the drivers and the start order](../race-control/heats.md#choosing-the-drivers-and-the-start-order). |
 | **Start/finish sensor** | Start/Ziel-Sensor | The input that counts a lane's laps. See [Wiring](../race-control/track-profiles.md#wiring). |
 | **Statistics** | Statistik | Races, wins, podiums, laps and best laps of drivers, cars and saved teams, worked out from the saved results. See [Statistics](../race-control/records-statistics-certificates.md#statistics). |
+| **Stint** | Einsatz | In a practice whose drivers take turns, the time from when a driver gets a lane until somebody else does, or until they get another car. The result lists their laps by stint. See [Taking turns in practice](../race-control/practice-qualifying-race.md#taking-turns-in-practice). |
 | **Stop and go** | Stop and Go | A penalty: the driver must stand at the penalty point for a set time within a few laps, else it turns into a time penalty. See [Stop and go](../race-control/penalties-and-corrections.md#stop-and-go). |
 | **System service** | — | The service run by systemd on Linux, without a desktop and without the tray. See [As a system service, without a desktop](../operations/installation/linux.md#as-a-system-service-without-a-desktop). |
 
