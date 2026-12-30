@@ -1754,7 +1754,7 @@ The interface language is chosen at the foot of the side menu (`onlanguage` of `
 
 Each thing has one name per language:
 
-- in German e.g. Lauf (a run and a heat), Serie, Renntag (a race evening in the code and the API; „Tag 3“ for a round of a series) and Ablauf (its plan, a template in the API), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit;
+- in German e.g. Lauf (a run and a heat), Serie, Renntag (a race evening in the code and the API; „Tag 3“ for a round of a series) and Ablauf (its plan, a template in the API), Einrichtung, Auto, Streckenrekord, Fehlstart, Rufname, Login/einloggen (Anmeldung only for the guests' sign-up), Ereignisprotokoll (a run's events; Log for technical logs), Tanken and Tankinhalt, Geisterauto, Messpunkt, Sektor and Sektorzeit, importieren and Import for whatever comes in from a file (results, drivers, profiles, data of another race program, a series package; never einlesen);
 - in English e.g. Preset, series, race day ("Day 3") and plan.
 
 A test in `i18n.test.ts` fails when `de.ts` uses a dropped synonym again (Heat, Fahrzeug, Bahnrekord, Setup, Rennabend, Wertungslauf, …); the handbook's glossary lists the German term of each.

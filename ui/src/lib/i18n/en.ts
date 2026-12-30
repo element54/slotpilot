@@ -463,7 +463,7 @@ const en: Record<keyof typeof de, Message> = {
   'view.say.start_refused': 'Start button: nothing starts',
   'start_refused.not_connected': 'a device is not ready',
   'start_refused.update_running': 'a firmware update runs',
-  'start_refused.import_running': 'data is being imported',
+  'start_refused.import_running': 'an import runs',
   'start_refused.chaos_switch_on': 'a chaos switch is on',
   'start_refused.no_entrants': 'the race has no drivers',
   'start_refused.drivers_without_lane': 'more drivers are chosen than there are lanes',
@@ -517,7 +517,7 @@ const en: Record<keyof typeof de, Message> = {
     'The connection stalled, so the command came too late and was not run: please give it again.',
   'error.chaos_switch_on': 'A chaos switch is on: switch it off first.',
   'error.not_ready': 'Not every driver is ready.',
-  'error.import_running': 'A data import runs: nothing starts until it is done.',
+  'error.import_running': 'An import runs: nothing starts until it is done.',
   'error.update_running':
     "The controller's firmware is being updated: nothing starts until it is done.",
   'error.invalid': 'These settings do not make a valid race.',
@@ -4458,7 +4458,7 @@ const en: Record<keyof typeof de, Message> = {
   'backup.file_kind': 'Kind',
   'backup.file_kind.auto': 'Automatic',
   'backup.file_kind.safety': 'Before a restore',
-  'backup.file_kind.before_import': 'Before a data import',
+  'backup.file_kind.before_import': 'Before an import',
   'backup.file_kind.before_update': 'Before an update',
   'backup.file_named_later':
     'Named later than the newest backup: the clock was wrong then, or is now. Listed last; an automatic backup is deleted first.',

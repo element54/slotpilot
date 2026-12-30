@@ -132,7 +132,8 @@ pub enum StartRefusal {
     NotConnected,
     /// A device's firmware is being updated.
     UpdateRunning,
-    /// Data of another race program is being imported or taken back.
+    /// Data of another race program or the package of a series is being
+    /// imported, or an import taken back.
     ImportRunning,
     /// A chaos switch is on.
     ChaosSwitchOn,

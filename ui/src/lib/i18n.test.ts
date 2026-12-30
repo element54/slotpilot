@@ -97,6 +97,9 @@ describe('translate', () => {
       'Rennabend',
       'Wertungslauf',
       'Wertungsläuf',
+      'einlesen',
+      'Einlesen',
+      'eingelesen',
     ];
     for (const [key, value] of Object.entries(de)) {
       const text = typeof value === 'string' ? value : Object.values(value).join(' ');

@@ -470,8 +470,8 @@ pub enum BackupFileKind {
     Auto,
     /// Made by the service before a restore.
     Safety,
-    /// Made by the service before a data import, or before one was taken
-    /// back.
+    /// Made by the service before an import of data or of the package of a
+    /// series, or before a data import was taken back.
     BeforeImport,
     /// Made by the service before it brought the database schema up to
     /// date, for a new version.

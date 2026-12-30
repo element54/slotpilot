@@ -224,7 +224,7 @@ pub enum SessionError {
     NoEntrants,
     /// A chaos switch is on: nothing starts or resumes until it is off.
     ChaosSwitchOn,
-    /// A data import runs: nothing starts or resumes until it is over.
+    /// An import runs: nothing starts or resumes until it is over.
     ImportRunning,
     /// The settings do not make a valid race.
     Invalid,
