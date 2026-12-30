@@ -141,6 +141,7 @@ import type {
   SeriesImported,
   SeriesInput,
 } from './series';
+import { fileNameOf, type NamedFile } from './seriesPackages';
 import type {
   AutoBackupOverview,
   AutoBackupSettings,
@@ -1042,6 +1043,19 @@ export class Api {
     } satisfies Schemas['SeriesImportBody']);
   }
 
+  /** Makes the package that takes a series to another installation. */
+  async seriesPackage(id: number): Promise<NamedFile> {
+    const response = await this.#ask('POST', `/api/series/${id}/package`, {});
+    if (!response.ok) return this.#answer(response);
+    const name = fileNameOf(response) ?? `slotpilot-series-${id}.zip`;
+    try {
+      return { file: await response.blob(), name };
+    } catch {
+      // The connection was lost in the middle.
+      throw new ApiError('network');
+    }
+  }
+
   /** One result with every lap time; needs no login. */
   result(id: number): Promise<SavedResult> {
     return this.#request('GET', `/api/results/${id}`);
@@ -1843,15 +1857,17 @@ export class Api {
   }
 
   async #send<T>(method: string, url: string, extra: RequestInit): Promise<T> {
+    return this.#answer(await this.#ask(method, url, extra));
+  }
+
+  async #ask(method: string, url: string, extra: RequestInit): Promise<Response> {
     // The session cookie goes along on its own: same origin.
     const init: RequestInit = { method, ...extra, credentials: 'same-origin' };
-    let response: Response;
     try {
-      response = await this.#fetch(url, init);
+      return await this.#fetch(url, init);
     } catch {
       throw new ApiError('network');
     }
-    return this.#answer(response);
   }
 
   async #answer<T>(response: Response): Promise<T> {

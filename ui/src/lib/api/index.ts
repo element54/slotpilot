@@ -176,6 +176,25 @@ export type {
   SeriesTable,
   TieBreak,
 } from './series';
+export { seriesPackageFileUrl } from './seriesPackages';
+export type {
+  MatchKind,
+  NamedFile,
+  SeriesPackageCandidate,
+  SeriesPackageChoices,
+  SeriesPackageContent,
+  SeriesPackageDifference,
+  SeriesPackageField,
+  SeriesPackageImported,
+  SeriesPackageItem,
+  SeriesPackageNote,
+  SeriesPackagePreview,
+  SeriesPackageSide,
+  SeriesPackageTally,
+  SeriesPackageTraits,
+  SeriesPackageUnknown,
+  SeriesPackageUpload,
+} from './seriesPackages';
 export { extensionExportUrl, partPath } from './extensions';
 export type {
   ApprovalWithdrawn,

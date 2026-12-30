@@ -136,13 +136,18 @@ export function backupState(state: {
   return 'ready';
 }
 
-/** How long a text offered for download stays in memory: the browser
+/** How long a file offered for download stays in memory: the browser
  * reads it after the click, not during it. */
 export const DOWNLOAD_KEPT_MS = 1_000;
 
 /** Offers `text` as a file to download. */
 export function downloadText(fileName: string, text: string, type = 'application/json') {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+  downloadBlob(fileName, new Blob([text], { type }));
+}
+
+/** Offers `file`, held by the page, to download. */
+export function downloadBlob(fileName: string, file: Blob) {
+  const url = URL.createObjectURL(file);
   downloadUrl(url, fileName);
   setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_KEPT_MS);
 }

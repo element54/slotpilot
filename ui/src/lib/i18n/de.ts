@@ -3592,6 +3592,13 @@ const de = {
   'series.setup_round': 'Renntag',
   'series.winner_title': '{name} · nach {round}',
   'series.gained': '+{points}',
+  'series_package.export': 'Serienpaket exportieren',
+  'series_package.exporting': 'Serienpaket wird gemacht …',
+  'series_package.exported': 'Serienpaket gespeichert: {name}',
+  'series_package.export_hint':
+    'Für die nächste Bahn: die ganze Serie mit Renntagen, Ergebnissen, Fahrern und Autos. Enthält persönliche Daten, z. B. Geburtsdaten und Fotos.',
+  'series_package.export_under_way':
+    'Ein Renntag dieser Serie läuft. Exportieren lässt sie sich, sobald er abgeschlossen ist.',
   'statistics.title': 'Statistik',
   'statistics.tabs': 'Statistik',
   'statistics.tab.drivers': 'Fahrer',

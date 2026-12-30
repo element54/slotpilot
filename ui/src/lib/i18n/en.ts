@@ -3544,6 +3544,13 @@ const en: Record<keyof typeof de, Message> = {
   'series.setup_round': 'Race day',
   'series.winner_title': '{name} · after {round}',
   'series.gained': '+{points}',
+  'series_package.export': 'Export series package',
+  'series_package.exporting': 'Making the series package …',
+  'series_package.exported': 'Series package saved: {name}',
+  'series_package.export_hint':
+    'For the next track: the whole series with its race days, results, drivers and cars. Holds personal data, e.g. birth dates and photos.',
+  'series_package.export_under_way':
+    'A race day of this series is under way. It can be exported once that is finished.',
   'statistics.title': 'Statistics',
   'statistics.tabs': 'Statistics',
   'statistics.tab.drivers': 'Drivers',

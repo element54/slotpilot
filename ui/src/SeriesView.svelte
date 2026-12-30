@@ -19,6 +19,7 @@
   import IconButton from './IconButton.svelte';
   import PrintHeader from './PrintHeader.svelte';
   import SeriesImport from './SeriesImport.svelte';
+  import SeriesPackageBar from './SeriesPackageBar.svelte';
   import SeriesStandings from './SeriesStandings.svelte';
   import {
     seriesExportUrl,
@@ -144,6 +145,9 @@
       <button class="danger" onclick={onremove}><Trash />{t('series.delete')}</button>
     {/if}
   </div>
+  {#if mayEdit}
+    <SeriesPackageBar series={shown} days={own} {api} {failed} {t} />
+  {/if}
 
   <article class="sheet">
     <PrintHeader
