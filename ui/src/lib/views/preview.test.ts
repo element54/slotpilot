@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Replay, Snapshot } from '../protocol';
 import {
+  controlRole,
   drawsLayoutDraft,
   keepsAwake,
   mayArm,
@@ -18,6 +19,9 @@ import {
   viewSwipe,
 } from './preview';
 import { viewFromPreset } from './route';
+import { registerPackageEntries, viewEntries } from './directory';
+import { starterLayout } from '../blockLayouts/format';
+import type { LayoutDetail, Role } from '../api';
 import { LAYOUT_DRAFT_VIEW } from './viewIds';
 
 const snapshot = (state: string) =>
@@ -38,14 +42,20 @@ const replay = (speed = 1) => ({ result: 0, scope: 'own', speed, paused: true })
 
 /** A view of race control logged in, as the frame of a preview has it: the
  * frame sends the administrator's cookie. */
-const view = (preview: boolean, state = 'setup', key = 'Enter', menu = false) =>
+const view = (
+  preview: boolean,
+  state = 'setup',
+  key = 'Enter',
+  menu = false,
+  role: Role | null = 'race_control',
+) =>
   viewKeyAction(key, {
     menu,
     preview,
     design: 'slotpilot-tv',
     snapshot: snapshot(state),
     devices: [],
-    role: 'race_control',
+    role,
     waiting: { asking: false, recovery: false },
     replay: false,
     choosing: false,
@@ -218,6 +228,62 @@ describe('a race view as a preview, with race control logged in', () => {
     expect(openedLink(true, '/view/tv/', query)).toBeNull();
     expect(openedLink(false, '/view/slotpilot-tv', query)).toBeNull();
     expect(openedLink(false, '/preset/tv', '')).toBeNull();
+  });
+});
+
+describe("a display without race control's buttons, logged in as race control", () => {
+  const roleOn = (design: string, controls = false) =>
+    controlRole('race_control', design, controls);
+
+  it('acts as one without the login on every view with a bar of them', () => {
+    for (const { id } of viewEntries()) {
+      expect(roleOn(id, true), id).toBe('race_control');
+      expect(roleOn(id), id).toBe(id === 'slotpilot-chaos' ? 'race_control' : null);
+      expect(controlRole(null, id, true), id).toBeNull();
+    }
+  });
+
+  it('keeps those a layout has as its content', () => {
+    const layout = starterLayout();
+    for (const [name, variant] of Object.entries(layout.variants)) {
+      const bar = { block: 'race-control', x: 0, y: 0, w: 1, h: 1 };
+      Object.assign(layout.variants, {
+        [name]: { ...variant, blocks: [...variant.blocks, bar] },
+      });
+    }
+    const own = { id: 'club/bar', name: 'Bar', version: '1.0.0', enabled: true, files: {}, layout };
+    registerPackageEntries({ layouts: [own as unknown as LayoutDetail] });
+    try {
+      expect(roleOn('club/bar')).toBe('race_control');
+    } finally {
+      registerPackageEntries({ layouts: [] });
+    }
+  });
+
+  it('shows nothing of race control and takes none of its keys, not even to pause', () => {
+    const role = roleOn('slotpilot-tv');
+    const shown = (state: string) => ({
+      preview: false,
+      design: 'slotpilot-tv',
+      snapshot: {
+        ...snapshot(state),
+        track: { lanes: [{ driver: { id: 1, name: 'Anna' } }] },
+      } as unknown as Snapshot,
+      role,
+      replay: false,
+      choosing: false,
+      asking: false,
+    });
+    expect(viewShowsCommands(shown('setup'))).toBe(false);
+    expect(viewAsksMetreLaps(shown('metre_laps'))).toBe(false);
+    expect(viewChangesDrivers(shown('setup'))).toBe(false);
+    const press = (state: string, key: string, menu = false) => view(false, state, key, menu, role);
+    expect(press('setup', 'Enter')).toBeNull();
+    expect(press('running', ' ')).toBeNull();
+    expect(press('running', ' ', true)).toBeNull();
+    expect(press('running', 'Escape')).toBeNull();
+    expect(press('paused', ' ')).toBeNull();
+    expect(press('running', 'ArrowRight')).toEqual({ step: 1 });
   });
 });
 

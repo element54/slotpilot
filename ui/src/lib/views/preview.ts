@@ -24,7 +24,7 @@ import {
   showsRaceCommands,
 } from './raceCommands';
 import type { ViewId } from './directory';
-import { canonicalViewAddress, viewUrl, type ViewSettings } from './route';
+import { canonicalViewAddress, controlsHideable, viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
 import { arrowStep, swipeStep, type Step } from './switch';
 import { LAYOUT_DRAFT_VIEW } from './viewIds';
@@ -32,6 +32,14 @@ import { LAYOUT_DRAFT_VIEW } from './viewIds';
 /** The login a view acts as: none in a preview. */
 export function viewRole(preview: boolean, role: Role | null): Role | null {
   return preview ? null : role;
+}
+
+/** The login that decides what a view offers race control, buttons, dialogs
+ * and keys: none on a display that does without them (`controls` off), but
+ * where they are the content of the view. The side menu and the phone's own
+ * buttons go by the login itself. */
+export function controlRole(role: Role | null, design: ViewId, controls: boolean): Role | null {
+  return controls || !controlsHideable(design) ? role : null;
 }
 
 /** What a key does on a view: a command of race control, a step to

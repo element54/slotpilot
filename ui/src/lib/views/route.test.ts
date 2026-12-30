@@ -36,6 +36,7 @@ const quiet = {
   speed: 'scale' as const,
   winner: true,
   startLights: true,
+  controls: true,
   logo: true,
   ownSounds: true,
   slideshow: true,
@@ -229,6 +230,7 @@ describe('parseRoute', () => {
         speed: 'scale',
         winner: true,
         startLights: true,
+        controls: true,
         logo: true,
         ownSounds: true,
         slideshow: true,
@@ -466,6 +468,7 @@ describe('viewUrl', () => {
       speed: 'real',
       winner: false,
       startLights: false,
+      controls: false,
       logo: false,
       ownSounds: false,
       slideshow: false,
@@ -559,6 +562,7 @@ describe('viewUrl', () => {
       speed: 'scale' as const,
       winner: true,
       startLights: true,
+      controls: true,
       logo: true,
       ownSounds: true,
       slideshow: true,
@@ -603,6 +607,7 @@ describe('presets', () => {
     speed: 'off',
     winner: false,
     startLights: false,
+    controls: false,
     logo: false,
     ownSounds: false,
     slideshow: false,
@@ -664,6 +669,7 @@ describe('presets', () => {
       speed: 'scale',
       winner: true,
       startLights: true,
+      controls: true,
       logo: true,
       ownSounds: true,
       slideshow: true,
@@ -707,6 +713,23 @@ describe('presets', () => {
     expect(presetSettings({ ...settings, startLights: true }).start_lights).toBe(true);
   });
 
+  it("shows race control's buttons unless the link or preset says no", () => {
+    const controls = (search: string) => {
+      const route = parseRoute('/view/slotpilot-tv', search);
+      return route.page === 'view' && route.settings.controls;
+    };
+    expect(controls('')).toBe(true);
+    expect(controls('?controls=on')).toBe(true);
+    expect(controls('?controls=off')).toBe(false);
+    expect(viewUrl({ ...viewFromPreset({ design: 'tv' }), controls: false })).toBe(
+      '/view/slotpilot-tv?controls=off',
+    );
+    expect(viewUrl(viewFromPreset({ design: 'tv' }))).toBe('/view/slotpilot-tv');
+    expect(viewFromPreset({ design: 'tv', winner: true }).controls).toBe(true);
+    expect(viewFromPreset({ design: 'tv', controls: false }).controls).toBe(false);
+    expect(presetSettings({ ...settings, controls: true }).controls).toBe(true);
+  });
+
   it('shows the logo of a preset saved before the option, hides it when it says so', () => {
     expect(viewFromPreset({ design: 'tv', winner: true }).logo).toBe(true);
     expect(viewFromPreset({ design: 'tv', track_logo: false }).logo).toBe(false);
@@ -748,6 +771,7 @@ describe('views without own settings', () => {
     speed: 'off',
     winner: false,
     startLights: false,
+    controls: false,
     logo: false,
     ownSounds: false,
     slideshow: false,
@@ -761,14 +785,14 @@ describe('views without own settings', () => {
     for (const name of builtinViewNames) {
       expect(viewUrl(changed(builtinViewId(name)))).toBe(
         `/view/slotpilot-${name}?lanes=1,3&mode=dark&theme=slotpilot-neon&lang=de&sound=on&` +
-          'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&' +
+          'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&controls=off&' +
           'track_logo=off&own_sounds=off&slideshow=off&rain=off&ghost=run',
       );
       expect(
         viewUrl({ ...changed(builtinViewId(name)), lanes: null, sound: false, options: {} }),
       ).toBe(
         `/view/slotpilot-${name}?mode=dark&theme=slotpilot-neon&lang=de&` +
-          'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&' +
+          'say=race_started&tones=final_lap&speed=off&winner=off&start_lights=off&controls=off&' +
           'track_logo=off&own_sounds=off&slideshow=off&rain=off&ghost=run',
       );
     }
@@ -788,6 +812,7 @@ describe('views without own settings', () => {
         speed: 'off',
         winner: false,
         start_lights: false,
+        controls: false,
         track_logo: false,
         own_sounds: false,
         slideshow: false,
@@ -931,7 +956,7 @@ describe('the older names of the views', () => {
     };
     const read = viewFromPreset(tv);
     expect(read.design).toBe('slotpilot-tv');
-    expect(presetSettings(read)).toStrictEqual({ ...tv, design: 'slotpilot-tv' });
+    expect(presetSettings(read)).toStrictEqual({ ...tv, controls: true, design: 'slotpilot-tv' });
     expect(viewFromPreset({ design: 'tv' }).design).toBe('slotpilot-tv');
     const phone = viewFromPreset({ design: 'phone', theme: 'dark' });
     expect(phone).toMatchObject({ design: 'slotpilot-phone', mode: 'dark', theme: null });

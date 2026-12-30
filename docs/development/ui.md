@@ -528,7 +528,7 @@ A preset stores the settings of a race view in the service so a display opens it
 
 `presetSettings` writes the settings with snake-case fields:
 
-- `design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `own_sounds`, `slideshow`, `rain`, `ghost`;
+- `design`, `lanes` from 0, `mode`, `theme`, `language`, `sound`, `say`, `tones`, `speed`, `winner`, `start_lights`, `controls`, `own_sounds`, `slideshow`, `rain`, `ghost`;
 - `track_logo`: whether the one logo shows ([views.md](views.md#the-logo)), named from when it was the track's logo alone;
 - `options`, the view's own settings, only when there are any to write ([views.md](views.md#own-settings-in-links-and-presets)): a preset of a view without them is stored as before.
 

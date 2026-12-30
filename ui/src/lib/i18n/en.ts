@@ -2240,6 +2240,9 @@ const en: Record<keyof typeof de, Message> = {
   'view.speed.scale': 'scaled up',
   'view.winner_screen': 'Winner screen after heats, races and qualifying',
   'view.start_lights': 'Start lights on the display',
+  'view.controls': "Show race control's buttons",
+  'view.controls.hint':
+    'They show only on a display logged in as race control. Without them, the display only shows: the keys to start and pause do nothing either.',
   'view.slideshow': 'Slide show while idle',
   'view.rain': 'Rain animation',
   'view.logo': 'Show logo',

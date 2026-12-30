@@ -2276,6 +2276,9 @@ const de = {
   'view.speed.scale': 'hochgerechnet (Maßstab)',
   'view.winner_screen': 'Siegerbildschirm nach Läufen, Rennen und Qualifying',
   'view.start_lights': 'Startampel auf der Anzeige',
+  'view.controls': 'Steuerung der Rennleitung anzeigen',
+  'view.controls.hint':
+    'Sie erscheint nur auf Anzeigen, die als Rennleitung angemeldet sind. Ohne sie zeigt die Anzeige nur an: Auch die Tasten zum Starten und Anhalten tun dann nichts.',
   'view.slideshow': 'Diashow im Leerlauf',
   'view.rain': 'Regen-Animation',
   'view.logo': 'Logo zeigen',

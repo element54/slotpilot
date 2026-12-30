@@ -48,6 +48,14 @@ export function showsLogo(view: ViewId, winner: boolean): boolean {
   return entry !== null && (entry.logo || (winner && entry.covered));
 }
 
+/** Whether a display can do without race control's buttons on a view: where
+ * the frame lays them over it or below the bracket. The chaos button and a
+ * block of a layout have them as their content. */
+export function controlsHideable(view: ViewId): boolean {
+  const controls = viewEntry(view)?.controls;
+  return controls === 'overlay' || controls === 'phone' || controls === 'footer';
+}
+
 /** The most lanes a track can have. */
 export { MAX_LANES };
 
@@ -79,6 +87,10 @@ export interface ViewSettings {
   /** Whether the start lights show over the design; their tones follow
    * `tones` alone. */
   startLights: boolean;
+  /** Whether race control's buttons show, with its login; without them the
+   * display only shows, and takes no keys of race control either (on designs
+   * where they can be hidden, `controlsHideable`). */
+  controls: boolean;
   /** Whether the one logo shows (the track's, else the theme's, else
    * SlotPilot's; lib/views/logo.ts), in designs with one; stored as
    * `track_logo`, its name from when it was the track's logo alone. */
@@ -203,6 +215,7 @@ function linkSettings(params: URLSearchParams): Omit<ViewSettings, 'design'> {
     speed: speedFrom(params.get('speed')),
     winner: params.get('winner') !== 'off',
     startLights: params.get('start_lights') !== 'off',
+    controls: params.get('controls') !== 'off',
     logo: params.get('track_logo') !== 'off',
     ownSounds: params.get('own_sounds') !== 'off',
     slideshow: params.get('slideshow') !== 'off',
@@ -330,6 +343,7 @@ export function viewUrl(
   if (settings.speed !== defaultSpeed) parts.push(`speed=${settings.speed}`);
   if (!settings.winner) parts.push('winner=off');
   if (!settings.startLights) parts.push('start_lights=off');
+  if (!settings.controls) parts.push('controls=off');
   if (!settings.logo) parts.push('track_logo=off');
   if (!settings.ownSounds) parts.push('own_sounds=off');
   if (!settings.slideshow) parts.push('slideshow=off');
@@ -377,6 +391,7 @@ export function presetSettings(settings: ViewSettings): Record<string, unknown> 
     speed: settings.speed,
     winner: settings.winner,
     start_lights: settings.startLights,
+    controls: settings.controls,
     track_logo: settings.logo,
     own_sounds: settings.ownSounds,
     slideshow: settings.slideshow,
@@ -428,6 +443,7 @@ export function viewFromPreset(stored: unknown): ViewSettings {
     speed: speedFrom(value.speed),
     winner: value.winner !== false,
     startLights: value.start_lights !== false,
+    controls: value.controls !== false,
     logo: value.track_logo !== false,
     ownSounds: value.own_sounds !== false,
     slideshow: value.slideshow !== false,

@@ -65,6 +65,7 @@
     viewLink,
     viewNotesPositions,
     viewRole,
+    controlRole,
     viewShowsCommands,
     viewShowsSlideshow,
     viewSwipe,
@@ -335,6 +336,9 @@
   const api = new Api();
   let me = $state<Me | null>(null);
   const role = $derived(viewRole(preview, roleOf(me)));
+  /** The same for race control's buttons, dialogs and keys, which this
+   * display may do without. */
+  const staff = $derived(controlRole(role, shownId, settings.controls));
   function refreshLogin() {
     api.me().then(
       (next) => (me = next),
@@ -622,7 +626,7 @@
       design: shownId,
       snapshot,
       devices,
-      role,
+      role: staff,
       waiting: { asking: askingSound, recovery },
       replay: replay !== null,
       choosing,
@@ -674,7 +678,7 @@
     !preview &&
       replay !== null &&
       !choosing &&
-      (replay.scope === 'own' || (can(role, 'replay_all') && (awake || replay.paused))),
+      (replay.scope === 'own' || (can(staff, 'replay_all') && (awake || replay.paused))),
   );
 
   /** Whether announcements are spoken; `null`: not asked yet. */
@@ -685,7 +689,7 @@
     preview,
     design: shownId,
     snapshot,
-    role,
+    role: staff,
     replay: replay !== null,
     choosing,
     asking: askingSound,
@@ -985,7 +989,7 @@
       error={connection.error}
       {send}
       locked={locked || hold.held}
-      folds={foldedCommands(shownId, snapshot, role)}
+      folds={foldedCommands(shownId, snapshot, staff)}
       busy={menuOpen}
       onmetrelaps={metreLapsDue ? () => prompt.reopen() : undefined}
       onpositions={positionsOpen ? () => (noting = true) : undefined}

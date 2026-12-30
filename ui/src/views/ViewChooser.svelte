@@ -58,6 +58,7 @@
   import type { Lane, SpeechSettings } from '../lib/protocol';
   import type { ColorScheme } from '../lib/theme';
   import {
+    controlsHideable,
     MAX_LANES,
     presetUrl,
     presetSettings,
@@ -125,6 +126,7 @@
   let speed = $state<SpeedMode>(start.speed);
   let winner = $state(start.winner);
   let startLights = $state(start.startLights);
+  let controls = $state(start.controls);
   let showLogo = $state(start.logo);
   let ownSounds = $state(start.ownSounds);
   let slideshow = $state(start.slideshow);
@@ -162,6 +164,7 @@
     speed,
     winner,
     startLights,
+    controls,
     logo: showLogo,
     ownSounds,
     slideshow,
@@ -280,6 +283,7 @@
     speed = loaded.speed;
     winner = loaded.winner;
     startLights = loaded.startLights;
+    controls = loaded.controls;
     showLogo = loaded.logo;
     ownSounds = loaded.ownSounds;
     slideshow = loaded.slideshow;
@@ -553,6 +557,15 @@
                         <input type="checkbox" bind:checked={startLights} />
                         {t('view.start_lights')}
                       </label>
+                    {/if}
+                    {#if controlsHideable(design)}
+                      <div class="with-help">
+                        <label class="check">
+                          <input type="checkbox" bind:checked={controls} />
+                          {t('view.controls')}
+                        </label>
+                        <HelpTip {t} topic={t('view.controls')} text={t('view.controls.hint')} />
+                      </div>
                     {/if}
                     {#if entry.slideshow}
                       <label class="check">
