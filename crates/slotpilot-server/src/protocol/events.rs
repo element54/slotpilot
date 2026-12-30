@@ -73,7 +73,8 @@ pub enum AnnouncementDto {
     },
     /// A race in heats is over; `winner` leads the overall standings. Also
     /// a qualifying whose drivers take turns (`qualifying.plan` of the
-    /// snapshot), with whoever is on pole.
+    /// snapshot), with whoever is on pole, and a practice whose best driver
+    /// has no lane at the end.
     MeetingOver {
         #[schema(required = true)]
         winner: Option<DriverRef>,

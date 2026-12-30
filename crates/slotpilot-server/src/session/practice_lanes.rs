@@ -9,7 +9,7 @@
 //! entry each. A lane nobody has keeps timing, for nobody.
 
 use super::*;
-use crate::protocol::PracticeStandingDto;
+use crate::protocol::{DriverRef, PracticeStandingDto};
 
 /// Whether `a` and `b` are the same drivers with the same car.
 fn same_seat(a: &LaneEntry, b: &LaneEntry) -> bool {
@@ -173,6 +173,13 @@ impl Session {
         let run = self.command_run(action);
         let command = command_log::command(action, self.giver(), run, concern);
         self.commands.push(command);
+    }
+
+    /// Who is first in the practice under way if they have no lane now, so
+    /// that the end cannot name them by lane; `None` before anyone has laps.
+    pub(super) fn first_without_lane(&self) -> Option<DriverRef> {
+        let first = self.practice_standings().into_iter().find(|s| s.laps > 0)?;
+        first.driver.filter(|_| first.on_lane.is_none())
     }
 
     /// Where everyone who drove in a practice stands, also those without a

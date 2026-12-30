@@ -190,7 +190,20 @@ impl Session {
             Some(Heat::Practice {
                 practice,
                 announcer,
-            }) => (announcer.observe(practice, now), Vec::new()),
+            }) => {
+                let mut events = announcer.observe(practice, now);
+                let unnamed = Announcement::RaceOver { winner: None };
+                if events.contains(&unnamed)
+                    && let Some(first) = self.first_without_lane()
+                {
+                    events.retain(|event| *event != unnamed);
+                    self.announce(events, &[], now);
+                    let winner = Some(first);
+                    self.say(AnnouncementDto::MeetingOver { winner }, now);
+                    events = Vec::new();
+                }
+                (events, Vec::new())
+            }
             Some(Heat::Qualifying {
                 qualifying,
                 qualifiers,

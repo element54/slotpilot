@@ -56,6 +56,11 @@ export function announcementText(
         return event.winner === null
           ? t('announce.session_over', { kind })
           : t('announce.session_over_first', { kind, name: name(event.winner) });
+      // The best driver of a practice has no lane any more.
+      case 'meeting_over':
+        return event.winner === null
+          ? t('announce.session_over', { kind })
+          : t('announce.session_over_first', { kind, name: shownName(event.winner) });
     }
   }
   switch (event.kind) {

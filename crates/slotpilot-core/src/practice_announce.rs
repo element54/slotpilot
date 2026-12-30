@@ -36,7 +36,8 @@ use crate::time::Timestamp;
 ///   one.
 /// - [`Announcement::RaceOver`] once the practice is over, with the lane
 ///   on top of the standings (the fastest, or with the ranking by laps the
-///   one with the most), if anyone has completed a lap.
+///   one with the most), if anyone has completed a lap; `None` also if
+///   whoever is on top has no lane any more, whom the caller names.
 #[derive(Debug, Clone)]
 pub struct PracticeAnnouncer {
     /// The laps and best lap last seen of each driver, by their first

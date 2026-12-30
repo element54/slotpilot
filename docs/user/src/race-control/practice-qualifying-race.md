@@ -121,7 +121,7 @@ The practice has one result with everyone who had a lane. It lists each driver's
 - Once the time limit is reached or the practice is over, drivers cannot be changed any more.
 - A [team](drivers-cars-teams.md) takes turns as one entry. Its own drivers change as in any run (see [Driver changes in a run](drivers-cars-teams.md#driver-changes-in-a-run)).
 - Laps on a lane without a driver count for nobody. The result keeps them for the lane.
-- If the best driver has no lane at the end, no winner is announced; the standings and the result show them.
+- At the end the best driver is announced, also if they have no lane any more.
 
 ### Qualifying
 

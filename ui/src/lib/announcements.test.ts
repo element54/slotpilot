@@ -57,6 +57,10 @@ describe('announcementText', () => {
     expect(say({ kind: 'race_over', winner: 1 }, 'practice')).toBe(
       'Training beendet. Platz 1: Max',
     );
+    // Without a lane any more, by name.
+    expect(say({ kind: 'meeting_over', winner: driverRef(3, 'Anna Berg') }, 'practice')).toBe(
+      'Training beendet. Platz 1: Anna Berg',
+    );
     expect(say({ kind: 'race_started' }, 'practice')).toBe('Start!');
   });
 

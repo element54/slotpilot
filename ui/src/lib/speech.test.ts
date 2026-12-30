@@ -87,6 +87,14 @@ describe('spokenText', () => {
     );
   });
 
+  it('names who was best in a practice though they have no lane any more', () => {
+    const winner = driverRef(3, 'Anna Berg', { spoken_name: 'Änna' });
+    const t = (key: MessageKey, params?: Params) => translate('de', key, params);
+    expect(spokenText({ kind: 'meeting_over', winner }, String, t, 'de', 'practice', false)).toBe(
+      'Training beendet. Platz 1: Änna',
+    );
+  });
+
   it('says every lap time, which the notices leave out', () => {
     expect(say({ kind: 'lap_completed', lane: 0, lap: 3, time_ms: 4_321 })).toBe(
       'Jörg Östürk, 4,32',

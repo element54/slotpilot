@@ -144,6 +144,9 @@ export function spokenText(
   }
   if (event.kind === 'meeting_over' && event.winner !== null) {
     const winner = spokenDriver(event.winner);
+    if (session === 'practice') {
+      return t('announce.session_over_first', { kind: t('kind.practice'), name: winner });
+    }
     const over = session === 'qualifying' ? 'qualifying_over_pole' : 'race_over_winner';
     return t(`announce.${over}`, { name: winner });
   }

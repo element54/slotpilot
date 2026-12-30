@@ -624,3 +624,43 @@ fn a_practice_all_who_drove_have_left_ends_with_its_time() {
         if entry_of(result, 1).laps == 1)
     );
 }
+
+#[test]
+fn the_best_driver_is_named_at_the_end_also_without_a_lane() {
+    let mut setup = practice(3);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 4_000);
+    setup.pass(1, 4_500);
+    place(&mut setup, 6_000, 3, Some(0));
+    setup.session.take_announcements();
+    setup.command_at(7_000, Command::End).unwrap();
+    let ends = |setup: &mut Setup| -> Vec<AnnouncementDto> {
+        let said = setup.session.take_announcements().into_iter();
+        said.filter(|event| {
+            matches!(
+                event,
+                AnnouncementDto::RaceOver { .. } | AnnouncementDto::MeetingOver { .. }
+            )
+        })
+        .collect()
+    };
+    let winner = Some(entrant(1).driver);
+    assert_eq!(ends(&mut setup), [AnnouncementDto::MeetingOver { winner }]);
+
+    // On a lane, by the lane as ever; and nobody without a lap.
+    let mut setup = practice(3);
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(1, 4_500);
+    place(&mut setup, 6_000, 3, Some(0));
+    setup.command_at(7_000, Command::End).unwrap();
+    let winner = Some(1);
+    assert_eq!(ends(&mut setup), [AnnouncementDto::RaceOver { winner }]);
+    let mut setup = practice(3);
+    setup.command_at(0, Command::Start).unwrap();
+    place(&mut setup, 6_000, 3, Some(0));
+    setup.command_at(7_000, Command::End).unwrap();
+    assert_eq!(
+        ends(&mut setup),
+        [AnnouncementDto::RaceOver { winner: None }]
+    );
+}

@@ -797,7 +797,7 @@
             "type": "object"
           },
           {
-            "description": "A race in heats is over; `winner` leads the overall standings. Also\na qualifying whose drivers take turns (`qualifying.plan` of the\nsnapshot), with whoever is on pole.",
+            "description": "A race in heats is over; `winner` leads the overall standings. Also\na qualifying whose drivers take turns (`qualifying.plan` of the\nsnapshot), with whoever is on pole, and a practice whose best driver\nhas no lane at the end.",
             "properties": {
               "kind": {
                 "enum": [
