@@ -152,6 +152,7 @@ impl App {
             *self.power_test.lock_or_recover() = None;
             safety
         };
+        self.note_profiles();
         self.load_speech_settings();
         self.refresh_voices();
         self.load_free_driving();

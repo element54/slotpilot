@@ -514,6 +514,7 @@ mod tests {
                     name: format!("R{}", index + 1),
                     date: None,
                     track: None,
+                    foreign_track: None,
                     race: Some(100 + index as i64),
                     qualifying: None,
                     evening: None,

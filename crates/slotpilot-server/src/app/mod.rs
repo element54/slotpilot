@@ -298,6 +298,7 @@ impl App {
             replay: Arc::default(),
         };
         app.read_own_tracks(&app.profile_dir.load());
+        app.note_profiles();
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
         app.load_free_driving();

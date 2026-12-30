@@ -182,7 +182,10 @@ fn restoring_a_backup_of_before_the_lap_log_takes_its_results_over() {
     for drop in triggers {
         tables.execute_batch(&drop).unwrap();
     }
-    let before = "DROP TABLE item_uuids; DROP TABLE items; DROP TABLE deleted_items;
+    let before = "ALTER TABLE evenings DROP COLUMN foreign_track;
+         ALTER TABLE series_rounds DROP COLUMN foreign_track; DROP TABLE foreign_tracks;
+         DROP TABLE known_profiles; DROP TABLE former_items;
+         DROP TABLE item_uuids; DROP TABLE items; DROP TABLE deleted_items;
          DROP TABLE item_versions; DROP TABLE import_records; DROP TABLE import_targets;
          DROP TABLE import_mappings; DROP TABLE imports; DROP VIEW lap_log; DROP TABLE laps; DROP TABLE lap_passes;
          DROP TABLE lap_drives; DROP TABLE lap_day_totals; DROP INDEX results_lap_log_due;

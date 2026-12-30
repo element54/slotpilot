@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, DbError};
 use crate::entrants::EntrantInput;
+use crate::foreign_tracks::DayTrack;
 use crate::results::{RaceResult, ResultId, ResultKind};
 use crate::series::{RoundId, SeriesError, SeriesId, SeriesKind};
 
@@ -180,6 +181,11 @@ pub struct EveningDay {
     /// The track profile's id; there may be no such profile any more.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub track: Option<String>,
+    /// The track of another installation it is on, which has no profile
+    /// here; `track` is then `null`. Missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
+    pub foreign_track: Option<DayTrack>,
     /// Who drives: until the evening begins those of the series unless it
     /// has its own, then those it began with. Without anybody deleted
     /// since.
@@ -687,7 +693,8 @@ fn template_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<EveningTemplat
 /// Evenings with their rounds and series. One of a round is called as the
 /// round, whatever it was called before. The date and track are the
 /// evening's own or, where it has none, the round's: those of a planned
-/// round are kept there only. A date nobody planned is the day it began or
+/// round are kept there only. A track is a profile here or a foreign one,
+/// never both. A date nobody planned is the day it began or
 /// the round's race was driven, by the computer's time zone.
 const SELECT_EVENINGS: &str = "
     SELECT evenings.id,
@@ -697,17 +704,21 @@ const SELECT_EVENINGS: &str = "
             (SELECT CASE WHEN json_valid(document)
                  THEN date(json_extract(document, '$.started_at'), 'localtime') END
              FROM results WHERE results.id = round.race_result)),
-        coalesce(evenings.track_id, round.track_id),
+        coalesce(evenings.track_id,
+            CASE WHEN evenings.foreign_track IS NULL THEN round.track_id END),
         evenings.entrants, evenings.plan, evenings.cancelled,
         round.id, series.id, series.name, series.closed,
         (SELECT count(*) FROM series_rounds AS other
          WHERE other.series_id = round.series_id
              AND (other.date IS NULL, coalesce(other.date, ''), other.id)
                  <= (round.date IS NULL, coalesce(round.date, ''), round.id)),
-        round.race_result, series.entrants, series.plan, series.kind
+        round.race_result, series.entrants, series.plan, series.kind,
+        foreign_tracks.uuid, foreign_tracks.name
     FROM evenings
     LEFT JOIN series_rounds AS round ON round.id = evenings.round_id
-    LEFT JOIN series ON series.id = round.series_id";
+    LEFT JOIN series ON series.id = round.series_id
+    LEFT JOIN foreign_tracks ON foreign_tracks.uuid = coalesce(evenings.foreign_track,
+        CASE WHEN evenings.track_id IS NULL THEN round.foreign_track END)";
 
 /// The JSON of column `index` of `row`, if it has any.
 fn json_if_any<T: DeserializeOwned>(
@@ -743,6 +754,7 @@ fn evening_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Evening> {
     let day = EveningDay {
         date: row.get(5)?,
         track: row.get(6)?,
+        foreign_track: DayTrack::in_row(row, 19)?,
         own_entrants: entrants.is_some(),
         entrants: match entrants {
             Some(own) => own,

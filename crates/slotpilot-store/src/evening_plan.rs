@@ -22,11 +22,12 @@ use serde::{Deserialize, Serialize};
 use crate::db::{Database, DbError};
 use crate::entrants::EntrantInput;
 use crate::evening::{
-    Evening, EveningError, EveningId, EveningSection, EveningStatus, MAX_EVENING_NAME_CHARS,
-    MAX_EVENING_SECTIONS, TemplateSection, checked_name,
+    Evening, EveningDay, EveningError, EveningId, EveningSection, EveningStatus,
+    MAX_EVENING_NAME_CHARS, MAX_EVENING_SECTIONS, TemplateSection, checked_name,
 };
 use crate::results::results_touched;
 use crate::series::{RoundId, RoundInput, SeriesError, SeriesId, entrants_fit};
+use crate::uuids::parse_uuid;
 
 /// Evenings may be planned: one not begun has no `started_at`. What is
 /// planned of it is in columns of its own, JSON in `entrants` and `plan`
@@ -175,6 +176,11 @@ pub struct EveningInput {
     /// The track profile's id; missing or `null`: any.
     #[serde(default)]
     pub track: Option<String>,
+    /// Without a `track`: the UUID of the track of another installation it
+    /// is on; `null`: none. Missing: one it is on stays.
+    #[serde(default, deserialize_with = "crate::drivers::given")]
+    #[cfg_attr(feature = "openapi", schema(value_type = Option<String>))]
+    pub foreign_track: Option<Option<String>>,
     /// Who drives, with their cars; missing or `null`: those of the series.
     #[serde(default)]
     pub entrants: Option<Vec<EntrantInput>>,
@@ -206,6 +212,8 @@ pub enum PlanError {
     /// An entrant, a car or a team that does not exist, or a driver or a
     /// team entering twice.
     InvalidEntrants,
+    /// No foreign track with that UUID is known here.
+    UnknownTrack,
     /// The evening is not planned any more: it began, its race was driven,
     /// or it was cancelled.
     NotPlanned,
@@ -217,6 +225,7 @@ impl fmt::Display for PlanError {
             PlanError::Evening(error) => write!(f, "{error}"),
             PlanError::Series(error) => write!(f, "{error}"),
             PlanError::InvalidEntrants => f.write_str("the entrants are not valid"),
+            PlanError::UnknownTrack => f.write_str("no such foreign track"),
             PlanError::NotPlanned => f.write_str("the evening is not planned any more"),
         }
     }
@@ -350,7 +359,7 @@ impl Database {
         let planned = !evening.has_begun();
         self.conn().execute(
             "UPDATE evenings SET round_id = NULL, name = ?2, date = ?3, track_id = ?4,
-                 entrants = coalesce(?5, entrants), plan = coalesce(?6, plan)
+                 foreign_track = ?7, entrants = coalesce(?5, entrants), plan = coalesce(?6, plan)
              WHERE id = ?1",
             params![
                 evening.id,
@@ -359,10 +368,17 @@ impl Database {
                 day.track,
                 planned.then(|| json(&day.entrants)),
                 planned.then(|| json(&day.plan)),
+                foreign_uuid(day),
             ],
         )?;
         Ok(())
     }
+}
+
+/// The UUID of the foreign track `day` is on, as the database has it.
+fn foreign_uuid(day: &EveningDay) -> Option<String> {
+    let track = day.foreign_track.as_ref();
+    track.map(|track| track.uuid.to_string())
 }
 
 impl Database {
@@ -370,6 +386,25 @@ impl Database {
         let evening = self.evening(id)?.ok_or(EveningError::UnknownEvening)?;
         ensure_series_open(&evening)?;
         Ok(evening)
+    }
+
+    /// The foreign track `day` is on after a change to `input`, whose track
+    /// here is `track`.
+    fn foreign_track_after(
+        &self,
+        day: &EveningDay,
+        track: Option<&String>,
+        input: &EveningInput,
+    ) -> Result<Option<String>, PlanError> {
+        match (track, &input.foreign_track) {
+            (Some(_), _) | (None, Some(None)) => Ok(None),
+            (None, None) => Ok(foreign_uuid(day)),
+            (None, Some(Some(wanted))) => {
+                let uuid = parse_uuid(wanted).ok_or(PlanError::UnknownTrack)?;
+                let known = self.foreign_track(uuid)?.ok_or(PlanError::UnknownTrack)?;
+                Ok(Some(known.uuid.to_string()))
+            }
+        }
     }
 
     fn check_entrants(&self, entrants: &[EntrantInput]) -> Result<(), PlanError> {
@@ -455,21 +490,24 @@ impl Database {
                 let shown = evening.day.date.as_ref() == Some(date);
                 !shown || planned_date.is_some()
             });
-            let (name, date, track) = match &evening.day.round {
+            let foreign = self.foreign_track_after(&evening.day, track.as_ref(), input)?;
+            let (name, date, track, foreign) = match &evening.day.round {
                 // Kept with the round only.
                 Some(round) => {
                     self.conn().execute(
-                        "UPDATE series_rounds SET name = ?2, date = ?3, track_id = ?4 WHERE id = ?1",
-                        params![round.round, name, date, track],
+                        "UPDATE series_rounds SET name = ?2, date = ?3, track_id = ?4,
+                             foreign_track = ?5 WHERE id = ?1",
+                        params![round.round, name, date, track, foreign],
                     )?;
                     results_touched();
-                    (String::new(), None, None)
+                    (String::new(), None, None, None)
                 }
-                None => (checked_name(&name)?, date, track),
+                None => (checked_name(&name)?, date, track, foreign),
             };
             self.conn().execute(
-                "UPDATE evenings SET name = ?2, date = ?3, track_id = ?4 WHERE id = ?1",
-                params![id.0, name, date, track],
+                "UPDATE evenings SET name = ?2, date = ?3, track_id = ?4, foreign_track = ?5
+                 WHERE id = ?1",
+                params![id.0, name, date, track, foreign],
             )?;
             if !begun {
                 self.conn().execute(
@@ -580,6 +618,7 @@ impl Database {
                 }
                 Some(_) => return Err(SeriesError::UnknownRound.into()),
                 None => {
+                    let foreign = foreign_uuid(&evening.day);
                     let round = self.add_round_without_evening(
                         series,
                         &RoundInput {
@@ -588,11 +627,16 @@ impl Database {
                             track: evening.day.track,
                         },
                     )?;
+                    self.conn().execute(
+                        "UPDATE series_rounds SET foreign_track = ?2 WHERE id = ?1",
+                        params![round.0, foreign],
+                    )?;
                     self.make_evening_of_round(id, round)?;
                     // Kept with the round only; nobody and nothing planned
                     // means those of the series.
                     self.conn().execute(
                         "UPDATE evenings SET name = '', date = NULL, track_id = NULL,
+                             foreign_track = NULL,
                              entrants = nullif(entrants, '[]'), plan = nullif(plan, '[]')
                          WHERE id = ?1",
                         [id.0],
@@ -665,12 +709,23 @@ impl Database {
                     return Err(SeriesError::WrongEntrants.into());
                 }
                 self.conn().execute(
-                    "UPDATE series_rounds SET track_id = coalesce(?2, track_id) WHERE id = ?1",
+                    "UPDATE series_rounds SET track_id = coalesce(?2, track_id),
+                         foreign_track = CASE WHEN ?2 IS NULL THEN foreign_track END
+                     WHERE id = ?1",
                     params![round.round, start.track],
                 )?;
+                if start.track.is_some() {
+                    // What the evening had of its own comes before it.
+                    self.conn().execute(
+                        "UPDATE evenings SET track_id = NULL, foreign_track = NULL WHERE id = ?1",
+                        [id.0],
+                    )?;
+                }
             } else {
                 self.conn().execute(
-                    "UPDATE evenings SET track_id = coalesce(?2, track_id) WHERE id = ?1",
+                    "UPDATE evenings SET track_id = coalesce(?2, track_id),
+                         foreign_track = CASE WHEN ?2 IS NULL THEN foreign_track END
+                     WHERE id = ?1",
                     params![id.0, start.track],
                 )?;
             }

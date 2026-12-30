@@ -690,6 +690,7 @@ At most one evening is open (`AlreadyOpen`).
 - **Entrants and plan** (JSON; `EntrantInput` is the shape of the one list of drivers) are the series' until the evening has its own or begins; `begin_evening` copies them.
   - The series' plan is a copy of a template's sections, as its points scheme is, so changing or deleting the template changes no series.
   - JSON has no foreign keys: who was deleted is left out on reading (`entrants_left`). A track or race profile deleted stays named by its id.
+- **Its track** is a profile here (`track`) or, for a race day of another installation, a foreign one (`foreign_track`), never both ([Tracks of other installations](series-package.md#tracks-of-other-installations)).
 - **Operations**, each all or nothing and refused in a closed series:
   - `plan_evenings`: several at once;
   - `set_series_entrants`, `set_series_plan`: what its evenings not begun follow;

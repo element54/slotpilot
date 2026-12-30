@@ -47,6 +47,22 @@ macro_rules! now {
         "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
     };
 }
+pub(crate) use now;
+
+/// The trigger that notes an item of `$kind` in `$table` as changed when
+/// one of `$column`s is another one.
+macro_rules! changed {
+    ($kind:literal, $table:literal, $($column:literal),+) => {
+        concat!(
+            "CREATE TRIGGER ", $table, "_changed AFTER UPDATE ON ", $table, "
+WHEN (", $("old.", $column, ", ",)+ "0) IS NOT (", $("new.", $column, ", ",)+ "0) BEGIN
+    UPDATE items SET changed_at = ", $crate::identity::now!(), " WHERE kind = '", $kind, "' AND id = new.id;
+END;
+"
+        )
+    };
+}
+pub(crate) use changed;
 
 /// Lists what is in `$table` as items of `$kind`, and the triggers that
 /// follow it from then on; a change is one of `$column`s.
@@ -57,11 +73,7 @@ macro_rules! follow {
 CREATE TRIGGER ", $table, "_made AFTER INSERT ON ", $table, " BEGIN
     INSERT INTO items (kind, id, changed_at) VALUES ('", $kind, "', new.id, ", now!(), ");
 END;
-CREATE TRIGGER ", $table, "_changed AFTER UPDATE ON ", $table, "
-WHEN (", $("old.", $column, ", ",)+ "0) IS NOT (", $("new.", $column, ", ",)+ "0) BEGIN
-    UPDATE items SET changed_at = ", now!(), " WHERE kind = '", $kind, "' AND id = new.id;
-END;
-CREATE TRIGGER ", $table, "_deleted AFTER DELETE ON ", $table, " BEGIN
+", changed!($kind, $table, $($column),+), "CREATE TRIGGER ", $table, "_deleted AFTER DELETE ON ", $table, " BEGIN
     INSERT OR REPLACE INTO deleted_items (kind, uuid, deleted_at)
         SELECT kind, uuid, ", now!(), " FROM item_uuids WHERE kind = '", $kind, "' AND item = old.id;
     DELETE FROM items WHERE kind = '", $kind, "' AND id = old.id;
@@ -82,7 +94,7 @@ macro_rules! part {
             $on,
             " BEGIN
     UPDATE items SET changed_at = ",
-            now!(),
+            $crate::identity::now!(),
             " WHERE kind = '",
             $kind,
             "' AND id IN (",
@@ -93,6 +105,7 @@ END;
         )
     };
 }
+pub(crate) use part;
 
 /// The tables of this module and the triggers that keep them. Everything
 /// there gets a UUID; when it was changed last is not known.

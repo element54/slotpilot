@@ -7856,6 +7856,10 @@
             },
             "type": "array"
           },
+          "foreign_track": {
+            "$ref": "#/components/schemas/ForeignTrack",
+            "description": "The track of another installation it is on, which has no profile\nhere; `track` is then `null`. Missing otherwise."
+          },
           "own_entrants": {
             "description": "Whether `entrants` are its own, not those of the series.",
             "type": "boolean"
@@ -7935,6 +7939,13 @@
             },
             "type": [
               "array",
+              "null"
+            ]
+          },
+          "foreign_track": {
+            "description": "Without a `track`: the UUID of the track of another installation it\nis on; `null`: none. Missing: one it is on stays.",
+            "type": [
+              "string",
               "null"
             ]
           },
@@ -8984,6 +8995,23 @@
           "error",
           "warning",
           "detail"
+        ],
+        "type": "object"
+      },
+      "ForeignTrack": {
+        "description": "The track of another installation a race day is on, as the API names it.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "uuid": {
+            "description": "Its UUID, by which every installation knows it.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uuid",
+          "name"
         ],
         "type": "object"
       },
@@ -21599,6 +21627,10 @@
               "integer",
               "null"
             ]
+          },
+          "foreign_track": {
+            "$ref": "#/components/schemas/ForeignTrack",
+            "description": "The track of another installation it is planned on, which has no\nprofile here; `track` is then `null`. Missing otherwise."
           },
           "id": {
             "format": "int64",
@@ -38499,7 +38531,8 @@
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car",
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team"
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track"
                           ],
                           "type": "string"
                         }
@@ -38510,7 +38543,7 @@
                 }
               }
             },
-            "description": "No such series (`unknown_series`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`)"
+            "description": "No such series (`unknown_series`), driver (`unknown_driver`), car (`unknown_car`), team (`unknown_team`) or foreign track (`unknown_track`)"
           },
           "409": {
             "content": {
@@ -39286,7 +39319,8 @@
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver",
                             "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car",
-                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team"
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team",
+                            "https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track"
                           ],
                           "type": "string"
                         }
@@ -39297,7 +39331,7 @@
                 }
               }
             },
-            "description": "No such evening (`unknown_evening`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`)"
+            "description": "No such evening (`unknown_evening`), driver (`unknown_driver`), car (`unknown_car`), team (`unknown_team`) or foreign track (`unknown_track`)"
           },
           "409": {
             "content": {

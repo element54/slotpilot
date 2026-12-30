@@ -8963,6 +8963,11 @@ export interface components {
        *     since.
        */
       entrants: components['schemas']['EntrantInput'][];
+      /**
+       * @description The track of another installation it is on, which has no profile
+       *     here; `track` is then `null`. Missing otherwise.
+       */
+      foreign_track?: components['schemas']['ForeignTrack'];
       /** @description Whether `entrants` are its own, not those of the series. */
       own_entrants: boolean;
       /** @description Whether `plan` is its own, not that of the series. */
@@ -8987,6 +8992,11 @@ export interface components {
       date?: string | null;
       /** @description Who drives, with their cars; missing or `null`: those of the series. */
       entrants?: components['schemas']['EntrantInput'][] | null;
+      /**
+       * @description Without a `track`: the UUID of the track of another installation it
+       *     is on; `null`: none. Missing: one it is on stays.
+       */
+      foreign_track?: string | null;
       /**
        * @description At most 80 characters. Missing or empty only in a series: then the
        *     evening is called by the round's number.
@@ -9485,6 +9495,12 @@ export interface components {
        *     `other_version` (it reports another than the image's).
        */
       warning: string | null;
+    };
+    /** @description The track of another installation a race day is on, as the API names it. */
+    ForeignTrack: {
+      name: string;
+      /** @description Its UUID, by which every installation knows it. */
+      uuid: string;
     };
     /** @description A form a package describes: fields and groups of fields in their order, as the handbook's page on the plugin format describes them */
     FormDescription: ({
@@ -14531,6 +14547,11 @@ export interface components {
        * @description The id of the evening the round is.
        */
       evening: number | null;
+      /**
+       * @description The track of another installation it is planned on, which has no
+       *     profile here; `track` is then `null`. Missing otherwise.
+       */
+      foreign_track?: components['schemas']['ForeignTrack'];
       /** Format: int64 */
       id: number;
       /** @description May be empty: then the round is named by its number. */
@@ -22924,7 +22945,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such series (`unknown_series`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`) */
+      /** @description No such series (`unknown_series`), driver (`unknown_driver`), car (`unknown_car`), team (`unknown_team`) or foreign track (`unknown_track`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -22936,7 +22957,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track';
           };
         };
       };
@@ -23289,7 +23311,7 @@ export interface operations {
           };
         };
       };
-      /** @description No such evening (`unknown_evening`), driver (`unknown_driver`), car (`unknown_car`) or team (`unknown_team`) */
+      /** @description No such evening (`unknown_evening`), driver (`unknown_driver`), car (`unknown_car`), team (`unknown_team`) or foreign track (`unknown_track`) */
       404: {
         headers: {
           [name: string]: unknown;
@@ -23301,7 +23323,8 @@ export interface operations {
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_evening'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_driver'
               | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_car'
-              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team';
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_team'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_track';
           };
         };
       };

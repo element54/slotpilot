@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{Database, DbError};
 use crate::entrants::EntrantInput;
 use crate::evening::{EveningId, TemplateSection, json_column};
+use crate::foreign_tracks::DayTrack;
 use crate::results::{RaceResult, ResultId, ResultKind, results_touched};
 use crate::series_table::{Table, series_table};
 
@@ -210,6 +211,11 @@ pub struct SeriesRound {
     /// The planned track profile's id.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub track: Option<String>,
+    /// The track of another installation it is planned on, which has no
+    /// profile here; `track` is then `null`. Missing otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "openapi", schema(nullable = false))]
+    pub foreign_track: Option<DayTrack>,
     /// The race result's id; `None` while the round is open.
     #[cfg_attr(feature = "openapi", schema(required = true))]
     pub race: Option<i64>,
@@ -607,8 +613,10 @@ impl Database {
     fn rounds(&self, series: SeriesId) -> Result<Vec<SeriesRound>, DbError> {
         let mut statement = self.conn().prepare(
             "SELECT round.id, round.name, round.date, round.track_id, round.race_result,
-                 round.qualifying_result, evenings.id, coalesce(evenings.cancelled, 0)
+                 round.qualifying_result, evenings.id, coalesce(evenings.cancelled, 0),
+                 foreign_tracks.uuid, foreign_tracks.name
              FROM series_rounds AS round LEFT JOIN evenings ON evenings.round_id = round.id
+             LEFT JOIN foreign_tracks ON foreign_tracks.uuid = round.foreign_track
              WHERE round.series_id = ?1 ORDER BY round.date IS NULL, round.date, round.id",
         )?;
         let rounds = statement
@@ -618,6 +626,7 @@ impl Database {
                     name: row.get(1)?,
                     date: row.get(2)?,
                     track: row.get(3)?,
+                    foreign_track: DayTrack::in_row(row, 8)?,
                     race: row.get(4)?,
                     qualifying: row.get(5)?,
                     evening: row.get(6)?,
@@ -758,12 +767,15 @@ impl Database {
             .ok_or(SeriesError::UnknownRound)
     }
 
+    /// Changes a round. Without a track it stays on a foreign one it is on.
     pub fn update_round(&self, round: RoundId, input: &RoundInput) -> Result<(), SeriesError> {
         let series = self.series_of_round(round)?;
         self.series_to_change(series, true)?;
         let input = input.checked()?;
         self.conn().execute(
-            "UPDATE series_rounds SET name = ?2, date = ?3, track_id = ?4 WHERE id = ?1",
+            "UPDATE series_rounds SET name = ?2, date = ?3, track_id = ?4,
+                 foreign_track = CASE WHEN ?4 IS NULL THEN foreign_track END
+             WHERE id = ?1",
             params![round.0, input.name, input.date, input.track],
         )?;
         results_touched();

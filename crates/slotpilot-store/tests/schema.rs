@@ -3593,6 +3593,7 @@ fn series_files_match_the_schema() {
                 name: String::new(),
                 date: Some("2026-12-01".to_owned()),
                 track: Some("home".to_owned()),
+                foreign_track: None,
                 race: Some(5),
                 qualifying: Some(4),
                 evening: None,
@@ -3603,6 +3604,7 @@ fn series_files_match_the_schema() {
                 name: "Final".to_owned(),
                 date: None,
                 track: None,
+                foreign_track: None,
                 race: None,
                 qualifying: None,
                 evening: None,
@@ -5753,4 +5755,147 @@ fn the_extension_schema_states_the_plugin_rules() {
     );
     let cells = &defs["plugin_block"]["properties"]["size"]["properties"]["min"];
     assert_eq!(cells["prefixItems"][0]["maximum"], MAX_GRID);
+}
+
+const PACKAGE_SCHEMA: &str =
+    include_str!("../../../schemas/slotpilot.series-package.v1.schema.json");
+
+/// A package with everything a package can have.
+fn full_package() -> Value {
+    const UUID: &str = "3f2b8c1e-5d4a-4f6b-9c7d-8e9f0a1b2c3d";
+    const UTC: &str = "2026-12-30T10:00:00Z";
+    let hash = "0a".repeat(32);
+    let item = |content: Value| {
+        json!({
+            "uuid": UUID, "further_uuids": [UUID], "versions": [UUID], "changed_at": UTC,
+            "content": content,
+        })
+    };
+    let entrants = json!([{"driver": UUID, "car": UUID, "team": UUID, "co_drivers": [UUID]}]);
+    let plan = json!([
+        {"kind": "practice", "race_profile": null}, {"kind": "race", "race_profile": UUID}
+    ]);
+    json!({
+        "format": "slotpilot.series-package", "version": 1, "app_version": "0.4.0",
+        "created_at": UTC,
+        "series": item(json!({
+            "name": "Cup", "kind": "teams",
+            "scheme": {
+                "points": [3, 2, 1], "linear": false, "fastest_lap": 1, "pole": 1,
+                "participation": 0
+            },
+            "drop_results": 1, "tie_break": "last_round", "closed": true,
+            "entrants": entrants, "plan": plan,
+        })),
+        "days": [
+            item(json!({
+                "name": "Opening", "date": "2026-12-31", "track": UUID, "entrants": entrants,
+                "plan": plan, "cancelled": true,
+            })),
+            item(json!({
+                "name": "",
+                "driven": {
+                    "started_at": UTC, "finished_at": UTC,
+                    "sections": [{
+                        "kind": "qualifying", "race_profile": null, "profile_name": "Quali",
+                        "status": "done", "run": "r",
+                    }],
+                    "counted": {"race": "r", "qualifying": "r"},
+                },
+                "race": UUID, "qualifying": UUID,
+            })),
+        ],
+        "drivers": [item(json!({
+            "first_name": "Anna", "last_name": "Berg", "short_name": "ANN",
+            "spoken_name": "Änna", "birth_date": "1990-05-17", "guest": true,
+            "preferred_car": UUID, "photo": format!("photos/{hash}.png"),
+            "melody": format!("melodies/{hash}.mp3"),
+        }))],
+        "cars": [item(json!({
+            "name": "GT3", "maker": "Carrera", "model": "X", "scale": 32, "class": "GT",
+            "photo": format!("photos/{hash}.webp"),
+        }))],
+        "teams": [item(json!({
+            "name": "Blue", "short_name": "BLU", "spoken_name": "Bluh", "members": [UUID],
+            "melody": format!("melodies/{hash}.wav"),
+        }))],
+        "results": [item(json!({
+            "run": "r", "name": "Final",
+            "certificate": {"event": "a", "location": "b", "date": "c", "signature": "d"},
+            "drivers": [UUID, null], "cars": [null], "teams": [UUID], "sha256": hash,
+        }))],
+        "tracks": [{
+            "uuid": UUID, "name": "Club", "as_of": UTC,
+            "lanes": [{"name": "Outer", "color": "#ff0000", "length_cm": 1240}],
+            "logo": format!("track-logos/{UUID}.png"),
+        }],
+        "race_profiles": [{"uuid": UUID, "name": "Ten laps"}],
+    })
+}
+
+#[test]
+fn series_packages_match_the_schema() {
+    use slotpilot_store::series_package::SeriesPackage;
+    let validator = validator(PACKAGE_SCHEMA);
+    let full = full_package();
+    let errors: Vec<_> = validator
+        .iter_errors(&full)
+        .map(|e| e.to_string())
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+    let read: SeriesPackage = serde_json::from_value(full.clone()).unwrap();
+    // Nothing of it is lost, so the schema has all the types have.
+    let written: Value = serde_json::from_str(&read.to_json()).unwrap();
+    assert_eq!(written, full);
+
+    // Both refuse what is not of the format, wherever it is.
+    let mut objects = Vec::new();
+    object_pointers(&full, String::new(), &mut objects);
+    assert!(objects.len() > 25, "{objects:?}");
+    for pointer in objects {
+        let mut wrong = full.clone();
+        wrong.pointer_mut(&pointer).unwrap()["unknown"] = json!(1);
+        assert!(!validator.is_valid(&wrong), "{pointer}");
+        // The points of a series are read as leniently as everywhere.
+        if pointer != "/series/content/scheme" {
+            let read = serde_json::from_value::<SeriesPackage>(wrong);
+            assert!(read.is_err(), "{pointer}");
+        }
+    }
+}
+
+/// The JSON pointers of every object in `value`.
+fn object_pointers(value: &Value, at: String, found: &mut Vec<String>) {
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                object_pointers(value, format!("{at}/{name}"), found);
+            }
+            found.push(at);
+        }
+        Value::Array(items) => {
+            for (index, value) in items.iter().enumerate() {
+                object_pointers(value, format!("{at}/{index}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn the_package_schema_states_the_limits() {
+    use slotpilot_store::series_package::*;
+    let schema: Value = serde_json::from_str(PACKAGE_SCHEMA).unwrap();
+    for (list, most) in [
+        ("days", MAX_PACKAGE_DAYS),
+        ("drivers", MAX_PACKAGE_DRIVERS),
+        ("cars", MAX_PACKAGE_CARS),
+        ("teams", MAX_PACKAGE_TEAMS),
+        ("results", MAX_PACKAGE_RESULTS),
+        ("tracks", MAX_PACKAGE_TRACKS),
+        ("race_profiles", MAX_PACKAGE_RACE_PROFILES),
+    ] {
+        let stated = schema["properties"][list]["maxItems"].as_u64();
+        assert_eq!(stated, Some(most as u64), "{list}");
+    }
 }

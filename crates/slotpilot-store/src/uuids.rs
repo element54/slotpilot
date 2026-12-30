@@ -16,25 +16,81 @@ pub fn parse_uuid(text: &str) -> Option<Uuid> {
         .flatten()
 }
 
-/// A UUID that may be missing, for `serde(with)`: written in its usual form
-/// and read in no other.
+/// UUIDs in files, for `serde(with)`: written in their usual form and read
+/// in no other. For a UUID, one that may be `null`, and lists of both.
 pub(crate) mod as_text {
+    use serde::de::DeserializeOwned;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     use super::{Uuid, parse_uuid};
 
-    pub fn serialize<S: Serializer>(uuid: &Option<Uuid>, serializer: S) -> Result<S::Ok, S::Error> {
-        uuid.map(|uuid| uuid.to_string()).serialize(serializer)
+    /// A UUID as a file has it.
+    #[derive(Clone, Copy)]
+    pub(crate) struct Text(Uuid);
+
+    impl Serialize for Text {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            serializer.collect_str(&self.0)
+        }
     }
 
-    pub fn deserialize<'de, D: Deserializer<'de>>(
+    impl<'de> Deserialize<'de> for Text {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let text = String::deserialize(deserializer)?;
+            let uuid = parse_uuid(&text);
+            uuid.map(Text)
+                .ok_or_else(|| serde::de::Error::custom("not a UUID"))
+        }
+    }
+
+    /// What holds UUIDs, and the same with their texts.
+    pub(crate) trait Uuids: Sized {
+        type Texts: Serialize + DeserializeOwned;
+        fn to_texts(&self) -> Self::Texts;
+        fn from_texts(texts: Self::Texts) -> Self;
+    }
+
+    impl Uuids for Uuid {
+        type Texts = Text;
+        fn to_texts(&self) -> Text {
+            Text(*self)
+        }
+        fn from_texts(text: Text) -> Self {
+            text.0
+        }
+    }
+
+    impl<T: Uuids> Uuids for Option<T> {
+        type Texts = Option<T::Texts>;
+        fn to_texts(&self) -> Self::Texts {
+            self.as_ref().map(T::to_texts)
+        }
+        fn from_texts(texts: Self::Texts) -> Self {
+            texts.map(T::from_texts)
+        }
+    }
+
+    impl<T: Uuids> Uuids for Vec<T> {
+        type Texts = Vec<T::Texts>;
+        fn to_texts(&self) -> Self::Texts {
+            self.iter().map(T::to_texts).collect()
+        }
+        fn from_texts(texts: Self::Texts) -> Self {
+            texts.into_iter().map(T::from_texts).collect()
+        }
+    }
+
+    pub(crate) fn serialize<T: Uuids, S: Serializer>(
+        uuids: &T,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        uuids.to_texts().serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, T: Uuids, D: Deserializer<'de>>(
         deserializer: D,
-    ) -> Result<Option<Uuid>, D::Error> {
-        let text = Option::<String>::deserialize(deserializer)?;
-        text.map(|text| {
-            parse_uuid(&text).ok_or_else(|| serde::de::Error::custom("uuid is not a UUID"))
-        })
-        .transpose()
+    ) -> Result<T, D::Error> {
+        T::Texts::deserialize(deserializer).map(T::from_texts)
     }
 }
 

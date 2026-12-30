@@ -64,6 +64,7 @@ impl App {
         // A logo may have changed during a run too.
         self.read_track_logos(&mut session);
         drop(session);
+        self.note_profiles();
         self.publish();
         Ok(result)
     }
@@ -90,6 +91,30 @@ impl App {
     /// Takes them from `profiles`, whenever the files may have changed.
     pub(super) fn read_own_tracks(&self, profiles: &Profiles) {
         self.own_tracks.set(OwnTracks::of(&profiles.tracks));
+    }
+
+    /// Notes the profiles in the database: a track of another installation
+    /// that has a profile here now is that one, and one nothing is on any
+    /// more is forgotten. Whenever the files may have changed, and never
+    /// with the session locked.
+    pub(super) fn note_profiles(&self) {
+        let logos = self.roster.photos().foreign_tracks();
+        let profiles = self.profile_dir.load();
+        let noted = self.roster.db().note_profiles(&profiles, &logos);
+        if let Err(error) = noted {
+            tracing::error!("cannot note the profiles: {error}");
+        }
+        self.forget_unused_tracks();
+    }
+
+    /// Forgets what is known of the tracks of other installations that no
+    /// race day and no result is on any more.
+    pub fn forget_unused_tracks(&self) {
+        let logos = self.roster.photos().foreign_tracks();
+        let forgotten = self.roster.db().forget_unused_foreign_tracks(&logos);
+        if let Err(error) = forgotten {
+            tracing::error!("cannot forget the tracks no longer used: {error}");
+        }
     }
 
     /// Tells the session where the logos of its track profiles are served.

@@ -355,6 +355,7 @@ async fn delete(
             .db()
             .delete_series(SeriesId(id))
             .map_err(series_error)?;
+        app.forget_unused_tracks();
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -628,6 +629,7 @@ async fn delete_round(
             db.delete_round(RoundId(round)).map_err(series_error)?;
             find(&db, id)?
         };
+        app.forget_unused_tracks();
         Ok(Json(series))
     })
     .await

@@ -1,0 +1,845 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SlotPilot series package, format version 1",
+  "description": "The file package.json of the package of a race series, a ZIP file that takes the series with its race days, drivers, cars, teams and results to another SlotPilot. Beside it are results/<uuid>.json (format slotpilot.result; the ids of drivers, cars and teams are places in the lists here, those of the track and the race profile their UUIDs), race-profiles/<uuid>.json (format slotpilot.race), photos/, melodies/ and track-logos/. Everything is named by its UUID, which may be of something the package does not have.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "version",
+    "app_version",
+    "created_at",
+    "series",
+    "days",
+    "drivers",
+    "cars",
+    "teams",
+    "results",
+    "tracks",
+    "race_profiles"
+  ],
+  "properties": {
+    "format": {
+      "const": "slotpilot.series-package"
+    },
+    "version": {
+      "const": 1
+    },
+    "app_version": {
+      "description": "The SlotPilot version that wrote it.",
+      "type": "string"
+    },
+    "created_at": {
+      "description": "When it was written, by the clock there.",
+      "$ref": "#/$defs/utc"
+    },
+    "series": {
+      "$ref": "#/$defs/seriesItem"
+    },
+    "days": {
+      "description": "The race days in the order of the series.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/dayItem"
+      }
+    },
+    "drivers": {
+      "description": "Whom the series, its days and their results name.",
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "$ref": "#/$defs/driverItem"
+      }
+    },
+    "cars": {
+      "description": "The cars named, and those the drivers usually drive.",
+      "type": "array",
+      "maxItems": 10000,
+      "items": {
+        "$ref": "#/$defs/carItem"
+      }
+    },
+    "teams": {
+      "type": "array",
+      "maxItems": 2000,
+      "items": {
+        "$ref": "#/$defs/teamItem"
+      }
+    },
+    "results": {
+      "description": "All results of the days, in the order they were saved.",
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/resultItem"
+      }
+    },
+    "tracks": {
+      "description": "The tracks of the days and the results.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "$ref": "#/$defs/track"
+      }
+    },
+    "race_profiles": {
+      "description": "The race profiles there are of those the plans and days name, each in race-profiles/<uuid>.json.",
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "uuid",
+          "name"
+        ],
+        "properties": {
+          "uuid": {
+            "$ref": "#/$defs/uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "uuid": {
+      "description": "A UUID in its usual form with hyphens.",
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "utc": {
+      "description": "In UTC, e.g. 2026-12-06T18:30:00Z.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "date": {
+      "description": "YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "versions": {
+      "description": "The versions it went through, each a UUID of its own, never none: one state follows from another whose versions it all has.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/uuid"
+      }
+    },
+    "seriesItem": {
+      "description": "The race series.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "versions",
+        "content"
+      ],
+      "properties": {
+        "uuid": {
+          "description": "Its own one where the package was written.",
+          "$ref": "#/$defs/uuid"
+        },
+        "further_uuids": {
+          "description": "Those other installations know it by.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "versions": {
+          "$ref": "#/$defs/versions"
+        },
+        "changed_at": {
+          "description": "When it was changed last, by the clock there; missing if not known.",
+          "$ref": "#/$defs/utc"
+        },
+        "content": {
+          "$ref": "#/$defs/series"
+        }
+      }
+    },
+    "dayItem": {
+      "description": "A race day of the series.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "versions",
+        "content"
+      ],
+      "properties": {
+        "uuid": {
+          "description": "Its own one where the package was written.",
+          "$ref": "#/$defs/uuid"
+        },
+        "further_uuids": {
+          "description": "Those other installations know it by.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "versions": {
+          "$ref": "#/$defs/versions"
+        },
+        "changed_at": {
+          "description": "When it was changed last, by the clock there; missing if not known.",
+          "$ref": "#/$defs/utc"
+        },
+        "content": {
+          "$ref": "#/$defs/day"
+        }
+      }
+    },
+    "driverItem": {
+      "description": "A driver.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "versions",
+        "content"
+      ],
+      "properties": {
+        "uuid": {
+          "description": "Its own one where the package was written.",
+          "$ref": "#/$defs/uuid"
+        },
+        "further_uuids": {
+          "description": "Those other installations know it by.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "versions": {
+          "$ref": "#/$defs/versions"
+        },
+        "changed_at": {
+          "description": "When it was changed last, by the clock there; missing if not known.",
+          "$ref": "#/$defs/utc"
+        },
+        "content": {
+          "$ref": "#/$defs/driver"
+        }
+      }
+    },
+    "carItem": {
+      "description": "A car.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "versions",
+        "content"
+      ],
+      "properties": {
+        "uuid": {
+          "description": "Its own one where the package was written.",
+          "$ref": "#/$defs/uuid"
+        },
+        "further_uuids": {
+          "description": "Those other installations know it by.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "versions": {
+          "$ref": "#/$defs/versions"
+        },
+        "changed_at": {
+          "description": "When it was changed last, by the clock there; missing if not known.",
+          "$ref": "#/$defs/utc"
+        },
+        "content": {
+          "$ref": "#/$defs/car"
+        }
+      }
+    },
+    "teamItem": {
+      "description": "A saved team.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "versions",
+        "content"
+      ],
+      "properties": {
+        "uuid": {
+          "description": "Its own one where the package was written.",
+          "$ref": "#/$defs/uuid"
+        },
+        "further_uuids": {
+          "description": "Those other installations know it by.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "versions": {
+          "$ref": "#/$defs/versions"
+        },
+        "changed_at": {
+          "description": "When it was changed last, by the clock there; missing if not known.",
+          "$ref": "#/$defs/utc"
+        },
+        "content": {
+          "$ref": "#/$defs/team"
+        }
+      }
+    },
+    "resultItem": {
+      "description": "A result; its document is results/<uuid>.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "versions",
+        "content"
+      ],
+      "properties": {
+        "uuid": {
+          "description": "Its own one where the package was written.",
+          "$ref": "#/$defs/uuid"
+        },
+        "further_uuids": {
+          "description": "Those other installations know it by.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "versions": {
+          "$ref": "#/$defs/versions"
+        },
+        "changed_at": {
+          "description": "When it was changed last, by the clock there; missing if not known.",
+          "$ref": "#/$defs/utc"
+        },
+        "content": {
+          "$ref": "#/$defs/result"
+        }
+      }
+    },
+    "scheme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "points": {
+          "description": "The points of each place, the first place first; places beyond get none. Not used when linear.",
+          "type": "array",
+          "items": {
+            "description": "The points of a place.",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "linear": {
+          "description": "The first place gets as many points as entries started, each following place one less.",
+          "type": "boolean"
+        },
+        "fastest_lap": {
+          "description": "Bonus for the fastest lap of the race.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "pole": {
+          "description": "Bonus for the pole of the qualifying.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "participation": {
+          "description": "Bonus for every entry that started.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "entrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "driver"
+      ],
+      "properties": {
+        "driver": {
+          "$ref": "#/$defs/uuid"
+        },
+        "car": {
+          "description": "The car driven; missing if none is chosen.",
+          "$ref": "#/$defs/uuid"
+        },
+        "team": {
+          "description": "The saved team it is; missing for a driver alone.",
+          "$ref": "#/$defs/uuid"
+        },
+        "co_drivers": {
+          "description": "Who else drives for the team, in this order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        }
+      }
+    },
+    "entrants": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/entrant"
+      }
+    },
+    "sectionKind": {
+      "enum": [
+        "practice",
+        "qualifying",
+        "race"
+      ]
+    },
+    "planSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "race_profile"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/sectionKind"
+        },
+        "race_profile": {
+          "description": "null if nobody knows any more which it was.",
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/uuid"
+            }
+          ]
+        }
+      }
+    },
+    "plan": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/planSection"
+      }
+    },
+    "series": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "scheme",
+        "drop_results",
+        "tie_break",
+        "closed",
+        "entrants",
+        "plan"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "Who the series ranks: drivers, or saved teams.",
+          "enum": [
+            "drivers",
+            "teams"
+          ]
+        },
+        "scheme": {
+          "$ref": "#/$defs/scheme"
+        },
+        "drop_results": {
+          "description": "How many of the worst race days of each competitor are dropped.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tie_break": {
+          "description": "How equal totals are told apart.",
+          "enum": [
+            "places",
+            "last_round",
+            "shared"
+          ]
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "entrants": {
+          "description": "The regular drivers.",
+          "$ref": "#/$defs/entrants"
+        },
+        "plan": {
+          "description": "What its race days drive.",
+          "$ref": "#/$defs/plan"
+        }
+      }
+    },
+    "day": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "description": "May be empty: then the day goes by its number.",
+          "type": "string"
+        },
+        "date": {
+          "description": "The day planned; missing if nobody planned one, also once it was driven.",
+          "$ref": "#/$defs/date"
+        },
+        "track": {
+          "description": "Missing if none is chosen or it is not known any more.",
+          "$ref": "#/$defs/uuid"
+        },
+        "entrants": {
+          "description": "Missing: those of the series; once it was driven, not known.",
+          "$ref": "#/$defs/entrants"
+        },
+        "plan": {
+          "description": "Missing: that of the series; once it was driven, its sections say it.",
+          "$ref": "#/$defs/plan"
+        },
+        "cancelled": {
+          "description": "It does not take place.",
+          "type": "boolean"
+        },
+        "driven": {
+          "description": "Missing if it did not begin.",
+          "$ref": "#/$defs/driven"
+        },
+        "race": {
+          "description": "The result that counts as its race.",
+          "$ref": "#/$defs/uuid"
+        },
+        "qualifying": {
+          "description": "The result that says who had the pole.",
+          "$ref": "#/$defs/uuid"
+        }
+      }
+    },
+    "driven": {
+      "description": "How a race day went.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "started_at",
+        "finished_at",
+        "sections"
+      ],
+      "properties": {
+        "started_at": {
+          "$ref": "#/$defs/utc"
+        },
+        "finished_at": {
+          "$ref": "#/$defs/utc"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "race_profile",
+              "profile_name",
+              "status"
+            ],
+            "properties": {
+              "kind": {
+                "$ref": "#/$defs/sectionKind"
+              },
+              "race_profile": {
+                "description": "null if nobody knows any more which it was.",
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/uuid"
+                  }
+                ]
+              },
+              "profile_name": {
+                "description": "Its name when the day began.",
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "done",
+                  "skipped"
+                ]
+              },
+              "run": {
+                "description": "The run whose results count for it.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "counted": {
+          "description": "The runs of the final race and the qualifying before it, which the day gave the series.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {
+            "race": {
+              "type": "string"
+            },
+            "qualifying": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "driver": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "first_name",
+        "short_name"
+      ],
+      "properties": {
+        "first_name": {
+          "type": "string"
+        },
+        "last_name": {
+          "type": "string"
+        },
+        "short_name": {
+          "type": "string"
+        },
+        "spoken_name": {
+          "description": "How the name is spoken, if not as written.",
+          "type": "string"
+        },
+        "birth_date": {
+          "$ref": "#/$defs/date"
+        },
+        "guest": {
+          "description": "A guest; left out otherwise.",
+          "type": "boolean"
+        },
+        "preferred_car": {
+          "description": "The car they usually drive.",
+          "$ref": "#/$defs/uuid"
+        },
+        "photo": {
+          "description": "The photo: its file in the package, named by the SHA-256 of its bytes.",
+          "type": "string",
+          "pattern": "^photos/[0-9a-f]{64}\\.[a-z0-9]+$"
+        },
+        "melody": {
+          "description": "The melody: its file in the package, named by the SHA-256 of its bytes.",
+          "type": "string",
+          "pattern": "^melodies/[0-9a-f]{64}\\.[a-z0-9]+$"
+        }
+      }
+    },
+    "car": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "maker": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "scale": {
+          "description": "The denominator of the scale, 32 for 1:32.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "class": {
+          "type": "string"
+        },
+        "photo": {
+          "description": "The image: its file in the package, named by the SHA-256 of its bytes.",
+          "type": "string",
+          "pattern": "^photos/[0-9a-f]{64}\\.[a-z0-9]+$"
+        }
+      }
+    },
+    "team": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "short_name",
+        "members"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "short_name": {
+          "type": "string"
+        },
+        "spoken_name": {
+          "description": "How the name is spoken, if not as written.",
+          "type": "string"
+        },
+        "members": {
+          "description": "Its drivers in the order they usually drive.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/uuid"
+          }
+        },
+        "melody": {
+          "description": "The melody: its file in the package, named by the SHA-256 of its bytes.",
+          "type": "string",
+          "pattern": "^melodies/[0-9a-f]{64}\\.[a-z0-9]+$"
+        }
+      }
+    },
+    "names": {
+      "description": "Whom the numbers of the document mean, the first number 1; null where nobody knows any more. Number 0 means nobody known.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "null"
+          },
+          {
+            "$ref": "#/$defs/uuid"
+          }
+        ]
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "drivers",
+        "cars",
+        "teams",
+        "sha256"
+      ],
+      "properties": {
+        "run": {
+          "description": "The run it is of, the same everywhere; the heats of a race have it in common.",
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "description": "The name race control gave the run.",
+          "type": "string"
+        },
+        "certificate": {
+          "description": "The texts on its certificates.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "location",
+            "date",
+            "signature"
+          ],
+          "properties": {
+            "event": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "date": {
+              "type": "string"
+            },
+            "signature": {
+              "type": "string"
+            }
+          }
+        },
+        "drivers": {
+          "$ref": "#/$defs/names"
+        },
+        "cars": {
+          "$ref": "#/$defs/names"
+        },
+        "teams": {
+          "$ref": "#/$defs/names"
+        },
+        "sha256": {
+          "description": "Of the bytes of the document.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "uuid",
+        "name",
+        "lanes"
+      ],
+      "properties": {
+        "uuid": {
+          "$ref": "#/$defs/uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "as_of": {
+          "description": "When its own installation said so: of two states the later one holds. Missing: older than any other.",
+          "$ref": "#/$defs/utc"
+        },
+        "lanes": {
+          "description": "In order, the first is lane 1; empty if not known.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "color"
+            ],
+            "properties": {
+              "name": {
+                "description": "Missing: the lane is called by its number.",
+                "type": "string"
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[0-9a-fA-F]{6}$"
+              },
+              "length_cm": {
+                "description": "The length of one lap on it.",
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "logo": {
+          "description": "Its file in the package.",
+          "type": "string",
+          "pattern": "^track-logos/[0-9a-f-]{36}\\.[a-z0-9]+$"
+        }
+      }
+    }
+  }
+}

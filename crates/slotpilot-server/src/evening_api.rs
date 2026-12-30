@@ -94,6 +94,7 @@ pub(crate) fn plan_error(error: PlanError) -> ApiError {
         PlanError::Series(error) => series_error(error),
         // Who does not exist was found before.
         PlanError::InvalidEntrants => ApiError::Code(ErrorCode::DriverTwice),
+        PlanError::UnknownTrack => ApiError::Code(ErrorCode::UnknownTrack),
         PlanError::NotPlanned => ApiError::Code(ErrorCode::EveningNotPlanned),
     }
 }
@@ -314,8 +315,9 @@ struct PlanBody {
                                               100 evenings, more than 40 sections, or a date \
                                               that is not `YYYY-MM-DD` (`invalid_evening`)"),
         (status = NOT_FOUND, description = "No such series (`unknown_series`), driver \
-                                            (`unknown_driver`), car (`unknown_car`) or team \
-                                            (`unknown_team`)"),
+                                            (`unknown_driver`), car (`unknown_car`), team \
+                                            (`unknown_team`) or foreign track \
+                                            (`unknown_track`)"),
         (status = CONFLICT, description = "The series is closed (`series_closed`), or a team is \
                                            in the field of one of drivers, or the other way \
                                            round (`wrong_entrants`)"),
@@ -369,8 +371,9 @@ async fn plan(
                                               a date that is not `YYYY-MM-DD` \
                                               (`invalid_evening`)"),
         (status = NOT_FOUND, description = "No such evening (`unknown_evening`), driver \
-                                            (`unknown_driver`), car (`unknown_car`) or team \
-                                            (`unknown_team`)"),
+                                            (`unknown_driver`), car (`unknown_car`), team \
+                                            (`unknown_team`) or foreign track \
+                                            (`unknown_track`)"),
         (status = CONFLICT, description = "It began, so who drives and the plan stay \
                                            (`evening_not_planned`); its series is closed \
                                            (`series_closed`), or a team is in the field of one \
@@ -851,6 +854,7 @@ async fn delete(
     with_app(&state, &headers, true, move |app| {
         let deleted = app.change_days(|db| db.delete_day(EveningId(id)));
         deleted.map_err(plan_error)?;
+        app.forget_unused_tracks();
         Ok(StatusCode::NO_CONTENT)
     })
     .await
@@ -1128,6 +1132,50 @@ mod tests {
 
     fn schema(name: &str) -> Value {
         json!({"$ref": format!("#/components/schemas/{name}")})
+    }
+
+    /// A race day on a track of another installation: the API says its name,
+    /// and a client that does not know the field leaves it.
+    #[tokio::test]
+    async fn a_race_day_on_a_foreign_track_says_its_name() {
+        use slotpilot_store::uuids::new_uuid;
+        let f = fixture();
+        let uuid = new_uuid();
+        let track = slotpilot_store::ForeignTrack {
+            uuid,
+            name: "Over there".to_owned(),
+            lanes: Vec::new(),
+            as_of: None,
+        };
+        f.app.roster().db().keep_foreign_track(&track).unwrap();
+        let foreign = json!({"uuid": uuid.to_string(), "name": "Over there"});
+
+        let day = |uuid: &str| json!({"evenings": [{"name": "Away", "foreign_track": uuid}]});
+        let plan = "/api/evenings/plan";
+        let other = Some(day(&new_uuid().to_string()));
+        let (status, refused) = f.call(Method::POST, plan, true, other).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{refused}");
+        assert_eq!(test_support::code_of(&refused), "unknown_track");
+        let known = Some(day(&uuid.to_string()));
+        let (status, planned) = f.call(Method::POST, plan, true, known).await;
+        assert_eq!(status, StatusCode::CREATED, "{planned}");
+        assert_eq!(planned[0]["day"]["foreign_track"], foreign);
+        assert_eq!(planned[0]["day"]["track"], Value::Null);
+        assert_matches(
+            json!({"type": "array", "items": schema("Evening")}),
+            &planned,
+        );
+
+        let path = format!("/api/evenings/{}", planned[0]["id"]);
+        let change = |body: Value| f.call(Method::PUT, &path, true, Some(body));
+        let (_, changed) = change(json!({"name": "Renamed", "track": null})).await;
+        assert_eq!(changed["day"]["foreign_track"], foreign);
+        let (_, changed) = change(json!({"name": "Renamed", "track": "standard"})).await;
+        assert_eq!(changed["day"]["track"], "standard");
+        assert_eq!(changed["day"].get("foreign_track"), None);
+        // The last day on it is gone, and so is what was known of it.
+        f.app.forget_unused_tracks();
+        assert_eq!(f.app.roster().db().foreign_tracks().unwrap(), []);
     }
 
     /// Several evenings of a series planned at once, changed, cancelled,
