@@ -10,6 +10,7 @@
   import { confirmLeaving } from './lib/confirm';
   import { EditorForm } from './lib/editorForm.svelte';
   import type { MessageKey, Params } from './lib/i18n';
+  import type { LucideIcon } from './lib/icons';
   import { discardQuestion, guardLeaving, type LeaveQuestion } from './lib/leaveGuard';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import Check from '@lucide/svelte/icons/check';
@@ -29,6 +30,9 @@
     onsave?: () => Promise<boolean> | boolean;
     /** After a save that worked; by default back. */
     onsaved?: () => void;
+    /** The Save button's text and icon, where the form does more than save. */
+    saveLabel?: string;
+    saveIcon?: LucideIcon;
     /** Save is held back (e.g. while an image is prepared). */
     saveDisabled?: boolean;
     /** A question asked before leaving ahead of unsaved changes. */
@@ -52,6 +56,8 @@
     form,
     onsave,
     onsaved,
+    saveLabel,
+    saveIcon: SaveIcon = Check,
     saveDisabled = false,
     guard,
     wide = false,
@@ -104,7 +110,7 @@
     </fieldset>
     <div class="buttons">
       <button class="primary" type="submit" disabled={state.saving || saveDisabled}>
-        <Check />{state.saving ? t('editor.saving') : t('action.save')}
+        <SaveIcon />{state.saving ? t('editor.saving') : (saveLabel ?? t('action.save'))}
       </button>
       <button type="button" onclick={back}><X />{t('action.cancel')}</button>
     </div>

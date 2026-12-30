@@ -39,6 +39,7 @@
   import { pageUrl, type Editor } from './lib/menu';
   import { EditorFill, ListPage } from './lib/listPage.svelte';
   import { can } from './lib/permissions';
+  import type { Snapshot, Status } from './lib/protocol';
   import type { Profile, RaceFile } from './lib/profiles';
   import type { Column } from './lib/table';
   import { withName } from './lib/results';
@@ -48,6 +49,7 @@
   import { loadPrintSettings, printTrackLogo, printoutLogos } from './lib/printLogo';
   import type { PrintSettings } from './lib/api';
   import DataTable from './DataTable.svelte';
+  import EveningStart from './EveningStart.svelte';
   import IconButton from './IconButton.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import ArrowDown from '@lucide/svelte/icons/arrow-down';
@@ -61,6 +63,7 @@
   import FileBraces from '@lucide/svelte/icons/file-braces';
   import FileSpreadsheet from '@lucide/svelte/icons/file-spreadsheet';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Play from '@lucide/svelte/icons/play';
   import Plus from '@lucide/svelte/icons/plus';
   import Printer from '@lucide/svelte/icons/printer';
   import Trash from '@lucide/svelte/icons/trash';
@@ -73,10 +76,26 @@
     editor: Editor | null;
     onopen: (editor: Editor) => void;
     onclose: () => void;
+    snapshot: Snapshot | null;
+    status: Status | null;
+    /** A race day began: on to the race page. */
+    onbegun: () => void;
     onloginchange: () => void;
   }
 
-  let { api, t, language, role, editor, onopen, onclose, onloginchange }: Props = $props();
+  let {
+    api,
+    t,
+    language,
+    role,
+    editor,
+    onopen,
+    onclose,
+    snapshot,
+    status,
+    onbegun,
+    onloginchange,
+  }: Props = $props();
 
   const mayEdit = $derived(can(role, 'manage_evenings'));
 
@@ -96,10 +115,7 @@
   );
 
   async function reload() {
-    const [days, plans] = await Promise.all([api.evenings(), api.eveningTemplates()]);
-    // Those only planned are not shown here.
-    evenings = days.filter((evening) => evening.started_at !== null);
-    templates = plans;
+    [evenings, templates] = await Promise.all([api.evenings(), api.eveningTemplates()]);
     // An evening not in the list is unknown: its view closes (EditorFill).
     if (shownId !== null && evenings.some((evening) => evening.id === shownId)) {
       detail = await api.evening(shownId);
@@ -180,6 +196,14 @@
     if (!(await confirmDelete(t, template.name, consequence))) return;
     void lists.change(() => api.deleteEveningTemplate(template.id));
   }
+
+  // ---- driving a planned evening ----
+
+  const starting = $derived(
+    editor?.kind === 'start' && mayEdit
+      ? (evenings.find((evening) => String(evening.id) === editor.id) ?? null)
+      : null,
+  );
 
   // ---- the template form ----
 
@@ -280,7 +304,19 @@
   </button>
 {/snippet}
 
-{#if editor === null || (!formOpen && editor.kind !== 'view' && editor.kind !== 'certificates')}
+{#if starting !== null}
+  <EveningStart
+    {api}
+    {t}
+    {language}
+    day={starting}
+    {snapshot}
+    {status}
+    {onbegun}
+    onback={onclose}
+    {onloginchange}
+  />
+{:else if editor === null || (!formOpen && editor.kind !== 'view' && editor.kind !== 'certificates')}
   <section class="list-page">
     <h2>{t('evening.title')}</h2>
     <DataTable
@@ -306,13 +342,18 @@
           >
             {evening.title}
           </a>
-          {#if evening.finished_at === null}
+          {#if evening.status === 'under_way'}
             <span class="state-badge">{t('evening.open_badge')}</span>
           {/if}
         {:else if column.text}
           {column.text(evening)}
         {:else}
           <div class="row-actions">
+            {#if mayEdit && evening.status === 'planned'}
+              <button onclick={() => onopen({ kind: 'start', id: String(evening.id) })}>
+                <Play />{t('race_day.drive')}
+              </button>
+            {/if}
             <IconButton
               icon={Eye}
               label={t('evening.open')}
@@ -494,9 +535,11 @@
       />
       <h2>
         {shown.title}
-        <span class="state-badge">
-          {shown.finished_at === null ? t('evening.open_badge') : t('evening.finished')}
-        </span>
+        {#if shown.status !== 'planned'}
+          <span class="state-badge">
+            {shown.status === 'under_way' ? t('evening.open_badge') : t('evening.finished')}
+          </span>
+        {/if}
       </h2>
       <dl class="facts">
         {#if shown.started_at !== null}

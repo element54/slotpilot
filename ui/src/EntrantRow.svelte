@@ -2,7 +2,9 @@
   // A driver or team of the list in race control's setup who is not shown
   // by their lane: the place, the name with a team's drivers, the car to
   // choose (with a `roster`, else only to read) and the row's buttons, the
-  // last of which takes them off the list.
+  // last of which takes them off the list (`fixed`: none does). A form with
+  // a list of its own puts something else for the place (`lead`) and for a
+  // team's drivers (`crew`).
   import type { Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import IconButton from './IconButton.svelte';
@@ -21,6 +23,9 @@
     roster,
     send,
     actions,
+    lead,
+    crew,
+    fixed = false,
     t,
   }: {
     entrant: Entrant;
@@ -32,6 +37,9 @@
     send: (message: ClientMessage) => void;
     /** Buttons before the one that takes them off the list. */
     actions?: Snippet;
+    lead?: Snippet;
+    crew?: Snippet;
+    fixed?: boolean;
     t: Translate;
   } = $props();
 
@@ -52,13 +60,17 @@
 </script>
 
 <tr>
-  <td class="lead">{place}</td>
+  <td class="lead">
+    {#if lead}{@render lead()}{:else}{place}{/if}
+  </td>
   <td class="who name">
     {name}
     {#if guest}
       <span class="tag">{t('guest.mark')}</span>
     {/if}
-    {#if entrant.team}
+    {#if entrant.team && crew}
+      {@render crew()}
+    {:else if entrant.team}
       <span class="cell-detail">{(entrant.drivers ?? []).map(shownName).join(', ')}</span>
     {/if}
   </td>
@@ -81,11 +93,13 @@
     <td class="act">
       <div class="row-actions">
         {@render actions?.()}
-        <IconButton
-          icon={X}
-          label={t('meeting.remove')}
-          onclick={() => send({ type: 'remove_entrant', driver: id })}
-        />
+        {#if !fixed}
+          <IconButton
+            icon={X}
+            label={t('meeting.remove')}
+            onclick={() => send({ type: 'remove_entrant', driver: id })}
+          />
+        {/if}
       </div>
     </td>
   {/if}

@@ -2911,6 +2911,7 @@ const en: Record<keyof typeof de, Message> = {
   'field.waiting_hint': 'Everyone here waits. Pick one of them on a lane to change places.',
   'field.to_lane': '{name}: put on {lane}',
   'field.add': 'Add a driver or team …',
+  'field.add_team': 'Add a team …',
   'field.add_club': 'Whole club',
   'field.add_club_hint': 'Add every driver still missing, without guests',
   'field.clear': 'Take everyone off the list',
@@ -3264,6 +3265,47 @@ const en: Record<keyof typeof de, Message> = {
   'records.column.car': 'Car',
   'records.column.run': 'Run',
   'records.lap': 'lap {lap}',
+  'race_day.drive': 'Drive',
+  'race_day.begin': 'Begin race day',
+  'race_day.who': 'Who is there?',
+  'race_day.who_hint':
+    'A tick means: is there and drives. Whoever is missing stays in the list for the next race days. Whoever you add here drives today only.',
+  'race_day.there': '{name} is there',
+  'race_day.count': '{there} of {all}',
+  'race_day.track': 'Track',
+  'race_day.pick_track': 'Choose a track',
+  'race_day.plan': 'Plan',
+  'race_day.plan_hint': 'What you change here is for this race day only.',
+  'race_day.take_plan': 'Take over a stored plan',
+  'race_day.take_plan_pick': 'Choose a plan …',
+  'race_day.nobody_planned': 'Nobody in the list yet.',
+  'race_day.nobody': 'Nobody is there: tick who is, or add them.',
+  'race_day.teams_in_drivers': 'The series is one of drivers, no team drives in it.',
+  'race_day.drivers_in_teams':
+    'The series is one of teams: only saved teams drive in it, no single drivers.',
+  'race_day.no_track': 'The track profile planned no longer exists. Choose another one.',
+  'race_day.no_plan': 'The plan is empty: add at least one section.',
+  'race_day.section_without_profile': '{number}. {kind}: choose a race profile.',
+  'race_day.section_profile_gone':
+    '{number}. {kind}: the race profile “{profile}” no longer exists. Choose another one.',
+  'race_day.section_without_heats':
+    '{number}. {kind}: “{profile}” is not driven in heats. For {drivers} drivers on {lanes} lanes the race needs a race profile with heats.',
+  'race_day.not_yet': 'To settle first: {places}',
+  'race_day.place.drivers': 'Drivers',
+  'race_day.place.track': 'Track',
+  'race_day.place.plan': 'Plan',
+  'race_day.under_way':
+    'A run is under way. The race day can begin once race control is back in setup.',
+  'race_day.other_open': '“{name}” is still open. Finish that race day first.',
+  'race_day.not_planned': 'This race day has begun already or is cancelled.',
+  'race_day.problem.unknown_race_profile':
+    'The race profile of the next section no longer exists. Another one is set up: check it before the start.',
+  'race_day.problem.wrong_entrants':
+    'The list of drivers does not fit the series (teams in a series of drivers, or single drivers in one of teams). The race does not count like that.',
+  'race_day.problem.series_closed':
+    'The series of this race day is closed. The race counts only once it is open again.',
+  'race_day.problem.not_assigned':
+    'The race could not be assigned to the series. It is saved; the log says why.',
   'evening.title': 'Race evenings',
   'evening.none': 'No race evenings yet.',
   'evening.templates': 'Templates',

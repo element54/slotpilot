@@ -1,0 +1,181 @@
+import { describe, expect, it } from 'vitest';
+import type { Evening } from './api';
+import { translate, type MessageKey, type Params } from './i18n';
+import type { Profile, RaceFile } from './profiles';
+import {
+  canBegin,
+  dayGroups,
+  dayProblems,
+  daysOf,
+  mayCancel,
+  mayReopen,
+  offProblems,
+  placeOfRefusal,
+  recurring,
+  type DayCheck,
+} from './raceDay';
+
+const t = (key: MessageKey, params?: Params) => translate('en', key, params);
+
+const race = (id: string, meeting: object | null = null) =>
+  ({ id, profile: { name: `The ${id}`, meeting } }) as unknown as Profile<RaceFile>;
+const solo = (driver: number) => ({ driver, car: null });
+const team = (driver: number) => ({ driver, car: null, team: 4, co_drivers: [] });
+
+const day = (more: Partial<DayCheck> = {}): DayCheck => ({
+  entrants: [solo(1), solo(2)],
+  plan: [
+    { kind: 'qualifying', race_profile: 'sprint' },
+    { kind: 'race', race_profile: 'sprint' },
+  ],
+  races: [race('sprint'), race('heats', { format: 'rotation' })],
+  track: 'club',
+  tracks: [{ id: 'club', lanes: 2 }],
+  series: null,
+  ...more,
+});
+
+describe('what does not fit before a race day begins', () => {
+  const places = (more: Partial<DayCheck>) =>
+    dayProblems(day(more), t).map(({ place, blocks }) => [place, blocks]);
+
+  it('is nothing when all is there', () => {
+    expect(dayProblems(day(), t)).toEqual([]);
+    expect(canBegin(dayProblems(day(), t))).toBe(true);
+  });
+
+  it('is nobody there, no plan, no track', () => {
+    expect(places({ entrants: [] })).toEqual([['drivers', true]]);
+    expect(places({ plan: [] })).toEqual([['plan', true]]);
+    expect(places({ track: 'gone' })).toEqual([['track', true]]);
+    expect(places({ track: '' })).toEqual([['track', true]]);
+    expect(canBegin(dayProblems(day({ plan: [] }), t))).toBe(false);
+  });
+
+  it('is a race profile missing or not chosen, said once per section', () => {
+    const plan = [
+      { kind: 'practice' as const, race_profile: 'gone' },
+      { kind: 'race' as const, race_profile: '' },
+    ];
+    const found = dayProblems(day({ plan }), t);
+    expect(found.map((problem) => problem.blocks)).toEqual([true, true]);
+    expect(found[0].text).toContain('1.');
+    expect(found[0].text).toContain('gone');
+    expect(found[1].text).toContain('2.');
+  });
+
+  it('is a race without heats with more drivers than lanes, which only warns', () => {
+    const entrants = [solo(1), solo(2), solo(3)];
+    const found = dayProblems(day({ entrants }), t);
+    expect(found.map(({ place, blocks }) => [place, blocks])).toEqual([['plan', false]]);
+    expect(found[0].text).toContain('3');
+    expect(canBegin(found)).toBe(true);
+    const plan = [{ kind: 'race' as const, race_profile: 'heats' }];
+    expect(dayProblems(day({ entrants, plan }), t)).toEqual([]);
+    // Practice and a qualifying take everyone in turn.
+    const turns = [{ kind: 'qualifying' as const, race_profile: 'sprint' }];
+    expect(dayProblems(day({ entrants, plan: turns }), t)).toEqual([]);
+  });
+
+  it('is who does not fit the series', () => {
+    expect(places({ series: 'drivers' })).toEqual([]);
+    expect(places({ series: 'drivers', entrants: [solo(1), team(2)] })).toEqual([
+      ['drivers', true],
+    ]);
+    expect(places({ series: 'teams', entrants: [team(2)] })).toEqual([]);
+    expect(places({ series: 'teams', entrants: [solo(1)] })).toEqual([['drivers', true]]);
+  });
+
+  it('stands where the service refuses it', () => {
+    expect(placeOfRefusal('unknown_track')).toBe('track');
+    expect(placeOfRefusal('unknown_race_profile')).toBe('plan');
+    expect(placeOfRefusal('wrong_entrants')).toBe('drivers');
+    expect(placeOfRefusal('evening_open')).toBeNull();
+    expect(placeOfRefusal(undefined)).toBeNull();
+  });
+});
+
+describe('dates at once', () => {
+  it('repeat weekly and every two weeks, over months and summer time', () => {
+    expect(recurring('2027-03-19', 'weekly', 3)).toEqual([
+      '2027-03-19',
+      '2027-03-26',
+      '2027-04-02',
+    ]);
+    expect(recurring('2026-12-18', 'fortnightly', 2)).toEqual(['2026-12-18', '2027-01-01']);
+  });
+
+  it('repeat monthly on the same weekday, the last one for a fifth', () => {
+    // The third Friday.
+    expect(recurring('2027-01-15', 'monthly', 3)).toEqual([
+      '2027-01-15',
+      '2027-02-19',
+      '2027-03-19',
+    ]);
+    // The fifth Friday: the last of each month.
+    expect(recurring('2027-01-29', 'monthly', 3)).toEqual([
+      '2027-01-29',
+      '2027-02-26',
+      '2027-03-26',
+    ]);
+  });
+
+  it('are none without a first date or a count', () => {
+    expect(recurring('', 'weekly', 3)).toEqual([]);
+    expect(recurring('2027-01-15', 'weekly', 0)).toEqual([]);
+  });
+});
+
+const evening = (id: number, status: Evening['status'], more: object = {}) =>
+  ({
+    id,
+    status,
+    title: `Day ${id}`,
+    sections: [],
+    ...more,
+    day: { date: null, cancelled: status === 'cancelled', round: null, ...(more as any).day },
+  }) as unknown as Evening;
+
+describe('the race days', () => {
+  it('stand in two lists: to drive, and over', () => {
+    const all = [
+      evening(1, 'under_way'),
+      evening(2, 'planned'),
+      evening(3, 'cancelled'),
+      evening(4, 'done'),
+    ];
+    const { ahead, over } = dayGroups(all);
+    expect(ahead.map((each) => each.id)).toEqual([1, 2]);
+    expect(over.map((each) => each.id)).toEqual([3, 4]);
+  });
+
+  it('of a series go by their number', () => {
+    const of = (id: number, series: number, number: number) =>
+      evening(id, 'planned', { day: { round: { series, number, closed: false } } });
+    const all = [of(1, 7, 2), of(2, 8, 1), of(3, 7, 1), evening(4, 'planned')];
+    expect(daysOf(all, 7).map((each) => each.id)).toEqual([3, 1]);
+  });
+
+  it('may be cancelled before they begin and opened again once done', () => {
+    const closed = { day: { round: { series: 7, number: 1, closed: true } } };
+    expect(mayCancel(evening(1, 'planned'))).toBe(true);
+    expect(mayCancel(evening(1, 'under_way'))).toBe(false);
+    expect(mayCancel(evening(1, 'planned', closed))).toBe(false);
+    const begun = { started_at: '2026-12-01T18:00:00Z' };
+    expect(mayReopen(evening(1, 'done', begun))).toBe(true);
+    expect(mayReopen(evening(1, 'done', { ...begun, ...closed }))).toBe(false);
+    // Done by a result assigned by hand only: there is nothing to open.
+    expect(mayReopen(evening(1, 'done', { started_at: null }))).toBe(false);
+    expect(mayReopen(evening(1, 'under_way', begun))).toBe(false);
+  });
+});
+
+describe('problems of the day under way', () => {
+  it('are told in words, none without any', () => {
+    expect(offProblems(null, t)).toEqual([]);
+    expect(offProblems({ problems: undefined }, t)).toEqual([]);
+    const texts = offProblems({ problems: ['wrong_entrants', 'not_assigned'] }, t);
+    expect(texts).toHaveLength(2);
+    expect(new Set(texts).size).toBe(2);
+  });
+});

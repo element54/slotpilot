@@ -1092,6 +1092,7 @@ Editors open under a path of their own: `/<page>/new` and `/<page>/<id>/<action>
 - `copy` for profiles;
 - `password` for users;
 - `view` for a saved result, a series and a race evening;
+- `start` for the attendance page of a planned race evening;
 - `certificates` for those three;
 - `manage` for an OSRP device;
 - `driver`, `car` and `team` for the statistics' detail pages.

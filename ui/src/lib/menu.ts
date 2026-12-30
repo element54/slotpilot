@@ -369,7 +369,16 @@ export function isWidePage(page: Page): boolean {
  * or an action on an existing one, named by its id. */
 export type Editor = { kind: 'new' } | { kind: EditorAction; id: string };
 type EditorAction =
-  'edit' | 'copy' | 'password' | 'view' | 'certificates' | 'manage' | 'driver' | 'car' | 'team';
+  | 'edit'
+  | 'copy'
+  | 'password'
+  | 'view'
+  | 'start'
+  | 'certificates'
+  | 'manage'
+  | 'driver'
+  | 'car'
+  | 'team';
 
 /** The tabs of a page that has tabs in its path, by page: the first
  * opens when the path names none. */
@@ -462,7 +471,7 @@ const editorActions: Partial<Record<Page, readonly EditorAction[]>> = {
   osrp_devices: ['manage'],
   statistics: ['driver', 'car', 'team'],
   series: ['view', 'edit', 'certificates'],
-  evenings: ['view', 'edit', 'certificates'],
+  evenings: ['view', 'start', 'edit', 'certificates'],
   data_import: ['view'],
 };
 

@@ -779,6 +779,12 @@ Setup had a series and round chosen, which every result saved went to (`series` 
 ### Evenings page
 
 - `ui/src/EveningsPage.svelte` (`/evenings`, public section; `/evenings/new`, `/evenings/<template>/edit`, `/evenings/<id>/view|certificates`).
+- **The attendance page** `ui/src/EveningStart.svelte` (`/evenings/<id>/start`, "Drive" in the list) begins a planned one with `POST …/{id}/begin`:
+  - it is filled in as planned; who, where and what is not planned is as chosen in setup now;
+  - `EntrantsFields.svelte` is the list of drivers in a form, made of the pieces of the one list in setup (`EntrantRow.svelte`, `FieldAdd.svelte`), whose commands `changeList` (`ui/src/lib/entrantList.ts`) applies to the form's list. With `absent` everyone has a tick, a team's drivers one each (`presentOf`: the team starts with who is there);
+  - `PlanFields.svelte` is the plan in a form, `RosterChoice` (`ui/src/lib/rosterChoice.svelte.ts`) what is chosen from, with guests entered by name;
+  - `dayProblems` (`ui/src/lib/raceDay.ts`) says what does not fit before it begins: nobody there, no plan, a track or race profile gone, who does not fit the series; all of these the service refuses too, and they hold the button back. A race without heats with more drivers than lanes only warns;
+  - what the service refuses stands where it belongs (`placeOfRefusal`).
 - Race control's `ui/src/EveningPanel.svelte`, in setup below the choices of the race, else beside the standings (begin from a template; the plan with skip and repeat, finish).
 - `openEvening` in `ui/src/lib/evening.ts` tells the evening open from the one just closed, which only the block `evening` shows.
 - `ui/src/views/EveningScreen.svelte` covers every race view in setup while an evening is open:

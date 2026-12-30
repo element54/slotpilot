@@ -1,13 +1,16 @@
 <script lang="ts">
   // The line below race control's list of drivers in setup, the same for
   // every kind of run: a field that adds the driver or team picked (or a
-  // guest typed) at once, the whole club, and emptying the list.
+  // guest typed) at once, the whole club, and emptying the list. The forms
+  // of a series and of a race day have it below their own lists, `only` with
+  // the drivers or the teams a series takes.
   import Trash from '@lucide/svelte/icons/trash';
   import Users from '@lucide/svelte/icons/users';
   import IconButton from './IconButton.svelte';
   import PickBox from './PickBox.svelte';
   import { confirmDialog } from './lib/confirm';
   import { withPickNames } from './lib/driverNames';
+  import type { SeriesKind } from './lib/api';
   import { entrantFor, wholeClub, type Roster } from './lib/field';
   import { driverEntries, typedGuest } from './lib/guests';
   import type { Translate } from './lib/i18n';
@@ -19,6 +22,7 @@
     field,
     roster,
     enter,
+    only = null,
     send,
     t,
   }: {
@@ -27,6 +31,7 @@
     /** Makes a guest of a name typed and answers the driver's id
      * (RaceSetup.svelte). */
     enter: (name: string, taken: readonly number[]) => Promise<number | null>;
+    only?: SeriesKind | null;
     send: (message: ClientMessage) => void;
     t: Translate;
   } = $props();
@@ -36,12 +41,17 @@
   /** Everyone in the list, a team's drivers too. */
   const taken = $derived(list.flatMap((each) => [each.driver, ...(each.co_drivers ?? [])]));
   const entries = $derived([
-    ...idEntries(availableTeams(roster.teams, list), {
-      prefix: 'team:',
-      group: t('teams.title'),
-    }),
-    ...driverEntries(availableDrivers(drivers, list), t, 'driver:'),
+    ...(only === 'drivers'
+      ? []
+      : idEntries(availableTeams(roster.teams, list), {
+          prefix: 'team:',
+          group: t('teams.title'),
+        })),
+    ...(only === 'teams' ? [] : driverEntries(availableDrivers(drivers, list), t, 'driver:')),
   ]);
+  const label = $derived(
+    t(only === 'teams' ? 'field.add_team' : only ? 'setup.add_driver' : 'field.add'),
+  );
   const club = $derived(wholeClub(field, roster));
 
   const guest = {
@@ -73,24 +83,26 @@
     <PickBox
       value=""
       {entries}
-      label={t('field.add')}
-      placeholder={t('field.add')}
+      {label}
+      placeholder={label}
       resets
       onchange={add}
-      create={guest}
+      create={only === 'teams' ? undefined : guest}
       {t}
     />
   </div>
   <!-- Never one without the other on a line. -->
   <div class="buttons">
-    <button
-      type="button"
-      title={t('field.add_club_hint')}
-      disabled={club.length === 0}
-      onclick={() => send({ type: 'add_entrants', entrants: club })}
-    >
-      <Users aria-hidden="true" />{t('field.add_club')}
-    </button>
+    {#if only !== 'teams'}
+      <button
+        type="button"
+        title={t('field.add_club_hint')}
+        disabled={club.length === 0}
+        onclick={() => send({ type: 'add_entrants', entrants: club })}
+      >
+        <Users aria-hidden="true" />{t('field.add_club')}
+      </button>
+    {/if}
     {#if field.length > 0}
       <IconButton icon={Trash} label={t('field.clear')} onclick={clear} />
     {/if}

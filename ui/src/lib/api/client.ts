@@ -851,6 +851,12 @@ export class Api {
     return this.#request('GET', `/api/evenings/${id}`);
   }
 
+  /** Begins a planned evening with who is there; what is missing is as
+   * planned (only in setup, while no other is open). */
+  beginEvening(id: number, there: Schemas['EveningBegin']): Promise<Evening> {
+    return this.#request('POST', `/api/evenings/${id}/begin`, there);
+  }
+
   /** Begins an evening from a template (only in setup). */
   startEvening(template: number, name: string | null): Promise<Evening> {
     return this.#request('POST', '/api/evenings', {

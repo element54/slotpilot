@@ -200,6 +200,8 @@
     tab = nextTab;
     entryState = fromList ? { fromList: true } : null;
     history.pushState(entryState, '', address());
+    // What opens anew is seen from its top, however long the page before.
+    window.scrollTo(0, 0);
   }
 
   /** The browser went back or forward: show what its address names, unless
@@ -975,6 +977,9 @@
         {language}
         {role}
         {editor}
+        snapshot={snapshot ?? null}
+        {status}
+        onbegun={() => void go('race', null)}
         onopen={openEditor}
         onclose={closeEditor}
         onloginchange={recheckLogin}

@@ -2953,6 +2953,7 @@ const de = {
     'Wer hier steht, wartet. Wähle jemanden davon bei einer Spur aus, um zu tauschen.',
   'field.to_lane': '{name}: auf {lane} setzen',
   'field.add': 'Fahrer oder Team hinzufügen …',
+  'field.add_team': 'Team hinzufügen …',
   'field.add_club': 'Ganzer Verein',
   'field.add_club_hint': 'Alle Fahrer hinzufügen, die noch fehlen, ohne Gäste',
   'field.clear': 'Alle aus der Liste nehmen',
@@ -3309,6 +3310,47 @@ const de = {
   'records.column.car': 'Auto',
   'records.column.run': 'Lauf',
   'records.lap': 'Runde {lap}',
+  'race_day.drive': 'Fahren',
+  'race_day.begin': 'Renntag beginnen',
+  'race_day.who': 'Wer ist da?',
+  'race_day.who_hint':
+    'Der Haken heißt: Ist da und fährt mit. Wer fehlt, bleibt für die nächsten Renntage in der Liste. Wer hier dazukommt, fährt nur heute mit.',
+  'race_day.there': '{name} ist da',
+  'race_day.count': '{there} von {all}',
+  'race_day.track': 'Bahn',
+  'race_day.pick_track': 'Bahn wählen',
+  'race_day.plan': 'Ablauf',
+  'race_day.plan_hint': 'Was hier geändert wird, gilt nur für diesen Renntag.',
+  'race_day.take_plan': 'Gespeicherten Ablauf übernehmen',
+  'race_day.take_plan_pick': 'Ablauf wählen …',
+  'race_day.nobody_planned': 'Noch niemand in der Liste.',
+  'race_day.nobody': 'Es ist niemand da: Hake die Anwesenden an oder füge sie hinzu.',
+  'race_day.teams_in_drivers': 'Die Serie ist eine Fahrerserie, darin fährt kein Team.',
+  'race_day.drivers_in_teams':
+    'Die Serie ist eine Teamserie: Darin fahren nur gespeicherte Teams, keine einzelnen Fahrer.',
+  'race_day.no_track': 'Das geplante Bahnprofil gibt es nicht mehr. Wähle ein anderes.',
+  'race_day.no_plan': 'Der Ablauf ist leer: Füge mindestens einen Abschnitt hinzu.',
+  'race_day.section_without_profile': '{number}. {kind}: Wähle ein Rennprofil.',
+  'race_day.section_profile_gone':
+    '{number}. {kind}: Das Rennprofil „{profile}“ gibt es nicht mehr. Wähle ein anderes.',
+  'race_day.section_without_heats':
+    '{number}. {kind}: „{profile}“ fährt nicht in Läufen. Für {drivers} Fahrer auf {lanes} Spuren braucht das Rennen ein Rennprofil mit Läufen.',
+  'race_day.not_yet': 'Erst zu klären: {places}',
+  'race_day.place.drivers': 'Fahrer',
+  'race_day.place.track': 'Bahn',
+  'race_day.place.plan': 'Ablauf',
+  'race_day.under_way':
+    'Es ist gerade ein Lauf im Gange. Der Renntag kann beginnen, sobald die Rennleitung wieder in der Einrichtung ist.',
+  'race_day.other_open': '„{name}“ ist noch offen. Schließe den Renntag zuerst ab.',
+  'race_day.not_planned': 'Dieser Renntag hat schon begonnen oder ist abgesagt.',
+  'race_day.problem.unknown_race_profile':
+    'Das Rennprofil des nächsten Abschnitts gibt es nicht mehr. Eingestellt ist ein anderes: Prüfe es vor dem Start.',
+  'race_day.problem.wrong_entrants':
+    'Die Fahrerliste passt nicht zur Serie (Teams in einer Fahrerserie oder einzelne Fahrer in einer Teamserie). Das Rennen zählt so nicht.',
+  'race_day.problem.series_closed':
+    'Die Serie des Renntags ist abgeschlossen. Das Rennen zählt erst, wenn sie wieder geöffnet ist.',
+  'race_day.problem.not_assigned':
+    'Das Rennen ließ sich der Serie nicht zuordnen. Es ist gespeichert, der Grund steht im Log.',
   'evening.title': 'Rennabende',
   'evening.none': 'Noch keine Rennabende.',
   'evening.templates': 'Vorlagen',
