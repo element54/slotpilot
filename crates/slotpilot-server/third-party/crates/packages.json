@@ -1,0 +1,56 @@
+[
+  {
+    "folder": "alloc-no-stdlib",
+    "crates": { "alloc-stdlib": "0.3.0" },
+    "files": ["LICENSE"]
+  },
+  {
+    "folder": "bluez-async",
+    "crates": { "bluez-async": "0.9.1", "bluez-generated": "0.4.0" },
+    "files": ["LICENSE", "LICENSE-APACHE", "LICENSE-MIT"]
+  },
+  {
+    "folder": "gpiocdev",
+    "crates": { "gpiocdev": "0.8.0", "gpiocdev-uapi": "0.7.0" },
+    "files": ["LICENSES/Apache-2.0.txt", "LICENSES/MIT.txt"]
+  },
+  {
+    "folder": "ioctl",
+    "crates": { "ioctl-sys": "0.8.0" },
+    "files": ["LICENSE-APACHE", "LICENSE-MIT"]
+  },
+  {
+    "folder": "jsonschema",
+    "crates": { "jsonschema-regex": "0.64.1", "jsonschema-value": "0.64.1" },
+    "files": ["LICENSE"]
+  },
+  {
+    "folder": "simd",
+    "crates": { "uuid-simd": "0.8.0", "vsimd": "0.8.0" },
+    "files": ["LICENSE"]
+  },
+  {
+    "folder": "objc2",
+    "crates": {
+      "block2": "0.6.2",
+      "objc2": "0.6.5",
+      "objc2-encode": "4.1.0",
+      "objc2-foundation": "0.3.2"
+    },
+    "files": ["LICENSE.md", "LICENSE-MIT.txt"]
+  },
+  {
+    "folder": "objc2",
+    "crates": {
+      "dispatch2": "0.3.1",
+      "objc2-app-kit": "0.3.2",
+      "objc2-core-bluetooth": "0.3.2",
+      "objc2-core-foundation": "0.3.2",
+      "objc2-core-graphics": "0.3.2",
+      "objc2-io-kit": "0.3.2",
+      "objc2-io-surface": "0.3.2",
+      "objc2-uniform-type-identifiers": "0.3.2"
+    },
+    "files": ["LICENSE.md", "LICENSE-APACHE.txt", "LICENSE-MIT.txt", "LICENSE-ZLIB.txt"]
+  }
+]

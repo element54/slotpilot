@@ -257,5 +257,38 @@ mod tests {
         for package in packages {
             assert!(package["license"].is_string(), "{package}");
         }
+        let without_text: Vec<&Value> = packages
+            .iter()
+            .filter(|package| package["files"].as_array().unwrap().is_empty())
+            .map(|package| &package["name"])
+            .collect();
+        assert!(
+            without_text.is_empty(),
+            "no licence text, see third-party/crates/README.md: {without_text:?}"
+        );
+    }
+
+    /// Those of the other systems too, which the list of this one lacks.
+    #[test]
+    fn licences_checked_in_for_crates_are_of_the_versions_used() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/third-party/crates");
+        let read = |path: String| std::fs::read_to_string(&path).expect(&path);
+        let lock = read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock").to_owned());
+        let packages: Vec<Value> =
+            serde_json::from_str(&read(format!("{folder}/packages.json"))).unwrap();
+        for package in &packages {
+            for (name, version) in package["crates"].as_object().unwrap() {
+                let locked = format!("name = \"{name}\"\nversion = {version}\n");
+                assert!(
+                    lock.contains(&locked),
+                    "{name} {version} is not used: see {folder}/README.md"
+                );
+            }
+            for file in package["files"].as_array().unwrap() {
+                let folder_of = package["folder"].as_str().unwrap();
+                let path = format!("{folder}/{folder_of}/{}", file.as_str().unwrap());
+                assert!(!read(path).trim().is_empty());
+            }
+        }
     }
 }

@@ -1225,6 +1225,9 @@ The server's `build.rs` writes the commit (`git rev-parse`) and the licences of 
 - `cargo metadata`, normal dependencies only;
 - licence files read from each crate's folder;
 - plus those of bundled C sources, tables or copied code deeper in a crate listed in `BUNDLED_LICENSE_FILES`, a listed file missing being an error;
+- plus the texts of crates published without them, checked in under `crates/slotpilot-server/third-party/crates/`:
+  - `packages.json` names the crates and the version each text belongs to, the README there the repositories they come from;
+  - tests in `about_api.rs` fail when a crate of the list has no text, or when an entry (also of a crate for macOS only) is of another version than `Cargo.lock`;
 - identical texts once.
 
 ### Swagger UI

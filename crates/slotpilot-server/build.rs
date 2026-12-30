@@ -8,7 +8,8 @@
 //! without a crate of their own, with the notices of the libraries bundled in
 //! it, checked in under `third-party/swagger-ui/` for the version embedded,
 //! and those of the files mdBook copies into the handbook, checked in under
-//! `third-party/mdbook/`. Swagger UI's and the handbook's licences also go to
+//! `third-party/mdbook/`. The texts of crates published without them are
+//! checked in under `third-party/crates/`. Swagger UI's and the handbook's licences also go to
 //! `OUT_DIR/third-party/` for the release archives. A list that cannot be
 //! made is only a warning, unless `SLOTPILOT_REQUIRE_LICENSES=1` is set (as
 //! `packaging/build.sh` does), so no package goes out without the licences.
@@ -131,6 +132,47 @@ fn bundled_license_files(name: &str, dir: &Path) -> Result<BTreeMap<String, Stri
         files.insert((*path).to_owned(), text.replace("\r\n", "\n"));
     }
     Ok(files)
+}
+
+/// Where the licence texts of crates published without them are checked in,
+/// with `packages.json` naming the crates and versions they belong to.
+const CRATE_LICENSES: &str = "third-party/crates";
+
+/// Licence files by name, by a crate's name and version.
+type FilesByCrate = HashMap<(String, String), BTreeMap<String, String>>;
+
+/// The licence files checked in for crates.
+fn crate_license_files() -> Result<FilesByCrate, String> {
+    let dir = Path::new(CRATE_LICENSES);
+    println!("cargo::rerun-if-changed={}", dir.display());
+    let read = |path: &Path| {
+        fs::read_to_string(dir.join(path))
+            .map(|text| text.replace("\r\n", "\n"))
+            .map_err(|error| format!("{}/{}: {error}", dir.display(), path.display()))
+    };
+    let packages: Vec<Value> = serde_json::from_str(&read(Path::new("packages.json"))?)
+        .map_err(|error| format!("{}/packages.json: {error}", dir.display()))?;
+    let mut by_crate = HashMap::new();
+    for package in &packages {
+        let folder = package["folder"].as_str().ok_or("an entry has no folder")?;
+        let files = package["files"]
+            .as_array()
+            .ok_or_else(|| format!("{folder} lists no files"))?
+            .iter()
+            .map(|name| {
+                let name = name.as_str().ok_or("a file name that is no string")?;
+                Ok((name.to_owned(), read(&Path::new(folder).join(name))?))
+            })
+            .collect::<Result<BTreeMap<_, _>, String>>()?;
+        let crates = package["crates"]
+            .as_object()
+            .ok_or_else(|| format!("{folder} lists no crates"))?;
+        for (name, version) in crates {
+            let version = version.as_str().ok_or("a version that is no string")?;
+            by_crate.insert((name.clone(), version.to_owned()), files.clone());
+        }
+    }
+    Ok(by_crate)
 }
 
 /// The licence files in a crate's folder (also those in a `LICENSES`
@@ -271,14 +313,19 @@ fn licenses(out: &Path) -> Result<Value, String> {
             "files": files,
         }));
     };
+    let mut checked_in = crate_license_files()?;
     for id in linked.iter().filter(|id| !members.contains(*id)) {
         let package = packages[id];
         let dir = folder(id)?;
+        let name = package["name"].as_str().unwrap_or_default();
+        let version = package["version"].as_str().unwrap_or_default();
         let mut files = license_files(&dir, package["license_file"].as_str());
-        files.extend(bundled_license_files(
-            package["name"].as_str().unwrap_or_default(),
-            &dir,
-        )?);
+        files.extend(bundled_license_files(name, &dir)?);
+        files.extend(
+            checked_in
+                .remove(&(name.to_owned(), version.to_owned()))
+                .unwrap_or_default(),
+        );
         add(
             &package["name"],
             &package["version"],

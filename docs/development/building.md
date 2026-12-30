@@ -328,6 +328,8 @@ The build script also lists every crate the service and the tray are linked with
 
 If the list cannot be made, a normal build only warns ("no third-party licences for the about page"). With `SLOTPILOT_REQUIRE_LICENSES=1` the build fails instead. `packaging/build.sh` sets it, so no package goes out without the licences.
 
+Some crates are published without the text of their licence. Those texts are checked in under `crates/slotpilot-server/third-party/crates/`, each for one version of the crate; after an update of such a crate, a test fails until they are checked again, as the [README there](../../crates/slotpilot-server/third-party/crates/README.md) says.
+
 Licences of what the service carries without a crate of its own are checked in under `crates/slotpilot-server/third-party/`: Swagger UI's bundled libraries (`swagger-ui/`) and mdBook's files (`mdbook/`). The build script copies them into its output folder, from where `packaging/build.sh` takes them into each package.
 
 The UI's packages come in its own list (`ui/dist/licenses.json`, [ui.md](ui.md#ui-licences)). Besides, `packaging/build.sh` copies two of their notices into each package's `third-party/` folder: Lucide's, and those of the HEIC decoder, the one package under LGPL-3.0 (`libheif-js-LICENSE.txt`, the LGPL, and `libheif-LICENSE.txt`, libheif's own file with the GNU GPL the LGPL builds on).
