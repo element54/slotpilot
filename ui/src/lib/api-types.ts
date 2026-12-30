@@ -13312,7 +13312,7 @@ export interface components {
         /** @description With sections by time: the driver last is warned this many seconds before the section ends. 0: no warning. Default: 30. */
         warn_s?: number;
       };
-      /** @description Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once and a practice with a time limit. Only where each lane has a power relay of its own; elsewhere it does nothing. Missing or null: the lane keeps its power. */
+      /** @description Optional: switches a lane's power off once its driver has finished while others still drive, in a race, each heat, a qualifying with everyone at once or in groups and a practice with a time limit. Only for lanes with a power relay; one that several lanes share goes off once none of them should have power, and without a relay it does nothing. Missing or null: the lane keeps its power. */
       lane_off_at_finish?: null | {
         /** @description How many seconds after the driver's finishing pass the power goes off. 0: at once, at the line. Default: 2. */
         delay_s?: number;

@@ -1415,7 +1415,7 @@ const en: Record<keyof typeof de, Message> = {
     'The race ends the moment its time is up, so the finish does not apply.',
   'profiles.lane_off': 'Switch a lane off once its driver has finished',
   'profiles.lane_off_hint':
-    'Needs a track power relay for each lane, otherwise it does nothing. Also applies in qualifying and in practice with a time limit.',
+    'Only works for lanes with a track power relay; a relay that several lanes share goes off once none of them needs power any more. Also applies in qualifying with everyone at once or in groups, and in practice with a time limit.',
   'profiles.lane_off_delay': 'Delay (s)',
   'profiles.pursuit': 'Pursuit start',
   'profiles.pursuit.hint':

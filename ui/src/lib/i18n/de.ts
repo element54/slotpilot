@@ -1441,7 +1441,7 @@ const de = {
     'Das Rennen endet sofort bei Zeitende, der Zieleinlauf gilt daher nicht.',
   'profiles.lane_off': 'Spur abschalten, wenn der Fahrer im Ziel ist',
   'profiles.lane_off_hint':
-    'Braucht ein Fahrstrom-Relais je Spur, sonst ohne Wirkung. Gilt auch im Qualifying und im Training mit Zeitlimit.',
+    'Wirkt nur bei Spuren mit Fahrstrom-Relais; ein gemeinsames Relais mehrerer Spuren geht erst aus, wenn keine davon mehr Strom braucht. Gilt auch im Qualifying, bei dem alle gleichzeitig oder in Gruppen fahren, und im Training mit Zeitlimit.',
   'profiles.lane_off_delay': 'Verzögerung (s)',
   'profiles.pursuit': 'Verfolgungsstart',
   'profiles.pursuit.hint':
