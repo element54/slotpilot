@@ -5,6 +5,7 @@ import {
   UPDATE_PAGE,
   handbookUrl,
   handbookPages,
+  raceDaysHelp,
   tabHandbookPages,
   type HelpPlace,
 } from './help';
@@ -170,6 +171,20 @@ describe('handbook links', () => {
       '/docs/operations/themes-and-extensions.html#layouts',
       '/docs/operations/plugins.html',
     ]);
+  });
+
+  it('links the import of a series package to its section', () => {
+    const link = (...open: Parameters<typeof raceDaysHelp>) =>
+      handbookUrl('race_days', raceDaysHelp(...open));
+    const importing = '/docs/race-control/series-at-several-tracks.html#importing';
+    expect(link('series', { kind: 'import', id: 'new' })).toBe(importing);
+    expect(link('series', { kind: 'import', id: '3' })).toBe(importing);
+    // Everything else has the link of its tab.
+    const own = '/docs/race-control/series-and-race-days.html';
+    expect(link('series', null)).toBe(`${own}#making-a-series`);
+    expect(link('series', { kind: 'view', id: '3' })).toBe(`${own}#making-a-series`);
+    expect(link('series', { kind: 'edit', id: '3' })).toBe(`${own}#making-a-series`);
+    expect(link('dates', { kind: 'view', id: '3' })).toBe(own);
   });
 
   it("links the backup page to the open tab's section", () => {

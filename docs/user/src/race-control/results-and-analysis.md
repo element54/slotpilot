@@ -105,6 +105,8 @@ Results from another race program (see [Data import](../operations/data-import.m
 
 A driver nobody knows shows as **Unknown** in results, printouts, certificates, records and replays. The CSV files leave the driver empty.
 
+Results that came with a series from another club are marked the same way, with the name and logo of its track (see [A series at several tracks](series-at-several-tracks.md)).
+
 ## Consistency rating
 
 Every result rates how evenly each driver lapped: the standard deviation of the lap times, in seconds. Smaller is more even.
@@ -140,7 +142,7 @@ Click **Save** to keep them. The threshold applies to every result at once, also
 Printouts show one logo, the first of these that there is:
 
 1. the logo for printouts;
-2. the track profile's logo (see [Track logo](track-profiles.md#track-logo)): for a saved result the logo of the track it was driven on (none if that is a track of another SlotPilot), for race days, series and the sign-up notice that of the chosen track profile;
+2. the track profile's logo (see [Track logo](track-profiles.md#track-logo)): for a saved result the logo of the track it was driven on, for race days, series and the sign-up notice that of the chosen track profile. A race day at another club shows the logo of that club's track, if it came with the [series package](series-at-several-tracks.md);
 3. the logo of the theme set for the displays, in its version for light pages (see [Themes](../operations/themes-and-extensions.md));
 4. the SlotPilot logo.
 
@@ -159,7 +161,7 @@ The logo for printouts is part of backups. Restoring a backup made before it exi
 
 A result downloads in three files:
 
-- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import it into a race series (see [Importing a result of another installation](series-and-race-days.md#importing-a-result-of-another-installation)).
+- **JSON**: the whole result, as SlotPilot keeps it. Another SlotPilot can import this one result into a race series (see [Importing a result of another installation](series-and-race-days.md#importing-a-result-of-another-installation)).
 - **CSV**: one row per driver, best first, with the place, lane, driver, car, laps, time, best lap, penalties, pit stops, team and its drivers, the consistency rating, the track with its ID and one column per lap. Knock-out races, brackets and races with tires add their own columns, a run with reaction times the column `reaction_s`, a [pursuit race](race-formats.md#racing-it) the column `start_gap_s`, and a race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) the column `metre_lap`. The column `laps_off_pace` names the laps whose times do not count (see [The metre lap](practice-qualifying-race.md#the-metre-lap)).
 - **Sectors as CSV**: only when the run measured sector times or top speeds. One row per lap with a column per sector, the top speed in metres per second as the model drove it, and in km/h scaled up by the car's scale.
 

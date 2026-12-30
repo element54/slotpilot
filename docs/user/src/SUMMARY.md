@@ -19,6 +19,7 @@
   - [Races in heats](race-control/heats.md)
   - [Tournament brackets](race-control/brackets.md)
 - [Series and race days](race-control/series-and-race-days.md)
+  - [A series at several tracks](race-control/series-at-several-tracks.md)
 - [Penalties and corrections](race-control/penalties-and-corrections.md)
 - [Fuel and pit stops](race-control/fuel-and-pit-stops.md)
 - [Results and analysis](race-control/results-and-analysis.md)

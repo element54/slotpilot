@@ -1218,7 +1218,7 @@ The handbook (`/docs/`) is linked in one place, `ui/src/lib/help.ts`:
 `ui/src/HandbookLink.svelte` is the "?" (`a.button.icon-only`, Lucide `circle-question-mark`, opening it in a new tab):
 
 - at the end of the app's header in `App.svelte`, with the tab shown (`helpTab`):
-  - on the extensions page the tab of the path, the first where it names none;
+  - on the extensions page and that of series and race days the tab of the path, the first where it names none; on the latter the import of a series package has a link of its own (`raceDaysHelp`);
   - on the other pages of `PlaceTabs` the tab they keep themselves and report with `ontabshown` (an `$effect`); `App` keeps it as `reportedTab`. The track profiles page reports `null` while no profile is edited, statistics on a driver's, car's or team's page, so the link goes to the page's section. A tab reported by another page counts for nothing, as `HelpTab` names its place;
 - as `corner`, in the top right of the setup page.
 

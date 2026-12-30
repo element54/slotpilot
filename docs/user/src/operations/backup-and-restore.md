@@ -67,7 +67,7 @@ How automatic backups behave:
 - **Names**: the files are named `slotpilot-auto-<time>.zip` (the time in UTC).
 - **Cleaning up**: beyond the number to keep, the service deletes its oldest automatic backups, and nothing else in the folder.
 - **Before an update**: when a new version of SlotPilot changes the database, it first writes a backup of the same kind into this folder, as `slotpilot-before-update-<time>.zip`; the newest 3 of these stay, whatever the number to keep. See [The backup before an update](updates.md#the-backup-before-an-update).
-- **Before a data import**: the service writes a backup before it [imports data](data-import.md) of another race program, before it undoes such an import and before it takes over the package of a series from another SlotPilot, as `backups/before-import-<time>.zip` in the data folder. It never deletes these; delete old ones yourself. They hold no speech voices.
+- **Before a data import**: the service writes a backup before it [imports data](data-import.md) of another race program, before it undoes such an import and before it takes over a [series package](../race-control/series-at-several-tracks.md) of another club, as `backups/before-import-<time>.zip` in the data folder. It never deletes these; delete old ones yourself. They hold no speech voices.
 - **After a failure**: it tries again 15 min later at the earliest.
 
 Race control shows a notice in two cases. Administrators find a link to the backup page in it.

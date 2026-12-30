@@ -23,6 +23,8 @@ A whole season goes like this:
 3. [Drive the sections](#during-the-race-day). One button leads from each to the next and closes the day.
 4. Look at [the day's overview](#the-overview) and [the table of the series](#the-table).
 
+If other clubs drive race days of the series on their own tracks, see [A series at several tracks](series-at-several-tracks.md).
+
 For a day without a series, start with [Race days without a series](#race-days-without-a-series).
 
 ## Making a series
@@ -141,7 +143,7 @@ The page of the series shows the **Standings**, with the race days as columns an
 - **Dropped results** are struck through. A race day missed is dropped first, then the fewest points, then the earlier race day. A competitor's results are never all dropped.
 - "–" marks a race day missed, "DSQ" a disqualification.
 
-![A driver series with its points scheme, the standings with a column per race day and the dropped results struck through, and the race days, four driven and two still to come.](../images/race-control/heats-series.png)
+![A driver series: the standings with a column per race day and the dropped results struck through, and the race days, four driven and two still to come.](../images/race-control/heats-series.png)
 
 ## Race days without a series
 
@@ -225,7 +227,9 @@ A race you drove without a race day can count for a series too:
 
 ## Importing a result of another installation
 
-A race day may be driven on another track with another SlotPilot. Bring its result in on the page of the series:
+If several clubs share a series, pass it on as a [series package](series-at-several-tracks.md): the results then come by themselves, with the race days, drivers and cars. A single result file is the right thing when you need just one race, e.g. because the other club only lent you its track, or when it cannot make a series package because its SlotPilot is older than 0.4.0.
+
+Bring the result in on the page of the series:
 
 1. On the other installation, export the result as **JSON** from its page under **Results**.
 2. On the page of the series, under **Import a result of another installation**, click **Choose a result file** and choose the file (at most 16 MiB, with at most 256 entries).

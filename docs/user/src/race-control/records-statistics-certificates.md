@@ -32,7 +32,7 @@ What counts for the records:
 
 - every counted lap of practice, qualifying, races, mini races and heats, as corrected by race control;
 - not the laps of disqualified drivers;
-- not results imported from another SlotPilot, which count for their series and the statistics only;
+- not results imported from another SlotPilot, e.g. with a [series package](series-at-several-tracks.md), which count for their series and the statistics only;
 - laps from a [data import](../operations/data-import.md#records-and-statistics) only if an administrator said so for the track; then also the best lap of a result that has no single lap times;
 - of two equal times, the older one keeps the record.
 

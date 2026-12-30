@@ -15,7 +15,7 @@
   import AnalysisPage from './AnalysisPage.svelte';
   import AuthForm from './AuthForm.svelte';
   import HandbookLink from './HandbookLink.svelte';
-  import type { HelpTab } from './lib/help';
+  import { raceDaysHelp, type HelpTab } from './lib/help';
   import WeatherBanner from './WeatherBanner.svelte';
   import Logo from './Logo.svelte';
   import RecordsPage from './RecordsPage.svelte';
@@ -155,7 +155,7 @@
     page === 'extensions'
       ? { place: 'extensions', tab: extensionTab }
       : page === 'race_days'
-        ? { place: 'race_days', tab: raceDayTab }
+        ? raceDaysHelp(raceDayTab, editor)
         : reportedTab,
   );
   /** The saved result the log page shows (`null`: the run under way), or

@@ -7,7 +7,7 @@
 // the handbook has one per tab.
 
 import type { BackupTab } from './backup';
-import type { ExtensionTab, Page, RaceDayTab } from './menu';
+import type { Editor, ExtensionTab, Page, RaceDayTab } from './menu';
 import type { TrackTab } from './profiles';
 import type { SpeechTab } from './speechSettings';
 import type { StatisticsTab } from './statistics';
@@ -68,7 +68,8 @@ export const handbookPages: Record<HelpPlace, string> = {
  * the race days' and the extensions page from their paths, the others' as the page reports them
  * (the track profiles' only while a profile is edited). */
 export interface PlaceTabs {
-  race_days: RaceDayTab;
+  /** Also the import of a series package. */
+  race_days: RaceDayTab | 'series_import';
   extensions: ExtensionTab;
   backup: BackupTab;
   speech_settings: SpeechTab;
@@ -86,6 +87,7 @@ export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], st
     dates: 'race-control/series-and-race-days.html',
     series: 'race-control/series-and-race-days.html#making-a-series',
     plans: 'race-control/series-and-race-days.html#plans',
+    series_import: 'race-control/series-at-several-tracks.html#importing',
   },
   extensions: {
     installed: 'operations/themes-and-extensions.html#the-installed-tab',
@@ -120,6 +122,13 @@ export const tabHandbookPages: { [P in keyof PlaceTabs]: Record<PlaceTabs[P], st
     activity: 'race-control/records-statistics-certificates.html#activity',
   },
 };
+
+/** What the page of series and race days shows, for its "?" link: its
+ * `tab`, or the import of a series package (`editor` of the tab Series). */
+export function raceDaysHelp(tab: RaceDayTab, editor: Editor | null): HelpTab {
+  const importing = tab === 'series' && editor?.kind === 'import';
+  return { place: 'race_days', tab: importing ? 'series_import' : tab };
+}
 
 /** The address of the handbook page about `place`, with `open` the tab
  * open on it (one of another place changes nothing). */
