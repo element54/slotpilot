@@ -13,7 +13,7 @@
     lanesOn,
     runningBest,
     tracksOf,
-    trackName,
+    trackNames,
   } from './lib/statistics';
 
   let {
@@ -40,6 +40,7 @@
 
   const allLaps = $derived(subjects.flatMap((subject) => subject.laps));
   const available = $derived(tracksOf(allLaps, tracks));
+  const names = $derived(trackNames(tracks));
   const track = $derived(chartTrack(picked, filterTrack, available));
   const lanes = $derived(lanesOn(allLaps, track));
   const laneShown = $derived(lane !== '' && lanes.includes(Number(lane)) ? Number(lane) : null);
@@ -81,7 +82,7 @@
             onchange={(e) => (picked = e.currentTarget.value)}
           >
             {#each available as each (each.id)}
-              <option value={each.id}>{trackName(each, t)}</option>
+              <option value={each.id}>{names.get(each.id) ?? each.name}</option>
             {/each}
           </select>
         </label>

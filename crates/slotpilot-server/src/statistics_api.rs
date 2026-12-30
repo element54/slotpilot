@@ -22,9 +22,9 @@ use slotpilot_core::LockExt;
 use slotpilot_store::lap_log::{LAP_ROWS_STEP, LapDrives, SumUp, UsualLaps};
 use slotpilot_store::{
     CarId, CarStatistics, Database, DriverId, DriverStatistics, Duel, LocalTime, Period, ResultCar,
-    ResultDriver, RunFacts, SavedResult, SeriesId, StatTeam, StatisticsFilter, StatisticsOverview,
-    TeamId, TeamStatistics, car_statistics, driver_statistics, duel, overview, run_facts,
-    team_statistics, utc_instant, with_practice,
+    ResultDriver, RunFacts, SavedResult, SeriesId, SharedTracks, StatTeam, StatisticsFilter,
+    StatisticsOverview, TeamId, TeamStatistics, car_statistics, driver_statistics, duel, overview,
+    run_facts, team_statistics, utc_instant, with_practice,
 };
 use utoipa::IntoParams;
 use utoipa_axum::router::OpenApiRouter;
@@ -45,6 +45,8 @@ struct Kept {
 #[derive(Clone)]
 pub struct StatisticsState {
     pub(crate) db: Arc<Mutex<Database>>,
+    /// The track profiles, which the results count on.
+    tracks: SharedTracks,
     kept: Arc<Mutex<Option<Kept>>>,
     /// Held while the facts are worked out, so requests that come at once
     /// (after a heat, from every display) wait for one to do it.
@@ -59,9 +61,10 @@ pub struct StatisticsState {
 }
 
 impl StatisticsState {
-    pub fn new(db: Arc<Mutex<Database>>) -> Self {
+    pub fn new(db: Arc<Mutex<Database>>, tracks: SharedTracks) -> Self {
         StatisticsState {
             db,
+            tracks,
             kept: Arc::new(Mutex::new(None)),
             working: Arc::new(Mutex::new(())),
             #[cfg(test)]
@@ -109,7 +112,7 @@ impl StatisticsState {
         } else {
             UsualLaps::default()
         };
-        let runs = run_facts(&results, outlier_percent, &usual);
+        let runs = run_facts(&results, outlier_percent, &usual, &self.tracks.now());
         let facts = Arc::new(with_practice(runs, practice));
         #[cfg(test)]
         self.worked_out.lock_or_recover().push(stamp);
@@ -195,8 +198,10 @@ pub(crate) struct FilterQuery {
     /// Only runs started before this instant, in UTC.
     #[serde(default)]
     to: Option<String>,
-    /// Only runs on the track profile of this id (a track of another
-    /// installation's results: `foreign:` and its name).
+    /// Only runs on the track of this id: that of a track profile, or as
+    /// the overview's `tracks` give it for a track of another
+    /// installation, `foreign:` and its UUID or, for results without one,
+    /// its name.
     #[serde(default)]
     track: Option<String>,
     /// Only runs with a result assigned to the series of this id (an
@@ -550,7 +555,7 @@ pub(crate) mod tests {
     use slotpilot_store::lap_log::{FreeLap, FreeLaps};
     use slotpilot_store::{
         DriverInput, RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultEntry, ResultKind,
-        ResultLength, ResultProfile,
+        ResultLength, ResultProfile, ResultTrack,
     };
 
     use super::*;
@@ -564,7 +569,9 @@ pub(crate) mod tests {
     fn fixture() -> Fixture {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         Fixture {
-            service: router(StatisticsState::new(db.clone())).split_for_parts().0,
+            service: router(StatisticsState::new(db.clone(), SharedTracks::default()))
+                .split_for_parts()
+                .0,
             db,
         }
     }
@@ -648,10 +655,7 @@ pub(crate) mod tests {
             heat: None,
             started_at: started_at.to_owned(),
             ended_at: started_at.to_owned(),
-            track: ResultProfile {
-                id: "home".to_owned(),
-                name: "Home".to_owned(),
-            },
+            track: ResultTrack::named("home", "Home"),
             race_profile: ResultProfile {
                 id: "laps".to_owned(),
                 name: "Laps".to_owned(),
@@ -957,7 +961,9 @@ pub(crate) mod tests {
         let path = folder.path().join("slotpilot.db");
         let db = Arc::new(Mutex::new(Database::open(&path).unwrap()));
         let f = Fixture {
-            service: router(StatisticsState::new(db.clone())).split_for_parts().0,
+            service: router(StatisticsState::new(db.clone(), SharedTracks::default()))
+                .split_for_parts()
+                .0,
             db,
         };
         let mut result = race("2014-03-01T18:00:00Z");
@@ -1013,7 +1019,7 @@ pub(crate) mod tests {
     fn requests_at_once_work_the_facts_out_once() {
         let f = fixture();
         f.save(&race("2026-03-01T18:00:00Z"));
-        let state = StatisticsState::new(f.db.clone());
+        let state = StatisticsState::new(f.db.clone(), SharedTracks::default());
         // The stamp counts the changes in every database of the process,
         // so the other tests, opening and changing theirs meanwhile, may
         // move it: the facts are then rightly worked out anew, but never

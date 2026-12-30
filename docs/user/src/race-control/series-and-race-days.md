@@ -232,7 +232,7 @@ A race day may be driven on another track with another SlotPilot. Bring its resu
 3. Check the drivers: **In the file** beside **Here**. Drivers are matched by their full name, ignoring case and extra spaces; choose another driver by hand, or **New driver**. If several drivers may be meant, here or in the file, nobody is chosen: pick who it is before you import.
 4. Choose the **Race day** and click **Import**.
 
-The imported result counts for the series and the statistics, not for the records. It shows as **imported**. If the file carries the name of its run, the imported result keeps it.
+The imported result counts for the series and the statistics, not for the records. It shows as **imported**, with the track it was driven on and the colours of its lanes. If the file carries the name of its run, the imported result keeps it.
 
 ## Printing, exporting and certificates
 

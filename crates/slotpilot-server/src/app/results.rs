@@ -189,8 +189,10 @@ impl App {
             return *record;
         }
         let record = match db.results() {
-            Ok(results) => slotpilot_store::track_record(&results, track)
-                .map(|seconds| (seconds * 1_000.0).round() as u64),
+            Ok(results) => {
+                slotpilot_store::track_record(&self.own_tracks.now().placed(results), track)
+                    .map(|seconds| (seconds * 1_000.0).round() as u64)
+            }
             Err(error) => {
                 tracing::error!("cannot read the results for the track record: {error}");
                 return None;

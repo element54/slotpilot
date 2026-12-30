@@ -3610,7 +3610,6 @@ const de = {
   'statistics.to': 'Bis',
   'statistics.track': 'Bahn',
   'statistics.all_tracks': 'Alle Bahnen',
-  'statistics.foreign_track': '{name} (andere Installation)',
   'statistics.series': 'Serie',
   'statistics.all_series': 'Alle Ergebnisse',
   'statistics.empty':

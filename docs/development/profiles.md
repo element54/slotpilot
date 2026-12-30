@@ -70,6 +70,7 @@ Clients of the API only read the UUID: `create` and `update` in `profile_api.rs`
 For what comes from another installation:
 
 - `Profiles::track_with_uuid` and `race_with_uuid` find a profile by its UUID.
+- A saved result keeps the UUID of its track; `OwnTracks` finds the profile it belongs to ([results.md](results.md#the-track-of-a-result)).
 - `RaceProfile::content` and `TrackProfile::content` are the file without the UUID (the id is never in it): equal for two profiles that say the same, name included, such as the default profiles of two installations, whose UUIDs differ. Compare only what this version wrote of both, after parsing them, since a file may hold an older form. The data import keeps a hash of it to see whether a profile it made was changed since.
 - A run begun before the update has no UUIDs in its journal; recovering it takes those of the profiles with the same ids.
 

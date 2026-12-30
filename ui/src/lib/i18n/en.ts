@@ -3562,7 +3562,6 @@ const en: Record<keyof typeof de, Message> = {
   'statistics.to': 'To',
   'statistics.track': 'Track',
   'statistics.all_tracks': 'All tracks',
-  'statistics.foreign_track': '{name} (another installation)',
   'statistics.series': 'Series',
   'statistics.all_series': 'All results',
   'statistics.empty':

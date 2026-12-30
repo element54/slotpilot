@@ -32,7 +32,7 @@ fn fixture(min_age: Duration) -> Fixture {
     let (app, _events) = app_on(&folder, db.clone());
     let auth = Auth::shared(db.clone());
     let admin = auth.setup("Anna", "anna-password").unwrap().token;
-    let statistics = StatisticsState::new(db.clone());
+    let statistics = StatisticsState::new(db.clone(), app.own_tracks().clone());
     let lengths = app.clone();
     let mut state =
         ActivityState::new(statistics.clone(), Arc::new(move || lengths.lane_lengths()));

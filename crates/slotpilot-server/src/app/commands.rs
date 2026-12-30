@@ -219,6 +219,7 @@ impl App {
                 }
                 let profiles = self.profile_dir.load();
                 report_problems(&profiles);
+                self.read_own_tracks(&profiles);
                 return self.change(|session| {
                     session.set_profiles(profiles.tracks, profiles.races)?;
                     self.read_track_logos(session);

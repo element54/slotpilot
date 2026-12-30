@@ -1,7 +1,8 @@
 import { shownName, shownTeam } from './driverNames';
 import type { Translate } from './i18n';
 import { limits } from './limits';
-import type { DriverRef, Lane } from './protocol';
+import type { RaceResult } from './api';
+import type { DriverRef, Lane, Snapshot } from './protocol';
 
 /** A lane by its number ("Lane 2"); lanes count from 1 for people. */
 export function laneNumber(t: Translate, number: number): string {
@@ -16,8 +17,24 @@ export function laneShown(lane: number | null, lanes: readonly number[] | null):
 
 /** The lane's name from the track profile, or its number for lanes
  * without one. */
-export function laneName(lanes: Lane[], index: number, t: Translate): string {
+export function laneName(
+  lanes: readonly { name?: string | null }[],
+  index: number,
+  t: Translate,
+): string {
   return lanes[index]?.name ?? laneNumber(t, index + 1);
+}
+
+/** The lanes `result` was driven on, for their names and colours: as it
+ * keeps them; an older one that does not has those of the track the service
+ * has, if that is `ownTrack`, the track profile here it was driven on. */
+export function resultLanes(
+  result: Pick<RaceResult, 'track'>,
+  ownTrack: string | null,
+  snapshot: Pick<Snapshot, 'track'> | null,
+): readonly { name?: string | null; color: string }[] {
+  if (result.track.lanes) return result.track.lanes;
+  return snapshot && snapshot.track.id === ownTrack ? snapshot.track.lanes : [];
 }
 
 /** What stands for the driver of a lane in the replay of an imported result

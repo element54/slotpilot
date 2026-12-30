@@ -1,6 +1,8 @@
 //! Replays of saved results, and the replay race control plays on every
 //! display.
 
+use slotpilot_store::{ResultLane, ResultTrack};
+
 use super::*;
 
 impl App {
@@ -9,7 +11,7 @@ impl App {
     /// and lanes as known now; `unknown_result` without such a result,
     /// `nothing_to_replay` for an overall result without its heats.
     pub fn replay_of(&self, id: i64) -> Result<Replay, ErrorCode> {
-        let (chosen, run) = {
+        let (mut chosen, run) = {
             let db = self.roster.db();
             let chosen = db
                 .result(slotpilot_store::ResultId(id))
@@ -24,25 +26,15 @@ impl App {
             });
             (chosen, run)
         };
-        let track = &chosen.result.track.id;
-        let lanes = self
-            .session()
-            .track_profile(track)
-            .map(|profile| {
-                profile
-                    .lanes
-                    .iter()
-                    .map(|lane| KnownLane {
-                        name: lane.name.clone(),
-                        color: lane.color.clone(),
-                        length_cm: lane.length_cm,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let own = self.own_tracks.now();
+        own.place(&mut chosen);
+        let run = own.placed(run);
+        // A track of another installation may have the id of one here.
+        let track = own.track_of(&chosen);
+        let logo = track.and_then(|track| track_logo_url(&self.profile_dir, track));
         let mut known = Known {
-            lanes,
-            logo: track_logo_url(&self.profile_dir, track),
+            lanes: self.lanes_of(&chosen.result.track, track),
+            logo,
             ..Known::default()
         };
         // An imported result's ids are another installation's.
@@ -80,6 +72,18 @@ impl App {
             vec![chosen.clone()]
         };
         Replay::new(&chosen, &run, known).ok_or(ErrorCode::NothingToReplay)
+    }
+
+    /// The lanes a result was driven on: as it keeps them, else as the
+    /// track profile `here` has them now; none without either.
+    fn lanes_of(&self, track: &ResultTrack, here: Option<&str>) -> Vec<KnownLane> {
+        if track.lanes.is_empty() {
+            let profile = here.and_then(|here| self.session().track_profile(here).cloned());
+            return profile.map_or_else(Vec::new, |profile| {
+                known_lanes(ResultTrack::of(&profile).lanes)
+            });
+        }
+        known_lanes(track.lanes.clone())
     }
 
     /// What a display replays for itself as result `id`: the sample race
@@ -178,4 +182,13 @@ impl App {
             .map(|player| Box::new(player.dto(ReplayScope::All, Vec::new())));
         to_json(&ServerMessage::Replay { replay })
     }
+}
+
+fn known_lanes(lanes: Vec<ResultLane>) -> Vec<KnownLane> {
+    let lanes = lanes.into_iter().map(|lane| KnownLane {
+        name: lane.name,
+        color: lane.color,
+        length_cm: lane.length_cm,
+    });
+    lanes.collect()
 }

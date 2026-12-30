@@ -135,7 +135,10 @@ fn a_finished_race_is_saved_once_with_every_lap() {
     let result = &saved[0];
     assert_eq!(result.kind, slotpilot_store::ResultKind::Race);
     assert_eq!(result.length, Some(ResultLength::Laps { laps: 2 }));
-    assert_eq!(result.track.id, "a");
+    // The track as it was, to be shown without its profile.
+    let track = slotpilot_store::ResultTrack::of(setup.session.track_profile("a").unwrap());
+    assert_eq!(result.track, track);
+    assert!(!track.lanes.is_empty());
     let entries: Vec<_> = result
         .entries
         .iter()

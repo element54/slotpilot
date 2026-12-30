@@ -231,7 +231,8 @@ fn slideshow_now(state: &SlideshowState, track: Option<&str>) -> Result<Slidesho
         let wants_results =
             settings.shows(SlideKind::Records) || settings.shows(SlideKind::Results);
         let results = if wants_results {
-            db.results().map_err(internal)?
+            let results = db.results().map_err(internal)?;
+            state.app.own_tracks().now().placed(results)
         } else {
             Vec::new()
         };
@@ -565,7 +566,7 @@ mod tests {
         let (app, _events) = app_on(&folder, db.clone());
         let auth = Auth::new(Database::open_in_memory().unwrap());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
-        let statistics = StatisticsState::new(db.clone());
+        let statistics = StatisticsState::new(db.clone(), app.own_tracks().clone());
         let activity = ActivityState::new(statistics.clone(), Arc::new(LaneLengths::default));
         let (service, _) = router(SlideshowState {
             auth,

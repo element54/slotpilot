@@ -11,8 +11,10 @@
 
 use slotpilot_core::MAX_LANES;
 
+use crate::profile::color;
 use crate::result_corrections::ResultCorrectionKind;
 use crate::result_import::{MAX_RESULT_ENTRIES, places_fit};
+use crate::result_track::MAX_RESULT_LANE_NAME_CHARS;
 use crate::results::{
     RaceResult, ResultDuelSide, ResultEntry, ResultEvent, ResultKind, ResultLength,
     ResultPenaltyKind, ResultTires,
@@ -44,15 +46,15 @@ pub const MAX_ENTRY_RUNS: usize = 1_000;
 pub const MAX_QUALIFYING_RUNS: usize = 1_000;
 
 /// Whether `result`, read from a file of another installation, can be a
-/// result at all: its places lie among its entries ([`places_fit`]), every
-/// number is one a run can give ([`hold`]) and no list is longer than a run
+/// result at all: its places lie among its entries ([`places_fit`]), its
+/// track can be one ([`track_fits`]), every number is one a run can give ([`hold`]) and no list is longer than a run
 /// makes it. The schema says less, as not every installation of before kept
 /// to more; check a file against the schema as well.
 ///
 /// Every result brought in from elsewhere has to pass this, whichever way it
 /// comes.
 pub fn foreign_result_fits(result: &RaceResult) -> bool {
-    if !places_fit(result) {
+    if !places_fit(result) || !track_fits(result) {
         return false;
     }
     let several = result.kind == ResultKind::Qualifying;
@@ -84,6 +86,21 @@ pub fn foreign_result_fits(result: &RaceResult) -> bool {
     held == *result
 }
 
+/// Whether the lanes `result` gives its track, if it does, each have a colour
+/// and a short name, and no entry is on a lane beyond them. How many there
+/// are and how long is for [`hold`].
+fn track_fits(result: &RaceResult) -> bool {
+    let lanes = &result.track.lanes;
+    let mut driven = entries(result).flat_map(|entry| {
+        let runs = entry.runs.iter().map(|run| run.lane);
+        entry.lane.into_iter().chain(runs)
+    });
+    lanes.iter().all(|lane| {
+        let name = lane.name.as_deref().unwrap_or_default();
+        color(&lane.color).is_some() && name.chars().count() <= MAX_RESULT_LANE_NAME_CHARS
+    }) && (lanes.is_empty() || driven.all(|lane| lane <= lanes.len()))
+}
+
 /// The result of a saved document, its numbers held to what they can be.
 pub(crate) fn read_document(document: &str) -> Result<RaceResult, serde_json::Error> {
     let mut result = serde_json::from_str(document)?;
@@ -98,6 +115,11 @@ fn entries(result: &RaceResult) -> impl Iterator<Item = &ResultEntry> {
 /// Holds every number of `result` to what it can be; those of a run are
 /// all left as they are. A new number of a result belongs here too.
 fn hold(result: &mut RaceResult) {
+    result.track.lanes.truncate(MAX_LANES);
+    for lane in &mut result.track.lanes {
+        // As long as a track profile may have it.
+        (lane.length_cm.iter_mut()).for_each(|length| limit(length, 1, u32::MAX));
+    }
     if let Some(heat) = &mut result.heat {
         number(&mut heat.number);
     }

@@ -29,7 +29,7 @@
   import { pageUrl } from './lib/menu';
   import { can } from './lib/permissions';
   import { resultTitle } from './lib/results';
-  import { localDay, statisticsUrl, trackName, type StatisticsSubject } from './lib/statistics';
+  import { localDay, statisticsUrl, type StatisticsSubject } from './lib/statistics';
   import Equal from '@lucide/svelte/icons/equal';
   import TrendingDown from '@lucide/svelte/icons/trending-down';
   import TrendingUp from '@lucide/svelte/icons/trending-up';
@@ -83,7 +83,7 @@
     </a>
   </dd>
   <dd class="detail muted">
-    {formatDate(race.started_at, language)}{#if allTracks}{` · ${trackName(race.track, t)}`}{/if}
+    {formatDate(race.started_at, language)}{#if allTracks}{` · ${race.track.name}`}{/if}
   </dd>
 {/snippet}
 

@@ -48,7 +48,7 @@
     },
     "started_at": { "$ref": "#/$defs/utc" },
     "ended_at": { "$ref": "#/$defs/utc" },
-    "track": { "$ref": "#/$defs/profile" },
+    "track": { "$ref": "#/$defs/track" },
     "race_profile": {
       "description": "For a mini race, set up without a race profile, id and name are empty.",
       "$ref": "#/$defs/profile"
@@ -267,6 +267,52 @@
       "properties": {
         "id": { "type": "string" },
         "name": { "type": "string" }
+      }
+    },
+    "track": {
+      "description": "The track profile as it was when the run was driven, with what shows the result where the profile is not known.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": {
+          "description": "The profile's id where the run was driven. Another installation may have another track of the same id.",
+          "type": "string"
+        },
+        "name": { "type": "string" },
+        "uuid": {
+          "description": "Which track profile it is, on every installation and whatever its id and name: a UUID in its usual form with hyphens. Missing in results saved before profiles had one and in those of another race program, where it is not known.",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$"
+        },
+        "lanes": {
+          "description": "The lanes of the track in order: the first is lane 1. No entry is on a lane beyond them (checked by the service). Missing in results saved before they were kept and in those of another race program.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["color"],
+            "properties": {
+              "name": {
+                "description": "Missing: the lane is shown by its number. A longer name of the track profile is cut.",
+                "type": "string",
+                "maxLength": 60
+              },
+              "color": {
+                "description": "#rrggbb",
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              },
+              "length_cm": {
+                "description": "The length of one lap on the lane in whole centimetres. Missing: not known.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4294967295
+              }
+            }
+          }
+        }
       }
     },
     "seconds": { "type": "number", "minimum": 0 },

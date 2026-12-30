@@ -17,7 +17,7 @@
   import type { MessageKey, Params } from './lib/i18n';
   import { idEntries } from './lib/pick';
   import { formatSeconds } from './lib/format';
-  import { compared, fasterLap, leader, trackName } from './lib/statistics';
+  import { compared, fasterLap, leader, trackNames } from './lib/statistics';
 
   let {
     api,
@@ -72,6 +72,7 @@
 
   const shown = $derived(asked && both?.key === key ? both : null);
   const COLORS = ['var(--accent)', 'var(--highlight)'];
+  const names = $derived(trackNames(tracks));
   /** Every track either drove on, by name, with each one's best lap. */
   const bestLaps = $derived.by(() => {
     if (shown === null) return [];
@@ -157,7 +158,9 @@
           {#each bestLaps as row (row.track.id)}
             {@const faster = fasterLap(row.times[0], row.times[1])}
             <tr>
-              <th scope="row">{t('statistics.column.best_lap')} · {trackName(row.track, t)}</th>
+              <th scope="row">
+                {t('statistics.column.best_lap')} · {names.get(row.track.id) ?? row.track.name}
+              </th>
               <td class="num" class:ahead={faster === 0}>{formatSeconds(row.times[0])}</td>
               <td class="num" class:ahead={faster === 1}>{formatSeconds(row.times[1])}</td>
             </tr>

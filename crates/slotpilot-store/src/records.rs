@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::result_track::ResultTrack;
 use crate::results::{
     ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, SavedResult,
     in_driving_order,
@@ -87,7 +88,7 @@ pub struct TrackRecords {
 pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
     let mut tracks: BTreeMap<&str, Vec<RecordLap>> = BTreeMap::new();
     let mut timing: BTreeMap<&str, (Vec<RecordLap>, Vec<RecordLap>)> = BTreeMap::new();
-    let mut names: BTreeMap<&str, &ResultProfile> = BTreeMap::new();
+    let mut names: BTreeMap<&str, &ResultTrack> = BTreeMap::new();
     // Oldest first, so the first to drive a time keeps it.
     // Results of other installations count for no records here.
     let mut ordered: Vec<&SavedResult> = results
@@ -116,7 +117,7 @@ pub fn track_records(results: &[SavedResult]) -> Vec<TrackRecords> {
             let mut sectors = best(sectors.iter(), |lap| Some((lap.lane, lap.sector)));
             sectors.sort_by_key(|lap| (lap.lane, lap.sector));
             Some(TrackRecords {
-                track: names[id].clone(),
+                track: names[id].clone().into(),
                 fastest,
                 drivers: best(laps.iter(), |lap| lap.driver.as_ref().map(|d| d.id)),
                 cars: best(laps.iter(), |lap| lap.car.as_ref().map(|c| c.id)),
@@ -460,10 +461,7 @@ mod tests {
     /// nobody's on lane 1.
     fn run(track: &str, laps: &[f64], other: &[f64]) -> RaceResult {
         let mut result = sample();
-        result.track = ResultProfile {
-            id: track.to_owned(),
-            name: track.to_uppercase(),
-        };
+        result.track = ResultTrack::named(track.to_owned(), track.to_uppercase());
         result.entries[0].lap_times_s = laps.to_vec();
         result.entries[1].lap_times_s = other.to_vec();
         result

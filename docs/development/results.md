@@ -64,6 +64,21 @@ The server's `results.rs` builds results from the core types, with what the sess
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and administrators.
 
+### The track of a result
+
+A result keeps what shows it where its track profile is not known (`result_track.rs`, `ResultTrack` in `RaceResult::track`): besides the profile's id and name its UUID and its lanes, each with its colour and, if the profile has them, its name (at most `MAX_RESULT_LANE_NAME_CHARS`, cut) and length. UUID and lanes are optional, missing in results saved before and in those of a [data import](data-import.md).
+
+`OwnTracks` says which track profile here a result belongs to (`track_of`):
+
+- **a result of here** (not `imported`): the profile with its UUID; without one, or with one no profile here has any more (the profile was replaced by a file with another), the one with its track id, also if that is deleted since. So no result of here drops out of its track.
+- **a result of another installation:** the profile with its UUID, else none: its track id says nothing here.
+
+What is stored is never written again for it. Everything that hands results out or works something out from them first puts them through `place` or `placed`, which gives a result of a track here the id and UUID that track has now: the results and their exports, records, ghost laps, the track record, the slide show, replays. Only the results listed with a series keep the id as stored. Changing a saved result (a penalty, a correction) reads and writes it as it is stored.
+
+`App` holds the profiles' ids and UUIDs as `SharedTracks`, read anew whenever the profile files may have changed (`read_own_tracks`), also during a run. A change counts as one of the results (`results_touched`), so what is kept by `Database::results_stamp` is worked out again.
+
+Lanes are shown as the result has them, for an older one as its profile here has them now: in a replay (`App::lanes_of`) and in the UI (`resultLanes` in `lib/lanes.ts`, by the `own_track` that `GET /api/results/{id}` gives). A result of another installation never gets the lanes or the logo of a profile here that merely has the same id.
+
 ### The track's own past
 
 A [data import](data-import.md) brings results this track saw before SlotPilot. They are not of another installation (`imported`) but marked with the import that brought them, `SavedResult::past`:
@@ -195,7 +210,7 @@ The name travels as follows:
 
 Every CSV export (results, events, timing, drivers, cars, series, evenings) writes its fields through the store's `csv.rs` (`csv_field`, `csv_row`).
 
-The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, `start_gap_s` once an entry has a start gap (a pursuit race), and `metre_lap` once an entry has a metre lap ([The metre lap](racing.md#the-metre-lap)); in a heat only the entries whose last heat it was have one, and laps and marks stay separate numbers, never "123,047". `laps_off_pace` names an entry's [laps off pace](racing.md#laps-off-pace) by their numbers, separated by a space, once one has any. The events CSV has a row per event, a `reaction` with its time in `time_s`.
+The results CSV (`RaceResult::to_csv`) has columns only some results need only where they are used: `race_spread_s` in a consistency race, the tire columns with tires (tire wear, or rain without it), the knock-out and bracket columns, `reaction_s` once an entry has a reaction time, `start_gap_s` once an entry has a start gap (a pursuit race), and `metre_lap` once an entry has a metre lap ([The metre lap](racing.md#the-metre-lap)); in a heat only the entries whose last heat it was have one, and laps and marks stay separate numbers, never "123,047". `track` and `track_uuid`, the same in every row, stand before the laps. `laps_off_pace` names an entry's [laps off pace](racing.md#laps-off-pace) by their numbers, separated by a space, once one has any. The events CSV has a row per event, a `reaction` with its time in `time_s`.
 
 - A driver's name has the year of birth behind it where the result gives one (`ResultDriver::shown_name`); in the JSON it is the optional field `birth_year` of the driver, which results without it still match, so the format stays at version 1.
 - Fields are quoted per RFC 4180.
@@ -259,7 +274,7 @@ Printouts of a result, a race evening or a series and the guests' sign-up poster
   - `GET /api/settings/print` for everyone (in `PUBLIC_READS`): `PrintSettings {logo, track_logo}`, each the address with a version (the file's modification time, as for photos) or `null`. `track_logo` is the logo of the chosen track profile (`App::chosen_track_logo`), as the snapshot's `track.logo`.
   - `GET /api/print-logo` for everyone (in `PUBLIC_READS`): the image as `photo_response` serves photos (`nosniff`, cached, `SVG_POLICY` for SVG); 404 `unknown_profile` without one, as for a track profile without a logo.
   - `PUT /api/print-logo` (administrators, the raw image up to 25 MiB, `unsupported_photo`, `invalid_svg`, `photo_too_large`) and `DELETE /api/print-logo` (administrators; none is no error) both answer `PrintSettings`.
-- **UI.** `api.printSettings()`, `api.putPrintLogo(file)` and `api.deletePrintLogo()` (`ui/src/lib/api/client.ts`). The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of its own track profile, a race evening, a series and the poster that of the chosen one (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
+- **UI.** `api.printSettings()`, `api.putPrintLogo(file)` and `api.deletePrintLogo()` (`ui/src/lib/api/client.ts`). The printouts show the logo in `PrintHeader.svelte`, only on paper except on the sign-up poster; a saved result takes the logo of the track profile it was driven on (none for a track of another installation), a race evening, a series and the poster that of the chosen one (`ui/src/lib/printLogo.ts`; [ui.md](ui.md#printing)).
 
 ### The results page
 
@@ -287,7 +302,7 @@ The server's `replay.rs` builds, purely from a saved result:
 - what the views would have shown at any moment (`Replay::snapshot(at_ms)`, a `Snapshot` as during the run);
 - the race events as announcements (`cues`).
 
-`Replay::new` takes the chosen `SavedResult`, the run's other results and `Known` lanes, logo, drivers, cars and teams; none of these are looked up for imported results, whose ids are foreign.
+`Replay::new` takes the chosen `SavedResult`, the run's other results and `Known` lanes, logo, drivers, cars and teams. The lanes and the logo are those of [the track of the result](#the-track-of-a-result); drivers, cars and teams are not looked up for imported results, whose ids are foreign.
 
 - **Laps and holds.** Each entry's laps at their `timed_laps` end times; pauses, chaos and lost connections as holds of the clock; the result as saved (penalties, corrections) and its podium at the end.
 - **Segments.**
@@ -391,7 +406,7 @@ Lap records are the track record and the best lap of each driver, car and lane p
 
 - every counted lap (`lap_times_s`, as corrected, and a best lap a result of the past [only names](#the-tracks-own-past)) of every result but the overall result of a race in heats and results imported from another installation (`SavedResult::imported`), of the track's own past only as chosen;
 - without disqualified entries;
-- grouped by the result's track profile id;
+- grouped by the id of the track profile it belongs to ([The track of a result](#the-track-of-a-result));
 - of equal times the older keeps it.
 
 `GET /api/records` (in `result_api.rs`, public) serves them.
@@ -442,7 +457,7 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
    - the laps and best lap of each driver who drove (`Drove`, by `lap_driver`; none in the overall result, whose heats count; no best laps of the disqualified, as the records);
    - the consistency rating of an entry driven alone;
    - for a race or heat driven with SlotPilot what its events and gauges tell (`moments`, `race_moments.rs`), for the [fun facts](ui.md#fun-facts);
-   - the entry's reaction time at the start (`reaction_s`), for the driver who started it (`driver`, a team's starter), only from a race, mini race, heat or qualifying (`ResultKind::Race`, `Heat`, `Qualifying`; never the overall result, which repeats its heats), not of a disqualified entry and not of an imported result (`imported`: another installation's sensors and start light time otherwise; its best laps go to a track of its own instead).
+   - the entry's reaction time at the start (`reaction_s`), for the driver who started it (`driver`, a team's starter), only from a race, mini race, heat or qualifying (`ResultKind::Race`, `Heat`, `Qualifying`; never the overall result, which repeats its heats), not of a disqualified entry and not of an imported result (`imported`: another installation's sensors and start light time otherwise; its best laps count on its own track).
 2. `overview`, `driver_statistics`, `car_statistics`, `team_statistics` and `duel` count the facts a `StatisticsFilter` lets through:
    - `from`/`to` as UTC instants compared as text with `started_at`, `utc_instant` normalising them;
    - `track`.
@@ -457,8 +472,10 @@ Statistics of drivers, cars and saved teams (races, wins, podiums, laps, best la
 - Reaction times go to the driver who started the entry; a car and a saved team count those of their entries. `Figures` has the best and the mean (`best_reaction_s`, `mean_reaction_s`, `null` without any, as for results saved before reaction times were kept); the count and sum behind the mean stay out of the API (`#[serde(skip)]`). They follow the filter like every other figure.
 - A saved team has figures of its own.
 - Names are those of the newest result (else of the roster, for a driver, car or team without results; else `unknown_*`).
-- The best lap's track is chosen in one place (`lap_track`), and the filter in one struct. The filter also:
-  - places results of other installations: counted, but their best laps under a track of their own (`lap_track` gives the id `foreign:<name>`, `FOREIGN_TRACK`);
+- The track a result counts on is chosen in one place (`OwnTracks::counted_on`, taken into `RunFacts::track`), and the filter in one struct:
+  - one of a track here under that profile's id, also an imported one that is known by its UUID;
+  - one of another installation under the id `foreign:<uuid>`, without a UUID `foreign:<name>` (`FOREIGN_TRACK`), by its own name: two tracks of the same name stay apart if their UUIDs differ, those without are joined by name.
+- The filter also:
   - holds the series filter (`runs`, the runs of a series' results, `Database::series_runs`).
 
 ### API
@@ -510,7 +527,7 @@ The server keeps the source (`ActivityState`) until the facts change; when only 
 - `ui/src/StatisticsPage.svelte` (`/statistics`, in the public section): tabs drivers with the saved teams below, cars, compare, [activity](#the-activity-tab).
   - The filter sits above everything, turned into the query by `statisticsRange`:
     - period (`periods`: all, those the API knows by name, sent as `period`, or from–to as local days, the last day whole). The lap log offers the same periods, but its API takes only instants, so `periodInstants` works them out in the browser;
-    - track (an imported result's track marked as another installation's, `trackName`);
+    - track (`trackNames`: each by its own name, one of another installation with a number, "Club (2)", if another track has the same);
     - series.
 - A page per driver, car and team as the page's editor (`/statistics/<id>/driver|car|team`, `statisticsUrl`; links open in the page on a plain click, `opensHere`) in `StatisticsDetail.svelte`.
 - The best laps per track name their run as the results list does: `resultTitle(lap, t, lap.name)` from the best lap's `kind`, `heat`, `mini` and `name` (taken into `RunFacts` with the result), linked to the analysis, with the date after it.
@@ -608,6 +625,7 @@ The import takes a `slotpilot.result` file of another installation, at most 16 M
 1. It is checked against the result schema (the server's `result_validator`) and with `foreign_result_fits` (`result_bounds.rs` in the store), which says what the schema cannot; `invalid_result_file` else. Every result brought in from elsewhere has to pass both, whichever way it comes. `foreign_result_fits` asks that:
    - its places lie among its entries (`places_fit`: positions and shared places from 1 to the number of entries);
    - every number is one a run can give (`hold`): at most 1,000,000 of anything counted, times up to 100,000,000 s, lanes 1–16 …, far beyond any run, but nothing that runs over when added up or makes a list as long as it says;
+   - what it says of its track can be (`track_fits`): no more lanes than `MAX_LANES`, each with a colour `#rrggbb`, a short name and a length above 0, and no entry on a lane beyond them;
    - no list is longer than a run makes it (`MAX_RESULT_LAPS`, `MAX_ENTRY_RUNS`), and the runs of a qualifying are numbered up to `MAX_QUALIFYING_RUNS`;
    - `entries` and `standings_after` have at most `MAX_RESULT_ENTRIES` entries each, 256 (`MAX_LANES` squared: a full track's drivers in as many heats as it has lanes), as the schema says too (`maxItems`); `a_result_file_has_no_more_entries_than_a_run_can_have` keeps the two equal. Results saved here have no such limit.
 2. `result_import.rs` in the store lists its drivers and replaces every id of the file:

@@ -1621,8 +1621,8 @@ const RESULT_SCHEMA: &str = include_str!("../../../schemas/slotpilot.result.v1.s
 fn result_sample() -> slotpilot_store::RaceResult {
     use slotpilot_store::{
         PassStatus, RESULT_FORMAT, RESULT_VERSION, RaceResult, ResultCar, ResultDriver,
-        ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultKind, ResultLength,
-        ResultProfile, ResultRound,
+        ResultEntry, ResultEvent, ResultEventKind, ResultHeat, ResultKind, ResultLane,
+        ResultLength, ResultProfile, ResultRound, ResultTrack,
     };
     let mut result = RaceResult {
         gauges: None,
@@ -1639,9 +1639,21 @@ fn result_sample() -> slotpilot_store::RaceResult {
         }),
         started_at: "2026-12-06T14:00:00Z".to_owned(),
         ended_at: "2026-12-06T14:05:00Z".to_owned(),
-        track: ResultProfile {
-            id: "home".to_owned(),
-            name: "Home".to_owned(),
+        track: ResultTrack {
+            uuid: slotpilot_store::parse_uuid("7d0f3f2a-6a0b-4c9e-9a53-1f0f7f0b8a11"),
+            lanes: vec![
+                ResultLane {
+                    name: Some("Inside".to_owned()),
+                    color: "#ef4444".to_owned(),
+                    length_cm: Some(1_240),
+                },
+                ResultLane {
+                    name: None,
+                    color: "#3b82f6".to_owned(),
+                    length_cm: None,
+                },
+            ],
+            ..ResultTrack::named("home", "Home")
         },
         race_profile: ResultProfile {
             id: "laps-10".to_owned(),
@@ -1952,6 +1964,68 @@ fn a_result_file_with_the_name_of_its_run_matches_the_schema() {
     let (read, name) = slotpilot_store::RaceResult::from_file(&named).unwrap();
     assert_eq!(read, result);
     assert_eq!(name.as_deref(), Some("Club race December"));
+}
+
+#[test]
+fn the_track_of_a_result_file_says_only_what_a_track_can_be() {
+    use slotpilot_store::{MAX_LANES, MAX_RESULT_LANE_NAME_CHARS, RaceResult, foreign_result_fits};
+    let validator = validator(RESULT_SCHEMA);
+    let file: Value = serde_json::from_str(&result_sample().to_json()).unwrap();
+    // The schema and the check beside it agree.
+    let agree = |track: &str, value: Value, valid: bool| {
+        let file = set(&file, track, value);
+        assert_eq!(validator.is_valid(&file), valid, "{}", file["track"]);
+        let fits =
+            RaceResult::from_file(&file).is_ok_and(|(result, _)| foreign_result_fits(&result));
+        assert_eq!(fits, valid, "{}", file["track"]);
+    };
+    // As results were saved before.
+    agree("/track", json!({"id": "home", "name": "Home"}), true);
+    for uuid in [
+        json!("mine"),
+        json!(7),
+        json!("7d0f3f2a6a0b4c9e9a531f0f7f0b8a11"),
+    ] {
+        agree("/track/uuid", uuid, false);
+    }
+    let lane = json!({"color": "#EF4444"});
+    agree("/track/lanes", json!(vec![&lane; MAX_LANES]), true);
+    agree("/track/lanes", json!(vec![&lane; MAX_LANES + 1]), false);
+    for color in [
+        "red",
+        "#ef444",
+        "#ef44445",
+        "#gg0000",
+        "#ef4444\n",
+        "var(--x)",
+    ] {
+        agree("/track/lanes/0/color", json!(color), false);
+    }
+    let named = |chars| json!("x".repeat(chars));
+    agree(
+        "/track/lanes/0/name",
+        named(MAX_RESULT_LANE_NAME_CHARS),
+        true,
+    );
+    agree(
+        "/track/lanes/0/name",
+        named(MAX_RESULT_LANE_NAME_CHARS + 1),
+        false,
+    );
+    for length in [json!(0), json!(-1), json!(1.5), json!(4_294_967_296_u64)] {
+        agree("/track/lanes/0/length_cm", length, false);
+    }
+    agree("/track/lanes/0", json!({"name": "Inside"}), false);
+    agree(
+        "/track/lanes/0",
+        json!({"color": "#ef4444", "sensor": 1}),
+        false,
+    );
+    agree(
+        "/track",
+        json!({"id": "home", "name": "Home", "logo": "x"}),
+        false,
+    );
 }
 
 #[test]

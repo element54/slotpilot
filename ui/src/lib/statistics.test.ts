@@ -20,7 +20,7 @@ import {
   runningBest,
   seriesPath,
   statisticsRange,
-  trackName,
+  trackNames,
   statisticsUrl,
   tracksOf,
   utcInstant,
@@ -41,12 +41,20 @@ const lap = (
 ): StatisticsLapPoint => ({ track, result: 1, started_at: started, lane, time_s });
 
 describe('track names', () => {
-  it('mark the track of results from another installation', () => {
-    const t = (key: string, params?: Params) => `${key}:${params?.name}`;
-    expect(trackName({ id: 'home', name: 'Home' }, t)).toBe('Home');
-    expect(trackName({ id: 'foreign:Club', name: 'Club' }, t)).toBe(
-      'statistics.foreign_track:Club',
-    );
+  it("are the tracks' own, with a number where a foreign one shares it", () => {
+    const track = (id: string, name: string) => ({ id, name });
+    const names = trackNames([
+      track('foreign:b', 'Club'),
+      track('foreign:a', 'Club'),
+      track('foreign:c', 'Away'),
+      track('home', 'Club'),
+    ]);
+    expect(Object.fromEntries(names)).toEqual({
+      home: 'Club',
+      'foreign:a': 'Club (2)',
+      'foreign:b': 'Club (3)',
+      'foreign:c': 'Away',
+    });
   });
 });
 

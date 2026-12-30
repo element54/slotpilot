@@ -22,7 +22,8 @@ use slotpilot_store::{
     Appearance, AtomicFile, BACKUPS_FOLDER, BackupError, BackupNotice, CarId, CommandAction,
     CommandButton, CommandGiver, Content, Database, DatabaseCopy, DevicePin, DriverId, Extensions,
     LoggedCommand, OnFailure, ProfileDir, Profiles, ResultKind, Role, SAFETY_BACKUP_PREFIX,
-    SpeechSettings, StagedRestore, StartRefusal, TeamId, checked_run_name, db, utc_timestamp,
+    SharedTracks, SpeechSettings, StagedRestore, StartRefusal, TeamId, checked_run_name, db,
+    utc_timestamp,
 };
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -95,6 +96,9 @@ pub struct App {
     links: Links,
     profile_dir: Arc<ProfileDir>,
     roster: Roster,
+    /// The track profiles as they are now, to find the one a saved result
+    /// belongs to.
+    own_tracks: SharedTracks,
     updates: broadcast::Sender<String>,
     /// Whether profile files changed while something ran; the session gets
     /// them at the next return to setup.
@@ -248,6 +252,7 @@ impl App {
             links: Links::default(),
             profile_dir: Arc::new(profile_dir),
             roster,
+            own_tracks: SharedTracks::default(),
             updates,
             profiles_changed: Arc::default(),
             firmware_updating: Arc::default(),
@@ -292,6 +297,7 @@ impl App {
             evening: Arc::default(),
             replay: Arc::default(),
         };
+        app.read_own_tracks(&app.profile_dir.load());
         app.read_track_logos(&mut app.session());
         app.load_speech_settings();
         app.load_free_driving();

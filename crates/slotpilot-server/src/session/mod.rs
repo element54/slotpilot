@@ -35,8 +35,8 @@ use slotpilot_store::{
     LoggedCommand, MiniRace, OnFailure, PassStatus, PenaltySource, PitExcess, QualifyingStyle,
     RaceProfile, RaceResult, RefuelPlace, ResultCorrection, ResultCorrectionKind, ResultDevice,
     ResultDriver, ResultEventKind, ResultKind, ResultLength, ResultPenalty, ResultPenaltyKind,
-    ResultPenaltyStatus, ResultProfile, RuleBreach, RunLength, StartRefusal, TrackProfile,
-    checked_run_name, rain_grid_of,
+    ResultPenaltyStatus, ResultProfile, ResultTrack, RuleBreach, RunLength, StartRefusal,
+    TrackProfile, checked_run_name, rain_grid_of,
 };
 
 use crate::protocol::{

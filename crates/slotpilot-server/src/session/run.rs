@@ -75,10 +75,7 @@ impl Session {
             id,
             info: RunInfo {
                 started_at,
-                track: ResultProfile {
-                    id: self.track.id.clone(),
-                    name: self.track.name.clone(),
-                },
+                track: ResultTrack::of(&self.track),
                 race_profile: ResultProfile {
                     id: profile.id.clone(),
                     name: profile.name.clone(),

@@ -183,7 +183,12 @@ impl Track {
 
     pub fn source(&self) -> ActivitySource {
         let laps = self.db.lap_sums(&self.time).unwrap();
-        let facts = run_facts(&self.db.results().unwrap(), 50, &laps.usual);
+        let facts = run_facts(
+            &self.db.results().unwrap(),
+            50,
+            &laps.usual,
+            &crate::OwnTracks::default(),
+        );
         ActivitySource::new(Arc::new(facts), laps, &self.time)
     }
 
@@ -914,7 +919,12 @@ fn it_agrees_with_the_lap_log_and_the_statistics() {
     }
     let agree = |when: &str| {
         let source = track.source();
-        let facts = run_facts(&track.db.results().unwrap(), 50, &track.db.usual_laps());
+        let facts = run_facts(
+            &track.db.results().unwrap(),
+            50,
+            &track.db.usual_laps(),
+            &crate::OwnTracks::default(),
+        );
         for pair in bounds.chunks(2) {
             let (from, to) = (pair[0].clone().min(pair[1].clone()), pair[1].clone());
             let filter = StatisticsFilter {
@@ -1024,7 +1034,12 @@ fn measure_the_activity_of_many_laps() {
             let kept = laps.laps.len();
             let read = begun.elapsed();
             let step = std::time::Instant::now();
-            let facts = Arc::new(run_facts(&track.db.results().unwrap(), 50, &laps.usual));
+            let facts = Arc::new(run_facts(
+                &track.db.results().unwrap(),
+                50,
+                &laps.usual,
+                &crate::OwnTracks::default(),
+            ));
             let of_facts = step.elapsed();
             let step = std::time::Instant::now();
             let source = ActivitySource::new(facts, laps, &time);

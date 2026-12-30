@@ -104,6 +104,7 @@ pub mod result_bracket;
 pub mod result_corrections;
 pub mod result_import;
 pub mod result_penalties;
+pub mod result_track;
 pub mod results;
 pub mod roster_file;
 pub mod run_names;
@@ -215,6 +216,9 @@ pub use result_bounds::{
 };
 pub use result_corrections::{ResultCorrection, ResultCorrectionError, ResultCorrectionKind};
 pub use result_import::{ForeignDriver, ImportMap, MAX_RESULT_ENTRIES, foreign_drivers, localize};
+pub use result_track::{
+    FOREIGN_TRACK, MAX_RESULT_LANE_NAME_CHARS, OwnTracks, ResultLane, ResultTrack, SharedTracks,
+};
 pub use results::{
     PassStatus, PenaltySource, PenaltyTarget, RESULT_FORMAT, RESULT_VERSION, RaceResult,
     RefuelPlace, ResultBracket, ResultCar, ResultDevice, ResultDriver, ResultDriverChange,

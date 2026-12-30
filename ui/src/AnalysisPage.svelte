@@ -13,7 +13,7 @@
   import { apiErrorText, type Api, type EntryConsistency, type SavedResult } from './lib/api';
   import { formatLapTime, formatSpread, formatWhen } from './lib/format';
   import type { MessageKey, Params } from './lib/i18n';
-  import { laneName } from './lib/lanes';
+  import { laneName, resultLanes } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
   import { mostConsistent, raceProfileName, resultTitle } from './lib/results';
   import { logUrl } from './lib/eventLog';
@@ -45,7 +45,7 @@
     t,
   }: {
     api: Api;
-    /** For the colours and names of the lanes, if the track is the same. */
+    /** For the colours and names of the lanes of an older result. */
     snapshot: Snapshot | null;
     /** The saved result shown, by its id. */
     resultId: number;
@@ -53,6 +53,8 @@
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
   let result = $state<SavedResult['result'] | null>(null);
+  /** The track profile here it was driven on. */
+  let ownTrack = $state<string | null>(null);
   /** Whether a data import brought the result: its unknown drivers are
    * called so, not by their lane. */
   let imported = $state(false);
@@ -66,6 +68,7 @@
 
   function show(saved: SavedResult) {
     result = saved.result;
+    ownTrack = saved.own_track;
     name = saved.name;
     imported = saved.data_import != null;
     consistency = saved.consistency;
@@ -85,10 +88,7 @@
   });
 
   const entries = $derived(result ? analysisEntries(result.entries, null) : []);
-  /** The lanes of the track the service has, if the result is of it. */
-  const trackLanes = $derived(
-    snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
-  );
+  const trackLanes = $derived(result ? resultLanes(result, ownTrack, snapshot) : []);
   const colorOf = (lane: number) => trackLanes[lane]?.color ?? 'var(--faint)';
   const driverOf = (entry: SavedResult['result']['entries'][number]) =>
     entryName(entry) ?? (imported ? t('driver.unknown') : null);

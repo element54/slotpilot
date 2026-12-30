@@ -341,7 +341,7 @@ pub fn recent_results(results: &[SavedResult], count: usize) -> Vec<RecentResult
                 mini: result.mini,
                 started_at: result.started_at.clone(),
                 name: saved.name.clone(),
-                track: result.track.clone(),
+                track: result.track.clone().into(),
                 race_profile: result.race_profile.clone(),
                 podium,
                 best_lap,
@@ -820,7 +820,12 @@ mod tests {
                 vec![entry(1, ben(), &[5.0; 30])],
             ),
         ]);
-        let runs = run_facts(&results, 50, &UsualLaps::default());
+        let runs = run_facts(
+            &results,
+            50,
+            &UsualLaps::default(),
+            &crate::OwnTracks::default(),
+        );
         let highlights = highlights(&runs, "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z");
         let shown: Vec<(HighlightKind, &str, f64, usize)> = highlights
             .iter()
@@ -844,7 +849,12 @@ mod tests {
             "2026-03-05T18:00:00Z",
             vec![entry(1, anna(), &[5.0, 5.0])],
         )]);
-        let runs = run_facts(&results, 50, &UsualLaps::default());
+        let runs = run_facts(
+            &results,
+            50,
+            &UsualLaps::default(),
+            &crate::OwnTracks::default(),
+        );
         // One driver alone wins nothing and is not rated with two laps.
         let kinds: Vec<HighlightKind> =
             highlights(&runs, "2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z")

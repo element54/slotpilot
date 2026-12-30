@@ -271,6 +271,7 @@ async fn results_without_known_drivers_are_shown_and_exported() {
     let results = crate::result_api::router(crate::result_api::ResultState {
         auth: Auth::shared(f.db.clone()),
         db: f.db.clone(),
+        tracks: f.app.own_tracks().clone(),
         run_under_way: Arc::new(|| None),
         replays: {
             let app = f.app.clone();

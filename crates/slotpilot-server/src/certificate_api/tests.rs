@@ -122,6 +122,7 @@ fn fixture() -> Fixture {
     .merge(crate::result_api::router(ResultState {
         auth: auth.clone(),
         db: db.clone(),
+        tracks: app.own_tracks().clone(),
         run_under_way: Arc::new(|| None),
         replays: Arc::new(|_| Err(crate::protocol::ErrorCode::UnknownResult)),
         ghosts: GhostCache::default(),

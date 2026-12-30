@@ -176,7 +176,7 @@ fn detail_of(db: &Database, series: Series) -> Result<SeriesDetailDto, ApiError>
                 name: saved.name.clone(),
                 kind: saved.result.kind,
                 started_at: saved.result.started_at.clone(),
-                track: saved.result.track.clone(),
+                track: saved.result.track.clone().into(),
                 imported: saved.imported,
             });
             documents.insert(id, saved.result);
@@ -1159,7 +1159,7 @@ async fn import_preview(
             kind: result.kind,
             slot: RoundSlot::of(&result).expect("checked"),
             started_at: result.started_at,
-            track: result.track,
+            track: result.track.into(),
             drivers,
         }))
     })
@@ -1911,6 +1911,36 @@ mod tests {
             let body = imported(path, file("run", json!(3)));
             let (status, body) = f.call(Method::POST, &call, Some(body)).await;
             assert!(status.is_success(), "{path}: {body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_result_file_with_a_track_that_cannot_be_is_refused() {
+        let f = fixture();
+        let (_, series) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let path = format!("/api/series/{}/import/preview", series["id"]);
+        let answer = async |track: Value| {
+            let mut file = serde_json::to_value(race(&[(1, "Anna")])).unwrap();
+            for (key, value) in track.as_object().unwrap() {
+                file["track"][key] = value.clone();
+            }
+            f.call(Method::POST, &path, Some(file)).await
+        };
+        let lane = json!({"color": "#ef4444", "name": "Inside", "length_cm": 1240});
+        let uuid = slotpilot_store::new_uuid().to_string();
+        let (status, body) = answer(json!({"uuid": uuid, "lanes": [lane, lane]})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let most = slotpilot_store::MAX_LANES;
+        for odd in [
+            json!({"uuid": "mine"}),
+            json!({"lanes": vec![lane.clone(); most + 1]}),
+            json!({"lanes": [{"color": "red"}]}),
+            json!({"lanes": [{"color": "#ef4444", "length_cm": 0}]}),
+            json!({"lanes": [{"color": "#ef4444", "name": "x".repeat(61)}]}),
+        ] {
+            let (status, body) = answer(odd.clone()).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{odd}");
+            assert_eq!(body, test_support::problem_named("invalid_result_file"));
         }
     }
 

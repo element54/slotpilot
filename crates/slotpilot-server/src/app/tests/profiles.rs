@@ -92,3 +92,44 @@ fn reloading_during_a_race_is_refused() {
         Err(ErrorCode::NotAllowed)
     );
 }
+
+#[test]
+fn own_results_stay_on_a_track_whose_profile_was_replaced() {
+    let (app, _events, folder) = app();
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"sim_pass","lane":0}"#, STAFF)
+        .unwrap();
+    app.handle(r#"{"type":"end"}"#, STAFF).unwrap();
+    app.handle(r#"{"type":"back_to_setup"}"#, STAFF).unwrap();
+    let mut saved = app.roster().db().results().unwrap().remove(0);
+    let tracks = || app.profile_dir.load().tracks;
+    let before = tracks()
+        .into_iter()
+        .find(|track| track.id == saved.result.track.id)
+        .unwrap();
+    assert_eq!(saved.result.track.uuid, before.uuid);
+    // Changed in the service, during a run too.
+    app.handle(r#"{"type":"start"}"#, STAFF).unwrap();
+    let uuid = Some(slotpilot_store::new_uuid());
+    app.change_profiles(|_, _| {
+        let path = folder.path().join(format!("tracks/{}.json", before.id));
+        let replaced = slotpilot_store::TrackProfile {
+            uuid,
+            ..before.clone()
+        };
+        fs::write(path, replaced.to_json())
+    })
+    .unwrap();
+    app.own_tracks().now().place(&mut saved);
+    assert_eq!(saved.result.track.id, before.id);
+    assert_eq!(saved.result.track.uuid, uuid);
+    app.handle(r#"{"type":"discard"}"#, STAFF).unwrap();
+    // The file was given another name, and the profiles read again.
+    let stamp = app.roster().db().results_stamp();
+    let file = |id: &str| folder.path().join(format!("tracks/{id}.json"));
+    fs::rename(file(&before.id), file("renamed")).unwrap();
+    app.handle(r#"{"type":"reload_profiles"}"#, STAFF).unwrap();
+    assert_ne!(app.roster().db().results_stamp(), stamp);
+    app.own_tracks().now().place(&mut saved);
+    assert_eq!(saved.result.track.id, "renamed");
+}

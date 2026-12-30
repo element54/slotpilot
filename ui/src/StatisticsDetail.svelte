@@ -28,7 +28,7 @@
     opensHere,
     statisticsUrl,
     type StatisticsSubject,
-    trackName,
+    trackNames,
   } from './lib/statistics';
   import EditorPanel from './EditorPanel.svelte';
 
@@ -55,6 +55,8 @@
     onopen: (editor: Editor) => void;
     onback: () => void;
   } = $props();
+
+  const names = $derived(trackNames(tracks));
 
   /** Opens the statistics of another driver, car or team in the page. */
   function follow(event: MouseEvent, next: StatisticsSubject, nextId: number) {
@@ -144,7 +146,7 @@
           <tbody>
             {#each shown.stats.best_laps as lap (lap.track.id)}
               <tr>
-                <td>{trackName(lap.track, t)}</td>
+                <td>{names.get(lap.track.id) ?? lap.track.name}</td>
                 <td class="num best">{formatSeconds(lap.time_s)}</td>
                 <td class="num">{lap.lane ?? '–'}</td>
                 <td>

@@ -658,7 +658,12 @@ fn rivals_met_often_and_were_ahead_about_as_often() {
     );
     // As the statistics compare them.
     let usual = club.track.db.usual_laps();
-    let facts = crate::statistics::run_facts(&club.track.db.results().unwrap(), 50, &usual);
+    let facts = crate::statistics::run_facts(
+        &club.track.db.results().unwrap(),
+        50,
+        &usual,
+        &crate::OwnTracks::default(),
+    );
     let compared = duel_of(&facts, 2, 1);
     assert_eq!(compared, (10, 6, 4));
     // 7 to 4 is no even match any more.
@@ -1298,7 +1303,12 @@ fn the_facts_agree_with_the_activity_and_the_statistics() {
         &berlin(),
     );
     let usual = club.track.db.usual_laps();
-    let facts = crate::statistics::run_facts(&club.track.db.results().unwrap(), 50, &usual);
+    let facts = crate::statistics::run_facts(
+        &club.track.db.results().unwrap(),
+        50,
+        &usual,
+        &crate::OwnTracks::default(),
+    );
     let everything = StatisticsFilter::default();
     club.with(|source| {
         let known = Known::new(source);

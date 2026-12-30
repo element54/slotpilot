@@ -84,7 +84,12 @@ fn no_record_ghost_or_figure_takes_a_lap_off_pace() {
     let ghosts = &ghost_laps(&results)["home"];
     assert_eq!(ghosts.record.as_ref().map(|lap| lap.time_ms), Some(4_000));
 
-    let facts = &run_facts(&results, 50, &UsualLaps::default())[0];
+    let facts = &run_facts(
+        &results,
+        50,
+        &UsualLaps::default(),
+        &slotpilot_store::OwnTracks::default(),
+    )[0];
     let entry = &facts.entries[0];
     assert_eq!(entry.drove[0].laps, 9, "they count as laps");
     assert_eq!(entry.drove[0].best_s, Some(4.0));
@@ -99,7 +104,12 @@ fn a_heat_that_was_nobodys_last_is_known_to_have_no_finish() {
     let heat = heat();
     assert!(heat.entries.iter().all(|entry| entry.metre_lap.is_none()));
     assert!(heat.ended_by_metre_lap());
-    let facts = &run_facts(&[saved(heat)], 50, &UsualLaps::default())[0];
+    let facts = &run_facts(
+        &[saved(heat)],
+        50,
+        &UsualLaps::default(),
+        &slotpilot_store::OwnTracks::default(),
+    )[0];
     assert!(!facts.by_distance);
     // Its cars began anywhere on the track, so who led says nothing.
     assert_eq!(facts.moments.as_ref().unwrap().lead, None);

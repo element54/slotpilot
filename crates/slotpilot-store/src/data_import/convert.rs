@@ -228,10 +228,7 @@ impl RunRecord {
             heat: None,
             started_at: utc(started_ms),
             ended_at: utc(self.ended_ms),
-            track: ResultProfile {
-                id: self.track.id,
-                name: self.track.name,
-            },
+            track: crate::ResultTrack::named(self.track.id, self.track.name),
             race_profile: ResultProfile {
                 id: String::new(),
                 name: String::new(),

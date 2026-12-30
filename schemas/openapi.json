@@ -18633,7 +18633,7 @@
             "$ref": "#/components/schemas/RaceResultUtc"
           },
           "track": {
-            "$ref": "#/components/schemas/RaceResultProfile"
+            "$ref": "#/components/schemas/RaceResultTrack"
           },
           "version": {
             "const": 1
@@ -19796,6 +19796,59 @@
           "rain"
         ]
       },
+      "RaceResultTrack": {
+        "additionalProperties": false,
+        "description": "The track profile as it was when the run was driven, with what shows the result where the profile is not known.",
+        "properties": {
+          "id": {
+            "description": "The profile's id where the run was driven. Another installation may have another track of the same id.",
+            "type": "string"
+          },
+          "lanes": {
+            "description": "The lanes of the track in order: the first is lane 1. No entry is on a lane beyond them (checked by the service). Missing in results saved before they were kept and in those of another race program.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "description": "#rrggbb",
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "type": "string"
+                },
+                "length_cm": {
+                  "description": "The length of one lap on the lane in whole centimetres. Missing: not known.",
+                  "maximum": 4294967295,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "Missing: the lane is shown by its number. A longer name of the track profile is cut.",
+                  "maxLength": 60,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "color"
+              ],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "uuid": {
+            "description": "Which track profile it is, on every installation and whatever its id and name: a UUID in its usual form with hyphens. Missing in results saved before profiles had one and in those of another race program, where it is not known.",
+            "pattern": "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "RaceResultUtc": {
         "description": "UTC, from the clock of the machine running the service; for the record only.",
         "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
@@ -20953,6 +21006,13 @@
               "null"
             ]
           },
+          "own_track": {
+            "description": "The id of the track profile here that it was driven on, also if\nthat is deleted since; `null` for a track of another installation,\nwhatever its id.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "result": {
             "$ref": "#/components/schemas/RaceResult",
             "description": "The result, in the `slotpilot.result` format."
@@ -20977,6 +21037,7 @@
           "certificate",
           "consistency",
           "imported",
+          "own_track",
           "data_import",
           "counts_for_records",
           "series",
@@ -57032,7 +57093,7 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
+            "description": "Only runs on the track of this id: that of a track profile, or as\nthe overview's `tracks` give it for a track of another\ninstallation, `foreign:` and its UUID or, for results without one,\nits name.",
             "in": "query",
             "name": "track",
             "required": false,
@@ -57136,7 +57197,7 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
+            "description": "Only runs on the track of this id: that of a track profile, or as\nthe overview's `tracks` give it for a track of another\ninstallation, `foreign:` and its UUID or, for results without one,\nits name.",
             "in": "query",
             "name": "track",
             "required": false,
@@ -57250,7 +57311,7 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
+            "description": "Only runs on the track of this id: that of a track profile, or as\nthe overview's `tracks` give it for a track of another\ninstallation, `foreign:` and its UUID or, for results without one,\nits name.",
             "in": "query",
             "name": "track",
             "required": false,
@@ -57389,7 +57450,7 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
+            "description": "Only runs on the track of this id: that of a track profile, or as\nthe overview's `tracks` give it for a track of another\ninstallation, `foreign:` and its UUID or, for results without one,\nits name.",
             "in": "query",
             "name": "track",
             "required": false,
@@ -57647,7 +57708,7 @@
             }
           },
           {
-            "description": "Only runs on the track profile of this id (a track of another\ninstallation's results: `foreign:` and its name).",
+            "description": "Only runs on the track of this id: that of a track profile, or as\nthe overview's `tracks` give it for a track of another\ninstallation, `foreign:` and its UUID or, for results without one,\nits name.",
             "in": "query",
             "name": "track",
             "required": false,

@@ -57,15 +57,24 @@ export const noFilter: StatisticsFilter = {
   series: '',
 };
 
-/** A track's name in the statistics; results imported from another
- * installation count on a track of their own, marked as such. */
-export function trackName(
-  track: ResultProfile,
-  t: (key: MessageKey, params?: Params) => string,
-): string {
-  return isForeignTrack(track.id)
-    ? t('statistics.foreign_track', { name: track.name })
-    : track.name;
+/** What the statistics call each of `tracks`, by its id: its name, and a
+ * track of another installation that another one here or there has too gets
+ * a number, so both can be told apart. */
+export function trackNames(tracks: readonly ResultProfile[]): Map<string, string> {
+  const foreign = (track: ResultProfile) => Number(isForeignTrack(track.id));
+  const taken = new Set<string>();
+  const names = new Map<string, string>();
+  for (const track of [...tracks].sort(
+    (a, b) => foreign(a) - foreign(b) || a.id.localeCompare(b.id),
+  )) {
+    let name = track.name;
+    for (let number = 2; foreign(track) && taken.has(name); number += 1) {
+      name = `${track.name} (${number})`;
+    }
+    taken.add(name);
+    names.set(track.id, name);
+  }
+  return names;
 }
 
 /** `date` in UTC as the service takes an instant: `2026-01-01T00:00:00Z`. */

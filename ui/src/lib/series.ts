@@ -19,7 +19,7 @@ import type { MessageKey, Params } from './i18n';
 type Translate = (key: MessageKey, params?: Params) => string;
 
 /** How the statistics name the track of results imported from another
- * installation: this prefix and the track's name there. */
+ * installation: this prefix and its UUID, or its name there without one. */
 export const FOREIGN_TRACK = 'foreign:';
 
 export function isForeignTrack(id: string): boolean {

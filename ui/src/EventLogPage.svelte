@@ -19,7 +19,7 @@
     type LogGroup,
   } from './lib/eventLog';
   import type { Language, MessageKey, Params } from './lib/i18n';
-  import { laneName } from './lib/lanes';
+  import { laneName, resultLanes } from './lib/lanes';
   import type { Snapshot } from './lib/protocol';
   import type { Column } from './lib/table';
   import { formatWhen } from './lib/format';
@@ -46,6 +46,8 @@
   let { api, t, language, snapshot, resultId }: Props = $props();
 
   let result = $state<RaceResult | null>(null);
+  /** The track profile here it was driven on. */
+  let ownTrack = $state<string | null>(null);
   /** Whether a data import brought the result: its unknown drivers are
    * called so, not by their lane. */
   let imported = $state(false);
@@ -60,8 +62,9 @@
   let device = $state<string | null>(null);
   let uncountedOnly = $state(false);
 
-  function show(next: RaceResult, named: string | null, byImport = false) {
+  function show(next: RaceResult, named: string | null, track: string | null, byImport = false) {
     imported = byImport;
+    ownTrack = track;
     result = next;
     name = named;
     problem = null;
@@ -82,7 +85,10 @@
     if (resultId === null) return;
     api
       .result(resultId)
-      .then((saved) => show(saved.result, saved.name, saved.data_import != null), fail);
+      .then(
+        (saved) => show(saved.result, saved.name, saved.own_track, saved.data_import != null),
+        fail,
+      );
   });
 
   // The run under way is read again after every lap, pause or new run,
@@ -99,7 +105,7 @@
     fetching = true;
     api
       .run()
-      .then((live) => show(live.result, live.name), fail)
+      .then((live) => show(live.result, live.name, live.result.track.id), fail)
       .finally(() => {
         fetching = false;
         if (again) {
@@ -122,10 +128,7 @@
   /** The devices the log names; filtered by only when there are several. */
   const devices = $derived(logDevices(events));
 
-  /** The track's lanes, if the result is of the track the service has. */
-  const trackLanes = $derived(
-    snapshot && result && snapshot.track.id === result.track.id ? snapshot.track.lanes : [],
-  );
+  const trackLanes = $derived(result ? resultLanes(result, ownTrack, snapshot) : []);
   const nameOf = (index: number, run?: number) => {
     const entry = entryOn(result?.entries ?? [], index, run);
     const lane = laneName(trackLanes, index, t);

@@ -9,7 +9,7 @@
 // track profile's. A logo that does not load gives way to the next
 // (PrintHeader.svelte, `loadedLogo`, `firstThatLoads`).
 // See docs/development/ui.md, "Printing".
-import type { Api, PrintSettings, RaceResult } from './api';
+import type { Api, PrintSettings, SavedResult } from './api';
 import { trackLogoUrl } from './certificates';
 import { slotpilotLogo } from './views/logo';
 
@@ -75,14 +75,14 @@ export async function firstThatLoads(
   return null;
 }
 
-/** The track logo of a printout: that of a saved `result`'s own track
- * profile (which may be gone: then it does not load), otherwise that of
- * the chosen track profile. */
+/** The track logo of a printout: that of the track profile a `saved` result
+ * was driven on (which may be gone: then it does not load; none for a track
+ * of another installation), otherwise that of the chosen track profile. */
 export function printTrackLogo(
   settings: PrintSettings | null,
-  result?: Pick<RaceResult, 'track'> | null,
+  saved?: Pick<SavedResult, 'own_track'> | null,
 ): string | null {
-  if (result) return trackLogoUrl(result.track.id);
+  if (saved) return saved.own_track === null ? null : trackLogoUrl(saved.own_track);
   const chosen = settings?.track_logo;
   return given(chosen) ? chosen : null;
 }

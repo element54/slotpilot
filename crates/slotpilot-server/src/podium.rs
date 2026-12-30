@@ -105,7 +105,9 @@ fn millis(seconds: f64) -> u64 {
 
 #[cfg(test)]
 mod tests {
-    use slotpilot_store::{ResultCar, ResultEntry, ResultKind, ResultProfile, ResultTeam};
+    use slotpilot_store::{
+        ResultCar, ResultEntry, ResultKind, ResultProfile, ResultTeam, ResultTrack,
+    };
 
     use super::*;
 
@@ -164,10 +166,7 @@ mod tests {
             heat: None,
             started_at: String::new(),
             ended_at: String::new(),
-            track: ResultProfile {
-                id: "a".into(),
-                name: "A".into(),
-            },
+            track: ResultTrack::named("a", "A"),
             race_profile: ResultProfile {
                 id: "r".into(),
                 name: "R".into(),

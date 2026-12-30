@@ -29,6 +29,7 @@ pub use crate::result_penalties::{
     PenaltySource, PenaltyTarget, ResultPenalty, ResultPenaltyError, ResultPenaltyKind,
     ResultPenaltyStatus,
 };
+use crate::result_track::ResultTrack;
 
 pub const RESULT_FORMAT: &str = "slotpilot.result";
 pub const RESULT_VERSION: u32 = 1;
@@ -1081,7 +1082,7 @@ pub struct RaceResult {
     /// only; lap times come from the track controller).
     pub started_at: String,
     pub ended_at: String,
-    pub track: ResultProfile,
+    pub track: ResultTrack,
     /// For a mini race, set up without a race profile, id and name are
     /// empty.
     pub race_profile: ResultProfile,
@@ -1873,6 +1874,7 @@ impl RaceResult {
         if off_pace {
             header.push("laps_off_pace".to_owned());
         }
+        header.extend(["track", "track_uuid"].map(str::to_owned));
         header.extend((1..=laps).map(|lap| format!("lap_{lap}")));
         let mut csv = csv_row(&header);
         for (index, entry) in self.entries.iter().enumerate() {
@@ -1952,6 +1954,7 @@ impl RaceResult {
                 let laps = entry.laps_off_pace.iter().map(usize::to_string);
                 row.push(laps.collect::<Vec<_>>().join(" "));
             }
+            row.extend([self.track.name.clone(), optional(self.track.uuid)]);
             row.extend(entry.lap_times_s.iter().map(|&lap| seconds(lap)));
             row.resize(header.len(), String::new());
             csv.push_str(&csv_row(&row));
@@ -2155,10 +2158,7 @@ pub(crate) mod tests {
             heat: None,
             started_at: "2026-12-06T14:00:00Z".to_owned(),
             ended_at: "2026-12-06T14:05:00Z".to_owned(),
-            track: ResultProfile {
-                id: "home".to_owned(),
-                name: "Home".to_owned(),
-            },
+            track: ResultTrack::named("home", "Home"),
             race_profile: ResultProfile {
                 id: "laps-10".to_owned(),
                 name: "10 laps".to_owned(),
@@ -2752,23 +2752,23 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert_eq!(
             lines[0],
-            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,team,drivers,consistency_s,consistency_left_out,lap_1,lap_2"
+            "position,lane,driver,short_name,car,laps,time_s,best_lap_s,penalty_s,finished,heats,laps_deducted,disqualified,pit_stops,team,drivers,consistency_s,consistency_left_out,track,track_uuid,lap_1,lap_2"
         );
         assert_eq!(
             lines[1],
-            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,,,0.043,2,4.100,4.000"
+            "1,2,\"Anna, \"\"the fast\"\"\",ANN,GT3,2,8.100,4.000,0.000,true,,0,false,0,,,0.043,2,Home,,4.100,4.000"
         );
         assert_eq!(
             lines[2],
-            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,Team,Bea / Cleo,,,4.500,"
+            "2,1,,,,1,9.500,4.500,5.000,false,,0,false,0,Team,Bea / Cleo,,,Home,,4.500,"
         );
         assert_eq!(lines[3], "");
         result.ranking = ResultRanking::Consistency;
         let csv = result.to_csv(&[rating]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
-        assert!(lines[0].contains(",consistency_left_out,race_spread_s,lap_1,"));
+        assert!(lines[0].contains(",consistency_left_out,race_spread_s,track,track_uuid,lap_1,"));
         assert!(
-            lines[1].ends_with(",0.043,2,1.250,4.100,4.000"),
+            lines[1].ends_with(",0.043,2,1.250,Home,,4.100,4.000"),
             "{}",
             lines[1]
         );
@@ -2814,13 +2814,17 @@ pub(crate) mod tests {
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
             lines[0].contains(
-                ",consistency_left_out,tire_changes,tire_penalty_s,worn_tire_laps,wrong_tire_laps,lap_1,"
+                ",consistency_left_out,tire_changes,tire_penalty_s,worn_tire_laps,wrong_tire_laps,track,track_uuid,lap_1,"
             ),
             "{}",
             lines[0]
         );
-        assert!(lines[1].contains(",,,1,1.200,2,1,4.100,"), "{}", lines[1]);
-        assert!(lines[2].contains(",,,,,,,4.500,"), "{}", lines[2]);
+        assert!(
+            lines[1].contains(",,,1,1.200,2,1,Home,,4.100,"),
+            "{}",
+            lines[1]
+        );
+        assert!(lines[2].contains(",,,,,,,Home,,4.500,"), "{}", lines[2]);
         let json = result.to_json();
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);
@@ -2837,12 +2841,12 @@ pub(crate) mod tests {
         let csv = result.to_csv(&[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
-            lines[0].contains(",consistency_left_out,reaction_s,lap_1,"),
+            lines[0].contains(",consistency_left_out,reaction_s,track,track_uuid,lap_1,"),
             "{}",
             lines[0]
         );
-        assert!(lines[1].contains(",,,0.312,4.100,"), "{}", lines[1]);
-        assert!(lines[2].contains(",,,,4.500"), "{}", lines[2]);
+        assert!(lines[1].contains(",,,0.312,Home,,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,,Home,,4.500"), "{}", lines[2]);
         let json = result.to_json();
         assert!(json.contains("\"reaction_s\": 0.312"));
         let back: RaceResult = serde_json::from_str(&json).unwrap();
@@ -2860,12 +2864,12 @@ pub(crate) mod tests {
         let csv = result.to_csv(&[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
-            lines[0].contains(",consistency_left_out,start_gap_s,lap_1,"),
+            lines[0].contains(",consistency_left_out,start_gap_s,track,track_uuid,lap_1,"),
             "{}",
             lines[0]
         );
-        assert!(lines[1].contains(",,,0.000,4.100,"), "{}", lines[1]);
-        assert!(lines[2].contains(",,,2.500,4.500"), "{}", lines[2]);
+        assert!(lines[1].contains(",,,0.000,Home,,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,2.500,Home,,4.500"), "{}", lines[2]);
         let json = result.to_json();
         assert!(json.contains("\"start_gap_s\": 2.5"));
         let back: RaceResult = serde_json::from_str(&json).unwrap();
@@ -2885,12 +2889,12 @@ pub(crate) mod tests {
         let csv = result.to_csv(&[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
-            lines[0].contains(",consistency_left_out,metre_lap,lap_1,"),
+            lines[0].contains(",consistency_left_out,metre_lap,track,track_uuid,lap_1,"),
             "{}",
             lines[0]
         );
-        assert!(lines[1].contains(",,,47,4.100,"), "{}", lines[1]);
-        assert!(lines[2].contains(",,,0,4.500"), "{}", lines[2]);
+        assert!(lines[1].contains(",,,47,Home,,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,0,Home,,4.500"), "{}", lines[2]);
         let json = result.to_json();
         assert!(json.contains("\"metre_lap\": 47"));
         assert!(json.contains("\"marks_per_lap\": 120"));
@@ -2941,12 +2945,12 @@ pub(crate) mod tests {
         let csv = result.to_csv(&[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
-            lines[0].contains(",consistency_left_out,place_from,place_to,lap_1,"),
+            lines[0].contains(",consistency_left_out,place_from,place_to,track,track_uuid,lap_1,"),
             "{}",
             lines[0]
         );
-        assert!(lines[1].contains(",,,1,1,4.100,"), "{}", lines[1]);
-        assert!(lines[2].contains(",,,1,2,4.500"), "{}", lines[2]);
+        assert!(lines[1].contains(",,,1,1,Home,,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,1,2,Home,,4.500"), "{}", lines[2]);
     }
 
     #[test]
@@ -2962,12 +2966,14 @@ pub(crate) mod tests {
         let csv = result.to_csv(&[]);
         let lines: Vec<&str> = csv.split("\r\n").collect();
         assert!(
-            lines[0].contains(",consistency_left_out,knocked_out_lap,knocked_out_s,lap_1,"),
+            lines[0].contains(
+                ",consistency_left_out,knocked_out_lap,knocked_out_s,track,track_uuid,lap_1,"
+            ),
             "{}",
             lines[0]
         );
-        assert!(lines[1].contains(",,,,,4.100,"), "{}", lines[1]);
-        assert!(lines[2].contains(",,,1,9.500,4.500"), "{}", lines[2]);
+        assert!(lines[1].contains(",,,,,Home,,4.100,"), "{}", lines[1]);
+        assert!(lines[2].contains(",,,1,9.500,Home,,4.500"), "{}", lines[2]);
         let json = result.to_json();
         let back: RaceResult = serde_json::from_str(&json).unwrap();
         assert_eq!(back, result);

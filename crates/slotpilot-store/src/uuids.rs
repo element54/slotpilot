@@ -16,6 +16,28 @@ pub fn parse_uuid(text: &str) -> Option<Uuid> {
         .flatten()
 }
 
+/// A UUID that may be missing, for `serde(with)`: written in its usual form
+/// and read in no other.
+pub(crate) mod as_text {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::{Uuid, parse_uuid};
+
+    pub fn serialize<S: Serializer>(uuid: &Option<Uuid>, serializer: S) -> Result<S::Ok, S::Error> {
+        uuid.map(|uuid| uuid.to_string()).serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Uuid>, D::Error> {
+        let text = Option::<String>::deserialize(deserializer)?;
+        text.map(|text| {
+            parse_uuid(&text).ok_or_else(|| serde::de::Error::custom("uuid is not a UUID"))
+        })
+        .transpose()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

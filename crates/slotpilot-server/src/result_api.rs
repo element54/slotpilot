@@ -25,10 +25,11 @@ use slotpilot_core::{LockExt, MAX_PENALTY_LAPS, MAX_PENALTY_NAME_CHARS};
 use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
-    Invalid, OUTLIER_PERCENTS, PenaltyTarget, RaceResult, RecordError, ResultCorrectionError,
-    ResultCorrectionKind, ResultDriver, ResultEntry, ResultHeat, ResultId, ResultKind,
-    ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role, RunEvening,
-    SavedResult, TrackRecords, ghost_laps, run_name_slug, titled_csv, track_records,
+    Invalid, OUTLIER_PERCENTS, OwnTracks, PenaltyTarget, RaceResult, RecordError,
+    ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultEntry, ResultHeat, ResultId,
+    ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role,
+    RunEvening, SavedResult, SharedTracks, TrackRecords, ghost_laps, run_name_slug, titled_csv,
+    track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -45,6 +46,8 @@ use crate::replay::Replay;
 pub struct ResultState {
     pub auth: Auth,
     pub db: Arc<Mutex<Database>>,
+    /// The track profiles, to find the one a result belongs to.
+    pub tracks: SharedTracks,
     /// The id of the run the session holds, if any: its results change
     /// through race control, not here.
     pub run_under_way: Arc<dyn Fn() -> Option<String> + Send + Sync>,
@@ -157,7 +160,7 @@ impl From<SavedResult> for Summary {
             heat: result.heat,
             started_at: result.started_at,
             ended_at: result.ended_at,
-            track: result.track,
+            track: result.track.into(),
             race_profile: result.race_profile,
             mini: result.mini,
             length: result.length,
@@ -201,6 +204,11 @@ struct Detail {
     /// Imported from another installation (into a series): it counts for
     /// no records.
     imported: bool,
+    /// The id of the track profile here that it was driven on, also if
+    /// that is deleted since; `null` for a track of another installation,
+    /// whatever its id.
+    #[schema(required = true)]
+    own_track: Option<String>,
     /// The data import that brought it from another race program; `null`
     /// for a result measured here.
     #[schema(required = true)]
@@ -217,8 +225,11 @@ struct Detail {
     evening: Option<RunEvening>,
 }
 
-/// `saved` as answered, with the consistency rating of its entries.
-fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
+/// `saved` as answered, with the consistency rating of its entries and its
+/// track among `own`.
+fn detail(db: &Database, own: &OwnTracks, mut saved: SavedResult) -> Result<Detail, ApiError> {
+    own.place(&mut saved);
+    let own_track = own.track_of(&saved).map(str::to_owned);
     let consistency = rate(db, &saved)?;
     let counts_for_records = saved.counts_for_records();
     let series = db.assignments(saved.id).map_err(internal)?;
@@ -231,6 +242,7 @@ fn detail(db: &Database, saved: SavedResult) -> Result<Detail, ApiError> {
         certificate: saved.certificate,
         consistency,
         imported: saved.imported,
+        own_track,
         data_import: saved.past.map(|past| past.import),
         counts_for_records,
         series,
@@ -302,6 +314,13 @@ fn find(db: &Database, id: i64) -> Result<SavedResult, ApiError> {
         .ok_or(ApiError::Code(ErrorCode::UnknownResult))
 }
 
+/// As [`find`], with its track as it is here now, for a download.
+fn find_placed(db: &Database, own: &OwnTracks, id: i64) -> Result<SavedResult, ApiError> {
+    let mut saved = find(db, id)?;
+    own.place(&mut saved);
+    Ok(saved)
+}
+
 /// List saved results
 ///
 /// Newest first, each as the list shows it.
@@ -319,8 +338,9 @@ async fn results(
     State(state): State<ResultState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Vec<Summary>>> {
-    with_db(&state, &headers, false, |db| {
-        let results = db.results().map_err(internal)?;
+    let tracks = state.tracks.clone();
+    with_db(&state, &headers, false, move |db| {
+        let results = tracks.now().placed(db.results().map_err(internal)?);
         Ok(Json(results.into_iter().map(Summary::from).collect()))
     })
     .await
@@ -349,8 +369,9 @@ async fn records(
     State(state): State<ResultState>,
     headers: HeaderMap,
 ) -> ApiResult<Json<Vec<TrackRecords>>> {
-    with_db(&state, &headers, false, |db| {
-        let results = db.results().map_err(internal)?;
+    let tracks = state.tracks.clone();
+    with_db(&state, &headers, false, move |db| {
+        let results = tracks.now().placed(db.results().map_err(internal)?);
         Ok(Json(track_records(&results)))
     })
     .await
@@ -393,6 +414,7 @@ async fn ghosts(
         return Err(ApiError::Code(ErrorCode::BadRequest));
     };
     let kept = state.ghosts.clone();
+    let tracks = state.tracks.clone();
     with_db(&state, &headers, false, move |db| {
         let stamp = db.results_stamp();
         let laps = match kept.lock_or_recover().as_ref() {
@@ -402,7 +424,8 @@ async fn ghosts(
         let laps = match laps {
             Some(laps) => laps,
             None => {
-                let laps = Arc::new(ghost_laps(&db.results().map_err(internal)?));
+                let results = tracks.now().placed(db.results().map_err(internal)?);
+                let laps = Arc::new(ghost_laps(&results));
                 *kept.lock_or_recover() = Some((stamp, laps.clone()));
                 laps
             }
@@ -432,8 +455,9 @@ async fn result(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Detail>> {
+    let own = state.tracks.now();
     with_db(&state, &headers, false, move |db| {
-        Ok(Json(detail(db, find(db, id)?)?))
+        Ok(Json(detail(db, &own, find(db, id)?)?))
     })
     .await
 }
@@ -561,8 +585,9 @@ async fn export_json(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
+    let own = state.tracks.now();
     with_db(&state, &headers, false, move |db| {
-        let saved = find(db, id)?;
+        let saved = find_placed(db, &own, id)?;
         let json = saved.result.to_file_json(saved.name.as_deref());
         Ok(download(&saved, ".json", "application/json", json))
     })
@@ -594,8 +619,9 @@ async fn export_csv(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<Response> {
+    let own = state.tracks.now();
     with_db(&state, &headers, false, move |db| {
-        let saved = find(db, id)?;
+        let saved = find_placed(db, &own, id)?;
         let csv = saved.result.to_csv(&rate(db, &saved)?);
         let csv = titled_csv(saved.name.as_deref(), csv);
         Ok(download(&saved, ".csv", "text/csv; charset=utf-8", csv))
@@ -727,6 +753,7 @@ async fn change_result(
     change: impl FnOnce(&mut RaceResult) -> Result<ResultChange, ApiError> + Send + 'static,
 ) -> ApiResult<Json<Detail>> {
     let run_under_way = state.run_under_way.clone();
+    let own = state.tracks.now();
     with_giver(state, headers, true, move |db, giver| {
         let mut saved = find(db, id)?;
         // The session is asked before the database is used, so the locks
@@ -742,7 +769,7 @@ async fn change_result(
         db.update_result(saved.id, &saved.result)
             .map_err(internal)?;
         command_log::write(db, &command_log::on_result(&saved, done, giver));
-        Ok(Json(detail(db, saved)?))
+        Ok(Json(detail(db, &own, saved)?))
     })
     .await
 }
@@ -1022,6 +1049,7 @@ async fn set_certificate(
     if !texts.fits() {
         return Err(ApiError::Code(ErrorCode::BadRequest));
     }
+    let own = state.tracks.now();
     with_db(&state, &headers, true, move |db| {
         if !db
             .set_result_certificate(ResultId(id), Some(&texts))
@@ -1029,7 +1057,7 @@ async fn set_certificate(
         {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
-        Ok(Json(detail(db, find(db, id)?)?))
+        Ok(Json(detail(db, &own, find(db, id)?)?))
     })
     .await
 }
@@ -1057,6 +1085,7 @@ async fn forget_certificate(
     headers: HeaderMap,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Detail>> {
+    let own = state.tracks.now();
     with_db(&state, &headers, true, move |db| {
         if !db
             .set_result_certificate(ResultId(id), None)
@@ -1064,7 +1093,7 @@ async fn forget_certificate(
         {
             return Err(ApiError::Code(ErrorCode::UnknownResult));
         }
-        Ok(Json(detail(db, find(db, id)?)?))
+        Ok(Json(detail(db, &own, find(db, id)?)?))
     })
     .await
 }
@@ -1414,6 +1443,7 @@ mod tests {
     use serde_json::{Value, json};
     use slotpilot_store::{
         RESULT_FORMAT, RESULT_VERSION, ResultCar, ResultEntry, ResultKind, ResultProfile,
+        ResultTrack,
     };
 
     use super::*;
@@ -1423,6 +1453,7 @@ mod tests {
         service: Router,
         token: String,
         db: Arc<Mutex<Database>>,
+        tracks: SharedTracks,
         _folder: tempfile::TempDir,
     }
 
@@ -1431,10 +1462,12 @@ mod tests {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let auth = Auth::shared(db.clone());
         let token = auth.setup("Anna", "anna-password").unwrap().token;
+        let tracks = SharedTracks::default();
         Fixture {
             service: router(ResultState {
                 auth,
                 db: db.clone(),
+                tracks: tracks.clone(),
                 run_under_way: Arc::new(|| Some("live".to_owned())),
                 replays: {
                     let db = db.clone();
@@ -1463,6 +1496,7 @@ mod tests {
             .0,
             token,
             db,
+            tracks,
             _folder: folder,
         }
     }
@@ -1531,10 +1565,7 @@ mod tests {
             heat: None,
             started_at: "2026-12-06T14:00:00Z".to_owned(),
             ended_at: "2026-12-06T14:05:00Z".to_owned(),
-            track: ResultProfile {
-                id: "home".to_owned(),
-                name: "Home".to_owned(),
-            },
+            track: ResultTrack::named("home", "Home"),
             race_profile: ResultProfile {
                 id: "laps-2".to_owned(),
                 name: "2 laps".to_owned(),
@@ -1655,6 +1686,7 @@ mod tests {
         let service = router(ResultState {
             auth: Auth::shared(db.clone()),
             db: db.clone(),
+            tracks: app.own_tracks().clone(),
             run_under_way: Arc::new(|| None),
             replays: {
                 let app = app.clone();
@@ -1702,6 +1734,7 @@ mod tests {
         let service = router(ResultState {
             auth: Auth::shared(db.clone()),
             db: db.clone(),
+            tracks: app.own_tracks().clone(),
             run_under_way: Arc::new(|| None),
             replays: {
                 let app = app.clone();
@@ -1730,6 +1763,59 @@ mod tests {
         );
         assert_eq!(app.replay_json(), r#"{"type":"replay","replay":null}"#);
         let _ = app.feed();
+    }
+
+    #[tokio::test]
+    async fn a_result_is_given_with_the_track_here_it_was_driven_on() {
+        let f = fixture();
+        let uuid = slotpilot_store::new_uuid();
+        let json = include_str!("../../../schemas/examples/track.v2.minimal.json");
+        let mut profile = slotpilot_store::TrackProfile::from_json("home-2", json).unwrap();
+        profile.uuid = Some(uuid);
+        f.tracks
+            .set(slotpilot_store::OwnTracks::of(std::slice::from_ref(
+                &profile,
+            )));
+        let mut result = sample();
+        result.track.uuid = Some(uuid);
+        let save = |imported: bool, result: &RaceResult| {
+            let db = f.db.lock().unwrap();
+            if imported {
+                db.save_imported_result("theirs", result).unwrap().0
+            } else {
+                db.save_result("ours", result).unwrap().0
+            }
+        };
+        let get = async |path: String| f.call(Method::GET, &path, false).await;
+        // The profile has another id than when it was driven.
+        for imported in [false, true] {
+            let id = save(imported, &result);
+            let detail = get(format!("/api/results/{id}")).await.json();
+            assert_eq!(detail["own_track"], "home-2", "{imported}");
+            assert_eq!(detail["result"]["track"]["id"], "home-2", "{imported}");
+            let file = get(format!("/api/results/{id}/export.json")).await.json();
+            assert_eq!(file["track"]["id"], "home-2");
+            assert_eq!(file["track"]["uuid"], uuid.to_string());
+            let csv = get(format!("/api/results/{id}/export.csv")).await.body;
+            assert!(csv.contains(&format!(",Home,{uuid},")), "{csv}");
+        }
+        // Without its UUID one from elsewhere is on no track here.
+        result.track.uuid = None;
+        let id = save(true, &result);
+        let detail = get(format!("/api/results/{id}")).await.json();
+        assert_eq!(detail["own_track"], Value::Null);
+        assert_eq!(
+            detail["result"]["track"],
+            json!({"id": "home", "name": "Home"})
+        );
+        let records = get("/api/records".to_owned()).await.json();
+        let tracks: Vec<&Value> = (records.as_array().unwrap().iter())
+            .map(|records| &records["track"]["id"])
+            .collect();
+        assert_eq!(tracks, [&json!("home-2")]);
+        // What is stored stays as it was saved.
+        let stored = f.db.lock().unwrap().results().unwrap();
+        assert!(stored.iter().all(|saved| saved.result.track.id == "home"));
     }
 
     #[tokio::test]
@@ -1829,10 +1915,10 @@ mod tests {
             .await
             .body;
         assert!(
-            csv.contains(",consistency_s,consistency_left_out,lap_1,"),
+            csv.contains(",consistency_s,consistency_left_out,track,track_uuid,lap_1,"),
             "{csv}"
         );
-        assert!(csv.contains(",0.100,2,6.000,"), "{csv}");
+        assert!(csv.contains(",0.100,2,Home,,6.000,"), "{csv}");
 
         let settings = "/api/settings/results";
         let reply = f.call(Method::GET, settings, true).await;

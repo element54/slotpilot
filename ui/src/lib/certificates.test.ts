@@ -292,7 +292,12 @@ describe('certificates', () => {
       track_logo: '/api/tracks/chosen/logo?v=2',
     });
     const logo = (logo: string | null) =>
-      certificateLogos(null, settings(logo), printTrackLogo(settings(logo), saved), null);
+      certificateLogos(
+        null,
+        settings(logo),
+        printTrackLogo(settings(logo), { own_track: 'home track' }),
+        null,
+      );
     expect(logo('/api/print-logo?v=5')[0]).toBe('/api/print-logo?v=5');
     expect(logo(null)[0]).toBe('/api/tracks/home%20track/logo');
     expect(imagesOf(printed, ...logo(null))).toEqual([
@@ -367,6 +372,7 @@ describe('certificates', () => {
       certificate,
       consistency: [],
       imported: false,
+      own_track: null,
       data_import: null,
       counts_for_records: true,
       series: [],

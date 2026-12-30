@@ -1,8 +1,8 @@
 //! The profile files: choosing and changing them, and the logos of the
 //! track profiles.
 
-use slotpilot_store::LaneLengths;
 use slotpilot_store::fun_facts::one_scale;
+use slotpilot_store::{LaneLengths, OwnTracks, SharedTracks};
 
 use super::*;
 use crate::session::lane_lengths_mm;
@@ -59,6 +59,7 @@ impl App {
         };
         let result = work(&self.profile_dir, &chosen)?;
         self.profiles_changed.store(true, Ordering::SeqCst);
+        self.read_own_tracks(&self.profile_dir.load());
         self.apply_changed_profiles(&mut session);
         // A logo may have changed during a run too.
         self.read_track_logos(&mut session);
@@ -78,6 +79,17 @@ impl App {
             }
             self.read_track_logos(session);
         }
+    }
+
+    /// The track profiles as they are now, to find the one a saved result
+    /// belongs to.
+    pub fn own_tracks(&self) -> &SharedTracks {
+        &self.own_tracks
+    }
+
+    /// Takes them from `profiles`, whenever the files may have changed.
+    pub(super) fn read_own_tracks(&self, profiles: &Profiles) {
+        self.own_tracks.set(OwnTracks::of(&profiles.tracks));
     }
 
     /// Tells the session where the logos of its track profiles are served.

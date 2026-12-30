@@ -124,7 +124,10 @@ mod tests {
     fn state(scale: Option<u32>) -> (Arc<Mutex<Database>>, FunFactsState) {
         let db = Arc::new(Mutex::new(Database::open_in_memory().unwrap()));
         let lengths = || LaneLengths::from_iter([("home".to_owned(), vec![Some(10_000)])]);
-        let activity = ActivityState::new(StatisticsState::new(db.clone()), Arc::new(lengths));
+        let activity = ActivityState::new(
+            StatisticsState::new(db.clone(), Default::default()),
+            Arc::new(lengths),
+        );
         (db, FunFactsState::new(activity, Arc::new(move || scale)))
     }
 

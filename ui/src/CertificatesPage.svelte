@@ -4,13 +4,8 @@
   // first.
 
   import type { Api, CertificateTexts, Role, SavedResult } from './lib/api';
-  import {
-    certificatesOf,
-    preselected,
-    subtitleOf,
-    textsOf,
-    trackLogoUrl,
-  } from './lib/certificates';
+  import { certificatesOf, preselected, subtitleOf, textsOf } from './lib/certificates';
+  import { printTrackLogo } from './lib/printLogo';
   import type { Language, MessageKey, Params } from './lib/i18n';
   import { can } from './lib/permissions';
   import { resultTitle } from './lib/results';
@@ -79,7 +74,7 @@
   key={saved.id}
   bind:texts
   {subtitle}
-  trackLogo={trackLogoUrl(saved.result.track.id)}
+  trackLogo={printTrackLogo(null, saved)}
   onkeep={keep}
   onreset={reset}
   resetDisabled={mayEdit && !keptTexts}

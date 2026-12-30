@@ -118,9 +118,13 @@ describe('firstThatLoads', () => {
 
 describe('printTrackLogo', () => {
   it("takes a saved result's own track profile, not the chosen one", () => {
-    const result = { track: { id: 'old track', name: 'Old track' } };
+    const result = { own_track: 'old track' };
     expect(printTrackLogo(settings(PRINT, TRACK), result)).toBe('/api/tracks/old%20track/logo');
     expect(printTrackLogo(null, result)).toBe('/api/tracks/old%20track/logo');
+  });
+
+  it('gives none for a result from a track of another installation', () => {
+    expect(printTrackLogo(settings(PRINT, TRACK), { own_track: null })).toBeNull();
   });
 
   it('takes the chosen track profile without a result', () => {
@@ -135,7 +139,7 @@ describe('printTrackLogo', () => {
   });
 
   it('puts the logo of a result in front of the chain', () => {
-    const result = { track: { id: 'club', name: 'Club' } };
+    const result = { own_track: 'club' };
     const none = settings(null, '/api/tracks/other/logo');
     expect(printoutLogos(none, printTrackLogo(none, result), null)[0]).toBe(
       '/api/tracks/club/logo',

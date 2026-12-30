@@ -35,7 +35,7 @@
     type StatisticsFilter,
     type StatisticsSubject,
     type StatisticsTab,
-    trackName,
+    trackNames,
   } from './lib/statistics';
   import type { Column } from './lib/table';
 
@@ -106,6 +106,7 @@
     onopen({ kind, id: String(id) });
   }
 
+  const names = $derived(trackNames(overview?.tracks ?? []));
   const oneTrack = $derived(filter.track !== '');
 
   /** The columns of the figures every list shares. */
@@ -224,7 +225,7 @@
         <select id="{fieldId}-track" bind:value={filter.track}>
           <option value="">{t('statistics.all_tracks')}</option>
           {#each overview?.tracks ?? [] as track (track.id)}
-            <option value={track.id}>{trackName(track, t)}</option>
+            <option value={track.id}>{names.get(track.id)}</option>
           {/each}
         </select>
       </label>

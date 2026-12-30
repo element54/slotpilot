@@ -15,7 +15,7 @@ use slotpilot_store::{
     ResultHeat, ResultKind, ResultKnockout, ResultLapLevel, ResultLapTiming, ResultLength,
     ResultLevel, ResultLevels, ResultPitStop, ResultProfile, ResultRain, ResultRanking,
     ResultRefuel, ResultRound, ResultRun, ResultTeam, ResultTimedLap, ResultTireChange,
-    ResultTireGauge, ResultTires, TireKind, utc_timestamp,
+    ResultTireGauge, ResultTires, ResultTrack, TireKind, utc_timestamp,
 };
 
 use crate::crews::{Crews, DriverChange};
@@ -30,7 +30,7 @@ use crate::reaction_times::ReactionTimes;
 pub struct RunInfo {
     /// When the run (or the heat) began, in UTC.
     pub started_at: String,
-    pub track: ResultProfile,
+    pub track: ResultTrack,
     pub race_profile: ResultProfile,
     /// A mini race, set up without a race profile.
     pub mini: bool,

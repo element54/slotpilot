@@ -13351,7 +13351,7 @@ export interface components {
       /** @description For a heat of a race in heats: the standings of its round right after it, the heats until it added up, as the overall result shows them (lane null, no lap times). Missing for anything else. */
       standings_after?: components['schemas']['RaceResultEntry'][];
       started_at: components['schemas']['RaceResultUtc'];
-      track: components['schemas']['RaceResultProfile'];
+      track: components['schemas']['RaceResultTrack'];
       /** @constant */
       version: 1;
     };
@@ -13749,6 +13749,23 @@ export interface components {
      * @enum {unknown}
      */
     RaceResultTires: 'slick' | 'rain';
+    /** @description The track profile as it was when the run was driven, with what shows the result where the profile is not known. */
+    RaceResultTrack: {
+      /** @description The profile's id where the run was driven. Another installation may have another track of the same id. */
+      id: string;
+      /** @description The lanes of the track in order: the first is lane 1. No entry is on a lane beyond them (checked by the service). Missing in results saved before they were kept and in those of another race program. */
+      lanes?: {
+        /** @description #rrggbb */
+        color: string;
+        /** @description The length of one lap on the lane in whole centimetres. Missing: not known. */
+        length_cm?: number;
+        /** @description Missing: the lane is shown by its number. A longer name of the track profile is cut. */
+        name?: string;
+      }[];
+      name: string;
+      /** @description Which track profile it is, on every installation and whatever its id and name: a UUID in its usual form with hyphens. Missing in results saved before profiles had one and in those of another race program, where it is not known. */
+      uuid?: string;
+    };
     /** @description UTC, from the clock of the machine running the service; for the record only. */
     RaceResultUtc: string;
     /** @enum {string} */
@@ -14226,6 +14243,12 @@ export interface components {
       imported: boolean;
       /** @description The name race control gave the run, if any. */
       name: string | null;
+      /**
+       * @description The id of the track profile here that it was driven on, also if
+       *     that is deleted since; `null` for a track of another installation,
+       *     whatever its id.
+       */
+      own_track: string | null;
       /** @description The result, in the `slotpilot.result` format. */
       result: components['schemas']['RaceResult'];
       /** @description Results of the same run share it, e.g. the heats of a race in heats. */
@@ -32970,8 +32993,10 @@ export interface operations {
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
         /**
-         * @description Only runs on the track profile of this id (a track of another
-         *     installation's results: `foreign:` and its name).
+         * @description Only runs on the track of this id: that of a track profile, or as
+         *     the overview's `tracks` give it for a track of another
+         *     installation, `foreign:` and its UUID or, for results without one,
+         *     its name.
          */
         track?: string;
         /**
@@ -33025,8 +33050,10 @@ export interface operations {
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
         /**
-         * @description Only runs on the track profile of this id (a track of another
-         *     installation's results: `foreign:` and its name).
+         * @description Only runs on the track of this id: that of a track profile, or as
+         *     the overview's `tracks` give it for a track of another
+         *     installation, `foreign:` and its UUID or, for results without one,
+         *     its name.
          */
         track?: string;
         /**
@@ -33080,8 +33107,10 @@ export interface operations {
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
         /**
-         * @description Only runs on the track profile of this id (a track of another
-         *     installation's results: `foreign:` and its name).
+         * @description Only runs on the track of this id: that of a track profile, or as
+         *     the overview's `tracks` give it for a track of another
+         *     installation, `foreign:` and its UUID or, for results without one,
+         *     its name.
          */
         track?: string;
         /**
@@ -33150,8 +33179,10 @@ export interface operations {
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
         /**
-         * @description Only runs on the track profile of this id (a track of another
-         *     installation's results: `foreign:` and its name).
+         * @description Only runs on the track of this id: that of a track profile, or as
+         *     the overview's `tracks` give it for a track of another
+         *     installation, `foreign:` and its UUID or, for results without one,
+         *     its name.
          */
         track?: string;
         /**
@@ -33262,8 +33293,10 @@ export interface operations {
         /** @description Only runs started before this instant, in UTC. */
         to?: string;
         /**
-         * @description Only runs on the track profile of this id (a track of another
-         *     installation's results: `foreign:` and its name).
+         * @description Only runs on the track of this id: that of a track profile, or as
+         *     the overview's `tracks` give it for a track of another
+         *     installation, `foreign:` and its UUID or, for results without one,
+         *     its name.
          */
         track?: string;
         /**

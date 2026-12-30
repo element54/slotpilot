@@ -617,7 +617,7 @@
         {t}
         logos={printoutLogos(
           printSettings,
-          printTrackLogo(printSettings, result),
+          printTrackLogo(printSettings, open),
           appearance.logo('display', 'light'),
         )}
       />

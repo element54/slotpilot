@@ -476,7 +476,12 @@ fn the_results_of_version_0_1_0_give_the_same_best_laps() {
     let results = db.results().unwrap();
 
     let all = StatisticsFilter::default();
-    let runs = run_facts(&results, 50, &UsualLaps::default());
+    let runs = run_facts(
+        &results,
+        50,
+        &UsualLaps::default(),
+        &slotpilot_store::OwnTracks::default(),
+    );
     let anna = driver_statistics(&runs, &all, 7, None).unwrap();
     let best: Vec<_> = anna
         .best_laps

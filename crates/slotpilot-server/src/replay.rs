@@ -71,9 +71,10 @@ pub struct KnownLane {
     pub length_cm: Option<u32>,
 }
 
-/// What a replay shows beside the result: the track's lanes and logo as
-/// the track profile has them now, and the drivers, cars and teams with
-/// their photos and melodies. Anything missing is shown from the result.
+/// What a replay shows beside the result: the track's lanes as the result
+/// keeps them, else as the track profile has them now, its logo, and the
+/// drivers, cars and teams with their photos and melodies. Anything missing
+/// is shown from the result.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
     pub lanes: Vec<KnownLane>,
@@ -2581,7 +2582,7 @@ mod tests {
 
     use slotpilot_store::{
         RESULT_FORMAT, RESULT_VERSION, ResultDriver, ResultHeat, ResultId, ResultProfile,
-        ResultTimedLap,
+        ResultTimedLap, ResultTrack,
     };
 
     use super::*;
@@ -2712,10 +2713,7 @@ mod tests {
             heat: None,
             started_at: String::new(),
             ended_at: String::new(),
-            track: ResultProfile {
-                id: "club".into(),
-                name: "Club".into(),
-            },
+            track: ResultTrack::named("club", "Club"),
             race_profile: ResultProfile {
                 id: "gp".into(),
                 name: "GP".into(),

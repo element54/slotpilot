@@ -7,9 +7,10 @@ import {
   laneNumber,
   laneShown,
   laneSpokenLabel,
+  resultLanes,
   suggestShortName,
 } from './lanes';
-import type { Lane } from './protocol';
+import type { Lane, Snapshot } from './protocol';
 import { driverRef } from './testDrivers';
 
 const lanes: Lane[] = [
@@ -125,5 +126,27 @@ describe('a driver a replay does not know', () => {
     expect(unknown.map(isDriven)).toEqual([true, true]);
     expect(isDriven(lanes[0])).toBe(false);
     expect(isDriven(undefined)).toBe(false);
+  });
+});
+
+describe('resultLanes', () => {
+  const here = { track: { id: 'home', lanes } } as unknown as Snapshot;
+  const named = { id: 'home', name: 'Home' };
+
+  it('are those the result keeps', () => {
+    const own = [{ color: '#123456' }];
+    const result = { track: { ...named, lanes: own } };
+    expect(resultLanes(result, 'home', here)).toEqual(own);
+    expect(resultLanes(result, null, null)).toEqual(own);
+  });
+
+  it('are those of the track here for an older result driven on it', () => {
+    expect(resultLanes({ track: named }, 'home', here)).toEqual(lanes);
+    expect(resultLanes({ track: named }, 'other', here)).toEqual([]);
+    expect(resultLanes({ track: named }, 'home', null)).toEqual([]);
+  });
+
+  it('are not those of a track here that only has the same id', () => {
+    expect(resultLanes({ track: named }, null, here)).toEqual([]);
   });
 });

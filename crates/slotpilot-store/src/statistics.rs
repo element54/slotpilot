@@ -48,6 +48,7 @@ use crate::drivers::DriverName;
 use crate::lap_log::UsualLaps;
 use crate::namesakes::{name_newest, show_needed_years};
 use crate::race_moments::{RaceMoments, race_moments};
+use crate::result_track::OwnTracks;
 use crate::results::{
     ResultCar, ResultDriver, ResultEntry, ResultHeat, ResultKind, ResultProfile, ResultRanking,
     SavedResult, in_driving_order, utc_timestamp,
@@ -62,7 +63,7 @@ pub struct StatisticsFilter {
     pub from: Option<String>,
     /// Runs started before this instant.
     pub to: Option<String>,
-    /// Runs on the track profile of this id (as [`lap_track`] gives it,
+    /// Runs on the track of this id (as [`OwnTracks::counted_on`] gives it,
     /// so a track of another installation has an id of its own).
     pub track: Option<String>,
     /// Only these runs: those with a result assigned to a series (all
@@ -83,7 +84,7 @@ impl StatisticsFilter {
             && self
                 .track
                 .as_ref()
-                .is_none_or(|track| *track == lap_track(run).id)
+                .is_none_or(|track| *track == run.track.id)
             && self
                 .runs
                 .as_ref()
@@ -148,8 +149,7 @@ pub struct RunFacts {
     /// day it was a heat of, which itself is left out. A series counts
     /// that result, and so its heats.
     pub race_day: Option<String>,
-    /// Imported from another installation: it counts, but its best laps
-    /// go under a track of its own ([`lap_track`]).
+    /// Imported from another installation: it counts, on its own track.
     pub imported: bool,
     pub kind: ResultKind,
     pub mini: bool,
@@ -159,6 +159,7 @@ pub struct RunFacts {
     pub name: Option<String>,
     /// When the run began, in UTC.
     pub started_at: String,
+    /// The track it counts on ([`OwnTracks::counted_on`]).
     pub track: ResultProfile,
     /// A race, mini race or the overall result of a race in heats: its
     /// entries drove a race.
@@ -313,10 +314,14 @@ enum Part {
 /// Best laps of the past too short to be real ones are left out: shorter
 /// than the import says, else than half of what laps `usual`ly take on the
 /// track.
+///
+/// Each counts on one of the tracks here, `own`, or on that of another
+/// installation.
 pub fn run_facts(
     results: &[SavedResult],
     outlier_percent: u32,
     usual: &UsualLaps,
+    own: &OwnTracks,
 ) -> Vec<RunFacts> {
     let mut ordered: Vec<&SavedResult> = results
         .iter()
@@ -325,7 +330,7 @@ pub fn run_facts(
     in_driving_order(&mut ordered);
     let mut runs: Vec<RunFacts> = ordered
         .iter()
-        .map(|saved| facts_of(saved, outlier_percent, usual))
+        .map(|saved| facts_of(saved, outlier_percent, usual, own))
         .collect();
     let days: Vec<&SavedResult> = results
         .iter()
@@ -370,7 +375,12 @@ pub fn last_driven(runs: &[RunFacts]) -> BTreeMap<i64, &str> {
     last
 }
 
-fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> RunFacts {
+fn facts_of(
+    saved: &SavedResult,
+    outlier_percent: u32,
+    usual: &UsualLaps,
+    own: &OwnTracks,
+) -> RunFacts {
     let result = &saved.result;
     let credible_from = saved.credible_from_s(usual);
     let race = matches!(result.kind, ResultKind::Race | ResultKind::Meeting);
@@ -460,7 +470,7 @@ fn facts_of(saved: &SavedResult, outlier_percent: u32, usual: &UsualLaps) -> Run
         heat: result.heat,
         name: saved.name.clone(),
         started_at: result.started_at.clone(),
-        track: result.track.clone(),
+        track: own.counted_on(saved),
         race,
         by_distance: result.ranking == ResultRanking::Distance && !result.ended_by_metre_lap(),
         moments: race_moments(saved).map(Box::new),
@@ -955,24 +965,6 @@ pub struct Duel {
     pub second_ahead: usize,
 }
 
-/// The prefix of the id of a track of another installation.
-pub const FOREIGN_TRACK: &str = "foreign:";
-
-/// The track profile a best lap of `run` counts on: its own, or for a
-/// result imported from another installation a track of its own, named as
-/// the file names it, with an id of [`FOREIGN_TRACK`] and the name (which
-/// no own track profile's id can be).
-pub fn lap_track(run: &RunFacts) -> ResultProfile {
-    if run.imported {
-        ResultProfile {
-            id: format!("{FOREIGN_TRACK}{}", run.track.name),
-            name: run.track.name.clone(),
-        }
-    } else {
-        run.track.clone()
-    }
-}
-
 /// Keeps the faster of `best` and a lap; of equal times the first.
 fn keep_best(best: &mut BTreeMap<String, BestLap>, lap: BestLap) {
     match best.get(&lap.track.id) {
@@ -997,7 +989,7 @@ fn best_laps_by_name(best: BTreeMap<String, BestLap>) -> Vec<BestLap> {
 /// A best lap of `entry` in `run` by `drove`, if it has one.
 fn best_lap(run: &RunFacts, entry: &EntryFacts, drove: &Drove) -> Option<BestLap> {
     Some(BestLap {
-        track: lap_track(run),
+        track: run.track.clone(),
         time_s: drove.best_s?,
         result: run.result,
         kind: run.kind,
@@ -1097,8 +1089,7 @@ impl Names {
         let mut names = Names::default();
         let mut drivers: BTreeMap<i64, Option<ResultDriver>> = BTreeMap::new();
         for run in runs {
-            let track = lap_track(run);
-            names.tracks.insert(track.id.clone(), track);
+            (names.tracks).insert(run.track.id.clone(), run.track.clone());
             for entry in &run.entries {
                 let drove = entry.drove.iter().filter_map(|drove| drove.driver.as_ref());
                 for driver in entry.people().chain(entry.driver.as_ref()).chain(drove) {
@@ -1264,7 +1255,7 @@ pub fn driver_statistics(
                 && let Some(spread_s) = entry.spread_s
             {
                 consistency.push(SpreadPoint {
-                    track: lap_track(run).id,
+                    track: run.track.id.clone(),
                     result: run.result,
                     kind: run.kind,
                     started_at: run.started_at.clone(),
@@ -1441,6 +1432,7 @@ pub fn duel(runs: &[RunFacts], filter: &StatisticsFilter, first: i64, second: i6
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::result_track::{FOREIGN_TRACK, ResultTrack};
     use crate::results::tests::sample;
     use crate::results::{RaceResult, ResultEntry, ResultId, ResultTeam};
 
@@ -1579,10 +1571,7 @@ mod tests {
             ),
         ]);
         results[1].imported = true;
-        results[1].result.track = ResultProfile {
-            id: "home".to_owned(),
-            name: "Club Track".to_owned(),
-        };
+        results[1].result.track = ResultTrack::named("home", "Club Track");
         let runs = run_facts(&results, 50);
         assert_eq!(figures_of(&runs, 1).races, 2);
         let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
@@ -1609,6 +1598,69 @@ mod tests {
                 .iter()
                 .any(|track| track.id == "foreign:Club Track")
         );
+    }
+
+    #[test]
+    fn foreign_tracks_are_told_apart_by_their_uuid_and_own_ones_recognised() {
+        let [here, one, other] = [(); 3].map(|()| crate::new_uuid());
+        let on = |id: &str, uuid, best, imported| {
+            let mut result = race(
+                ResultKind::Race,
+                DAY_1,
+                vec![entry(1, Some(anna()), &[best])],
+            );
+            result.track = ResultTrack {
+                uuid,
+                ..ResultTrack::named(id, "Club")
+            };
+            let mut saved = saved(vec![result]).remove(0);
+            saved.imported = imported;
+            saved
+        };
+        let results = [
+            // Driven here, under the id the profile had then.
+            on("old", Some(here), 5.0, false),
+            on("home", None, 5.1, false),
+            // Driven elsewhere, on a track that is known here too.
+            on("theirs", Some(here), 4.9, true),
+            on("home", Some(one), 4.8, true),
+            on("home", Some(other), 4.7, true),
+            on("home", None, 4.6, true),
+            on("club", None, 4.5, true),
+        ];
+        let mut profile = crate::TrackProfile::from_json(
+            "home",
+            include_str!("../../../schemas/examples/track.v2.minimal.json"),
+        )
+        .unwrap();
+        profile.uuid = Some(here);
+        let own = OwnTracks::of(&[profile]);
+        let runs = super::run_facts(&results, 50, &UsualLaps::default(), &own);
+        let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
+        let mut found: Vec<(String, f64)> = (anna.best_laps.iter())
+            .map(|lap| (lap.track.id.clone(), lap.time_s))
+            .collect();
+        found.sort_by(|a, b| b.1.total_cmp(&a.1));
+        assert_eq!(
+            found,
+            [
+                ("home".to_owned(), 4.9),
+                (format!("{FOREIGN_TRACK}{one}"), 4.8),
+                (format!("{FOREIGN_TRACK}{other}"), 4.7),
+                (format!("{FOREIGN_TRACK}Club"), 4.5),
+            ]
+        );
+        let tracks = overview(&runs, &all()).tracks;
+        assert_eq!(tracks.len(), 4);
+        assert!(tracks.iter().all(|track| track.name == "Club"));
+        for (track, races) in [("home", 3), ("foreign:Club", 2), (&*found[1].0, 1)] {
+            let filter = StatisticsFilter {
+                track: Some(track.to_owned()),
+                ..all()
+            };
+            let counted = overview(&runs, &filter).drivers[0].figures.races;
+            assert_eq!(counted, races, "{track}");
+        }
     }
 
     /// An entry as the data import makes it of a result that names a best
@@ -1640,7 +1692,12 @@ mod tests {
 
     /// The facts of `results` while no usual lap time is known.
     fn run_facts(results: &[SavedResult], outlier_percent: u32) -> Vec<RunFacts> {
-        super::run_facts(results, outlier_percent, &UsualLaps::default())
+        super::run_facts(
+            results,
+            outlier_percent,
+            &UsualLaps::default(),
+            &OwnTracks::default(),
+        )
     }
 
     /// The best lap in seconds of driver `id` in `results`: that of the
@@ -1651,7 +1708,7 @@ mod tests {
 
     /// The same where laps usually take `usual`.
     fn best_with(results: &[SavedResult], usual: &UsualLaps, id: i64) -> Option<f64> {
-        let runs = super::run_facts(results, 50, usual);
+        let runs = super::run_facts(results, 50, usual, &OwnTracks::default());
         let home = StatisticsFilter {
             track: Some("home".to_owned()),
             ..all()
@@ -1856,7 +1913,7 @@ mod tests {
             let best = |id| best_with(&results, &usual, id);
             assert_eq!([best(1), best(2), best(3)], [None, Some(4.2), Some(4.5)]);
             // Everything else stays.
-            let runs = super::run_facts(&results, 50, &usual);
+            let runs = super::run_facts(&results, 50, &usual, &OwnTracks::default());
             let anna = figures_of(&runs, 1);
             assert_eq!((anna.races, anna.wins, anna.laps), (1, 1, 20));
             assert_eq!(figures_of(&runs, 3).laps, 20);
@@ -1901,7 +1958,7 @@ mod tests {
         let mut results = saved(vec![race(ResultKind::Race, DAY_1, vec![short])]);
         assert_eq!(best_with(&results, &usual(), 1), Some(0.5));
         results[0].imported = true;
-        let runs = super::run_facts(&results, 50, &usual());
+        let runs = super::run_facts(&results, 50, &usual(), &OwnTracks::default());
         let anna = driver_statistics(&runs, &all(), 1, None).unwrap();
         assert_eq!(anna.best_laps[0].time_s, 0.5);
     }
@@ -2172,10 +2229,7 @@ mod tests {
             DAY_2,
             vec![entry(2, Some(anna()), &[5.0, 4.9])],
         );
-        elsewhere.track = ResultProfile {
-            id: "club".to_owned(),
-            name: "Club".to_owned(),
-        };
+        elsewhere.track = ResultTrack::named("club", "Club");
         let runs = run_facts(
             &saved(vec![
                 race(
@@ -2606,10 +2660,7 @@ mod tests {
             DAY_2,
             vec![reacting(entry(1, Some(anna()), &[4.0]), 0.75)],
         );
-        elsewhere.track = ResultProfile {
-            id: "club".to_owned(),
-            name: "Club".to_owned(),
-        };
+        elsewhere.track = ResultTrack::named("club", "Club");
         let runs = run_facts(
             &saved(vec![
                 race(

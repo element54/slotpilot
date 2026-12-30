@@ -143,6 +143,7 @@ impl App {
             self.profiles_changed.store(false, Ordering::SeqCst);
             let profiles = self.profile_dir.load();
             report_problems(&profiles);
+            self.read_own_tracks(&profiles);
             if let Err(error) = session.set_profiles(profiles.tracks, profiles.races) {
                 tracing::error!("cannot use the restored profiles: {error:?}");
             }

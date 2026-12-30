@@ -194,7 +194,7 @@ fn required_name(name: &str) -> Result<String, ProfileError> {
 }
 
 /// `#rrggbb` in lower case, or `None` if `text` is no such colour.
-fn color(text: &str) -> Option<String> {
+pub(crate) fn color(text: &str) -> Option<String> {
     let hex = text.strip_prefix('#')?;
     (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| text.to_lowercase())
 }

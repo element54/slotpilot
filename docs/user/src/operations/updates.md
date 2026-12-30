@@ -270,7 +270,7 @@ After the update:
 3. **Listen to the announcements** once, above all on a slow computer (see [Speech output](#speech-output)).
 4. If you have **programs of your own** that talk to SlotPilot, read [what changes for them](#programs-that-use-the-api-2).
 
-If another club still has 0.3.0 or older, it cannot import your track and race profiles any more: each now has an ID of its own that those versions do not know. Nor can it import a result with something new in it, above all that of a race ending with the metre lap. The other club needs 0.4.0 for that. What it exports, you can import as before.
+If another club still has 0.3.0 or older, it cannot import your track and race profiles any more: each now has an ID of its own that those versions do not know. Nor can it import any result you save from now on: a result now says which track it was driven on, with that ID and the lanes. The other club needs 0.4.0 for that. What it exports, you can import as before.
 
 ### Series and race days
 
@@ -384,6 +384,11 @@ Drivers and runs with more drivers than lanes:
 - **Drivers of the next run**: the status has them in `field`, whatever kind of run is chosen, and the commands `add_entrants`, `remove_entrant`, `move_entrant` and `place_entrant` change them. `assign_lane` and `set_entrants` change the same list: a driver put on a second lane moves there, a lane the track does not have is refused with `unknown_lane`, and a driver listed twice with [`driver_twice`](../reference/errors.md#driver_twice) instead of `not_allowed`. A start that would leave drivers out is refused with [`drivers_without_lane`](../reference/errors.md#drivers_without_lane).
 - **A qualifying whose drivers take turns** has its groups in the snapshot's `qualifying.plan`. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
 - **A practice whose drivers take turns** has everyone in the snapshot's `practice.standings`; `standings` stay those of the lanes. If the best driver has no lane at the end, that is announced as `meeting_over` with the driver instead of `race_over`. In its result, entries have `runs`, which may name a `car` of their own or say `without_car`, and events `run` (see [the API](../reference/api.md)).
+
+Results:
+
+- **The track of a result** has the `uuid` of the track profile and its `lanes` with their colours, and `GET /api/results/{id}` gives `own_track`, the track profile here it was driven on. `export.csv` has the new columns `track` and `track_uuid` before the laps: find columns by their names, not by their place.
+- **Tracks of another installation** have the id `foreign:` with their UUID in the statistics, if the result has one; without one it stays `foreign:` with the name.
 
 Metre laps:
 

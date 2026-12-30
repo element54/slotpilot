@@ -72,7 +72,7 @@ fn read_everywhere(db: &Database, series: SeriesId, result: &RaceResult, importe
     track_records(&all);
     ghost_laps(&all);
     recent_results(&all, 5);
-    let runs = run_facts(&all, 50, &UsualLaps::default());
+    let runs = run_facts(&all, 50, &UsualLaps::default(), &Default::default());
     let filter = StatisticsFilter::default();
     overview(&runs, &filter);
     highlights(&runs, "2020", "2020");

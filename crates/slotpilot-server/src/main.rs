@@ -742,7 +742,7 @@ async fn run(
     // them.
     // The facts of the saved results, shared by the statistics and the
     // slide show's highlights.
-    let statistics = StatisticsState::new(db.clone());
+    let statistics = StatisticsState::new(db.clone(), app.own_tracks().clone());
     // The laps summed up, shared by the activity and the fun facts.
     let activity = ActivityState::new(statistics.clone(), {
         let app = app.clone();
@@ -764,6 +764,7 @@ async fn run(
         .merge(result_api::router(ResultState {
             auth: auth.clone(),
             db: db.clone(),
+            tracks: app.own_tracks().clone(),
             run_under_way: {
                 let app = app.clone();
                 Arc::new(move || app.run_id())

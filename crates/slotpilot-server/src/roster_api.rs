@@ -1957,7 +1957,7 @@ mod tests {
         let (service, _) = router(RosterState {
             auth,
             app: app.clone(),
-            statistics: StatisticsState::new(db),
+            statistics: StatisticsState::new(db, app.own_tracks().clone()),
         })
         .split_for_parts();
         Fixture {
