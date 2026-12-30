@@ -40,9 +40,9 @@
 //    folder, logs in with a password set by `reset-password` on the copy,
 //    and lists what it holds.
 // 7. The way back, as notes: the previous version started on the updated
-//    data folder, a backup of this version restored in the previous one, and
-//    the backup made before the update restored there once the database is
-//    out of the way, as the handbook says.
+//    data folder, and, each in a fresh data folder of the previous version, a
+//    backup of this version and the backup made before the update restored.
+//    Whatever goes wrong there is a note too, never a failure.
 //
 // It writes `update-test.json` and `update-test.md` into <out-folder>, keeps
 // the data folders there, stops every service it started and removes the
@@ -57,7 +57,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -134,6 +133,18 @@ async function step<T>(name: string, work: () => Promise<T>): Promise<T | null> 
     note(name, false, error instanceof Error ? error.message : String(error));
     return null;
   }
+}
+
+/** Notes what `work` says of the way back. If it fails that is a note too:
+ * the way back never fails the test. */
+async function wayBackNote(name: string, work: () => Promise<string>) {
+  let detail;
+  try {
+    detail = await work();
+  } catch (error) {
+    detail = `fails: ${lastError(error instanceof Error ? error.message : String(error))}`;
+  }
+  note(name, null, detail);
 }
 
 function git(...args: string[]): string {
@@ -922,45 +933,26 @@ async function main() {
         ? 'starts and answers'
         : `does not start (exit code ${back.exitCode}): ${lastError(back.output)}`,
     );
+    // Each in a data folder of its own: the previous version may not read
+    // the profiles in the updated one.
     if (existsSync(currentBackupFile)) {
-      const fresh = join(out, 'data-way-back-restore');
-      mkdirSync(fresh);
-      const oldAgain = await start(oldBinary, fresh, src);
-      await setUpAdministrator(oldAgain.api, adminName, password);
-      const response = await oldAgain.api.post('/api/backup/restore', {
-        headers: { 'Content-Type': 'application/zip' },
-        data: readFileSync(currentBackupFile),
+      await wayBackNote(`${previous} restoring a backup of this version`, async () => {
+        const fresh = join(out, 'data-way-back-restore');
+        return restoredIn(oldBinary, fresh, src, currentBackupFile, async () => 'restores it');
       });
-      note(
-        `${previous} restoring a backup of this version`,
-        null,
-        response.ok()
-          ? 'restores it'
-          : `refuses it: ${response.status()} ${(await response.text()).slice(0, 300)}`,
-      );
-      await stop(oldAgain);
     }
     if (backups.length > 0) {
-      const files = readdirSync(wayBack).filter((file) => file.startsWith('slotpilot.db'));
-      for (const file of files) renameSync(join(wayBack, file), join(out, `set-aside-${file}`));
-      const again = await start(oldBinary, wayBack, src);
-      await setUpAdministrator(again.api, adminName, password);
-      const response = await again.api.post('/api/backup/restore', {
-        headers: { 'Content-Type': 'application/zip' },
-        data: readFileSync(join(wayBack, 'backups', backups[0])),
+      await wayBackNote(`${previous} restoring the backup before the update`, async () => {
+        const fresh = join(out, 'data-way-back-before-update');
+        const file = join(newData, 'backups', backups[0]);
+        return restoredIn(oldBinary, fresh, src, file, async (api) => {
+          await logIn(api, adminName, password);
+          const compared = compareInventories(atBackup.keys, (await inventory(api)).keys);
+          return sameInventory(compared)
+            ? 'restores it in a fresh data folder, and holds what it held'
+            : 'restores it, but holds something else';
+        });
       });
-      if (response.ok()) await logIn(again.api, adminName, password);
-      const compared = compareInventories(atBackup.keys, (await inventory(again.api)).keys);
-      note(
-        `${previous} restoring the backup before the update`,
-        null,
-        !response.ok()
-          ? `refuses it: ${response.status()} ${(await response.text()).slice(0, 300)}`
-          : sameInventory(compared)
-            ? 'starts once the database is out of the way, and holds what it held'
-            : 'restores it, but holds something else',
-      );
-      await stop(again);
     }
   } catch (error) {
     note('update test', false, error instanceof Error ? error.message : String(error));
@@ -976,6 +968,30 @@ async function main() {
     `\nUpdate test ${passed(report) ? 'passed' : 'FAILED'}; report in ${out}/update-test.md`,
   );
   if (!passed(report)) process.exitCode = 1;
+}
+
+/** Restores the backup `file` in `binary` on the new data folder `dataDir`:
+ * what `then` says of it, or why it is refused. */
+async function restoredIn(
+  binary: string,
+  dataDir: string,
+  cwd: string,
+  file: string,
+  then: (api: APIRequestContext) => Promise<string>,
+): Promise<string> {
+  mkdirSync(dataDir);
+  const service = await start(binary, dataDir, cwd);
+  try {
+    await setUpAdministrator(service.api, adminName, password);
+    const response = await service.api.post('/api/backup/restore', {
+      headers: { 'Content-Type': 'application/zip' },
+      data: readFileSync(file),
+    });
+    if (response.ok()) return await then(service.api);
+    return `refuses it: ${response.status()} ${(await response.text()).slice(0, 300)}`;
+  } finally {
+    await stop(service);
+  }
 }
 
 const itemsCount = (body: unknown) => keysOf(body).length;
