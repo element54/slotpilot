@@ -1,0 +1,92 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import RaceCommands from '../RaceCommands.svelte';
+import { translate } from '../lib/i18n';
+import type { Snapshot } from '../lib/protocol';
+import ViewCommands from './ViewCommands.svelte';
+
+const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) =>
+  translate('en', key, params);
+
+const snapshot = (more: object = {}) =>
+  ({
+    kind: 'race',
+    state: 'running',
+    meeting: null,
+    start_lights: null,
+    chaos_switches: [],
+    drivers_without_lane: [],
+    weather: { rain: false, coming: null },
+    track: { lanes: [] },
+    ...more,
+  }) as unknown as Snapshot;
+
+const buttons = (body: string) =>
+  [...body.matchAll(/<button[^>]*class="command command-([a-z_-]+)/g)].map((match) => match[1]);
+
+const bar = (props: object) =>
+  render(ViewCommands, {
+    props: {
+      snapshot: snapshot(),
+      devices: [],
+      recovery: false,
+      error: null,
+      send: () => {},
+      t,
+      ...props,
+    },
+  }).body;
+
+const commands = (fold: object | null, more: object = {}) =>
+  render(RaceCommands, {
+    props: {
+      snapshot: snapshot(more),
+      devices: [],
+      send: () => {},
+      fold: fold && { open: false, elsewhere: [], ontoggle: () => {}, ...fold },
+      t,
+    },
+  }).body;
+
+describe("race control's buttons over a view", () => {
+  it('are the pause and the way to the others during a run', () => {
+    const body = bar({ folds: { elsewhere: [] } });
+    expect(buttons(body)).toEqual(['pause', 'more']);
+    expect(body).toContain('aria-expanded="false"');
+    expect(body).toContain(t('action.controls'));
+  });
+
+  it('are all of them, the rain too, once brought out', () => {
+    const body = commands({ open: true });
+    expect(buttons(body)).toEqual(['pause', 'more', 'end', 'restart', 'discard', 'weather']);
+    expect(body).toContain('aria-expanded="true"');
+  });
+
+  it("leave the phone's own buttons to it", () => {
+    const elsewhere = ['pause', 'resume'];
+    expect(buttons(commands({ elsewhere }))).toEqual(['more']);
+    expect(buttons(commands({ elsewhere, open: true }, { state: 'paused' }))).toEqual([
+      'more',
+      'end',
+      'restart',
+      'discard',
+      'weather',
+    ]);
+  });
+
+  it('are all there where nothing folds, as on the race page', () => {
+    expect(buttons(commands(null, { state: 'paused' }))).toEqual([
+      'resume',
+      'end',
+      'restart',
+      'discard',
+      'weather',
+    ]);
+  });
+
+  it('open the metre laps first, while they are asked for', () => {
+    const timeUp = snapshot({ state: 'metre_laps' });
+    expect(buttons(bar({ snapshot: timeUp, onmetrelaps: () => {} }))[0]).toBe('metre-laps');
+    expect(buttons(bar({ snapshot: timeUp }))).not.toContain('metre-laps');
+  });
+});

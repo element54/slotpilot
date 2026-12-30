@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { LayoutDetail } from '../api';
 import { starterLayout } from '../blockLayouts/format';
 import type { Snapshot } from '../protocol';
-import { keyCommand, showsRaceCommands } from './raceCommands';
+import { asksMetreLaps, foldedCommands, keyCommand, showsRaceCommands } from './raceCommands';
 import { registerPackageEntries, viewEntries, viewEntry } from './directory';
 
 const snapshot = (state: string, red = 0) =>
@@ -17,13 +17,12 @@ const snapshot = (state: string, red = 0) =>
   }) as unknown as Snapshot;
 
 describe('showsRaceCommands', () => {
-  it('shows them to race control while the race does not run', () => {
-    for (const state of ['setup', 'paused', 'between_runs', 'over']) {
+  it('shows them to race control alone, whatever the race does', () => {
+    for (const state of ['setup', 'running', 'paused', 'between_runs', 'over']) {
       expect(showsRaceCommands('slotpilot-tv', snapshot(state), 'race_control')).toBe(true);
       expect(showsRaceCommands('slotpilot-tv', snapshot(state), 'admin')).toBe(true);
       expect(showsRaceCommands('slotpilot-tv', snapshot(state), null)).toBe(false);
     }
-    expect(showsRaceCommands('slotpilot-tv', snapshot('running'), 'race_control')).toBe(false);
   });
 
   it('shows them during the countdown, to call it off', () => {
@@ -59,11 +58,63 @@ describe('showsRaceCommands', () => {
     }
   });
 
-  it('leaves the phone its own buttons', () => {
+  it('leaves the phone its own button to call a countdown off', () => {
     expect(showsRaceCommands('slotpilot-phone', snapshot('setup'), 'admin')).toBe(true);
     expect(showsRaceCommands('slotpilot-phone', snapshot('setup', 1), 'admin')).toBe(false);
-    expect(showsRaceCommands('slotpilot-phone', snapshot('paused'), 'admin')).toBe(false);
+    expect(showsRaceCommands('slotpilot-phone', snapshot('paused'), 'admin')).toBe(true);
+    expect(showsRaceCommands('slotpilot-phone', snapshot('running'), null)).toBe(false);
     expect(showsRaceCommands('slotpilot-phone', snapshot('over'), 'admin')).toBe(true);
+  });
+});
+
+describe('foldedCommands', () => {
+  const folded = (view: string, state: string, red = 0) =>
+    foldedCommands(view, snapshot(state, red), 'admin');
+
+  it('leaves the pause alone over a view during a run, else all', () => {
+    for (const view of ['slotpilot-tv', 'slotpilot-vintage', 'slotpilot-bracket']) {
+      expect(folded(view, 'running')).toEqual({ elsewhere: [] });
+      for (const state of ['setup', 'paused', 'between_runs', 'metre_laps', 'over']) {
+        expect(folded(view, state), state).toBeNull();
+      }
+    }
+  });
+
+  it('folds none in a countdown, which the pause calls off', () => {
+    expect(folded('slotpilot-tv', 'setup', 2)).toBeNull();
+  });
+
+  it("folds all beside the phone's own pause or resume, and none without one", () => {
+    const elsewhere = ['pause', 'resume'];
+    expect(folded('slotpilot-phone', 'running')).toEqual({ elsewhere });
+    expect(folded('slotpilot-phone', 'paused')).toEqual({ elsewhere });
+    expect(folded('slotpilot-phone', 'between_runs')).toBeNull();
+  });
+});
+
+describe('asksMetreLaps', () => {
+  const lanes = [{ driver: { id: 1, name: 'Anna' } }, { driver: null }];
+  const timeUp = (metre_lap?: string) =>
+    ({
+      ...snapshot('metre_laps'),
+      track: { lanes },
+      meeting: metre_lap
+        ? { current_heat: 0, heats: [{ seats: [{ lane: 0, driver: 1, metre_lap }] }] }
+        : null,
+    }) as unknown as Snapshot;
+
+  it('asks race control alone, once somebody owes one', () => {
+    expect(asksMetreLaps('slotpilot-tv', timeUp(), 'race_control')).toBe(true);
+    expect(asksMetreLaps('slotpilot-tv', timeUp('owed'), 'admin')).toBe(true);
+    expect(asksMetreLaps('slotpilot-tv', timeUp('position'), 'admin')).toBe(false);
+    expect(asksMetreLaps('slotpilot-tv', timeUp(), null)).toBe(false);
+    const over = { ...timeUp(), state: 'over' } as Snapshot;
+    expect(asksMetreLaps('slotpilot-tv', over, 'admin')).toBe(false);
+  });
+
+  it('asks on every view but the chaos button', () => {
+    const ids = viewEntries().map((entry) => entry.id);
+    expect(ids.filter((id) => !asksMetreLaps(id, timeUp(), 'admin'))).toEqual(['slotpilot-chaos']);
   });
 });
 
@@ -147,6 +198,7 @@ describe('race commands on a layout with blocks of commands', () => {
       expect(showsRaceCommands('bar', snapshot(state), null), state).toBe(false);
     }
     expect(showsRaceCommands('bar', snapshot('setup', 2), 'admin')).toBe(true);
+    expect(foldedCommands('bar', snapshot('running'), 'admin')).toBeNull();
   });
 
   it('shows them as the chaos button and the phone do', () => {
@@ -154,7 +206,8 @@ describe('race commands on a layout with blocks of commands', () => {
     expect(showsRaceCommands('marshal', snapshot('running'), 'admin')).toBe(false);
     expect(showsRaceCommands('marshal', snapshot('setup', 2), 'admin')).toBe(false);
     expect(showsRaceCommands('driver', snapshot('setup'), 'admin')).toBe(true);
-    expect(showsRaceCommands('driver', snapshot('paused'), 'admin')).toBe(false);
+    expect(showsRaceCommands('driver', snapshot('paused'), 'admin')).toBe(true);
+    expect(foldedCommands('driver', snapshot('paused'), 'admin')).not.toBeNull();
   });
 
   it('takes the keys of race control, but not with the chaos button', () => {

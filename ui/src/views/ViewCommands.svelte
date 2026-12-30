@@ -1,11 +1,21 @@
 <script lang="ts">
   // Race control's buttons over a race view, at the bottom of its winner
-  // screen or in place of the chaos button. What the race page says in its notices stands here beside them:
-  // why a start is held back, a command refused, a run to recover.
+  // screen or in place of the chaos button. During a run they fold (`folds`)
+  // and those brought out go again once nobody has used them for a while
+  // (FoldTimer). What the race page says in its notices stands here beside
+  // them: why a start is held back, a command refused, a run to recover.
   import type { Translate } from '../lib/i18n';
   import { pageUrl } from '../lib/menu';
-  import type { ClientMessage, DeviceStatus, ErrorCode, Snapshot } from '../lib/protocol';
+  import { openModals } from '../lib/modals.svelte';
+  import type {
+    ClientMessage,
+    DeviceStatus,
+    ErrorCode,
+    RaceCommand,
+    Snapshot,
+  } from '../lib/protocol';
   import { blockedBy, offeredCommands } from '../lib/raceControl';
+  import { FoldTimer } from '../lib/views/foldTimer';
   import RaceCommands from '../RaceCommands.svelte';
 
   let {
@@ -15,6 +25,9 @@
     error,
     send,
     locked = false,
+    folds = null,
+    busy = false,
+    onmetrelaps,
     t,
   }: {
     snapshot: Snapshot;
@@ -26,6 +39,12 @@
     send: (message: ClientMessage) => void;
     /** Nothing can be pressed for now. */
     locked?: boolean;
+    /** Whether they fold now (`foldedCommands`); `null`: all show. */
+    folds?: { elsewhere: readonly RaceCommand[] } | null;
+    /** A menu is open: they do not fold meanwhile. */
+    busy?: boolean;
+    /** Opens the dialog for the metre laps, while they are asked for. */
+    onmetrelaps?: () => void;
     t: Translate;
   } = $props();
 
@@ -34,9 +53,35 @@
       .map((command) => blockedBy(command, snapshot, devices, t))
       .find((reason) => reason !== null) ?? null,
   );
+
+  let bar: HTMLElement;
+  /** Whether the folded buttons are out. */
+  let open = $state(false);
+  const timer = new FoldTimer(
+    () => (open = false),
+    () => busy || openModals.count > 0 || bar.querySelector(':focus-visible') !== null,
+  );
+  const folding = $derived(folds !== null);
+  $effect(() => {
+    if (!folding) open = false;
+  });
+  $effect(() => {
+    if (open) timer.start();
+    return () => timer.stop();
+  });
 </script>
 
-<div class="view-commands" role="group" aria-label={t('nav.section.race_control')}>
+<!-- Each use keeps the buttons out; it is no control itself. -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<div
+  class="view-commands"
+  role="group"
+  aria-label={t('nav.section.race_control')}
+  bind:this={bar}
+  onpointerdown={() => timer.use()}
+  onpointermove={() => timer.use()}
+  onkeydown={() => timer.use()}
+>
   {#if error}
     <p role="alert">{t(`error.${error}`)}</p>
   {/if}
@@ -46,7 +91,15 @@
     {#if reason}
       <p role="status">{reason}</p>
     {/if}
-    <RaceCommands {snapshot} {devices} {send} {locked} {t} />
+    <RaceCommands
+      {snapshot}
+      {devices}
+      {send}
+      {locked}
+      fold={folds && { ...folds, open, ontoggle: () => (open = !open) }}
+      {onmetrelaps}
+      {t}
+    />
   {/if}
 </div>
 

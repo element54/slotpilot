@@ -97,7 +97,7 @@ In a time race ending with the [metre lap](practice-qualifying-race.md#the-metre
 
 1. Leave each car at its mark, or put it at the same mark on the lane of its driver's next heat. A driver who sits out a heat goes on from there later. If you like, [note where the cars stand](#noting-where-the-cars-stand).
 2. In the next heat it starts from that mark. The first time it crosses the line, it completes the lap begun in the heat before. That lap counts, but its time does not: it is never a best lap (lists of laps mark it with "*"), and the driver gets no reaction time in this heat.
-3. After a driver's last heat, enter the metre lap in the **Metre lap** box. Only this one counts: the result is all laps plus that metre lap.
+3. After a driver's last heat, enter the metre lap in the **Metre lap** box, or in the [dialog of a race view](race-views.md#entering-the-metre-lap-in-a-race-view). Only this one counts: the result is all laps plus that metre lap.
 
 - A heat after which every driver has another one to come is over by itself 3 seconds after its time, once the cars have rolled out. A lap that a device reports later than that is lost.
 - The **Metre lap** box asks for the drivers whose last heat this was. Drivers with more heats to come are below them, under **Start of the next heat: optional, does not count**.

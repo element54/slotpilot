@@ -68,6 +68,15 @@ export function metreLapFields(
   };
 }
 
+/** Whether race control has to enter metre laps now. In a heat that is
+ * nobody's last nobody owes one: it is over by itself once the cars have
+ * rolled out. */
+export function owesMetreLaps(
+  snapshot: Pick<Snapshot, 'state' | 'track' | 'meeting' | 'kind'>,
+): boolean {
+  return snapshot.state === 'metre_laps' && metreLapFields(snapshot, (key) => key).owed.length > 0;
+}
+
 /** `marks` of `fields` by track lane, for the command `enter_metre_laps`. */
 export function marksByLane(
   fields: readonly LaneField[],

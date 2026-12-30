@@ -222,11 +222,32 @@ A short gap, e.g. the moment a phone takes to reconnect after a login, raises no
 
 You can set the race up on the **Race** page, switch to the big screen and run it from there. The **Race** page can also switch by itself when you start: choose the view or preset under **Show after the start** (see [Show a race view after the start](practice-qualifying-race.md#show-a-race-view-after-the-start)).
 
-- **Buttons**: logged in as race control, every race view shows race control's buttons while the race does not run: in setup, during the countdown, in a pause, between runs and once it is over. They show over the view or at the bottom of the winner screen. **End with result** asks there as on the **Race** page, also for [metre laps still missing](heats.md#ending-the-race-early). The views built in make room for them and draw everything a little smaller; layouts of your own and views of plugins do not, there the buttons lie over the bottom edge.
+- **Buttons**: logged in as race control, every race view shows race control's buttons, over the view or at the bottom of the winner screen. In setup, during the countdown, in a pause, between runs and once the race is over all of them show; during a run only **Pause** and **Controls** (see [During a run](#during-a-run)).
+- **Questions**: **End with result** asks as on the **Race** page, also for [metre laps still missing](heats.md#ending-the-race-early).
+- **Room**: the views built in and layouts of your own make room for the buttons and draw everything a little smaller. Views of plugins do not, there the buttons lie over the bottom edge.
 - **Keys**: **Enter**, **Space** and **Esc** start, pause and resume as on the **Race** page, also during a run (see [Keyboard shortcuts](practice-qualifying-race.md#keyboard-shortcuts)).
 - **Notices**: beside the buttons the view says what the **Race** page says in its notices, e.g. why a start is held back.
 
 While a run waits to be recovered after a crash, the view links to the **Race** page instead of offering a start.
+
+### During a run
+
+- **Pause** pauses at once.
+- **Controls** brings out the other buttons, e.g. **End heat**, **Discard heat**, **End with result** and **Rain**. They go again 8 seconds after you last used them, or with another click on **Controls**. They stay while a question or the menu is open, and while you move through them with the Tab key.
+- The phone view has buttons of its own to pause and resume. There **Controls** is below them, also in a pause.
+- The chaos button shows no buttons of race control during a run. A layout of your own with race control's buttons in a block always shows all of them there.
+
+Penalties, corrections, a change of drivers, who is ready and the plan of a race evening are on the **Race** page only.
+
+### Entering the metre lap in a race view
+
+When the time of a race ending with the [metre lap](practice-qualifying-race.md#the-metre-lap) is up, the **Metre lap** dialog opens by itself on every race view logged in as race control, but not on the chaos button. In a race in heats it opens only when somebody has driven their last heat.
+
+1. Enter the marks as in the **Metre lap** box of the **Race** page. In a race in heats you can also note where the other cars stand, which is optional.
+2. Click **Confirm**, or press Enter in the last field. The dialog closes on every display as soon as one of them has confirmed.
+3. In a race in heats, go on with **Next heat**. The button and the key **Enter** wait 1.5 seconds, so that one press too many starts no heat.
+
+**Later** or Esc closes the dialog on this display for this heat, also after a reload. **Enter metre laps** beside race control's buttons opens it again.
 
 > **Note:** Displays without a login show no buttons. The keys do not work on the chaos button; while a display still asks about its sound, only a pause works.
 

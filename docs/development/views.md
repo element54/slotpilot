@@ -229,7 +229,8 @@ The frame lays over a view, at the top, the small lamps of a pause (`.start-ligh
 - **The bar of a replay** takes room while it stays (`replayBarStays`): for the display's own replay always, for race control's on every display while it is paused. The bar that only shows while the mouse moves lies over the view, which would jump with every move otherwise.
 - **A start moves nothing.** From the countdown until the green is off (`startUnderWay` in `lib/startLights.ts`), when the lights lie large over the view, the view keeps the room it had, also where the buttons go at green and after a pause; then the room goes. The room comes and goes in a quarter of a second (a transition of the two properties on the body), at once with reduced motion.
 - In a window up to 800 px high the lamps are smaller and stand in one row.
-- A layout or a plugin's view out of a package keeps the whole window: what is at the bottom lies over its bottom, the lamps and notices over its top (a block `start-lights` in every variant shows the lamps instead).
+- A layout out of a package ends above what is at the bottom as well (a transparent border of `.layout` in `LayoutView.svelte`, as its grid has a padding of its own); the lamps and notices lie over its top (a block `start-lights` in every variant shows the lamps instead). A plugin's view keeps the whole window: both lie over it.
+- During a run race control's buttons are folded to a low bar that stays, so a view logged in as race control is a little smaller all the time; it shrinks further while they are out.
 
 ### The logo
 
@@ -589,10 +590,10 @@ The blocks of the group `commands` give commands. The chaos button and the phone
   What the view's commands give still follows the login (`phoneButtons`, `raceControl` only while the frame shows the buttons), so a layout never grants a right. `viewContext.test.ts` holds each case.
 - **Where race control's commands show** (`layoutCapabilities`, `controls`), by the blocks every variant has, since the directory's entry is one for all variants and a variant without the block would leave race control without its buttons:
   - `race-control` in every variant: `block`. The buttons are in that block, never over the layout (`shownScreen`), and at any time while race control is logged in, also during a run (`showsRaceCommands`), as on the race page: they cover nothing. The keys work as on other views (`keyCommand`). A chaos button there stays a chaos button.
-  - else the phone in every variant: `phone`, as the phone view: the frame's buttons over the layout but not beside the phone's own pause and resume; its lanes are picked on the display (`laneChoice: 'pick'`) and a lost connection sounds during a run (`lostConnection: 'during_run'`).
+  - else the phone in every variant: `phone`, as the phone view: the frame's buttons over the layout, folded without a pause of their own beside the phone's pause and resume; its lanes are picked on the display (`laneChoice: 'pick'`) and a lost connection sounds during a run (`lostConnection: 'during_run'`).
   - else the chaos button in every variant: `chaos`, as the chaos view: race control's buttons take the chaos button's place while nothing runs, not during a countdown or while a chaos switch is on, and there are no keys; a lost connection always sounds (`lostConnection: 'always'`). There is no arming screen: the first touch arms the page, as on other views.
   - Whichever it is, a layout with the chaos button in any variant is never covered by the frame's screens, as the chaos view (`covered: false`): no winner, heat, slide show or message about the lanes lies over the button, and it has no slide show (`slideshow: false`).
-  - otherwise `overlay`, as the TV big screen: race control's buttons lie over the layout while the race does not run, and a block `race-control` in some variant stays empty.
+  - otherwise `overlay`, as the TV big screen: race control's buttons lie over the layout, folded during a run, and a block `race-control` in some variant stays empty.
 - **Commands from plugins' blocks** do not exist yet: a plugin's block gives `none`.
 
 ## Missing blocks

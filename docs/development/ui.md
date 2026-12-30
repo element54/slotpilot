@@ -798,9 +798,10 @@ Race control starts, pauses, resumes and ends runs with the same buttons on the 
 
 - **Race page:** in a bar with the state badge and the race clock below the header, sticky at the top (other pages keep both in the header). The clock runs on between the snapshots as the race views' does ([views.md](views.md#the-race-clock-between-snapshots)).
 - **Race views** (`ui/src/views/ViewCommands.svelte`, when it shows: `ui/src/lib/views/raceCommands.ts`):
-  - shown to a login as race control or above while the race does not run (setup, countdown, pause, between runs, over);
+  - shown to a login as race control or above, all of them while the race does not run (setup, countdown, pause, between runs, over);
+  - folded during a run (`foldedCommands`, the `fold` of `RaceCommands.svelte`): the pause and **Controls** (`aria-expanded`), which brings out the others, the rain too. `FoldTimer` (`ui/src/lib/views/foldTimer.ts`) folds them again 8 s after the last use; it does not count while a dialog (`openModals` in `ui/src/lib/modals.svelte.ts`, counted by `Modal.svelte`) or the menu is open or the keyboard focus (`:focus-visible`) is in them. Pressed by mouse or finger, **Controls** gives up the focus, so that the next space bar pauses;
   - over the view or, with the winner screen, as its `footer`, so one screen is enough for a race;
-  - always on, but not over the phone's own pause and resume buttons.
+  - beside the phone's own pause and resume they are folded too, without those two (`elsewhere`), and not there in a countdown.
 - **`chaos`:** it takes the chaos button's place (`ui/src/views/ChaosCommands.svelte`, one button below the other, two columns on a phone on its side) while nothing runs.
   - Not during a run or any countdown, nor while a chaos switch is on (`showsRaceCommands`).
   - There everything, also the link to a run to recover, is locked for 3 seconds whenever it appears, so that hasty taps on chaos do not hit e.g. resume (`lockCommands` in `ui/src/lib/views/chaos.ts`; the component is made anew each time, so no snapshot begins the lock again).
@@ -813,6 +814,13 @@ While a run waits to be recovered, it links to the race page instead of offering
 Commands that cannot be undone ask first, the same on the race page, over the views and by key: `giveCommand` (`ui/src/lib/raceControl.ts`) asks what `commandQuestion` says (`end`, `discard`, `discard_heat`, `restart`). Ending while the metre laps wait for their entry (state `metre_laps`) has a question of its own: it names what is lost, and its button says "End without metre laps". A race in heats with metre laps still missing (`meeting.open_metre_laps`) asks for those instead, in a dialog of its own (`askMetreLaps` in `ui/src/lib/confirm.ts`, `EndRaceDialog.svelte`).
 
 Before a start that not everyone is ready for while the race profile waits for everyone (`holdingStart` in `ui/src/lib/ready.ts`), `giveCommand` asks "Not everyone is ready (Lane 2 waits) – start anyway?" (`notReadyQuestion`, by the lanes' names) and then sends `start` with `anyway: true`; the shortcut Enter asks the same. Race control's race page shows who is ready in setup at the lanes or at the first heat's seats ([Setup on the race page](#setup-on-the-race-page)), between heats at the next heat's seats in the plan, each with a button to mark the lane ready or not ready (`set_ready`) for race control.
+
+**The metre laps** are asked for in a dialog over the view (`views/MetreLapDialog.svelte`, the same `MetreLapForm.svelte` as in the race page's panel):
+
+- It opens by itself wherever race control's buttons may be (`viewAsksMetreLaps`), so not in a preview, a replay, without a login or on the chaos button, and only if somebody owes a metre lap (`owesMetreLaps`). It waits while another dialog is open.
+- `MetreLapPrompt` (`ui/src/lib/views/metreLapDialog.svelte.ts`) keeps what **Later** said for the heat in `sessionStorage` until the race leaves the state `metre_laps`; a button before race control's others opens it again. It closes as soon as the metre laps are in, whoever entered them.
+- What was meant for the race as it opened confirms nothing (0.7 s). After the metre laps `StartHold` (`ui/src/lib/startHold.svelte.ts`) holds a start back for 1.5 s, in the views all buttons and on both pages the key **Enter**: one Enter too many, or one that comes after another device was faster, starts no heat.
+- While any dialog is open, a view takes no keys, and a swipe over a dialog or race control's buttons switches no view (`swipesFrom`).
 
 Race control's shortcuts **Enter**, **Space** and **Esc** work in the views too, also during a run (`keyCommand`), but not on `chaos` nor on a layout that has race control's buttons in place of its chaos button; while a display still asks about its sound only a pause does.
 

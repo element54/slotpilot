@@ -268,6 +268,6 @@ While a replay plays, the race views say "Replay · 1×" (or the speed) at the t
 
 A replay on all displays is steered from the bar in race control, on the **Race** page and on the **Results** page. On the displays, the bar shows for race control while the mouse moves or the replay is paused.
 
-The views built in make room for the notice at the top and for a bar that stays, and draw everything a little smaller. A bar that shows only while the mouse moves lies over the bottom edge, as it does on layouts of your own and views of plugins.
+The views built in make room for the notice at the top and for a bar that stays, and draw everything a little smaller; layouts of your own make room for the bar alone. A bar that shows only while the mouse moves lies over the bottom edge, as it always does on views of plugins.
 
 > **Note:** During a replay the views show no race control buttons and no slide show, and the chaos and pause buttons call nothing. Announcements and tones play only at 1×.

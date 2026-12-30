@@ -1,9 +1,11 @@
 // Race control's commands on the race views, so that one screen is enough
-// for a race: the buttons while the race does not run (in a block of their
-// own on a layout at any time), the shortcuts always, except on the chaos
-// button. Displays without a login as race control have neither.
+// for a race: the buttons, during a run folded to the pause (in a block of
+// their own on a layout always all), the metre laps once the time is up, the
+// shortcuts always, except on the chaos button. Displays without a login as
+// race control have none of it.
 
 import type { Role } from '../api';
+import { owesMetreLaps } from '../markEntry';
 import { can } from '../permissions';
 import type { DeviceStatus, RaceCommand, Snapshot } from '../protocol';
 import { isHeldBack, offeredCommands } from '../raceControl';
@@ -12,22 +14,50 @@ import { isCountingDown } from '../startLights';
 import { phoneButtons } from './phone';
 import { viewEntry, type ViewId } from './directory';
 
-/** Whether race control's buttons show over a view: not while the race
- * runs, nor over the phone's own buttons to pause and resume (`controls`
- * `phone` in the directory). On the chaos button (`chaos`) they take the
- * place of the button, so it stays also during a countdown, and while a
- * chaos switch is on. A layout with a block of their own (`block`) has
- * them there at any time, as the race page has them: they cover nothing. */
+/** Whether race control's buttons show over a view, folded during a run
+ * (`foldedCommands`). The phone (`controls` `phone` in the directory) calls
+ * a countdown off with its own button. On the chaos button (`chaos`) they
+ * take the place of the button, so it stays during a run and a countdown,
+ * and while a chaos switch is on. A layout with a block of their own
+ * (`block`) has them there at any time, as the race page has them: they
+ * cover nothing. */
 export function showsRaceCommands(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
   if (!can(role, 'control_race')) return false;
   const controls = viewEntry(view)?.controls;
   if (controls === 'block') return true;
   const countingDown = isCountingDown(snapshot.start_lights ?? null);
-  if (controls === 'chaos' && (countingDown || snapshot.chaos_switches.length > 0)) return false;
-  if (controls === 'phone' && phoneButtons(snapshot.state, role, countingDown).toggle !== null) {
-    return false;
+  if (controls === 'chaos') {
+    return snapshot.state !== 'running' && !countingDown && snapshot.chaos_switches.length === 0;
   }
-  return snapshot.state !== 'running' || countingDown;
+  return controls !== 'phone' || !countingDown;
+}
+
+/** How race control's buttons fold over a view, `null` where all of them
+ * show: during a run only the pause stays, and beside the phone's own
+ * button to pause or resume nothing (`elsewhere`: what that gives); the
+ * others come out by a button of their own. Not in a countdown, where the
+ * pause calling it off is all there is before a run. */
+export function foldedCommands(
+  view: ViewId,
+  snapshot: Snapshot,
+  role: Role | null,
+): { elsewhere: RaceCommand[] } | null {
+  const controls = viewEntry(view)?.controls;
+  if (controls === 'block' || controls === 'chaos') return null;
+  if (isCountingDown(snapshot.start_lights ?? null)) return null;
+  if (controls === 'phone' && phoneButtons(snapshot.state, role).toggle !== null) {
+    return { elsewhere: ['pause', 'resume'] };
+  }
+  return snapshot.state === 'running' ? { elsewhere: [] } : null;
+}
+
+/** Whether a view asks race control for the metre laps now, in a dialog
+ * that opens by itself: wherever its buttons are, but not on the chaos
+ * button. */
+export function asksMetreLaps(view: ViewId, snapshot: Snapshot, role: Role | null): boolean {
+  return (
+    can(role, 'control_race') && viewEntry(view)?.controls !== 'chaos' && owesMetreLaps(snapshot)
+  );
 }
 
 /** The command of a key on a view, as on the race page. While the display

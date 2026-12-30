@@ -16,7 +16,7 @@ import { blockEntries, blockEntry } from './blockEntries';
 import { entriesRevision } from './entriesRevision.svelte';
 import { alarmAudible, warnsOfLostConnection } from './connectionAlarm';
 import { hasGhost } from './ghost';
-import { keyCommand, showsRaceCommands } from './raceCommands';
+import { foldedCommands, keyCommand, showsRaceCommands } from './raceCommands';
 import { hasRainEffect } from './rain';
 import { showsLanes, showsLogo } from './route';
 import { hasSlideshow } from './slideshow';
@@ -169,10 +169,9 @@ describe('the built-in views as they behave', () => {
     expect(keyCommand('Enter', name, race('setup'), [], 'admin', none)).toBe(
       view.controls === 'chaos' ? null : 'start',
     );
-    expect(showsRaceCommands(name, race('paused'), 'admin')).toBe(view.controls !== 'phone');
-    expect(showsRaceCommands(name, race('paused', [0]), 'admin')).toBe(
-      view.controls !== 'phone' && view.controls !== 'chaos',
-    );
+    expect(showsRaceCommands(name, race('paused'), 'admin')).toBe(true);
+    expect(foldedCommands(name, race('paused'), 'admin') !== null).toBe(view.controls === 'phone');
+    expect(showsRaceCommands(name, race('paused', [0]), 'admin')).toBe(view.controls !== 'chaos');
     expect(previewSize({ area: 'display', view: name, scene: null })).toEqual(sizes[view.shape]);
     const groups = viewGroups().filter((group) => group.entries.some((entry) => entry.id === name));
     expect(groups.map((group) => group.id)).toEqual([view.group]);

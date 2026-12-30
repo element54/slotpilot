@@ -15,7 +15,7 @@
 import type { Role } from '../api';
 import type { DeviceStatus, RaceCommand, Replay, Snapshot } from '../protocol';
 import { replaySounds, type ReplayPosition } from '../replay';
-import { keyCommand, showsRaceCommands } from './raceCommands';
+import { asksMetreLaps, keyCommand, showsRaceCommands } from './raceCommands';
 import type { ViewId } from './directory';
 import { canonicalViewAddress, viewUrl, type ViewSettings } from './route';
 import { hasSlideshow, isIdle } from './slideshow';
@@ -75,10 +75,8 @@ export function mayPressChaos(preview: boolean, replay: boolean): boolean {
   return !preview && !replay;
 }
 
-/** Whether race control's buttons show over a view: never in a preview,
- * not in a replay, while the phone asks for its lanes or the view asks
- * about its sound. */
-export function viewShowsCommands(view: {
+/** What decides whether a view offers something to race control. */
+interface CommandedView {
   preview: boolean;
   design: ViewId;
   snapshot: Snapshot | null;
@@ -86,15 +84,33 @@ export function viewShowsCommands(view: {
   replay: boolean;
   choosing: boolean;
   asking: boolean;
-}): boolean {
+}
+
+/** Whether a view offers race control what `offers` says: never in a
+ * preview, not in a replay, while the phone asks for its lanes or the view
+ * asks about its sound. */
+function offersControl(
+  view: CommandedView,
+  offers: (design: ViewId, snapshot: Snapshot, role: Role | null) => boolean,
+): boolean {
   return (
     !view.preview &&
     view.snapshot !== null &&
     !view.replay &&
     !view.choosing &&
     !view.asking &&
-    showsRaceCommands(view.design, view.snapshot, view.role)
+    offers(view.design, view.snapshot, view.role)
   );
+}
+
+/** Whether race control's buttons show over a view. */
+export function viewShowsCommands(view: CommandedView): boolean {
+  return offersControl(view, showsRaceCommands);
+}
+
+/** Whether a view asks race control for the metre laps now. */
+export function viewAsksMetreLaps(view: CommandedView): boolean {
+  return offersControl(view, asksMetreLaps);
 }
 
 /** Whether the view's sound is on at first: `null` asks (a link with

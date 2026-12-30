@@ -599,6 +599,14 @@ describe('roomBelow', () => {
   });
 });
 
+describe('the room of a layout of a package', () => {
+  it('ends above the buttons', () => {
+    const view = readFileSync(new URL('../../views/LayoutView.svelte', import.meta.url), 'utf8');
+    const rule = view.slice(view.indexOf('\n  .layout {')).split('}')[0];
+    expect(rule).toContain('border-bottom: var(--room-below, 0px) solid transparent;');
+  });
+});
+
 describe('the room of the result screens', () => {
   it('is theirs as the views', () => {
     const frame = readFileSync(new URL('../../views/ResultFrame.svelte', import.meta.url), 'utf8');

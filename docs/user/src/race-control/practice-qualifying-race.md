@@ -135,7 +135,7 @@ With **At time end** set to **Power off, enter the metre lap**, a time race stop
 
 1. The track power goes off on every lane, and once the cars have rolled out, passes no longer count. Without relays, the drivers stop at the "Time is up" announcement.
 2. The race views show **Entering metre laps** with the standings so far. Pause, chaos and the start buttons do nothing now.
-3. On the **Race** page, the **Metre lap** box beside the standings has a field for every lane with a driver. Enter in each how far the car got on its last lap, in marks along the track: a whole number from 0. An empty field counts 0. If the track profile says how many [marks per lap](track-profiles.md#general) the track has, a number too large for it is refused, else there is no upper limit.
+3. On the **Race** page, the **Metre lap** box beside the standings (in a race view logged in as race control, [a dialog that opens by itself](race-views.md#entering-the-metre-lap-in-a-race-view)) has a field for every lane with a driver. Enter in each how far the car got on its last lap, in marks along the track: a whole number from 0. An empty field counts 0. If the track profile says how many [marks per lap](track-profiles.md#general) the track has, a number too large for it is refused, else there is no upper limit.
 4. Click **Confirm**, or press Enter in the last field (in the others, Enter goes on to the next). Only now is the race over, and the winner announced. The values cannot be changed afterwards.
 
 ![The Metre lap box on the Race page once the time is up: a field per lane with its driver, three of them filled in with marks and the fourth empty, and the Confirm button.](../images/race-control/metre-lap.png)

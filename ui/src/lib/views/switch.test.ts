@@ -73,4 +73,10 @@ describe('swipesFrom', () => {
     expect(swipesFrom(inside('textarea'))).toBe(false);
     expect(swipesFrom(inside('.replay-overlay'))).toBe(false);
   });
+
+  it("leaves a swipe over race control's buttons or a dialog to them", () => {
+    expect(swipesFrom(inside('dialog'))).toBe(false);
+    expect(swipesFrom(inside('.commands-overlay'))).toBe(false);
+    expect(swipesFrom(inside('.view-commands'))).toBe(false);
+  });
 });

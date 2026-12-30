@@ -42,6 +42,7 @@ const de = {
   'action.cancel_start': 'Start abbrechen',
   'action.resume': 'Fortsetzen',
   'action.end': 'Beenden mit Wertung',
+  'action.controls': 'Steuerung',
   'action.discard': 'Verwerfen',
   'action.restart': 'Neustart',
   'confirm.start_not_ready': {
@@ -407,6 +408,8 @@ const de = {
   'metre_lap.hint':
     'Bei gleicher Rundenzahl gewinnen mehr Teilstriche, dann wer die letzte Runde früher beendet hat. Erst mit dem Bestätigen ist das Rennen (oder der Lauf) zu Ende, danach lassen sich die Werte nicht mehr ändern.',
   'metre_lap.positions': 'Start des nächsten Laufs: freiwillig, zählt nicht',
+  'metre_lap.open': 'Meterrunde eingeben',
+  'metre_lap.later': 'Später',
   'metre_lap.confirm': 'Bestätigen',
   'metre_lap.invalid': 'Bitte ganze Zahlen ab 0 eingeben.',
   'metre_lap.too_large': 'Die Bahn hat {count} Teilstriche je Runde: Der größte ist {largest}.',

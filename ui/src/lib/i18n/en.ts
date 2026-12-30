@@ -43,6 +43,7 @@ const en: Record<keyof typeof de, Message> = {
   'action.cancel_start': 'Call off start',
   'action.resume': 'Resume',
   'action.end': 'End with result',
+  'action.controls': 'Controls',
   'action.discard': 'Discard',
   'action.restart': 'Restart',
   'confirm.end': 'End the {kind} now with a result?',
@@ -401,6 +402,8 @@ const en: Record<keyof typeof de, Message> = {
   'metre_lap.hint':
     'On the same laps more marks win, then who completed the last lap first. Only once you confirm is the race (or heat) over, and the values cannot be changed afterwards.',
   'metre_lap.positions': 'Start of the next heat: optional, does not count',
+  'metre_lap.open': 'Enter metre laps',
+  'metre_lap.later': 'Later',
   'metre_lap.confirm': 'Confirm',
   'metre_lap.invalid': 'Enter whole numbers from 0.',
   'metre_lap.too_large': 'The track has {count} marks per lap: the largest is {largest}.',

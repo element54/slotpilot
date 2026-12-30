@@ -5,9 +5,8 @@
   // race in heats the metre lap counts after a driver's last heat; for the
   // others it may be noted where their cars go on from.
   import HelpTip from './HelpTip.svelte';
-  import MarksForm from './MarksForm.svelte';
+  import MetreLapForm from './MetreLapForm.svelte';
   import type { MessageKey, Params } from './lib/i18n';
-  import { marksByLane, metreLapFields } from './lib/markEntry';
   import type { ClientMessage, Snapshot } from './lib/protocol';
 
   let {
@@ -21,7 +20,6 @@
   } = $props();
 
   const id = $props.id();
-  const { owed, positions } = $derived(metreLapFields(snapshot, t));
 </script>
 
 <section class="panel wide marked metre-laps" aria-labelledby="{id}-title">
@@ -30,19 +28,7 @@
     <HelpTip {t} topic={t('metre_lap.title')} text={t('metre_lap.hint')} />
   </div>
   <p class="hint">{t('metre_lap.enter')}</p>
-  <MarksForm
-    fields={owed}
-    optional={positions}
-    optionalTitle={t('metre_lap.positions')}
-    perLap={snapshot.track.marks_per_lap ?? null}
-    confirmLabel={t('metre_lap.confirm')}
-    onconfirm={(marks) =>
-      send({
-        type: 'enter_metre_laps',
-        marks: marksByLane([...owed, ...positions], marks, snapshot.track.lanes.length),
-      })}
-    {t}
-  />
+  <MetreLapForm {snapshot} {send} {t} />
 </section>
 
 <style>

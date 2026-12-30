@@ -8,6 +8,7 @@
   import type { Snippet } from 'svelte';
   import { untrack } from 'svelte';
   import { focusReturn } from './lib/modal';
+  import { openModals } from './lib/modals.svelte';
 
   interface Props {
     /** The heading; without it, `label` names the dialog. */
@@ -47,10 +48,12 @@
 
   $effect(() =>
     untrack(() => {
+      const closed = openModals.opened();
       dialog.showModal();
       initialFocus?.()?.focus();
       return () => {
         leaving = true;
+        closed();
         if (dialog.open) dialog.close();
         restore();
       };

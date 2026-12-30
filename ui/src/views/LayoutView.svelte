@@ -121,11 +121,14 @@
 {/if}
 
 <style>
-  /* The whole page, as the TV big screen fills it. */
+  /* The whole page, as the TV big screen fills it; its fields end above
+     race control's buttons and the bar of a replay. A border, as the grid
+     has a padding of its own. */
   .layout {
     width: 100vw;
     height: 100vh;
     box-sizing: border-box;
+    border-bottom: var(--room-below, 0px) solid transparent;
     font-family: var(--font-view);
     background: var(--page-bg);
     color: var(--fg);

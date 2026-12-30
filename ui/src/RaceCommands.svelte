@@ -2,13 +2,19 @@
   // Race control's command buttons: those the state of the run allows, each
   // with its keys. Used on the race page and over the race views, which
   // place them; what a page adds comes beside the first of them, which is
-  // the start wherever there is one, or as children after the buttons.
+  // the start wherever there is one, or as children after the buttons. Over
+  // a race view they fold during a run (`fold`): only the pause and a button
+  // that brings out the others stay.
   import type { Snippet } from 'svelte';
   import { commandLabel } from './lib/commands';
   import type { MessageKey, Translate } from './lib/i18n';
   import { commandIcon } from './lib/icons';
   import type { ClientMessage, DeviceStatus, RaceCommand, Snapshot } from './lib/protocol';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
+  import ChevronUp from '@lucide/svelte/icons/chevron-up';
   import CloudRain from '@lucide/svelte/icons/cloud-rain';
+  import Ruler from '@lucide/svelte/icons/ruler';
+  import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
   import Sun from '@lucide/svelte/icons/sun';
   import { blockedBy, giveCommand, inHeats, offeredCommands, weatherCall } from './lib/raceControl';
   import { keysOf, type ShortcutKey } from './lib/shortcuts';
@@ -19,6 +25,8 @@
     devices,
     send,
     locked = false,
+    fold = null,
+    onmetrelaps,
     besideFirst,
     children,
     t,
@@ -28,16 +36,33 @@
     send: (message: ClientMessage) => void;
     /** None can be pressed for now. */
     locked?: boolean;
+    /** Whether they fold, whether they are out now, and what the page gives
+     * by buttons of its own (`elsewhere`); `null`: all show. */
+    fold?: { open: boolean; elsewhere: readonly RaceCommand[]; ontoggle: () => void } | null;
+    /** With it, a button for the metre laps comes first. */
+    onmetrelaps?: () => void;
     /** Stays mounted while the buttons change. */
     besideFirst?: Snippet;
     children?: Snippet;
     t: Translate;
   } = $props();
 
-  const commands = $derived(offeredCommands(snapshot));
+  const commands = $derived(
+    offeredCommands(snapshot).filter((command) => !fold?.elsewhere.includes(command)),
+  );
   const heats = $derived(inHeats(snapshot));
   const countingDown = $derived(isCountingDown(snapshot.start_lights ?? null));
   const weather = $derived(weatherCall(snapshot));
+  /** The first command, which stays when the others fold only if it is the
+   * pause. */
+  const lead = $derived(
+    commands.slice(0, 1).filter((command) => fold === null || command === 'pause'),
+  );
+  const rest = $derived<(RaceCommand | 'weather')[]>(
+    fold && !fold.open
+      ? []
+      : [...commands.slice(lead.length), ...(weather ? (['weather'] as const) : [])],
+  );
 
   const keyNames: Record<ShortcutKey, MessageKey> = {
     enter: 'key.enter',
@@ -66,11 +91,10 @@
   </button>
 {/snippet}
 
-<div class="commands">
-  {#each commands.slice(0, 1) as command (command)}{@render button(command)}{/each}
-  {@render besideFirst?.()}
-  {#each commands.slice(1) as command (command)}{@render button(command)}{/each}
-  {#if weather}
+{#snippet either(command: RaceCommand | 'weather')}
+  {#if command !== 'weather'}
+    {@render button(command)}
+  {:else if weather}
     {@const rain = weather.rain}
     <button
       class="command command-weather"
@@ -83,7 +107,44 @@
       </span>
     </button>
   {/if}
-  {@render children?.()}
+{/snippet}
+
+<div class="commands" class:folding={fold !== null}>
+  {#if onmetrelaps}
+    <button class="command command-metre-laps" disabled={locked} onclick={onmetrelaps}>
+      <span class="command-label"><Ruler />{t('metre_lap.open')}</span>
+    </button>
+  {/if}
+  {#each lead as command (command)}{@render button(command)}{/each}
+  {@render besideFirst?.()}
+  {#if fold}
+    {@const { open, ontoggle } = fold}
+    <button
+      class="command command-more"
+      aria-expanded={open}
+      onclick={(event) => {
+        // By mouse or finger it keeps no focus, so that the next space bar
+        // pauses and does not fold.
+        if (event.detail > 0) event.currentTarget.blur();
+        ontoggle();
+      }}
+    >
+      <span class="command-label">
+        <SlidersHorizontal />{t('action.controls')}
+        {#if open}<ChevronDown />{:else}<ChevronUp />{/if}
+      </span>
+    </button>
+  {/if}
+  {#each children ? rest.slice(0, -1) : rest as command (command)}
+    {@render either(command)}
+  {/each}
+  {#if children}
+    <!-- With the last button, so that what follows never wraps alone. -->
+    <div class="last">
+      {#each rest.slice(-1) as command (command)}{@render either(command)}{/each}
+      {@render children()}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -122,11 +183,35 @@
     font-weight: 500;
   }
 
+  .last {
+    display: flex;
+    flex: 1 1 auto;
+    gap: inherit;
+    align-items: stretch;
+  }
+
   .command-start,
+  .command-metre-laps,
   .command-resume {
     background: var(--accent);
     color: var(--accent-fg);
     border-color: var(--accent);
+  }
+
+  /* Over a view that shows a race: no larger than a finger needs. */
+  .folding {
+    gap: 8px;
+  }
+
+  .folding .command {
+    min-height: 48px;
+    min-width: 0;
+    padding: 8px 16px;
+    font-size: var(--text-lg);
+  }
+
+  .folding .keys {
+    display: none;
   }
 
   /* On a phone smaller, upright two beside each other, so they leave room for the rest;

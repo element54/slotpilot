@@ -28,6 +28,8 @@
     onconfirm: (marks: (number | null)[]) => void;
     /** With it, the form has a button to cancel. */
     oncancel?: () => void;
+    /** Its text, if not "Cancel". */
+    cancelLabel?: string;
     t: Translate;
   }
 
@@ -41,6 +43,7 @@
     danger = false,
     onconfirm,
     oncancel,
+    cancelLabel,
     t,
   }: Props = $props();
 
@@ -119,7 +122,7 @@
   {/if}
   <div class="buttons">
     {#if oncancel}
-      <button type="button" onclick={oncancel}>{t('action.cancel')}</button>
+      <button type="button" onclick={oncancel}>{cancelLabel ?? t('action.cancel')}</button>
     {/if}
     <button
       class:primary={!danger}

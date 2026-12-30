@@ -444,13 +444,14 @@
     gap: 10px;
   }
 
-  /* In reach however many lanes there are to scroll through. */
+  /* In reach however many lanes there are to scroll through; it reaches
+     down behind race control's buttons, so that no lane shows beside them. */
   .phone:not(.as-block) footer:has(button) {
     position: sticky;
-    bottom: var(--commands-height, 0px);
+    bottom: 0;
     z-index: 1;
-    margin-bottom: -20px;
-    padding-bottom: 20px;
+    margin-bottom: calc(-20px - var(--commands-height, 0px));
+    padding-bottom: calc(20px + var(--commands-height, 0px));
     background: var(--page-bg);
   }
 
@@ -525,8 +526,8 @@
     }
 
     .phone:not(.as-block) footer:has(button) {
-      margin-bottom: -10px;
-      padding-bottom: 10px;
+      margin-bottom: calc(-10px - var(--commands-height, 0px));
+      padding-bottom: calc(10px + var(--commands-height, 0px));
     }
 
     .phone:not(.as-block) .buttons {

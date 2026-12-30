@@ -8,6 +8,7 @@ import {
   openedLink,
   speaks,
   soundAtStart,
+  viewAsksMetreLaps,
   viewKeyAction,
   viewLink,
   viewRole,
@@ -107,6 +108,33 @@ describe('a race view as a preview, with race control logged in', () => {
     for (const design of ['slotpilot-tv', 'slotpilot-chaos', 'slotpilot-phone']) {
       expect(shown(false, design)).toBe(true);
       expect(shown(true, design)).toBe(false);
+    }
+  });
+
+  it('asks for no metre laps, and neither does a replay or a display without a login', () => {
+    const timeUp = {
+      ...snapshot('metre_laps'),
+      track: { lanes: [{ driver: { id: 1, name: 'Anna' } }] },
+    } as unknown as Snapshot;
+    const shown = {
+      preview: false,
+      design: 'slotpilot-tv',
+      snapshot: timeUp,
+      role: 'race_control' as const,
+      replay: false,
+      choosing: false,
+      asking: false,
+    };
+    expect(viewAsksMetreLaps(shown)).toBe(true);
+    for (const more of [
+      { preview: true },
+      { replay: true },
+      { role: null },
+      { design: 'slotpilot-chaos' },
+      { choosing: true },
+      { asking: true },
+    ]) {
+      expect(viewAsksMetreLaps({ ...shown, ...more }), JSON.stringify(more)).toBe(false);
     }
   });
 

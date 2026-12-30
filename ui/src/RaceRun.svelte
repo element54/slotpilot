@@ -20,7 +20,7 @@
   import type { Connection } from './lib/connection.svelte';
   import type { MessageKey, Params } from './lib/i18n';
   import { heatPlanPlace } from './lib/meeting';
-  import { metreLapFields, positionFields } from './lib/markEntry';
+  import { owesMetreLaps, positionFields } from './lib/markEntry';
   import { penaltyKindsFor } from './lib/penalties';
   import { can } from './lib/permissions';
   import type { ClientMessage, Snapshot, Status } from './lib/protocol';
@@ -66,11 +66,7 @@
   const giving = $derived(snapshot.state !== 'setup' && !countingDown);
   /** Not in a heat that is nobody's last: it is over by itself once the
    * cars have rolled out, and the positions come then. */
-  const enteringMetreLaps = $derived(
-    snapshot.state === 'metre_laps' &&
-      can(role, 'control_race') &&
-      metreLapFields(snapshot, t).owed.length > 0,
-  );
+  const enteringMetreLaps = $derived(can(role, 'control_race') && owesMetreLaps(snapshot));
   const positions = $derived(
     can(role, 'control_race') && !countingDown ? positionFields(snapshot, t) : [],
   );

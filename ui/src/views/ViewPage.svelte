@@ -1,9 +1,10 @@
 <script lang="ts">
   // A race view for a display, read-only without a login. Race control gets
   // its command buttons over the view, or at the bottom of the winner screen
-  // or a heat's finish screen, while the race does not run, and its shortcuts
-  // always; on the chaos button the buttons take the button's place, without
-  // shortcuts. Colour scheme and language come from the link, else from this browser;
+  // or a heat's finish screen, folded to the pause during a run, a dialog for
+  // the metre laps once the time is up, and its shortcuts always; on the
+  // chaos button the buttons take the button's place, without shortcuts.
+  // Colour scheme and language come from the link, else from this browser;
   // neither is saved, so a view does not change the settings of race control.
   // A theme the link or preset names (`theme=<id>`) takes the display's
   // place of the installation's; main.ts and PresetView.svelte load it
@@ -55,6 +56,7 @@
     openedLink,
     soundAtStart,
     speaks,
+    viewAsksMetreLaps,
     viewKeyAction,
     viewLink,
     viewRole,
@@ -122,11 +124,16 @@
     type ViewRoom,
   } from '../lib/views/host';
   import { ViewContext } from '../lib/views/viewContext.svelte';
+  import { foldedCommands } from '../lib/views/raceCommands';
+  import { MetreLapPrompt } from '../lib/views/metreLapDialog.svelte';
+  import { openModals } from '../lib/modals.svelte';
+  import { StartHold } from '../lib/startHold.svelte';
   import { usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
   import LostWarning from './LostWarning.svelte';
+  import MetreLapDialog from './MetreLapDialog.svelte';
   import HeatScreen from './HeatScreen.svelte';
   import RainOverlay from './RainOverlay.svelte';
   import SlideshowScreen from './SlideshowScreen.svelte';
@@ -555,7 +562,7 @@
       starting: startUnderWay(snapshot?.start_lights),
     });
     const { style } = document.body;
-    style.setProperty('--commands-height', `${height}px`);
+    style.setProperty('--commands-height', `${height > 0 ? height + 8 : 0}px`);
     style.setProperty('--room-below', `${room.bottom}px`);
     style.setProperty('--room-above', `${room.top}px`);
   });
@@ -589,7 +596,9 @@
   );
 
   function onkeydown(event: KeyboardEvent) {
-    if (menuOpen || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    // An open dialog keeps the keys, wherever the focus is.
+    if (menuOpen || openModals.count > 0) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if (usesKey(event.target as HTMLElement | null, event.key)) return;
     const action = viewKeyAction(event.key, {
       preview,
@@ -605,6 +614,7 @@
     if (action === null) return;
     event.preventDefault();
     if ('command' in action) {
+      if (action.command === 'start' && hold.held) return;
       if (snapshot) void giveCommand(action.command, snapshot, send, t);
     } else showDesign(stepDesign(shownId, action.step));
   }
@@ -653,18 +663,36 @@
   let soundOn = $state<boolean | null>(untrack(() => soundAtStart(settings.sound, preview)));
   /** Whether the display still asks about its sound. */
   const askingSound = $derived(withLanes && settings.sound && soundOn === null);
+  const commanded = $derived({
+    preview,
+    design: shownId,
+    snapshot,
+    role,
+    replay: replay !== null,
+    choosing,
+    asking: askingSound,
+  });
   /** Whether race control's buttons show. */
-  const commands = $derived(
-    viewShowsCommands({
-      preview,
-      design: shownId,
-      snapshot,
-      role,
-      replay: replay !== null,
-      choosing,
-      asking: askingSound,
-    }),
-  );
+  const commands = $derived(viewShowsCommands(commanded));
+  /** Whether race control is asked for the metre laps here. */
+  const metreLapsDue = $derived(viewAsksMetreLaps(commanded) && !recovery);
+  const prompt = new MetreLapPrompt(sessionStorage);
+  $effect(() => {
+    const heat = metreLapsDue ? String(snapshot?.meeting?.current_heat ?? 'race') : null;
+    const waits = openModals.count > 0;
+    untrack(() => prompt.follow(heat, waits));
+  });
+  /** The race's own state, whatever a replay shows. */
+  const raceState = $derived(connection.snapshot?.state ?? null);
+  const hold = new StartHold();
+  $effect(() => {
+    const state = raceState;
+    untrack(() => {
+      hold.follow(state);
+      if (state !== null && state !== 'metre_laps') prompt.settled();
+    });
+  });
+  $effect(() => () => hold.stop());
   /** The screen that shows, the view or one of the frame's, and whether
    * race control's commands lie over it. */
   const shown = $derived(
@@ -899,7 +927,18 @@
 
 {#snippet raceCommands(locked = false)}
   {#if snapshot}
-    <ViewCommands {snapshot} {devices} {recovery} error={connection.error} {send} {locked} {t} />
+    <ViewCommands
+      {snapshot}
+      {devices}
+      {recovery}
+      error={connection.error}
+      {send}
+      locked={locked || hold.held}
+      folds={foldedCommands(shownId, snapshot, role)}
+      busy={menuOpen}
+      onmetrelaps={metreLapsDue ? () => prompt.reopen() : undefined}
+      {t}
+    />
   {/if}
 {/snippet}
 
@@ -1039,6 +1078,10 @@
   >
     <StartLightsPanel lights={frameLights} {t} {size} />
   </div>
+{/if}
+
+{#if metreLapsDue && prompt.open && snapshot}
+  <MetreLapDialog {snapshot} {send} onlater={() => prompt.later()} {t} />
 {/if}
 
 {#if !withLanes}

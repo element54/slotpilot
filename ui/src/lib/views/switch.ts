@@ -35,8 +35,10 @@ export function swipeStep(dx: number, dy: number): Step | null {
 }
 
 /** Where a swipe must not switch the design: on what moves by a swipe
- * itself (the replay slider, a choice) or in the replay bar. */
-const KEEPS_SWIPES = 'input, select, textarea, .replay-overlay';
+ * itself (the replay slider, a choice), in the replay bar, on race control's
+ * buttons or in a dialog. */
+const KEEPS_SWIPES =
+  'input, select, textarea, dialog, .replay-overlay, .commands-overlay, .view-commands';
 
 /** Whether a touch that began on `target` may switch the design. */
 export function swipesFrom(target: { closest(selectors: string): unknown } | null): boolean {

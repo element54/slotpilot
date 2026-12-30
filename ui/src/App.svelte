@@ -6,6 +6,7 @@
   import RacePage from './RacePage.svelte';
   import StatusDot from './StatusDot.svelte';
   import { blockedBy, giveCommand, offeredCommands, sensorBounceNotices } from './lib/raceControl';
+  import { StartHold } from './lib/startHold.svelte';
   import { RunNameField } from './lib/runName.svelte';
   import { untrack } from 'svelte';
   import AboutPage from './AboutPage.svelte';
@@ -535,6 +536,14 @@
     };
   });
 
+  /** The Enter that confirms the metre laps starts no heat. */
+  const hold = new StartHold();
+  $effect(() => {
+    const state = snapshot?.state ?? null;
+    untrack(() => hold.follow(state));
+  });
+  $effect(() => () => hold.stop());
+
   /** The list of keyboard shortcuts, opened with `?`. */
   let helpOpen = $state(false);
 
@@ -556,7 +565,7 @@
     if (shortcut === null) return;
     event.preventDefault();
     if (shortcut === 'help') helpOpen = true;
-    else void giveCommand(shortcut, snapshot, send, t);
+    else if (shortcut !== 'start' || !hold.held) void giveCommand(shortcut, snapshot, send, t);
   }
 </script>
 
