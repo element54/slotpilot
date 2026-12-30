@@ -38,7 +38,7 @@ env:
 jobs:
   build:
     name: Build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       target: ${{ steps.target.outputs.target }}
     steps:
@@ -86,7 +86,7 @@ jobs:
   publish:
     name: Publish
     needs: build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # Only this job may push (to gh-pages).
     permissions:
       contents: write

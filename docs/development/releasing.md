@@ -549,7 +549,7 @@ Dependabot raises only the actions. The tools are pinned to exact versions so th
 
 Every job names its runner by the image version, never by a `-latest` label, so a new image comes with a change here and not on its own. Today:
 
-- Linux: `ubuntu-24.04` and `ubuntu-24.04-arm`; the Linux packages are built on `ubuntu-22.04` and `ubuntu-22.04-arm` for the older glibc (see `packages.yml`).
+- Linux: `ubuntu-26.04` and `ubuntu-26.04-arm`; the Linux packages are built on `ubuntu-22.04` and `ubuntu-22.04-arm` for the older glibc (see `packages.yml`), and the AppImage and the systemd service are tried on `ubuntu-22.04` and `ubuntu-24.04` too. GitHub removes the 22.04 images on 17 April 2027 ([announcement](https://github.com/actions/runner-images/issues/14254)); before that, the Linux packages need another way to an older glibc, such as a container.
 - Windows x86_64: `windows-2025`.
 
 No job runs on macOS; the code for macOS is compiled on Linux (`ci.yml`'s `macos` job, see [testing.md](testing.md#what-ci-runs)).

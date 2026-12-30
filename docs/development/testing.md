@@ -349,7 +349,7 @@ SQLite and ring compile C code for the target, which Linux's own compiler cannot
 
 | Job | Workflow | Runs on | What it does |
 |---|---|---|---|
-| Checks (`check`) | `ci.yml` | Linux x86_64 (`ubuntu-24.04`), Linux aarch64 (`ubuntu-24.04-arm`), Windows x86_64 (`windows-2025`) | The UI first, then Rust (steps below). |
+| Checks (`check`) | `ci.yml` | Linux x86_64 (`ubuntu-26.04`), Linux aarch64 (`ubuntu-26.04-arm`), Windows x86_64 (`windows-2025`) | The UI first, then Rust (steps below). |
 | macOS code, compiled on Linux (`macos`) | `ci.yml` | Linux | `packaging/macos/lint.sh` with the latest stable: `cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings`, with Zig 0.17.1 as the C compiler for macOS. Locally, on Linux x86_64, add the target first: `rustup target add aarch64-apple-darwin`. |
 | Minimum Rust version (`msrv`) | `ci.yml` | Linux | `cargo check --workspace --all-targets --locked` with the `rust-version` read from `Cargo.toml`. |
 | Advisories and licences (`deny`) | `ci.yml` | Linux | cargo-deny 0.22.3 with the latest stable Rust: `cargo deny --all-features check advisories licenses`. The licences of the UI's packages are checked by `pnpm build` in Checks. |

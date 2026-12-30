@@ -50,9 +50,9 @@ jobs:
       matrix:
         include:
           - name: Linux x86_64
-            os: ubuntu-24.04
+            os: ubuntu-26.04
           - name: Linux aarch64
-            os: ubuntu-24.04-arm
+            os: ubuntu-26.04-arm
           - name: Windows x86_64
             os: windows-2025
     uses: ./.github/workflows/checks.yml
@@ -67,7 +67,7 @@ jobs:
   deny:
     name: Advisories and licences
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # cargo-deny reads the workspace with cargo metadata, which needs a
@@ -90,7 +90,7 @@ jobs:
   unused:
     name: Unused dependencies
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # --with-metadata reads the crates with cargo metadata, which needs a
@@ -118,7 +118,7 @@ jobs:
   handbook:
     name: Handbook
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The same version as in packages.yml: the release archive, checked by
@@ -151,7 +151,7 @@ jobs:
   macos:
     name: macOS code (compiled on Linux)
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -170,7 +170,7 @@ jobs:
   msrv:
     name: Minimum Rust version
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

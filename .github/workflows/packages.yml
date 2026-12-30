@@ -53,7 +53,7 @@ jobs:
   # be found out, it builds.
   changes:
     name: Anything to build
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: read
     outputs:
@@ -170,7 +170,7 @@ jobs:
     name: Check the scripts
     needs: changes
     if: needs.changes.outputs.build == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck -S warning -x packaging/*.sh packaging/*/*.sh packaging/appimage/AppRun packaging/debian/slotpilot/p*
@@ -197,7 +197,7 @@ jobs:
           - name: "ubuntu:26.04"
             ref: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
         arch: [x86_64, aarch64]
-    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    runs-on: ${{ matrix.arch == 'aarch64' && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -221,7 +221,9 @@ jobs:
             arch: x86_64
           - os: ubuntu-24.04
             arch: x86_64
-          - os: ubuntu-24.04-arm
+          - os: ubuntu-26.04
+            arch: x86_64
+          - os: ubuntu-26.04-arm
             arch: aarch64
     runs-on: ${{ matrix.os }}
     steps:
@@ -243,7 +245,7 @@ jobs:
     name: Arch Linux
     needs: changes
     if: needs.changes.outputs.build == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

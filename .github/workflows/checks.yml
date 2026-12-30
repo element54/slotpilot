@@ -8,7 +8,7 @@ on:
   workflow_call:
     inputs:
       os:
-        description: The runner label, e.g. ubuntu-24.04.
+        description: The runner label, e.g. ubuntu-26.04.
         required: true
         type: string
 
