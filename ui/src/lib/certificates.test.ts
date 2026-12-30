@@ -515,4 +515,11 @@ describe('certificates of a series', () => {
       signature: 'Race control',
     });
   });
+
+  it('take no day that was cancelled', () => {
+    const [first] = detail.series.rounds;
+    const rounds = [...detail.series.rounds, { ...first, date: '2026-03-21', cancelled: true }];
+    const series = { ...detail.series, rounds };
+    expect(seriesTexts({ series }, 'en', t).date).toBe('February 14, 2026');
+  });
 });

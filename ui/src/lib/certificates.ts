@@ -262,15 +262,17 @@ export function seriesPodiumIndices(detail: Pick<SeriesDetail, 'table'>): Set<nu
 }
 
 /** The texts filled in for a series' certificates: its name as the event,
- * the day of its last round with a date, and race control under the
- * signature; the place is left to fill in, since rounds may be on several
- * tracks. */
+ * the day of its last round with a date that was not cancelled, and race
+ * control under the signature; the place is left to fill in, since rounds
+ * may be on several tracks. */
 export function seriesTexts(
   detail: Pick<SeriesDetail, 'series'>,
   language: Language,
   t: Translate,
 ): CertificateTexts {
-  const dates = detail.series.rounds.flatMap((round) => (round.date ? [round.date] : [])).sort();
+  const dates = detail.series.rounds
+    .flatMap((round) => (round.date && !round.cancelled ? [round.date] : []))
+    .sort();
   const last = dates.at(-1);
   return {
     event: detail.series.name,
