@@ -12,6 +12,7 @@
   import { isDriven, laneName } from '../../lib/lanes';
   import type { ViewProps } from '../../lib/views/props';
   import {
+    cockpitFieldHeight,
     cockpitGrid,
     lapDelta,
     lapTarget,
@@ -51,18 +52,28 @@
     lapTarget(snapshot.kind, snapshot.mode, snapshot.qualifying.length, snapshot.knockout),
   );
   // The field and the gap between the panels (2 % of the window's shorter
-  // side, as the grid's style has it), for the grid's shape: the weather's
-  // room counts as the grid's, so that the panels keep their places when it
-  // comes and goes.
+  // side, as the grid's style has it), for the grid's shape: the room of the
+  // weather and of what the frame lays over the cockpit (the lamps of a
+  // pause, race control's buttons …) counts as the grid's, so that the
+  // panels keep their places when it comes and goes.
   let width = $state(0);
   let height = $state(0);
   let weatherHeight = $state(0);
+  let overHeight = $state(0);
   let windowWidth = $state(0);
   let windowHeight = $state(0);
   const gap = $derived(Math.min(windowWidth, windowHeight) * 0.02);
   const weather = $derived(weatherBanner(snapshot.weather) !== null);
   const grid = $derived(
-    cockpitGrid(lanes.length, width, height + (weather ? weatherHeight + gap : 0), gap),
+    cockpitGrid(
+      lanes.length,
+      width,
+      cockpitFieldHeight(height, gap, {
+        weather: weather ? weatherHeight : 0,
+        over: overHeight,
+      }),
+      gap,
+    ),
   );
   const ranked = $derived(snapshot.state !== 'setup');
   const track = $derived(trackState(snapshot));
@@ -71,6 +82,8 @@
 </script>
 
 <svelte:window bind:innerWidth={windowWidth} bind:innerHeight={windowHeight} />
+
+<div class="over" bind:offsetHeight={overHeight}></div>
 
 {#if weather}
   <div class="weather" bind:offsetHeight={weatherHeight}>
@@ -177,6 +190,15 @@
 </div>
 
 <style>
+  /* Never seen: as high as the room the cockpit leaves for what lies over
+     it (layoutRoots.css), to measure it. In a layout's field there is none. */
+  .over {
+    position: absolute;
+    visibility: hidden;
+    width: 0;
+    height: var(--room-over, 0px);
+  }
+
   /* The weather above the panels, as far from them as they are apart. */
   .weather {
     flex: none;

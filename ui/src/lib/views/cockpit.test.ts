@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fuel, Standing } from '../protocol';
 import {
   carAhead,
+  cockpitFieldHeight,
   cockpitGrid,
   formatDelta,
   fuelHint,
@@ -248,6 +249,38 @@ describe('cockpitGrid', () => {
   it('takes the shape of a 16:9 screen before the field is measured', () => {
     expect(cockpitGrid(3)).toEqual({ columns: 3, rows: 1, tall: true });
     expect(cockpitGrid(4, 0, 0)).toEqual({ columns: 2, rows: 2, tall: false });
+  });
+});
+
+describe('cockpitFieldHeight', () => {
+  const gap = 22;
+
+  it('is the measured height while nothing takes room from the panels', () => {
+    expect(cockpitFieldHeight(1037, gap, { weather: 0, over: 0 })).toBe(1037);
+  });
+
+  it('counts the weather with its gap and what lies over the view as the panels’', () => {
+    expect(cockpitFieldHeight(900, gap, { weather: 40, over: 0 })).toBe(962);
+    expect(cockpitFieldHeight(900, gap, { weather: 0, over: 73 })).toBe(973);
+    expect(cockpitFieldHeight(900, gap, { weather: 40, over: 73 })).toBe(1035);
+  });
+
+  it('keeps the panels of a run in place in a pause, for any number of lanes', () => {
+    for (const [width, height] of [
+      [1877, 1037],
+      [1251, 691],
+      [1037, 1877],
+    ]) {
+      for (let lanes = 1; lanes <= 16; lanes++) {
+        const running = cockpitGrid(lanes, width, height, gap);
+        for (const over of [40, 73, 150, 220]) {
+          const paused = cockpitFieldHeight(height - over, gap, { weather: 0, over });
+          expect(cockpitGrid(lanes, width, paused, gap)).toEqual(running);
+        }
+      }
+    }
+    // Without it four lanes would change places on a Full HD screen.
+    expect(cockpitGrid(4, 1877, 1037 - 73, gap)).not.toEqual(cockpitGrid(4, 1877, 1037, gap));
   });
 });
 

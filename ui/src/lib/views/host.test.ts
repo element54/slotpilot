@@ -600,6 +600,14 @@ describe('roomBelow', () => {
       expect(rule, name).toMatch(/padding-bottom: max\(.+, var\(--room-below, 0px\)\);/);
     }
   });
+
+  it('tells the cockpit what both take from its cards beyond its margins', () => {
+    const rule = css.slice(css.indexOf('\n.cockpit {')).split('}')[0].replaceAll(/\s+/g, ' ');
+    expect(rule).toContain(
+      '--room-over: calc( max(min(2vw, 2vh), var(--room-above, 0px)) + ' +
+        'max(min(2vw, 2vh), var(--room-below, 0px)) - 2 * min(2vw, 2vh) );',
+    );
+  });
 });
 
 describe('the room of a layout of a package', () => {

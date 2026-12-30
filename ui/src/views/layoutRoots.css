@@ -51,8 +51,14 @@
 }
 
 /* The driver cockpit: the whole window around its cards, which fill the
-   room left (a column of the one part). */
+   room left (a column of the one part). The cards arrange themselves as if
+   nothing lay over the view (`--room-over`: what that takes from them), so
+   that a pause moves none of them. */
 .cockpit {
+  --room-over: calc(
+    max(min(2vw, 2vh), var(--room-above, 0px)) + max(min(2vw, 2vh), var(--room-below, 0px)) - 2 *
+      min(2vw, 2vh)
+  );
   box-sizing: border-box;
   width: 100vw;
   height: 100vh;

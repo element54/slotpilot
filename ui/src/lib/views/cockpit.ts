@@ -162,6 +162,20 @@ export function cockpitGrid(
   return best;
 }
 
+/** The height the cockpit's panels are arranged for, of the `height` they
+ * have now: with the room of what comes and goes, so that they keep their
+ * places in a pause or a shower and only shrink. `weather` is the height of
+ * the weather above them (0: none), which stands `gap` away; `over` what the
+ * view leaves free for the lamps, the notices, race control's buttons and
+ * the bar of a replay. */
+export function cockpitFieldHeight(
+  height: number,
+  gap: number,
+  { weather, over }: { weather: number; over: number },
+): number {
+  return height + (weather > 0 ? weather + gap : 0) + over;
+}
+
 /** What the cockpits show of the track: where the controller switches the
  * track power, whether it is on (`key`) with the race's state below
  * (`detail`); otherwise only the state, `powered` while it runs. */
