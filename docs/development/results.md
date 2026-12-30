@@ -833,5 +833,5 @@ The result page names the evening that counts the result above its buttons and l
   - It reads `/api/evenings`, `/api/evenings/{id}` and `/api/series/{id}`, all without a login, whenever the snapshot's `evening` changes and every 30 s. The problems (`offProblems`) show only with race control's buttons.
   - Nobody may be there to scroll: `topRows` keeps the top of a long table and says how many more, `shownParts` the sections with room for a column.
   - With race control's buttons it says above them, small, what **Start** begins and who drives (`startText`, `NextLine.svelte` with `closed`, as below the slide show): mostly the last race once more.
-- **The winner screen** has the day's name as its heading and names the next section.
+- **The winner screen** has the day's name as its heading and names the next section. Its card and its list are drawn smaller where they are higher than the room left between the two (`cardNeeds`, `listNeeds` in `ui/src/lib/views/winnerCard.ts`), as with the table of a series.
 - `openEvening` tells the evening open from the one just closed, which only the screen of the closed day and the block `evening` show.

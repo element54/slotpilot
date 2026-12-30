@@ -34,6 +34,7 @@
     recordName,
   } from '../lib/views/podium';
   import { numbersShare, numberWidth } from '../lib/views/resultColumns';
+  import { cardNeeds, listNeeds } from '../lib/views/winnerCard';
   import { winnerRows } from '../lib/series';
 
   interface Props {
@@ -140,6 +141,17 @@
           round: series.round_name || t('series.round_number', { number: series.round_number }),
         }),
   );
+  /** How high the card and the list are, to draw them smaller where they
+   * have less room. */
+  const cardHeight = $derived(
+    cardNeeds({
+      lane: winner.lane !== null,
+      picture: winner.car?.photo != null,
+      record: record !== null,
+      series: seriesRows.length,
+    }),
+  );
+  const listHeight = $derived(listNeeds(podium.entries.length));
   const ownRow = (id: number) => ownSeries.includes(id);
 
   const recordText = $derived(
@@ -223,8 +235,13 @@
       </div>
     {/if}
   {:else}
-    <div class="split">
-      <section class="hero" class:own={own(winner)} style:--lane-color={color(winner)}>
+    <div class="split parts">
+      <section
+        class="hero"
+        class:own={own(winner)}
+        style:--lane-color={color(winner)}
+        style:--needs={cardHeight}
+      >
         <div class="hero-top">
           <div class="hero-who">
             <div class="crown"><Trophy aria-hidden="true" />{title}</div>
@@ -296,6 +313,7 @@
       <section
         class="list columns"
         class:wide
+        style:--needs={listHeight}
         style:--k={k}
         style:--wide-share={share}
         style:--tall-share={tallShare}
@@ -578,6 +596,31 @@
 
   .hero .series-tile {
     background: var(--bg);
+  }
+
+  /* Side by side each is drawn smaller where it is higher than the room
+     between the header and what stands below (lib/views/winnerCard.ts). */
+  @media (orientation: landscape) {
+    .parts {
+      --whole: var(--v);
+      container-type: size;
+    }
+
+    .parts > .hero,
+    .parts > .list {
+      --v: min(var(--whole), 100cqh / var(--needs));
+    }
+
+    /* Down the first column, then the second. */
+    .hero .series-rows {
+      columns: 2;
+      column-gap: calc(24 * var(--v));
+      font-size: calc(20 * var(--v));
+    }
+
+    .hero .series-rows li {
+      break-inside: avoid;
+    }
   }
 
   /* Taller than wide (a phone): the parts stack. */
