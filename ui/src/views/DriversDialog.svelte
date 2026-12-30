@@ -29,7 +29,8 @@
     connection: Connection;
     snapshot: Snapshot;
     role: Role | null;
-    onclose: () => void;
+    /** `byKey`: by a key on its button. */
+    onclose: (byKey: boolean) => void;
     onloginchange: () => void;
     t: Translate;
   } = $props();
@@ -52,7 +53,12 @@
 
 <svelte:window onkeydowncapture={space} onkeyupcapture={space} />
 
-<Modal kind="modal drivers-dialog" label={t('drivers.open')} {onclose} initialFocus={() => list}>
+<Modal
+  kind="modal drivers-dialog"
+  label={t('drivers.open')}
+  onclose={() => onclose(false)}
+  initialFocus={() => list}
+>
   <div class="list" tabindex="-1" bind:this={list}>
     <RaceDrivers
       {api}
@@ -75,7 +81,9 @@
         <StateBadge text={t(status.key)} tone={status.tone} />
       </span>
     {/if}
-    <button type="button" class="primary" onclick={onclose}>{t('action.close')}</button>
+    <button type="button" class="primary" onclick={(event) => onclose(event.detail === 0)}>
+      {t('action.close')}
+    </button>
   </div>
 </Modal>
 

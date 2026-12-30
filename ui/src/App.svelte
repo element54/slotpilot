@@ -517,6 +517,7 @@
   /** Sends a command, after the name of the next run still being typed, so
    * a start right after typing takes it. */
   const send = (message: ClientMessage) => {
+    hold.gave(message.type);
     runName.commit();
     connection.send(message);
     if (message.type === 'start') afterStart?.startGiven();
@@ -549,8 +550,8 @@
     };
   });
 
-  /** The Enter that confirms the metre laps starts no heat, nor a second
-   * click on leaving a result what is set up next. */
+  /** The Enter that confirms the metre laps or ends a heat starts no other,
+   * nor a second click on leaving a result what is set up next. */
   const hold = new StartHold();
   $effect(() => {
     const state = snapshot?.state ?? null;

@@ -433,7 +433,10 @@
   const recovery = $derived(connection.status?.recovery != null);
   const trackName = (id: string) =>
     connection.status?.profiles.tracks.find((track) => track.id === id)?.name ?? id;
-  const send = (message: ClientMessage) => connection.send(message);
+  const send = (message: ClientMessage) => {
+    hold.gave(message.type);
+    connection.send(message);
+  };
 
   /** Whether this display shows the slide show now: switched on for a
    * design that has it, and race control idle in setup; a race day closed
@@ -1173,7 +1176,11 @@
     {connection}
     {snapshot}
     {role}
-    onclose={() => (driversOpen = false)}
+    onclose={(byKey) => {
+      // Nor does one Enter more than closing it needs.
+      if (byKey && snapshot.state === 'setup') hold.hold();
+      driversOpen = false;
+    }}
     onloginchange={refreshLogin}
     {t}
   />

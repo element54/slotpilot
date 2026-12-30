@@ -39,6 +39,39 @@ describe('StartHold', () => {
     expect(hold.held).toBe(false);
   });
 
+  it('holds one once a heat was ended, thrown away or begun anew by a command given here', () => {
+    for (const [command, state] of [
+      ['end_run', 'between_runs'],
+      ['discard_heat', 'between_runs'],
+      ['discard', 'setup'],
+      ['restart', 'setup'],
+    ] as const) {
+      const hold = new StartHold();
+      hold.follow('running');
+      hold.gave(command);
+      expect(hold.held, command).toBe(false);
+      hold.follow('running');
+      expect(hold.held, command).toBe(false);
+      hold.follow(state);
+      expect(hold.held, command).toBe(true);
+      vi.advanceTimersByTime(START_HOLD_MS);
+      expect(hold.held, command).toBe(false);
+    }
+  });
+
+  it('holds none after other commands, nor for a command of a run before', () => {
+    const hold = new StartHold();
+    hold.follow('running');
+    hold.gave('pause');
+    hold.follow('paused');
+    hold.follow('between_runs');
+    expect(hold.held).toBe(false);
+    hold.gave('discard');
+    hold.follow('running');
+    hold.follow('between_runs');
+    expect(hold.held).toBe(false);
+  });
+
   it('holds one when asked to, as after the Enter that noted the positions', () => {
     const hold = new StartHold();
     hold.follow('between_runs');
