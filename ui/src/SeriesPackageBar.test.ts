@@ -13,6 +13,7 @@ const bar = (...status: Evening['status'][]) =>
       days: status.map((each) => ({ status: each }) as Evening),
       api: {} as Api,
       failed: String,
+      onimport: () => {},
       t,
     },
   }).body;

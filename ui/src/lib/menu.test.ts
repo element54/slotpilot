@@ -666,6 +666,8 @@ describe('editor paths', () => {
       ['/race-days/dates/12/start', 'dates', { kind: 'start', id: '12' }],
       ['/race-days/dates/12/view', 'dates', { kind: 'view', id: '12' }],
       ['/race-days/series/3/certificates', 'series', { kind: 'certificates', id: '3' }],
+      ['/race-days/series/3/import', 'series', { kind: 'import', id: '3' }],
+      ['/race-days/series/new/import', 'series', { kind: 'import', id: 'new' }],
       ['/race-days/plans/2/edit', 'plans', { kind: 'edit', id: '2' }],
     ] as const;
     for (const [path, tab, editor] of places) {

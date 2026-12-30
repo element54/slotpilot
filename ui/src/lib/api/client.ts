@@ -141,7 +141,16 @@ import type {
   SeriesImported,
   SeriesInput,
 } from './series';
-import { fileNameOf, type NamedFile } from './seriesPackages';
+import {
+  fileNameOf,
+  type NamedFile,
+  SERIES_PACKAGES_URL,
+  type SeriesPackageChoices,
+  type SeriesPackageImported,
+  seriesPackagePath,
+  type SeriesPackagePreview,
+  type SeriesPackageUpload,
+} from './seriesPackages';
 import type {
   AutoBackupOverview,
   AutoBackupSettings,
@@ -1054,6 +1063,47 @@ export class Api {
       // The connection was lost in the middle.
       throw new ApiError('network');
     }
+  }
+
+  /** Sends the package of a series another installation wrote; what it
+   * holds and who of it is not known here. In setup only. */
+  async uploadSeriesPackage(
+    file: Blob,
+    onsent: (bytes: number) => void,
+    signal?: AbortSignal,
+  ): Promise<SeriesPackageUpload> {
+    let response: Response;
+    try {
+      const type = 'application/zip';
+      response = await this.#sendFile(SERIES_PACKAGES_URL, file, onsent, signal, type);
+    } catch {
+      throw new ApiError('network');
+    }
+    return this.#answer(response);
+  }
+
+  /** What a package uploaded holds, with who is known here now. */
+  seriesPackageUpload(id: string): Promise<SeriesPackageUpload> {
+    return this.#request('GET', seriesPackagePath(id));
+  }
+
+  deleteSeriesPackage(id: string): Promise<void> {
+    return this.#request('DELETE', seriesPackagePath(id));
+  }
+
+  /** What taking a package over with `choices` would change; changes
+   * nothing. In setup only. */
+  previewSeriesPackage(id: string, choices: SeriesPackageChoices): Promise<SeriesPackagePreview> {
+    return this.#request('POST', `${seriesPackagePath(id)}/preview`, choices);
+  }
+
+  /** Takes a package over as the preview showed it, after a backup; in
+   * setup only. */
+  importSeriesPackage(
+    id: string,
+    order: Schemas['SeriesPackageOrder'],
+  ): Promise<SeriesPackageImported> {
+    return this.#request('POST', `${seriesPackagePath(id)}/import`, order);
   }
 
   /** One result with every lap time; needs no login. */

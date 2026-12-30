@@ -1021,6 +1021,7 @@
         {editor}
         snapshot={snapshot ?? null}
         {status}
+        inSetup={snapshot ? snapshot.state === 'setup' && !countingDown && !status?.recovery : null}
         onrace={() => void go('race', null)}
         onopen={openEditor}
         onclose={closeEditor}

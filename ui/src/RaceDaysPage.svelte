@@ -3,6 +3,7 @@
   // own: the dates (every race day, the one under way first), the series,
   // and the stored plans. Everyone reads; race control and administrators
   // plan, change and drive.
+  import Import from '@lucide/svelte/icons/import';
   import Play from '@lucide/svelte/icons/play';
   import Plus from '@lucide/svelte/icons/plus';
   import CertificatePrint from './CertificatePrint.svelte';
@@ -13,6 +14,7 @@
   import Notice from './Notice.svelte';
   import PlanForm from './PlanForm.svelte';
   import PlansTab from './PlansTab.svelte';
+  import SeriesPackageImport from './seriesPackage/Import.svelte';
   import SeriesForm from './SeriesForm.svelte';
   import SeriesTable from './SeriesTable.svelte';
   import SeriesView from './SeriesView.svelte';
@@ -48,6 +50,7 @@
   import type { Snapshot, Status } from './lib/protocol';
   import { dayGroups, dayTitle, mayCancel, UNPLANNED, type DayActs } from './lib/raceDay';
   import { seriesGroups } from './lib/series';
+  import { ANY_SERIES } from './lib/seriesPackage';
 
   interface Props {
     api: Api;
@@ -65,6 +68,9 @@
     onclose: () => void;
     snapshot: Snapshot | null;
     status: Status | null;
+    /** Whether the service waits in setup, so a package can be taken over;
+     * `null` while it is not known yet. */
+    inSetup: boolean | null;
     /** On to the race page, where a race day is driven. */
     onrace: () => void;
     onloginchange: () => void;
@@ -82,6 +88,7 @@
     onclose,
     snapshot,
     status,
+    inSetup,
     onrace,
     onloginchange,
   }: Props = $props();
@@ -183,6 +190,7 @@
     editors.follow(editor, lists.loaded, (shown) => {
       if (shown.kind === 'new') return true;
       if (shown.kind === 'start' && shown.id === UNPLANNED) return true;
+      if (shown.kind === 'import' && shown.id === ANY_SERIES) return true;
       const list: readonly { id: number }[] =
         tab === 'dates' ? days : tab === 'series' ? series : templates;
       return list.some((each) => String(each.id) === shown.id);
@@ -194,6 +202,15 @@
   const formOpen = $derived(
     mayEdit && editors.ready && (editor?.kind === 'new' || editor?.kind === 'edit'),
   );
+  /** Whether the package of a series is being taken over. */
+  const taking = $derived(mayEdit && editors.ready && editor?.kind === 'import');
+  /** Shows the series taken over: the page this came from, or its own. */
+  async function openImported(id: number) {
+    // One not in the lists yet would be unknown.
+    await lists.refresh();
+    if (id === named) onclose();
+    else onopen({ kind: 'view', id: String(id) }, 'series');
+  }
   /** The day about to begin; `null`: one nobody planned. */
   const starting = $derived.by(() => {
     if (editor?.kind !== 'start' || !mayEdit || !lists.loaded) return undefined;
@@ -433,6 +450,17 @@
       {onloginchange}
     />
   {/key}
+{:else if taking}
+  <SeriesPackageImport
+    {api}
+    {t}
+    {language}
+    from={series.find((one) => one.id === named) ?? null}
+    {inSetup}
+    onseries={openImported}
+    onback={onclose}
+    {onloginchange}
+  />
 {:else if editor.kind === 'certificates' && printed !== null}
   <CertificatePrint
     {api}
@@ -489,6 +517,7 @@
     onedit={() => onopen({ kind: 'edit', id: String(shownId) })}
     oncertificates={() => onopen({ kind: 'certificates', id: String(shownId) })}
     onremove={() => seriesDetail && void removeSeries(seriesDetail.series)}
+    onimport={() => onopen({ kind: 'import', id: String(shownId) })}
     onback={onclose}
     {t}
     {language}
@@ -505,6 +534,9 @@
   </button>
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     <Plus />{t('race_day.new')}
+  </button>
+  <button onclick={() => onopen({ kind: 'import', id: ANY_SERIES }, 'series')}>
+    <Import />{t('series_package.import')}
   </button>
 {/snippet}
 

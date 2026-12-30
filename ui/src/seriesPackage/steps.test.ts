@@ -1,0 +1,112 @@
+import { render } from 'svelte/server';
+import { describe, expect, it } from 'vitest';
+import type { Api } from '../lib/api';
+import { translate, type Translate } from '../lib/i18n';
+import { withMatch } from '../lib/seriesPackage';
+import { PackageImport } from '../lib/seriesPackageImport.svelte';
+import {
+  driverHere,
+  packageContent,
+  packageItem,
+  packagePreview,
+  unknown,
+} from '../lib/testSeriesPackage';
+import MatchStep from './MatchStep.svelte';
+import PreviewStep from './PreviewStep.svelte';
+
+const t: Translate = (key, params) => translate('en', key, params);
+
+function workWith(content = packageContent()) {
+  const work = new PackageImport({} as Api);
+  work.upload = { id: 'u1', expires_at: '', content };
+  work.here = {
+    drivers: [driverHere(1, { photo: '/api/drivers/1/photo' }), driverHere(2)],
+    cars: [],
+    teams: [],
+  };
+  return work;
+}
+const shown = (step: typeof MatchStep | typeof PreviewStep, work: PackageImport) =>
+  render(step, { props: { t, language: 'en', work } }).body;
+
+describe('the matching', () => {
+  const content = packageContent({
+    drivers: [unknown('a', 1, [1]), unknown('b', null), unknown('c', 'open', [1, 2])],
+  });
+
+  it('shows who is open, and folds who was recognised or is new', () => {
+    const body = shown(MatchStep, workWith(content));
+    expect(body.indexOf('Name c')).toBeLessThan(body.indexOf('Name a'));
+    expect(body).toContain('1 driver recognised');
+    expect(body).toContain('1 new driver');
+    expect(body).not.toMatch(/<details[^>]*open/);
+    expect(body).not.toContain(t('roster.cars'));
+  });
+
+  it('says in both rows that two are the same one, and opens the fold', () => {
+    const work = workWith(content);
+    work.choices = withMatch(work.choices, 'drivers', 'c', 1);
+    const body = shown(MatchStep, work);
+    expect(body).toContain('Already taken by: Name a');
+    expect(body).toContain('Already taken by: Name c');
+    expect(body).toMatch(/<details[^>]*open/);
+  });
+});
+
+describe('the preview', () => {
+  const times = {
+    here_changed_at: '2026-12-12T18:00:00Z',
+    there_changed_at: '2027-01-08T19:30:00Z',
+    preselected: 'there',
+    side: 'there',
+  } as const;
+  const conflict = packageItem('x', 'conflict', {
+    differences: [
+      { field: 'short_name', here: 'KIM', there: 'KIX' },
+      { field: 'photo', here: 'own.jpg', there: 'photos/x.jpg' },
+    ],
+    conflict: times,
+  });
+
+  it('labels the newer side of a conflict, only if both times are known', () => {
+    const work = workWith();
+    work.preview = packagePreview({ drivers: [conflict] });
+    const newer = `>${t('series_package.newer')}<`;
+    const body = shown(PreviewStep, work);
+    expect(body).toContain('1 conflict');
+    expect(body.split(newer)).toHaveLength(2);
+    work.preview = packagePreview({
+      drivers: [{ ...conflict, conflict: { ...times, here_changed_at: null } }],
+    });
+    const unsure = shown(PreviewStep, work);
+    expect(unsure).toContain(t('series_package.changed_unknown'));
+    expect(unsure).not.toContain(newer);
+  });
+
+  it('shows the pictures of both sides', () => {
+    const work = workWith();
+    work.preview = packagePreview({ drivers: [conflict] });
+    const body = shown(PreviewStep, work);
+    expect(body).toContain('src="/api/drivers/1/photo"');
+    expect(body).toContain('src="/api/series-packages/u1/photos/x.jpg"');
+  });
+
+  it('leaves what was deleted here unticked, unless something needs it', () => {
+    const work = workWith();
+    work.preview = packagePreview({
+      drivers: [
+        packageItem('a', 'deleted', { taken: false }),
+        packageItem('b', 'deleted', { taken: true, required: true }),
+      ],
+    });
+    const boxes = shown(PreviewStep, work).match(/<input[^>]*type="checkbox"[^>]*>/g) ?? [];
+    expect(boxes.map((box) => /checked/.test(box))).toEqual([false, true]);
+    expect(boxes.map((box) => /disabled/.test(box))).toEqual([false, true]);
+  });
+
+  it('says when there is nothing to do', () => {
+    const work = workWith();
+    work.preview = packagePreview();
+    expect(shown(PreviewStep, work)).toContain(t('series_package.nothing'));
+  });
+});

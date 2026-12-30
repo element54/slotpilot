@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Taking a series to another installation, below the buttons of its page:
-  // its package to download, and what is in it.
+  // Taking a series to another installation and back, below the buttons of
+  // its page: its package to download, what is in it, and taking one over.
   import FileArchive from '@lucide/svelte/icons/file-archive';
+  import Import from '@lucide/svelte/icons/import';
   import Notice from './Notice.svelte';
   import type { Api, Evening, Series } from './lib/api';
   import type { Translate } from './lib/i18n';
@@ -13,6 +14,7 @@
     days,
     api,
     failed,
+    onimport,
     t,
   }: {
     series: Series;
@@ -20,6 +22,7 @@
     days: readonly Evening[];
     api: Api;
     failed: (problem: unknown) => string;
+    onimport: () => void;
     t: Translate;
   } = $props();
 
@@ -47,6 +50,7 @@
     <button disabled={underWay || making} aria-busy={making} onclick={download}>
       <FileArchive />{t(making ? 'series_package.exporting' : 'series_package.export')}
     </button>
+    <button onclick={onimport}><Import />{t('series_package.import')}</button>
   </div>
   <p class="hint">
     {t(underWay ? 'series_package.export_under_way' : 'series_package.export_hint')}

@@ -1012,6 +1012,7 @@ Forms and pages share global building blocks in `app.css`; components add only w
 - `.form.field-grid` for a form's fields in two columns, `.full` for one over both; `.with-button` for a field with a button beside it;
 - `.setup-table` on a `.table-frame` for race control's tables of setup, with fields in their rows ([Setup on the race page](#setup-on-the-race-page));
 - `a.title` for the title of a result, a series or an evening as a link to it (the results list, a series' calendar, an evening's sections, the statistics' best laps); `a.alone` for another link that stands by itself, with the same room around it for a finger;
+- `.below-name` for a second, smaller and muted line below a name outside a table (in one it is `.cell-detail`);
 - `.lane-dot` for a lane's colour (`--lane-color`) before its name or number in a table cell, as in the event log;
 - `.lane-swatch` for a lane's number on its colour (`--lane-color`) before its name where lanes are chosen: the lane choice of **Set up a display** and the phone's;
 - the race views' `.view-head` and `.view-message`.
@@ -1124,6 +1125,7 @@ Editors open under a path of their own: `/<page>/new` and `/<page>/<id>/<action>
 - `view` for a saved result, a series and a race day;
 - `start` for the attendance page of a planned race day;
 - `certificates` for those three;
+- `import` for the package of a series: from its page, and at `/race-days/series/new/import` from the lists;
 - `manage` for an OSRP device;
 - `driver`, `car` and `team` for the statistics' detail pages.
 
@@ -1141,6 +1143,26 @@ Moving between pages and forms adds to the browser's history (`pushState`, `pops
 
 - Closing a form opened from the table goes back in the history.
 - Redirects (a page not allowed, a logout) replace the address.
+
+## Series packages
+
+The page of a series exports its package (`SeriesPackageBar.svelte`); `ui/src/seriesPackage/Import.svelte` takes one over. The file, the matching and the preview are steps on one page, for race control in setup.
+
+| File | Content |
+|---|---|
+| `lib/seriesPackage.ts` | The logic without state: the steps, who is who here, two on the same one, the choices sent, the parts and sums of a preview |
+| `lib/seriesPackageImport.svelte.ts` | `PackageImport`: the upload, the choices, the preview and the import |
+| `lib/seriesPackageTexts.ts` | Texts put together: what tells two of a name apart, sums, values and changes |
+| `lib/testSeriesPackage.ts` | Packages and previews for tests |
+| `seriesPackage/` | A component per step, a row of the matching, a conflict |
+
+- **Matching** is only a step if somebody of the package is not known here. The rows stay in the group they came in (open, recognised, new) whatever is chosen, so none jumps away. The two folds are open only while one of theirs is chosen twice.
+- The service gets a choice for everybody not known, also where the suggestion stayed: what is shown is what is done.
+- **The preview** is asked again 300 ms after the last change in it. Until then it cannot be imported, as the import names the preview's `state`.
+- On `series_package_outdated` the page reads who is known and the lists of drivers, cars and teams again, keeps the choices that still fit and makes the preview again, or goes back to the matching if somebody is open now.
+- A race day without a name is "Day n" by its place in the preview, as on the page of its series.
+- A picture or melody of the package is served below its upload; that of the one here is found in the lists by its id.
+- **Nothing stays in the browser**, as a package holds birth dates: leaving the page deletes the upload, and so does another file. An import under way goes on without the page and deletes it afterwards.
 
 ## Help
 

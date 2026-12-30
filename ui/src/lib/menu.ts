@@ -372,6 +372,7 @@ type EditorAction =
   | 'start'
   | 'certificates'
   | 'manage'
+  | 'import'
   | 'driver'
   | 'car'
   | 'team';
@@ -397,7 +398,8 @@ export type ExtensionTab = (typeof extensionTabs)[number];
 /** The forms of each tab besides `new`, as `editorActions` for pages. */
 const tabActions: Record<Tab, readonly EditorAction[]> = {
   dates: ['view', 'start', 'edit', 'certificates'],
-  series: ['view', 'edit', 'certificates'],
+  // The package of a series: from the page of one, or at `new/import`.
+  series: ['view', 'edit', 'certificates', 'import'],
   plans: ['edit'],
   // The packages are uploaded, exported and deleted on the tab itself.
   installed: [],

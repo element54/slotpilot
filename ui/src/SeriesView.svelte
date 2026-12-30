@@ -52,6 +52,7 @@
     onedit,
     oncertificates,
     onremove,
+    onimport,
     onback,
     t,
     language,
@@ -72,6 +73,8 @@
     onedit: () => void;
     oncertificates: () => void;
     onremove: () => void;
+    /** Takes over a package of the series. */
+    onimport: () => void;
     onback: () => void;
     t: Translate;
     language: Language;
@@ -146,7 +149,7 @@
     {/if}
   </div>
   {#if mayEdit}
-    <SeriesPackageBar series={shown} days={own} {api} {failed} {t} />
+    <SeriesPackageBar series={shown} days={own} {api} {failed} {onimport} {t} />
   {/if}
 
   <article class="sheet">

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The series of the Series tab: those open, or those closed.
   import Eye from '@lucide/svelte/icons/eye';
+  import Import from '@lucide/svelte/icons/import';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
   import DataTable from './DataTable.svelte';
@@ -10,7 +11,7 @@
   import type { Translate } from './lib/i18n';
   import { seriesUrl } from './lib/menu';
   import type { Editor } from './lib/menu';
-
+  import { ANY_SERIES } from './lib/seriesPackage';
   import type { Column } from './lib/table';
 
   let {
@@ -29,7 +30,7 @@
     label: string;
     empty: string;
     loading?: boolean;
-    /** With the button for a new one. */
+    /** With the buttons for a new one and for one another track wrote. */
     withNew?: boolean;
     onopen: (editor: Editor) => void;
     onremove: (series: Series) => void;
@@ -57,6 +58,9 @@
 {#snippet tools()}
   <button class="primary" onclick={() => onopen({ kind: 'new' })}>
     <Plus />{t('series.new')}
+  </button>
+  <button onclick={() => onopen({ kind: 'import', id: ANY_SERIES })}>
+    <Import />{t('series_package.import')}
   </button>
 {/snippet}
 

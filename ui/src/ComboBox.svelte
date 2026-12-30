@@ -280,6 +280,7 @@
       aria-label={listLabel}
       style:left="{place.left}px"
       style:min-width="{place.minWidth}px"
+      style:max-width="calc(100vw - {place.left}px - 8px)"
       style:top={place.top === null ? null : `${place.top}px`}
       style:bottom={place.bottom === null ? null : `${place.bottom}px`}
     >

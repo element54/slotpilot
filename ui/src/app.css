@@ -805,7 +805,6 @@ button.help-tip-button[aria-expanded='true'] {
   position: fixed;
   z-index: 50;
   box-sizing: border-box;
-  max-width: calc(100vw - 16px);
   max-height: 240px; /* LIST_ROOM in lib/combo.ts */
   margin: 0;
   padding: 4px;
@@ -849,6 +848,12 @@ button.help-tip-button[aria-expanded='true'] {
 .combo.prose .combo-list li,
 .combo-list li.combo-group {
   font-family: inherit;
+}
+
+/* Long names wrap where the window ends. */
+.combo.prose .combo-list li {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .combo-list li.combo-group {
@@ -1309,7 +1314,8 @@ ul.warning {
    below its kind): smaller and muted, as a second line of a list entry.
    It may break anywhere, so a long address wraps instead of widening the
    table. */
-.table-frame td .cell-detail {
+.table-frame td .cell-detail,
+.below-name {
   display: block;
   color: var(--muted);
   font-size: 0.85em;
