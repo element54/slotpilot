@@ -8,14 +8,16 @@ use tempfile::NamedTempFile;
 use super::*;
 use crate::evening::SectionKind;
 use crate::evening_plan::EveningInput;
-use crate::results::ResultKind;
+use crate::overall::{OverallAfter, fits};
+use crate::result_corrections::ResultCorrectionKind;
+use crate::results::{PenaltyTarget, ResultKind, ResultPenaltyKind};
 use crate::series::SeriesKind;
 use crate::series_package::answers::{
     ItemStatus, KeptReason, PackageField, PackageItemKind, PreviewItem, Side,
 };
 use crate::series_package::read::tests::{every_path, is_result, zip_of};
 use crate::series_package::write::PackageStamp;
-use crate::series_package::write::tests::{Club, NOW, Package, Season, photo, result};
+use crate::series_package::write::tests::{Club, NOW, Package, Season, heat, photo, result};
 use crate::series_table::Table;
 use crate::uuids::{new_uuid, parse_uuid};
 
@@ -1291,4 +1293,422 @@ fn cars_and_teams_follow_as_drivers_do() {
     // What was driven here with them says who usually drives what.
     assert_eq!(away.db.preferred_car(driver).unwrap(), Some(car));
     assert_eq!(changed(&away.preview(&package, &none())), []);
+}
+
+/// A race in three heats of `drivers`, who drive each a tenth slower than
+/// the one before, saved as run `run` with its overall result and driven on
+/// day `id`.
+fn race_in_heats(club: &Club, id: EveningId, run: &str, drivers: &[DriverId]) {
+    let drivers: Vec<_> = drivers.iter().map(|driver| (*driver, None)).collect();
+    let with_heats = |mut result: RaceResult, heats: usize| {
+        for (index, entry) in result.entries.iter_mut().enumerate() {
+            entry.laps = 3 * heats;
+            entry.time_s = Some(heats as f64 * (12.0 + index as f64 / 10.0));
+            entry.best_lap_s = Some(4.0);
+            entry.penalty_s = 0.0;
+            entry.finished = true;
+            entry.heats = Some(heats);
+            entry.seed = Some(index + 1);
+            entry.lap_times_s.clear();
+            entry.timed_laps.clear();
+            // Whoever drove, by name.
+            let id = entry.driver.as_ref().unwrap().id;
+            entry.driver.as_mut().unwrap().name = format!("Driver {id}");
+        }
+        result
+    };
+    for number in 1..=3 {
+        let plain = heat(number, result(ResultKind::Heat, &drivers));
+        let mut driven = with_heats(plain.clone(), 1);
+        driven.standings_after = with_heats(plain, number).entries;
+        for (index, entry) in driven.entries.iter_mut().enumerate() {
+            entry.lane = Some(index + 1);
+            entry.heats = None;
+            entry.seed = None;
+            entry.timed_laps = (1..=3)
+                .map(|lap| {
+                    let end_s = 4.0 * f64::from(lap) + index as f64 / 10.0 * f64::from(lap) / 3.0;
+                    serde_json::from_value(json!({"time_s": 4.0, "end_s": end_s})).unwrap()
+                })
+                .collect();
+            entry.lap_times_s = vec![4.0; 3];
+        }
+        club.db.save_result(run, &driven).unwrap();
+    }
+    let mut whole = with_heats(result(ResultKind::Meeting, &drivers), 3);
+    // The race counted finer than the heats are saved.
+    whole.entries[1].time_s = Some(36.302);
+    club.db.save_result(run, &whole).unwrap();
+    club.drive(id, &[(SectionKind::Race, "file-of-race", run)]);
+}
+
+/// Gives `driver` a penalty in heat `number` of run `run`, as race control
+/// does afterwards.
+fn penalize_in_heat(
+    club: &Club,
+    run: &str,
+    number: usize,
+    driver: DriverId,
+    kind: ResultPenaltyKind,
+) -> Option<OverallAfter> {
+    let runs = club.db.run_results(run).unwrap();
+    let mut heats = runs.into_iter();
+    let heat = heats.find(|saved| saved.result.heat.is_some_and(|heat| heat.number == number));
+    let mut heat = heat.unwrap();
+    let mut entries = heat.result.entries.iter();
+    let entry = entries.find(|entry| entry.driver.as_ref().is_some_and(|of| of.id == driver.0));
+    let target = PenaltyTarget {
+        lane: entry.unwrap().lane,
+        driver: Some(driver.0),
+        run: None,
+    };
+    heat.result.give_penalty(target, kind, None).unwrap();
+    club.db.save_changed_result(heat.id, &heat.result).unwrap()
+}
+
+const A_LAP: ResultPenaltyKind = ResultPenaltyKind::Laps { laps: 1 };
+
+/// The overall result of run `run`: who with how many laps, by name.
+fn overall_of(club: &Club, run: &str) -> Vec<(String, usize)> {
+    let runs = club.db.run_results(run).unwrap();
+    let mut overall = runs.into_iter();
+    let overall = overall.find(|saved| saved.result.kind == ResultKind::Meeting);
+    let entries = overall.unwrap().result.entries.into_iter();
+    entries
+        .map(|entry| (entry.driver.unwrap().name, entry.laps))
+        .collect()
+}
+
+/// The laps in the overall result, from its winner on.
+fn laps_of(club: &Club) -> Vec<usize> {
+    let overall = overall_of(club, "heats-run").into_iter();
+    overall.map(|(_, laps)| laps).collect()
+}
+
+/// The documents and what is said of the results of `package`.
+fn results_in(package: &Package) -> Vec<(ResultContent, RaceResult)> {
+    let results = package.says.results.iter();
+    results
+        .map(|item| (item.content.clone(), package.document(item)))
+        .collect()
+}
+
+/// Two clubs with a race in heats of a day driven at the first.
+struct TwoClubs {
+    season: Season,
+    away: Club,
+    series: SeriesId,
+    drivers: [DriverId; 3],
+}
+
+impl TwoClubs {
+    fn new() -> Self {
+        let season = Season::new();
+        let drivers = [season.anna, season.guest, season.zora];
+        race_in_heats(&season.club, season.days[2], "heats-run", &drivers);
+        let away = other_club();
+        let series = away.take(&season.write());
+        Self {
+            season,
+            away,
+            series,
+            drivers,
+        }
+    }
+
+    fn home(&self) -> &Club {
+        &self.season.club
+    }
+
+    /// Driver `index` at the other club.
+    fn there(&self, index: usize) -> DriverId {
+        let name = self.home().db.driver(self.drivers[index]).unwrap().unwrap();
+        self.away.named(&name.name.first)
+    }
+
+    fn home_package(&self) -> Package {
+        self.home().write_at(self.season.series, NOW).unwrap()
+    }
+
+    fn away_package(&self) -> Package {
+        self.away.write_at(self.series, NOW).unwrap()
+    }
+
+    /// Neither has anything to do with what the other has.
+    fn assert_same(&self) {
+        let (home, away) = (self.home_package(), self.away_package());
+        assert_eq!(results_in(&home), results_in(&away));
+        assert_eq!(changed(&self.home().preview(&away, &none())), []);
+        assert_eq!(changed(&self.away.preview(&home, &none())), []);
+        assert_eq!(
+            self.home().table(self.season.series),
+            self.away.table(self.series)
+        );
+    }
+}
+
+/// How many of the results of `preview` are of each status, unchanged ones
+/// left out.
+fn results_by_status(preview: &PackagePreview) -> Vec<(Option<usize>, ItemStatus)> {
+    let results = preview.results.iter();
+    results
+        .filter(|item| item.status != ItemStatus::Unchanged)
+        .map(|item| (item.heat, item.status))
+        .collect()
+}
+
+#[test]
+fn a_penalty_in_a_heat_brings_its_overall_result_along() {
+    let clubs = TwoClubs::new();
+    let given = penalize_in_heat(&clubs.away, "heats-run", 2, clubs.there(0), A_LAP);
+    assert!(matches!(given, Some(OverallAfter::WorkedOut(_))));
+    let package = clubs.away_package();
+    let preview = clubs.home().preview(&package, &none());
+    let updated = ItemStatus::Updated;
+    assert_eq!(
+        results_by_status(&preview),
+        [(Some(2), updated), (Some(3), updated), (None, updated)]
+    );
+    clubs.home().take(&package);
+    assert_eq!(laps_of(clubs.home()), [9, 9, 8]);
+    clubs.assert_same();
+}
+
+#[test]
+fn two_clubs_change_two_heats_and_nobody_is_asked_about_the_overall_result() {
+    for crossing in [false, true] {
+        let clubs = TwoClubs::new();
+        penalize_in_heat(clubs.home(), "heats-run", 1, clubs.drivers[0], A_LAP);
+        penalize_in_heat(&clubs.away, "heats-run", 2, clubs.there(1), A_LAP);
+        let (home, away) = (clubs.home_package(), clubs.away_package());
+        let preview = clubs.home().preview(&away, &none());
+        let updated = ItemStatus::Updated;
+        assert_eq!(
+            results_by_status(&preview),
+            [
+                (Some(1), ItemStatus::Kept),
+                (Some(2), updated),
+                (Some(3), updated),
+                (None, updated)
+            ]
+        );
+        let overall = preview
+            .results
+            .iter()
+            .rfind(|item| item.heat.is_none() && item.status == updated);
+        assert_eq!(fields(overall.unwrap()), [PackageField::Standings]);
+        clubs.home().take(&away);
+        // Both cost their driver a lap, and the third one wins.
+        assert_eq!(laps_of(clubs.home()), [9, 8, 8], "crossing: {crossing}");
+        clubs
+            .away
+            .take(&if crossing { home } else { clubs.home_package() });
+        clubs.assert_same();
+    }
+}
+
+#[test]
+fn who_was_asked_about_a_heat_gets_the_overall_result_of_the_answer() {
+    for side in [Side::Here, Side::There] {
+        let clubs = TwoClubs::new();
+        penalize_in_heat(clubs.home(), "heats-run", 1, clubs.drivers[0], A_LAP);
+        penalize_in_heat(&clubs.away, "heats-run", 1, clubs.there(1), A_LAP);
+        let package = clubs.away_package();
+        let preview = clubs.home().preview(&package, &none());
+        let conflicts: Vec<_> = (preview.results.iter())
+            .filter(|item| item.status == ItemStatus::Conflict)
+            .collect();
+        assert_eq!(conflicts.len(), 1, "only the heat");
+        assert_eq!(conflicts[0].heat, Some(1));
+        let choices = PackageChoices {
+            conflicts: [(conflicts[0].uuid, side)].into(),
+            ..none()
+        };
+        clubs.home().take_with(&package, &choices);
+        let last = overall_of(clubs.home(), "heats-run").pop().unwrap();
+        let penalized = clubs.drivers[usize::from(side == Side::There)];
+        assert_eq!(last, (format!("Driver {}", penalized.0), 8));
+        clubs.away.take(&clubs.home_package());
+        clubs.assert_same();
+    }
+}
+
+#[test]
+fn a_disqualification_in_the_overall_result_meets_a_penalty_in_a_heat() {
+    let clubs = TwoClubs::new();
+    let runs = clubs.home().db.run_results("heats-run").unwrap();
+    let mut overall = runs
+        .into_iter()
+        .find(|saved| saved.result.kind == ResultKind::Meeting)
+        .unwrap();
+    let target = PenaltyTarget {
+        lane: None,
+        driver: Some(clubs.drivers[2].0),
+        run: None,
+    };
+    let kind = ResultPenaltyKind::Disqualified {};
+    overall.result.give_penalty(target, kind, None).unwrap();
+    clubs
+        .home()
+        .db
+        .save_changed_result(overall.id, &overall.result)
+        .unwrap();
+    penalize_in_heat(&clubs.away, "heats-run", 3, clubs.there(0), A_LAP);
+    let home = clubs.home_package();
+    let package = clubs.away_package();
+    let preview = clubs.home().preview(&package, &none());
+    assert!(
+        preview
+            .results
+            .iter()
+            .all(|item| item.status != ItemStatus::Conflict)
+    );
+    clubs.home().take(&package);
+    let expected = [(1, 9), (0, 8), (2, 9)];
+    let expected = expected
+        .map(|(index, laps): (usize, usize)| (format!("Driver {}", clubs.drivers[index].0), laps));
+    assert_eq!(overall_of(clubs.home(), "heats-run"), expected);
+    clubs.away.take(&home);
+    clubs.assert_same();
+}
+
+#[test]
+fn a_penalty_taken_back_comes_back_too() {
+    let clubs = TwoClubs::new();
+    penalize_in_heat(
+        &clubs.away,
+        "heats-run",
+        1,
+        clubs.there(0),
+        ResultPenaltyKind::Disqualified {},
+    );
+    clubs.home().take(&clubs.away_package());
+    clubs.assert_same();
+    let runs = clubs.home().db.run_results("heats-run").unwrap();
+    let mut first = runs.into_iter().next().unwrap();
+    let id = first.result.penalties[0].id;
+    first.result.revoke_penalty(id).unwrap();
+    clubs
+        .home()
+        .db
+        .save_changed_result(first.id, &first.result)
+        .unwrap();
+    clubs.away.take(&clubs.home_package());
+    assert_eq!(laps_of(&clubs.away), [9, 9, 9]);
+    clubs.assert_same();
+}
+
+#[test]
+fn a_heat_deleted_at_one_club_keeps_the_overall_result_of_the_other_right() {
+    let clubs = TwoClubs::new();
+    let runs = clubs.away.db.run_results("heats-run").unwrap();
+    clubs.away.db.delete_result(runs[1].id).unwrap();
+    // Not all heats are there: its overall result stays as it was.
+    let kept = penalize_in_heat(&clubs.away, "heats-run", 1, clubs.there(0), A_LAP);
+    assert!(matches!(kept, Some(OverallAfter::Kept(..))));
+    let package = clubs.away_package();
+    clubs.home().take(&package);
+    assert_eq!(laps_of(clubs.home()), [9, 9, 8]);
+    let ours = results_in(&clubs.home_package());
+    clubs.away.take(&clubs.home_package());
+    for theirs in results_in(&clubs.away_package()) {
+        assert!(ours.contains(&theirs), "{:?}", theirs.1.heat);
+    }
+}
+
+/// Gives or takes back something in one of the results of the race in
+/// heats at `club`, whose drivers are `drivers`.
+fn change_anything(club: &Club, drivers: &[DriverId], dice: &mut impl FnMut(usize) -> usize) {
+    let mut runs = club.db.run_results("heats-run").unwrap();
+    let mut saved = runs.swap_remove(dice(runs.len()));
+    let result = &mut saved.result;
+    let (penalties, corrections) = (result.penalties.clone(), result.corrections.clone());
+    let driver = drivers[dice(drivers.len())];
+    let entries = &result.entries;
+    let entry = entries
+        .iter()
+        .find(|entry| entry.driver.as_ref().unwrap().id == driver.0);
+    let target = PenaltyTarget {
+        lane: entry.unwrap().lane,
+        driver: Some(driver.0),
+        run: None,
+    };
+    let _ = match dice(6) {
+        0 if !penalties.is_empty() => result
+            .revoke_penalty(penalties[dice(penalties.len())].id)
+            .map(|_| ()),
+        1 if !corrections.is_empty() => {
+            let _ = result.revoke_correction(corrections.last().unwrap().id);
+            Ok(())
+        }
+        2 => {
+            let laps = [-1, 1, 2][dice(3)];
+            let _ = result.correct(target, ResultCorrectionKind::AdjustLaps { laps });
+            Ok(())
+        }
+        3 => result
+            .give_penalty(target, ResultPenaltyKind::Time { time_ms: 100 }, None)
+            .map(|_| ()),
+        4 => result
+            .give_penalty(target, ResultPenaltyKind::Disqualified {}, None)
+            .map(|_| ()),
+        _ => result.give_penalty(target, A_LAP, None).map(|_| ()),
+    };
+    club.db
+        .save_changed_result(saved.id, &saved.result)
+        .unwrap();
+}
+
+#[test]
+fn whatever_two_clubs_change_they_end_up_with_the_same() {
+    for seed in 1..=3_u64 {
+        let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let mut dice = |limit: usize| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % limit as u64) as usize
+        };
+        let clubs = TwoClubs::new();
+        let there = [0, 1, 2].map(|index| clubs.there(index));
+        for _ in 0..4 {
+            for _ in 0..=dice(3) {
+                match dice(2) {
+                    0 => change_anything(clubs.home(), &clubs.drivers, &mut dice),
+                    _ => change_anything(&clubs.away, &there, &mut dice),
+                }
+            }
+            let (home, away) = (clubs.home_package(), clubs.away_package());
+            let choices = |preview: PackagePreview, side| PackageChoices {
+                conflicts: (preview.results.iter())
+                    .filter(|item| item.status == ItemStatus::Conflict)
+                    .map(|item| (item.uuid, side))
+                    .collect(),
+                ..none()
+            };
+            let side = [Side::Here, Side::There][dice(2)];
+            let chosen = choices(clubs.home().preview(&away, &none()), side);
+            clubs.home().take_with(&away, &chosen);
+            match dice(2) {
+                0 => {
+                    clubs.away.take(&clubs.home_package());
+                }
+                // Both at once, and the conflicts answered alike.
+                _ => {
+                    let other = [Side::There, Side::Here][usize::from(side == Side::There)];
+                    let chosen = choices(clubs.away.preview(&home, &none()), other);
+                    clubs.away.take_with(&home, &chosen);
+                    // Of two new versions of the same one is the latest.
+                    clubs.home().take(&clubs.away_package());
+                    clubs.away.take(&clubs.home_package());
+                }
+            }
+            clubs.assert_same();
+            let runs = clubs.home().db.run_results("heats-run").unwrap();
+            let runs: Vec<_> = runs.into_iter().map(|saved| saved.result).collect();
+            for index in 0..runs.len() {
+                assert!(fits(&runs, index), "seed {seed}: {index}");
+            }
+        }
+    }
 }

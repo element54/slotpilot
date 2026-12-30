@@ -18,6 +18,7 @@ use super::answers::{
 use super::differences::{Called, ResultState, State, renamed};
 use super::document::map_ids;
 use super::here::{Here, melody_name, photo_name, sha256};
+use super::in_heats::{OfRun, settle_run};
 use super::matching::{ChoiceError, Matched, Who};
 use super::read::{PackageFiles, ReadPackage, ReadPackageError, ResultHead};
 use super::{
@@ -34,7 +35,7 @@ use crate::melodies::Melodies;
 use crate::photos::Photos;
 use crate::profile_dir::{ProfileDir, ProfileKind, Profiles};
 use crate::record::RecordError;
-use crate::results::{RaceResult, ResultId, SavedResult};
+use crate::results::{RaceResult, ResultId, ResultKind, SavedResult};
 use crate::roster_file::name_key;
 use crate::series::{Series, SeriesId};
 use crate::teams::TeamId;
@@ -149,6 +150,11 @@ pub(super) struct Step<T> {
     pub write: Option<T>,
     /// Of a result: that is what is here, but for whom it names.
     pub ours: bool,
+    /// Of a result in heats: its document with what follows from the heats
+    /// worked out anew, where that is neither what is here nor theirs.
+    pub document: Option<Box<RaceResult>>,
+    /// Only that changes here.
+    pub only_follows: bool,
     /// What is noted of its versions; `None`: nothing.
     pub settle: Option<Taken>,
     /// The hash of what is here.
@@ -171,6 +177,8 @@ impl<T> Step<T> {
             required: false,
             write: None,
             ours: false,
+            document: None,
+            only_follows: false,
             settle: None,
             now: None,
             changed_at: None,
@@ -237,6 +245,9 @@ pub(super) struct Plan {
     pub series: Step<SeriesContent>,
     pub days: Vec<Step<DayContent>>,
     pub results: Vec<Step<ResultContent>>,
+    /// The results here the package does not have whose standings follow
+    /// from heats taken from it.
+    pub further_results: Vec<(ResultId, ResultState)>,
     /// Of each result the race day it is of, by its place in the package.
     days_of_results: Vec<Option<usize>>,
     /// The results brought in one by one before that are now the package's.
@@ -671,6 +682,8 @@ impl Planner<'_> {
             }
         }
 
+        let further_results = self.settle_heats(&mut results)?;
+
         let mut needed = Needed::default();
         if series_step.write.is_some() {
             needed.entrants(&package.series.content.entrants);
@@ -710,6 +723,7 @@ impl Planner<'_> {
             series: series_step,
             days,
             results,
+            further_results,
             days_of_results,
             replaced,
             drivers,
@@ -1013,11 +1027,11 @@ impl Planner<'_> {
         there: T,
     ) -> Result<Step<T>, TakeOverError> {
         let mut step = Step::new(item.uuid, Some(id.number()), ItemStatus::Unchanged);
-        let hash = content_hash(now);
+        let hash = now.hash();
         step.changed_at = self.db.changed_at(id)?;
         let changed = self
             .db
-            .changed_where(id, &hash, &item.versions, &content_hash(&there))?;
+            .changed_where(id, &hash, &item.versions, &there.hash())?;
         step.now = Some(hash);
         match changed {
             ChangedWhere::Nowhere => step.settle = Some(Taken::Same),
@@ -1253,18 +1267,13 @@ impl Planner<'_> {
         Ok(FoundResult::None { looks_like })
     }
 
-    /// Compares the result `item` with the one here, `id`.
-    fn result(
+    /// The result `saved` here and `item`, which it is, both in the names of
+    /// here, and who takes whose place in them.
+    fn both_results(
         &mut self,
         item: &Item<ResultContent>,
-        id: ResultId,
-    ) -> Result<Step<ResultContent>, TakeOverError> {
-        let Some(saved) = self.db.result(id)? else {
-            // Nobody can read it here: theirs is no worse.
-            let mut step = Step::new(item.uuid, Some(id.0), ItemStatus::Updated);
-            step.take(self.names.result(&item.content), Taken::Theirs);
-            return Ok(step);
-        };
+        saved: SavedResult,
+    ) -> Result<Both<ResultState>, TakeOverError> {
         // Nobody loses a race driven here to somebody else.
         let imported = saved.imported;
         let now = self.here.result(self.profiles, saved);
@@ -1282,6 +1291,135 @@ impl Planner<'_> {
             there.document = self.archive.result(item)?;
             there.content.sha256 = sha256(there.document.to_json().as_bytes());
         }
+        Ok((now, there, to))
+    }
+
+    /// Works out what follows from the heats of the races in heats of which
+    /// something is taken, once each result has its step. Answers those here
+    /// that are not in the package.
+    fn settle_heats(
+        &mut self,
+        steps: &mut [Step<ResultContent>],
+    ) -> Result<Vec<(ResultId, ResultState)>, TakeOverError> {
+        let mut runs: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (index, item) in self.package.results.iter().enumerate() {
+            if matches!(
+                self.read.heads[index].kind,
+                ResultKind::Heat | ResultKind::Meeting
+            ) {
+                runs.entry(&item.content.run).or_default().push(index);
+            }
+        }
+        let mut further = Vec::new();
+        for indexes in runs.into_values() {
+            further.extend(self.settle_run(&indexes, steps)?);
+        }
+        Ok(further)
+    }
+
+    /// As [`settle_heats`](Self::settle_heats), for the run of the results
+    /// `indexes`.
+    fn settle_run(
+        &mut self,
+        indexes: &[usize],
+        steps: &mut [Step<ResultContent>],
+    ) -> Result<Vec<(ResultId, ResultState)>, TakeOverError> {
+        let package = self.package;
+        // One not here before is as the package has it.
+        let Some(id) = indexes.iter().find_map(|index| steps[*index].id) else {
+            return Ok(Vec::new());
+        };
+        let run = self.db.run_of_result(ResultId(id))?.unwrap_or_default();
+        let mut here = self.db.run_results(&run)?;
+        let mut results = Vec::with_capacity(indexes.len());
+        let mut before = Vec::with_capacity(indexes.len());
+        let mut apart = false;
+        for &index in indexes {
+            let (item, step) = (&package.results[index], &steps[index]);
+            let saved = here.iter().position(|saved| Some(saved.id.0) == step.id);
+            let of_run = match saved.map(|at| here.remove(at)) {
+                Some(saved) => {
+                    let (now, mut theirs, to) = self.both_results(item, saved)?;
+                    let mut ours = now.clone();
+                    apart |= ours.content != theirs.content;
+                    ours.content = ours.content.renamed(&to);
+                    theirs.content = theirs.content.renamed(&to);
+                    before.push(Some(now));
+                    OfRun {
+                        ours: Some(ours),
+                        theirs: Some(theirs),
+                        taken: Some(step.write.is_some() && !step.ours),
+                    }
+                }
+                None => {
+                    apart = true;
+                    before.push(None);
+                    OfRun {
+                        ours: None,
+                        theirs: Some(ResultState {
+                            content: self.names.result(&item.content),
+                            document: self.archive.result(item)?,
+                        }),
+                        taken: step.write.is_some().then_some(true),
+                    }
+                }
+            };
+            results.push(of_run);
+        }
+        if !apart {
+            return Ok(Vec::new());
+        }
+        let mut further = Vec::with_capacity(here.len());
+        for saved in here {
+            further.push(saved.id);
+            let packed = self.here.result(self.profiles, saved);
+            results.push(OfRun {
+                ours: Some(ResultState {
+                    content: packed.content,
+                    document: packed.document,
+                }),
+                theirs: None,
+                taken: Some(false),
+            });
+        }
+
+        let mut settled = settle_run(&results);
+        let of_further = settled.split_off(indexes.len());
+        for ((&index, now), settled) in indexes.iter().zip(before).zip(settled) {
+            let Some(settled) = settled else { continue };
+            let step = &mut steps[index];
+            step.only_follows = step.write.is_none();
+            if step.status != ItemStatus::Conflict
+                && let Some(now) = now
+            {
+                step.differences = now.differences(&settled, &self.called);
+                step.status = ItemStatus::Updated;
+                step.reason = None;
+                step.taken = true;
+            }
+            step.ours = false;
+            step.write = Some(settled.content);
+            step.document = Some(Box::new(settled.document));
+        }
+        let further = further.into_iter().zip(of_further);
+        Ok(further
+            .filter_map(|(id, settled)| Some((id, settled?)))
+            .collect())
+    }
+
+    /// Compares the result `item` with the one here, `id`.
+    fn result(
+        &mut self,
+        item: &Item<ResultContent>,
+        id: ResultId,
+    ) -> Result<Step<ResultContent>, TakeOverError> {
+        let Some(saved) = self.db.result(id)? else {
+            // Nobody can read it here: theirs is no worse.
+            let mut step = Step::new(item.uuid, Some(id.0), ItemStatus::Updated);
+            step.take(self.names.result(&item.content), Taken::Theirs);
+            return Ok(step);
+        };
+        let (now, there, to) = self.both_results(item, saved)?;
         let step = self.compare(item, id, &now, there)?;
         let mut step = step.map(|state| state.content);
         if to.is_empty() {
@@ -1574,6 +1712,8 @@ impl<T> Step<T> {
             required: self.required,
             write: self.write.map(content),
             ours: self.ours,
+            document: self.document,
+            only_follows: self.only_follows,
             settle: self.settle,
             now: self.now,
             changed_at: self.changed_at,

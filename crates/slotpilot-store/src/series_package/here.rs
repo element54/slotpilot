@@ -9,6 +9,7 @@ use rusqlite::params;
 use sha2::{Digest, Sha256};
 
 use super::document::{self, Named};
+use super::in_heats::given;
 use super::{
     CarContent, CountedRuns, DayContent, DrivenDay, DrivenSection, DriverContent, PackageEntrant,
     PlanSection, ResultContent, SeriesContent, TeamContent, melody_file, photo_file,
@@ -18,7 +19,7 @@ use crate::db::{Database, DbError};
 use crate::drivers::Driver;
 use crate::entrants::EntrantInput;
 use crate::evening::{Evening, EveningId, SectionStatus, TemplateSection};
-use crate::identity::{Item, ItemKind};
+use crate::identity::{Item, ItemKind, content_hash};
 use crate::melodies::Melody;
 use crate::photos::Photo;
 use crate::profile_dir::{ProfileKind, Profiles};
@@ -315,6 +316,13 @@ pub(crate) struct PackedResult {
     /// The ids here of who the numbers of the document are: the first is
     /// number 1.
     pub ids: HashMap<Named, Vec<i64>>,
+}
+
+impl PackedResult {
+    /// The hash its versions go by.
+    pub fn given_hash(&self) -> String {
+        content_hash(&given(&self.content, &self.document))
+    }
 }
 
 /// The name of `photo` in a package.

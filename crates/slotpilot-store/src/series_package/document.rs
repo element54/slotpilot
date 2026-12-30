@@ -98,6 +98,23 @@ pub fn pack(
     track: Option<Uuid>,
     race_profile: Option<Uuid>,
 ) -> DocumentNames {
+    let names = number(result, uuid_of);
+    for event in &mut result.events {
+        event.by = None;
+        event.device = None;
+    }
+    let text = |uuid: Option<Uuid>| uuid.map(|uuid| uuid.to_string()).unwrap_or_default();
+    result.track.id = text(track);
+    result.race_profile.id = text(race_profile);
+    names
+}
+
+/// Replaces the ids in `result` by numbers from 1 on, in the order they come,
+/// and answers who they are.
+pub(super) fn number(
+    result: &mut RaceResult,
+    uuid_of: impl Fn(Named, i64) -> Option<Uuid>,
+) -> DocumentNames {
     let mut names = DocumentNames::default();
     let mut numbers = HashMap::new();
     map_ids(result, &mut |named, id| {
@@ -110,13 +127,6 @@ pub fn pack(
             list.len() as i64
         })
     });
-    for event in &mut result.events {
-        event.by = None;
-        event.device = None;
-    }
-    let text = |uuid: Option<Uuid>| uuid.map(|uuid| uuid.to_string()).unwrap_or_default();
-    result.track.id = text(track);
-    result.race_profile.id = text(race_profile);
     names
 }
 

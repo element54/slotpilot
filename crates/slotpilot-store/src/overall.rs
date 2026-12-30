@@ -26,8 +26,9 @@ use crate::consistency::spread_laps;
 use crate::db::{Database, DbError};
 use crate::results::{
     RaceResult, ResultBracket, ResultDuelSide, ResultEntry, ResultEventKind, ResultId, ResultKind,
-    ResultPenaltyStatus, ResultRanking, ResultRound, SavedResult,
+    ResultPenaltyStatus, ResultRanking, ResultRound,
 };
+use crate::series_package::document::map_ids;
 
 /// What became of the overall result of a race in heats when one of its
 /// heats was changed.
@@ -63,72 +64,214 @@ impl Database {
         result: &RaceResult,
     ) -> Result<Option<OverallAfter>, DbError> {
         self.atomically(|db| {
-            let before = match (result.kind, db.run_of_result(id)?) {
+            let run = match (result.kind, db.run_of_result(id)?) {
                 (ResultKind::Heat | ResultKind::Meeting, Some(run)) => db.run_results(&run)?,
                 _ => Vec::new(),
             };
             db.update_result(id, result)?;
-            let Some(changed) = before.iter().position(|saved| saved.id == id) else {
+            let ids: Vec<ResultId> = run.iter().map(|saved| saved.id).collect();
+            let before: Vec<RaceResult> = run.into_iter().map(|saved| saved.result).collect();
+            let Some(changed) = ids.iter().position(|of| *of == id) else {
                 return Ok(None);
             };
             let mut after = before.clone();
-            after[changed].result = result.clone();
-            let overall = follow(&before, &mut after);
-            for (before, after) in before.iter().zip(&after) {
-                let written = if after.id == id {
-                    result
-                } else {
-                    &before.result
-                };
-                if after.result != *written {
-                    db.replace_document(after.id, &after.result)?;
+            after[changed] = result.clone();
+            let mut overall = None;
+            for (index, worked_out) in worked_out(&before, &after).into_iter().enumerate() {
+                if after[index].kind == ResultKind::Meeting {
+                    overall = Some(match &worked_out {
+                        Ok(_) => OverallAfter::WorkedOut(ids[index]),
+                        Err(why) => OverallAfter::Kept(ids[index], *why),
+                    });
                 }
+                let Some(worked_out) = worked_out.ok().filter(|now| *now != after[index]) else {
+                    continue;
+                };
+                // Somebody changed the one result, the others follow.
+                let changed_at = db.changed_at(ids[index])?;
+                db.replace_document(ids[index], &worked_out)?;
+                db.set_changed_at(ids[index], changed_at.as_deref())?;
             }
             Ok(overall.filter(|_| result.kind == ResultKind::Heat))
         })
     }
 }
 
-/// Brings what follows from the heats of a run in line in `after`, its
-/// results after a change, of which `before` are those before it.
-fn follow(before: &[SavedResult], after: &mut [SavedResult]) -> Option<OverallAfter> {
+/// Whether part of `result` only follows from the heats of its run.
+pub(crate) fn follows_heats(result: &RaceResult) -> bool {
+    match result.kind {
+        ResultKind::Meeting => true,
+        ResultKind::Heat => !result.standings_after.is_empty(),
+        _ => false,
+    }
+}
+
+/// `result` without what only follows from the heats of its run: what
+/// somebody gave or changed in it. The entries are in no order of meaning.
+pub(crate) fn without_what_follows(result: &RaceResult) -> RaceResult {
+    let mut result = result.clone();
+    match result.kind {
+        ResultKind::Meeting => {
+            for entry in &mut result.entries {
+                entry.position = 0;
+                entry.laps = 0;
+                entry.time_s = None;
+                entry.best_lap_s = None;
+                entry.metre_lap = None;
+                entry.penalty_s = 0.0;
+                entry.disqualified = false;
+            }
+            result.bracket = None;
+            result.marks_per_lap = None;
+        }
+        ResultKind::Heat => result.standings_after.clear(),
+        _ => {}
+    }
+    result
+}
+
+/// Takes what follows from the heats over from `other`, the same result.
+fn take_what_follows(result: &mut RaceResult, other: &RaceResult) {
+    match result.kind {
+        ResultKind::Meeting => {
+            result.entries.clone_from(&other.entries);
+            result.bracket.clone_from(&other.bracket);
+            result.marks_per_lap = other.marks_per_lap;
+        }
+        ResultKind::Heat => result.standings_after.clone_from(&other.standings_after),
+        _ => {}
+    }
+}
+
+/// Whether both are the same result of a run.
+fn is_same(one: &RaceResult, other: &RaceResult) -> bool {
+    one.kind == other.kind && number_of(one) == number_of(other)
+}
+
+/// Each of `after`, the results of a run after a change of which `before`
+/// are those before it, with what follows from its heats worked out anew.
+fn worked_out(
+    before: &[RaceResult],
+    after: &[RaceResult],
+) -> Vec<Result<RaceResult, NotWorkedOut>> {
     let heats = Heats::of(after);
     let tries: Vec<Heats> = [Later::Kept, Later::WithoutGiven, Later::Undone]
         .into_iter()
         .map(|later| Heats::of(before).without(later))
         .collect();
-    let overall = after
-        .iter()
-        .position(|saved| saved.result.kind == ResultKind::Meeting);
-    let seeds: Vec<(i64, usize)> = overall.map_or_else(Vec::new, |overall| {
-        let entries = after[overall].result.entries.iter();
-        entries
-            .filter_map(|entry| Some((driver_of(entry)?, entry.seed?)))
-            .collect()
-    });
-    for (before, after) in before.iter().zip(after.iter_mut()) {
-        let standings = tries
-            .iter()
-            .find_map(|tried| standings_after(&before.result, tried, &heats, &seeds));
-        if let Some(standings) = standings {
-            after.result.standings_after = standings;
-        }
-    }
-    let overall = overall?;
-    let id = after[overall].id;
-    let mut why = NotWorkedOut::DoesNotFit;
-    for tried in &tries {
-        let (saved, now) = (&before[overall].result, &after[overall].result);
-        match overall_result(saved, now, tried, &heats) {
-            Ok(result) => {
-                after[overall].result = result;
-                return Some(OverallAfter::WorkedOut(id));
+    let seeds = seeds_of(before);
+    let one = |now: &RaceResult| {
+        let saved = before.iter().find(|saved| is_same(saved, now));
+        let saved = saved.ok_or(NotWorkedOut::HeatsMissing)?;
+        let mut why = NotWorkedOut::DoesNotFit;
+        for tried in &tries {
+            match follow(saved, now, tried, &heats, &seeds) {
+                Ok(result) => return Ok(result),
+                Err(NotWorkedOut::HeatsMissing) => why = NotWorkedOut::HeatsMissing,
+                Err(NotWorkedOut::DoesNotFit) => {}
             }
-            Err(NotWorkedOut::HeatsMissing) => why = NotWorkedOut::HeatsMissing,
-            Err(NotWorkedOut::DoesNotFit) => {}
+        }
+        Err(why)
+    };
+    after.iter().map(one).collect()
+}
+
+/// The result `now` of a run as the heats `after` give it; `saved` is what
+/// it was before the change, which the heats `before` have to give.
+fn follow(
+    saved: &RaceResult,
+    now: &RaceResult,
+    before: &Heats,
+    after: &Heats,
+    seeds: &[(i64, usize)],
+) -> Result<RaceResult, NotWorkedOut> {
+    if now.kind == ResultKind::Meeting {
+        return overall_result(saved, now, before, after);
+    }
+    let standings_after =
+        standings_after(saved, before, after, seeds).ok_or(NotWorkedOut::DoesNotFit)?;
+    Ok(RaceResult {
+        standings_after,
+        ..now.clone()
+    })
+}
+
+/// The order the heats of a run were planned from, if its overall result
+/// says so.
+fn seeds_of(run: &[RaceResult]) -> Vec<(i64, usize)> {
+    let overall = run.iter().find(|result| result.kind == ResultKind::Meeting);
+    let entries = overall.into_iter().flat_map(|overall| &overall.entries);
+    entries
+        .filter_map(|entry| Some((driver_of(entry)?, entry.seed?)))
+        .collect()
+}
+
+/// Brings what follows from the heats in line in `run`, the results of a
+/// run after some of them were taken over from another installation: each is
+/// there as it is in `ours` or in `theirs`, the same run here before and
+/// there, whose ids name the same. Whoever has the same heats then has the
+/// same overall result, whichever way they came.
+pub(crate) fn settle_heats(run: &mut [RaceResult], ours: &[RaceResult], theirs: &[RaceResult]) {
+    let given = |run: &[RaceResult]| -> Vec<RaceResult> {
+        run.iter()
+            .map(without_what_follows)
+            .map(in_no_order)
+            .collect()
+    };
+    let wanted = given(run);
+    // Whether all that is here now is as on that side.
+    let all_of = |side: &[RaceResult]| {
+        let side = given(side);
+        wanted.iter().all(|result| side.contains(result))
+    };
+    let sides = [(ours, all_of(ours)), (theirs, all_of(theirs))];
+    let anew = sides.map(|(side, _)| worked_out(side, run));
+    for (index, result) in run.iter_mut().enumerate() {
+        if !follows_heats(result) {
+            continue;
+        }
+        let on = |side: &'_ [RaceResult]| side.iter().position(|other| is_same(other, result));
+        let whole = |fitting: bool| {
+            let sides = sides.iter().filter(|(_, all)| *all);
+            let found = sides.filter_map(|(side, _)| {
+                let at = on(side)?;
+                (!fitting || fits(side, at)).then(|| &side[at])
+            });
+            // Rounding or two equal drivers may still tell them apart.
+            found.min_by_key(|result| without_ids(result))
+        };
+        if let Some(other) = whole(true) {
+            let other = other.clone();
+            take_what_follows(result, &other);
+        } else if let Some(worked_out) = anew.iter().find_map(|anew| anew[index].as_ref().ok()) {
+            take_what_follows(result, worked_out);
+        } else if let Some(other) = whole(false).cloned() {
+            take_what_follows(result, &other);
         }
     }
-    Some(OverallAfter::Kept(id, why))
+}
+
+/// Whether what follows from the heats of result `index` of `run` is just
+/// what they give.
+pub(crate) fn fits(run: &[RaceResult], index: usize) -> bool {
+    let heats = Heats::of(run);
+    let result = &run[index];
+    follow(result, result, &heats, &heats, &seeds_of(run)).is_ok()
+}
+
+/// `result` with its entries in an order that says nothing.
+fn in_no_order(mut result: RaceResult) -> RaceResult {
+    if result.kind == ResultKind::Meeting {
+        result.entries.sort_by_key(driver_of);
+    }
+    result
+}
+
+/// `result` as text that is the same on every installation.
+fn without_ids(result: &RaceResult) -> String {
+    let mut result = result.clone();
+    map_ids(&mut result, &mut |_, _| 0);
+    result.to_json()
 }
 
 /// What of the changes made after the race a try to explain the saved
@@ -147,12 +290,9 @@ enum Later {
 struct Heats(Vec<RaceResult>);
 
 impl Heats {
-    fn of(results: &[SavedResult]) -> Self {
-        let mut heats: Vec<RaceResult> = results
-            .iter()
-            .filter(|saved| saved.result.kind == ResultKind::Heat)
-            .map(|saved| saved.result.clone())
-            .collect();
+    fn of(run: &[RaceResult]) -> Self {
+        let heats = run.iter().filter(|result| result.kind == ResultKind::Heat);
+        let mut heats: Vec<RaceResult> = heats.cloned().collect();
         heats.sort_by_key(number_of);
         Self(heats)
     }

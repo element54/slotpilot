@@ -14,6 +14,7 @@ use super::answers::{NamedItem, PackageChoices, PackageDone, PackagePreview};
 use super::check::car_input;
 use super::document::{Named, map_ids};
 use super::here::{Here, melody_name, photo_name};
+use super::in_heats::called;
 use super::matching::Who;
 use super::pending::{Owner, Staged, finish_pending_files};
 use super::plan::{Plan, ProfileMatch, Step, TakeOverError, plan};
@@ -164,7 +165,7 @@ impl Writer<'_> {
         })?;
         self.settle(&package.results, &plan.results, &results, |id, _| {
             let saved = db.result(id)?.ok_or_else(gone)?;
-            Ok(content_hash(&here.result(self.profiles, saved).content))
+            Ok(here.result(self.profiles, saved).given_hash())
         })?;
         let stored = |name: &Option<String>| {
             let name = name.as_ref()?;
@@ -570,7 +571,10 @@ impl Writer<'_> {
                     self.rename(id, content, &here, &mut people)?;
                 }
                 (Some(content), _) => {
-                    let document = self.archive.result(item)?;
+                    let document = match &step.document {
+                        Some(document) => document.as_ref().clone(),
+                        None => self.archive.result(item)?,
+                    };
                     id = Some(self.result(id, content, document, &here, &mut people)?);
                 }
                 (None, _) => {}
@@ -579,6 +583,12 @@ impl Writer<'_> {
                 self.name(id, item, new.then_some(item.uuid))?;
             }
             ids.push(id);
+        }
+        for (id, settled) in &plan.further_results {
+            let changed_at = self.db.changed_at(*id)?;
+            let document = settled.document.clone();
+            self.result(Some(*id), &settled.content, document, &here, &mut people)?;
+            self.db.set_changed_at(*id, changed_at.as_deref())?;
         }
         Ok(ids)
     }
@@ -628,7 +638,9 @@ impl Writer<'_> {
         let packed = before
             .clone()
             .map(|before| here.result(self.profiles, before));
-        // The number of nobody known stays with whom it is here.
+        // Of nobody known the name says who it is here.
+        let names = called(&document);
+        let names_here = (packed.as_ref()).map(|packed| called(&packed.document));
         let mut numbers: HashMap<Named, Vec<i64>> = HashMap::new();
         for (named, list) in [
             (Named::Driver, &content.drivers),
@@ -637,9 +649,16 @@ impl Writer<'_> {
         ] {
             let ids_here = packed.as_ref().and_then(|packed| packed.ids.get(&named));
             let mut ids = Vec::with_capacity(list.len());
-            for (index, uuid) in list.iter().enumerate() {
-                let same = ids_here.and_then(|ids| ids.get(index)).copied();
-                let same = same.filter(|id| here.uuid(named, *id).is_none());
+            for (number, uuid) in (1..).zip(list) {
+                let same = ids_here.into_iter().flatten().zip(1..).find(|(id, there)| {
+                    here.uuid(named, **id).is_none()
+                        && !ids.contains(*id)
+                        && names_here
+                            .as_ref()
+                            .and_then(|names| names.get(&(named, *there)))
+                            == names.get(&(named, number))
+                });
+                let same = same.map(|(id, _)| *id);
                 ids.push(match (uuid, same) {
                     (Some(uuid), _) => people.of(db, named, *uuid)?,
                     (None, Some(id)) => id,
@@ -822,6 +841,8 @@ impl Writer<'_> {
                 (Some(_), Some(Taken::Theirs)) => &item.changed_at,
                 // Only who is meant changed, which is no news to anybody.
                 (Some(_), Some(Taken::Same)) => &step.changed_at,
+                // Only what follows from the heats did, as in them.
+                (Some(_), _) if step.only_follows => &step.changed_at,
                 (Some(_), _) => continue,
                 (None, _) => &step.changed_at,
             };

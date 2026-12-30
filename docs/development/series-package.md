@@ -9,6 +9,7 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 - `read.rs` and `check.rs`: reading one that was uploaded, trusting nothing in it;
 - `matching.rs`: who of it is whom here;
 - `plan.rs` and `differences.rs`: what taking it over changes here, and what differs where a choice is needed;
+- `in_heats.rs`: what of the results of a race in heats only follows from its heats;
 - `apply.rs` and `pending.rs`: taking it over, and the files that change with the database;
 - `answers.rs`: what the API says about all that.
 
@@ -28,7 +29,7 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 
 - **Names are UUIDs.** An id of the database or the file name of a profile means something else on another installation: `standard` is a track on each. So neither is anywhere in a package.
 - **A UUID may name what the package does not have**, a driver or a race profile deleted where it was written. Who knows it goes on with it. `null` stands where nobody knows any more: a driver deleted before there were UUIDs.
-- **An `Item`** (series, day, driver, car, team, result) has what is said about it, `uuid`, `further_uuids`, `versions` and `changed_at`, apart from its `content`. The [hash](users-and-api.md#uuids-changes-and-deletions) is that of `content`, exactly as it is in the file. A field added later has to be left out while it has its default; `the_hash_of_a_content_stays_what_it_was` fails otherwise.
+- **An `Item`** (series, day, driver, car, team, result) has what is said about it, `uuid`, `further_uuids`, `versions` and `changed_at`, apart from its `content`. The [hash](users-and-api.md#uuids-changes-and-deletions) is that of `content`, exactly as it is in the file. That of a result in heats leaves out what only follows from the heats ([Races in heats](#races-in-heats)). A field added later has to be left out while it has its default; `the_hash_of_a_content_stays_what_it_was` fails otherwise.
 - **A photo or melody** is named by the hash of its bytes, so the content says whether it changed, and one used twice is there once.
 - **The days** come in the order of the series, the results in the order they were saved. Neither order can be told from the content, so whoever adds them does it in that order.
 - **What a day does not say**: without `entrants` or `plan` it follows the series. Once it was driven, `driven` has its sections, and a missing `entrants` means that nobody knows who was in the field. `date` is the day planned only; the one shown for a driven day without it is that of its start.
@@ -113,6 +114,20 @@ A match stays: the UUIDs there become further ones of the item here. `DELETE /ap
 - **Results**: a new one is saved as imported, under the run it is of. One driven here stays one of here when a correction made elsewhere is taken: it keeps its track, its race profile and who gave which command. It is found by its UUID, else by its run, kind, heat and start.
 - **Results of before 0.4.0, brought in one by one**, have a run of their own (`import-…`). One is taken for a result of the package only if it is the same but for the names and ids bringing it in replaced (`same_run`); it then takes the place of a new one (`results_replaced`). One of the same kind and start that is not is left alone and told of (`similar_results`).
 - **Two copies of a data folder made before 0.4.0** each gave the same series other UUIDs. A series of the same name with a run of the package is therefore the same one, and so are its days with the same runs, or while planned with the same name and date.
+
+### Races in heats
+
+A penalty in one heat changes several results of the run: the overall result and the standings after that heat and later ones ([The overall result follows its heats](results.md#the-overall-result-follows-its-heats)). Only the heat was changed by somebody, the others follow from it.
+
+- **The versions go by what somebody changed.** The hash of a result (`given`) leaves out the standings after a heat, and of the overall result the order, the figures and the duels. Its own disqualifications, its name and its certificate texts are in the hash. So two clubs that each changed another heat have no conflict in the overall result, only two that changed the same heat, or the overall result itself.
+- **What follows is worked out anew** (`settle_heats` in `overall.rs`), once each result of the run has its side:
+  1. If everything that is here then is as it was on one of the two sides, and that side's overall result is what its heats give, it is taken as it is. If both are, the smaller text of the two, so that a rounded millisecond does not go back and forth.
+  2. Else it is worked out from the side whose overall result is what its heats give, with the difference the other heats make.
+  3. If neither is (a heat is missing, or an older version had other rules), that of the side everything is as on now stays, else the one there was.
+- **In the preview** a result that changes only by this is `updated`, with the places that differ, also where its own versions would say `unchanged` or `kept`. Nobody is asked about it. It keeps its versions and the time of its change.
+- **Results of the run that the package does not have**, as they were deleted there, follow too (`Plan::further_results`).
+
+`whatever_two_clubs_change_they_end_up_with_the_same` changes heats and the overall result at two clubs at random, sends packages back and forth and holds both to the same results, which fit their heats.
 
 ## Taking it over
 

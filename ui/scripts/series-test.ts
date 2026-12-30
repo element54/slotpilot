@@ -185,6 +185,8 @@ interface SavedResult {
   imported: boolean;
   counts_for_records: boolean;
   track_logo: string | null;
+  /** Only in the answer to a change of a heat. */
+  overall: { id: number; worked_out: boolean } | null;
   certificate: Record<string, string> | null;
   result: {
     kind: string;
@@ -890,7 +892,7 @@ async function story() {
 
   // 4.
   await sleep(1100);
-  await step('4. A changes things meanwhile', () => meanwhile(a));
+  await step('4. A changes things meanwhile', (see) => meanwhile(see, a));
   const answers = await step('4. copies of A', () => a.copies('a-here', 'a-there'));
   await Promise.all(
     (['here', 'there'] as const).map((side, i) =>
@@ -929,6 +931,11 @@ async function story() {
   );
   await step('5. A and B have the same', (see) => same(see, a, b, 'same-b'));
   await step('5. A and C have the same', (see) => same(see, a, c, 'same-c'));
+  await step('5. every overall result is that of its heats', async (see) => {
+    for (const club of [a, b, c]) {
+      for (const day of ['Opening', 'Second day', 'Third day']) await addsUp(see, club, day);
+    }
+  });
   await step('5. statistics count every track, records the own only', async (see) => {
     for (const [club, track] of [
       [a, 'Riverside Raceway'],
@@ -1229,6 +1236,8 @@ async function dayTwo(see: Checks, b: Club): Promise<Buffer> {
     correction: { kind: 'adjust_laps', laps: -1 },
   });
   see.equal('the correction is there', corrected.result.corrections?.length, 1);
+  see.equal('the overall result follows', corrected.overall?.worked_out, true);
+  await addsUp(see, b, 'Second day');
   await b.changeDriver('Ben Hartley', { short_name: 'BBB' });
   await b.changeDriver('Sofia Novak', { short_name: 'SBB' });
   return b.export('b1');
@@ -1270,7 +1279,7 @@ async function dayThree(see: Checks, b: Club, c: Club, bytes: Buffer): Promise<B
 }
 
 /** What A changes while the series is away. */
-async function meanwhile(a: Club) {
+async function meanwhile(see: Checks, a: Club) {
   const final = await a.day('Final');
   await a.put(`/api/evenings/${final.id}`, {
     name: final.name,
@@ -1287,13 +1296,29 @@ async function meanwhile(a: Club) {
     name: 'Cut the corner',
     penalty: { kind: 'laps', laps: 1 },
   });
-  // The overall result takes nothing else, and the table changes with it.
-  const race = (await a.resultsOf('Opening')).find(({ result }) => result.kind === 'meeting');
-  await a.post(`/api/results/${race?.id}/penalties`, {
-    driver: race?.result.entries[0].driver?.id,
-    name: 'Wrong tires',
-    penalty: { kind: 'disqualified' },
-  });
+  // The overall result follows, and the table with it.
+  await addsUp(see, a, 'Opening');
+}
+
+/** Whether everyone has the laps of all their heats in the overall result of
+ * the race of a day. */
+async function addsUp(see: Checks, club: Club, day: string) {
+  const results = await club.resultsOf(day);
+  const lapsOfDrivers = (kind: string) => {
+    const laps: Record<string, number> = {};
+    for (const { result } of results.filter(({ result }) => result.kind === kind)) {
+      for (const { driver, laps: driven } of result.entries) {
+        const name = driver?.name ?? '';
+        laps[name] = (laps[name] ?? 0) + driven;
+      }
+    }
+    return Object.entries(laps).sort();
+  };
+  see.equal(
+    `the overall result of the ${day.toLowerCase()} at ${club.name} is that of its heats`,
+    lapsOfDrivers('meeting'),
+    lapsOfDrivers('heat'),
+  );
 }
 
 const conflicts = ['drivers: Ben Hartley', 'drivers: Sofia Novak'];
@@ -1361,8 +1386,8 @@ async function importAtA(see: Checks, a: Club, c: Club, bytes: Buffer) {
     itemsOf(preview, 'results')
       .filter(({ status }) => status !== 'new' && status !== 'unchanged')
       .map(({ status, reason }) => `${status} ${reason ?? ''}`),
-    // A heat and the overall result.
-    ['kept newer_here', 'kept newer_here'],
+    // The heat. Its overall result only follows from it.
+    ['kept newer_here'],
   );
   await a.import(upload, preview);
 
@@ -1435,14 +1460,24 @@ async function crossing(see: Checks, a: Club, b: Club) {
   await Promise.all([a.restart(), b.restart()]);
   await a.changeDriver('Ben Hartley', { short_name: 'BXA' });
   await b.changeDriver('Elena Ricci', { short_name: 'EXB' });
-  // A corrects what B drove.
-  const [ofB] = (await a.resultsOf('Second day')).filter(({ result }) => result.kind === 'heat');
+  // A corrects one heat B drove and B another, which both change the overall
+  // result of the race.
+  const [ofB, another] = (await a.resultsOf('Second day')).filter(
+    ({ result }) => result.kind === 'heat',
+  );
   await a.post(`/api/results/${ofB.id}/penalties`, {
     lane: ofB.result.entries[0].lane,
     driver: ofB.result.entries[0].driver?.id,
     penalty: { kind: 'laps', laps: 1 },
   });
-  // It may be the heat A corrected before.
+  const other = (await b.resultsOf('Second day')).filter(({ result }) => result.kind === 'heat')[1];
+  await b.post(`/api/results/${other.id}/penalties`, {
+    lane: other.result.entries[0].lane,
+    driver: other.result.entries[0].driver?.id,
+    penalty: { kind: 'laps', laps: 1 },
+  });
+  // They may be the heats corrected before.
+  const penaltiesOfB = (another.result.penalties?.length ?? 0) + 1;
   const penalties = (ofB.result.penalties?.length ?? 0) + 1;
   const { evening } = await b.round('Final');
   await b.put(`/api/evenings/${evening}`, { name: 'Grand final', date: '2027-05-07' });
@@ -1456,12 +1491,26 @@ async function crossing(see: Checks, a: Club, b: Club) {
   );
   const back = (await b.resultsOf('Second day')).filter(({ result }) => result.kind === 'heat');
   see.equal('the penalty of A is at B', back[0].result.penalties?.length, penalties);
+  const there = (await a.resultsOf('Second day')).filter(({ result }) => result.kind === 'heat');
+  see.equal('the penalty of B is at A', there[1].result.penalties?.length, penaltiesOfB);
+  await Promise.all([addsUp(see, a, 'Second day'), addsUp(see, b, 'Second day')]);
   see.equal(
     'the result is still one of B',
     [back[0].own_track, back[0].imported, back[0].counts_for_records],
     [b.track, false, true],
   );
   await same(see, a, b, 'crossed');
+  for (const [club, other] of [
+    [a, b],
+    [b, a],
+  ]) {
+    const preview = await takeOverUnasked(see, club, await other.export(`crossed-${other.name}`));
+    see.equal(
+      `${other.name} has nothing new for ${club.name}`,
+      itemsOf(preview, 'results').filter(({ status }) => status !== 'unchanged'),
+      [],
+    );
+  }
   await Promise.all([a.stop(), b.stop()]);
 }
 

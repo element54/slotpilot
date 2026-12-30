@@ -7,10 +7,12 @@ use serde::Serialize;
 
 use super::answers::{Difference, PackageField};
 use super::document::Named;
+use super::in_heats::given;
 use super::{
     CarContent, DayContent, DriverContent, PackageEntrant, PlanSection, ResultContent,
     SeriesContent, TeamContent,
 };
+use crate::identity::content_hash;
 use crate::result_penalties::ResultPenaltyStatus;
 use crate::results::{RaceResult, ResultDriver};
 use crate::uuids::Uuid;
@@ -129,6 +131,11 @@ fn without<'a, T: PartialEq>(list: &'a [T], other: &[T]) -> Vec<&'a T> {
 pub(super) trait State: Serialize + Clone + PartialEq {
     /// Where `there` is another one than this, the one here.
     fn differences(&self, there: &Self, called: &Called) -> Vec<Difference>;
+
+    /// The hash its versions go by.
+    fn hash(&self) -> String {
+        content_hash(self)
+    }
 
     /// This with what only `other` says: for two made apart, where nobody
     /// ever took anything away.
@@ -402,6 +409,10 @@ fn places(result: &RaceResult) -> Vec<(usize, String)> {
 }
 
 impl State for ResultState {
+    fn hash(&self) -> String {
+        content_hash(&given(&self.content, &self.document))
+    }
+
     fn differences(&self, there: &Self, _: &Called) -> Vec<Difference> {
         let mut found = Differences::default();
         let (here, theirs) = (&self.content, &there.content);

@@ -124,12 +124,13 @@ pub fn write_series_package<W: Write + Seek, D: Deref<Target = Database>>(
         zip: ZipWriter::new(out),
         packed: HashSet::new(),
         bytes: 0,
+        given: Vec::new(),
     };
     let package = writer.items(stamp)?;
     if !package.counts_fit() {
         return Err(PackageError::TooLarge);
     }
-    let package = db().atomically(|db| package.with_versions(db))?;
+    let package = db().atomically(|db| package.with_versions(db, &writer.given))?;
     writer.pack(PACKAGE_FILE, package.to_json().as_bytes())?;
     Ok(writer.zip.finish()?)
 }
@@ -263,6 +264,8 @@ struct Writer<'a, W: Write + Seek> {
     /// The files in the package.
     packed: HashSet<String>,
     bytes: u64,
+    /// Of each result packed the hash its versions go by.
+    given: Vec<String>,
 }
 
 impl<W: Write + Seek> Writer<'_, W> {
@@ -366,6 +369,7 @@ impl<W: Write + Seek> Writer<'_, W> {
         };
         let packed = here.result(self.profiles, saved);
         self.pack(&result_file(about.uuid), packed.json.as_bytes())?;
+        self.given.push(packed.given_hash());
         Ok(Some((item(about, packed.content), packed.document.track)))
     }
 
@@ -543,8 +547,9 @@ fn item<T>(about: &About, content: T) -> Item<T> {
 }
 
 impl SeriesPackage {
-    /// Gives every item the versions to send with it.
-    fn with_versions(mut self, db: &Database) -> Result<Self, PackageError> {
+    /// Gives every item the versions to send with it; `results` are the
+    /// hashes those of the results go by.
+    fn with_versions(mut self, db: &Database, results: &[String]) -> Result<Self, PackageError> {
         fn send<T: Serialize>(
             db: &Database,
             kind: ItemKind,
@@ -561,7 +566,9 @@ impl SeriesPackage {
         send(db, ItemKind::Driver, &mut self.drivers)?;
         send(db, ItemKind::Car, &mut self.cars)?;
         send(db, ItemKind::Team, &mut self.teams)?;
-        send(db, ItemKind::Result, &mut self.results)?;
+        for (item, hash) in self.results.iter_mut().zip(results) {
+            item.versions = db.versions_to_send_of(ItemKind::Result, item.uuid, hash)?;
+        }
         Ok(self)
     }
 }
