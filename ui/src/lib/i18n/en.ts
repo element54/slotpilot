@@ -3409,6 +3409,8 @@ const en: Record<keyof typeof de, Message> = {
   'evening.section_title': '{number}. {kind} · {profile}',
   'evening.next': 'Next up: {section}',
   'evening.section_beside': '{kind} · {profile}',
+  'evening.section_short': '{number}. {kind}',
+  'evening.next_day': 'Next race day: {name} · {date}',
   'evening.beside_plan': 'This run is not as planned. Next in the plan: {section}',
   'evening.all_driven': 'Every section is driven.',
   'evening.one_at_a_time': 'One at a time: {number} of {total}',

@@ -669,6 +669,51 @@ fn an_evening_finished_early_counts_its_last_race_and_goes_on_when_opened() {
 }
 
 #[test]
+fn a_closed_evening_is_set_aside_once_something_else_is_set_up() {
+    let (app, events, _folder) = app();
+    anna(&app);
+    let evening = app.start_evening(template(&app), None).unwrap();
+    assert_eq!(snapshot(&app)["evening"].get("set_aside"), None);
+    for _ in 0..4 {
+        drive_on(&app, &events);
+    }
+    let shown = snapshot(&app);
+    assert_eq!(shown["evening"]["status"], "done");
+    assert_eq!(shown["evening"].get("set_aside"), None);
+    // The same again is nothing else.
+    send(&app, json!({"type": "select_kind", "kind": "race"}));
+    assert_eq!(snapshot(&app)["evening"].get("set_aside"), None);
+    send(&app, json!({"type": "select_kind", "kind": "practice"}));
+    assert_eq!(snapshot(&app)["evening"]["set_aside"], true);
+    send(&app, json!({"type": "select_kind", "kind": "race"}));
+    assert_eq!(snapshot(&app)["evening"]["set_aside"], true);
+    // Opened again it is the one under way.
+    app.reopen_evening(evening.id, None).unwrap();
+    assert_eq!(snapshot(&app)["evening"].get("set_aside"), None);
+}
+
+#[test]
+fn an_evening_finished_while_a_result_shows_is_still_shown_after_it() {
+    let (app, events, _folder) = app();
+    anna(&app);
+    let evening = app.start_evening(template(&app), None).unwrap();
+    for _ in 0..2 {
+        drive_on(&app, &events);
+    }
+    drive(&app, &events);
+    app.change_evening(evening.id, EveningAction::Finish)
+        .unwrap();
+    assert_eq!(snapshot(&app)["state"], "over");
+    assert_eq!(snapshot(&app)["evening"]["status"], "done");
+    send(&app, json!({"type": "back_to_setup"}));
+    let shown = snapshot(&app);
+    assert_eq!(shown["evening"]["status"], "done");
+    assert_eq!(shown["evening"].get("set_aside"), None);
+    send(&app, json!({"type": "start"}));
+    assert_eq!(snapshot(&app).get("evening"), None);
+}
+
+#[test]
 fn race_control_sees_why_an_evening_does_not_count() {
     let (app, events, folder) = app();
     let cup = cup(&app, &folder);

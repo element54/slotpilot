@@ -106,9 +106,9 @@ export function stepText(step: SectionKind | 'close', t: Translate): string {
   return step === 'close' ? t('evening.finish') : t('evening.go_on', { kind: t(`kind.${step}`) });
 }
 
-/** Tells the device that closed the day by leaving its last result once it
- * is closed, to show the day there. The other devices stay where they
- * are. */
+/** Tells the race page that closed the day by leaving its last result once
+ * it is closed, to show the day's page. Every race view stays and shows the
+ * day itself (`src/views/ClosedDayScreen.svelte`). */
 export class DayEnd {
   #left: number | null = null;
 

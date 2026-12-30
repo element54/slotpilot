@@ -185,7 +185,7 @@ A new view built in is one more name and one more entry; nothing else asks for i
 
 `ViewPage.svelte` keeps what every view shares and asks the view's entry, never its id, how it treats it:
 
-- the connection, the login and the menu; sound, announcements and the tones of the start lights; the start lights over the view, the rain and the slide show; the winner, heat, evening and bracket screens; the phone's lane choice, race control's commands and the replay's notice and bar; the warning of a lost connection and the arming of the chaos button;
+- the connection, the login and the menu; sound, announcements and the tones of the start lights; the start lights over the view, the rain and the slide show; the winner, heat, evening, closed day and bracket screens; the phone's lane choice, race control's commands and the replay's notice and bar; the warning of a lost connection and the arming of the chaos button;
 - the page's title (`names.title`), whether the page scrolls (only for the `phone` shape, which also leaves room below the view for race control's buttons over it), and how its result screens look over a view (`resultLook`);
 - the lanes shown and their choice on the display (`laneChoiceOf` in `host.ts`): a view whose entry picks its lanes (`laneChoice: 'pick'`, the phone) shows those of the link, else those chosen on this display before, and asks with neither; the driver may choose others (`lanes.canChoose`) only when the link gave none and never in a preview, which shows all lanes. Every other view shows the lanes of its link;
 - the arming of a view armed first (`arming`, the chaos button: the frame's tap screen, and no arming by the first touch elsewhere), and the warning of a lost connection, which says for a view with lanes that its times stand still;
@@ -197,7 +197,7 @@ Which screen fills the frame is `shownScreen` in `ui/src/lib/views/host.ts`, a p
 1. no snapshot: the message that the connection is lost (or that the replayed result is unknown);
 2. the phone's lane choice;
 3. a view the frame's screens never cover (`covered: false`, the chaos button, the bracket and a layout with the chaos button in any variant): the view;
-4. for every other view the frame's screens: the bracket as a result, the evening's plan, the slide show, the message that no lane is shown, the winner or a heat's finish;
+4. for every other view the frame's screens: the bracket as a result, the evening's plan, the day closed, the slide show, the message that no lane is shown, the winner or a heat's finish;
 5. the view.
 
 Where race control's commands show:
@@ -245,7 +245,7 @@ Every place in a race view that shows a logo uses `RaceLogo`:
 - the heads of the TV big screen, the sports gauges, the chronograph and the lane boards (`TvHeader`, `SportHeader`, `ChronoHeader`, `BoardsHeader`);
 - the timing tower's board, the vintage board and the phone;
 - the block `logo`, which puts the layout's own image in front;
-- the head of the result screens (`ResultFrame`: the winner, heat, bracket and evening screens and the slides of the slide show).
+- the head of the result screens (`ResultFrame`: the winner, heat, bracket, evening and closed day screens and the slides of the slide show).
 
 Other images in views (drivers' photos, cars' images, the slides' own images, the block `image`) are no logo and stay as they are.
 

@@ -191,6 +191,11 @@ pub struct EveningDto {
     pub name: String,
     /// `under_way`, or `done` once closed.
     pub status: slotpilot_store::EveningStatus,
+    /// Something else was set up since it closed, so that displays do not
+    /// show it any more; left out while not.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    pub set_aside: bool,
     /// The day planned, else the one it began, `YYYY-MM-DD`.
     #[schema(required = true)]
     pub date: Option<String>,

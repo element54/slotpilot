@@ -34,7 +34,7 @@ use crate::protocol::{
     SessionKind, Snapshot, StartOrder,
 };
 use crate::roster::EntrantError;
-use crate::session::{DaySetup, ResultChange, SessionError};
+use crate::session::{DaySetup, ResultChange, SessionError, SetupChoices};
 
 /// The open evening as the service holds it.
 #[derive(Debug, Default)]
@@ -42,6 +42,10 @@ pub struct EveningRuntime {
     open: Option<Evening>,
     /// The evening closed last, shown until another run or evening begins.
     closed: Option<Evening>,
+    /// What was set up as it closed, once back in setup.
+    closed_with: Option<SetupChoices>,
+    /// Something else was set up since it closed.
+    set_aside: bool,
     /// The section last set up in the session; set up again only once
     /// the next section is another.
     applied: Option<usize>,
@@ -248,7 +252,9 @@ impl App {
     ) {
         let mut runtime = self.evening.lock_or_recover();
         let runtime = &mut *runtime;
-        if run.is_some() {
+        let was_in_run = std::mem::replace(&mut runtime.in_run, run.is_some());
+        // Not by the run whose result showed as it was finished early.
+        if run.is_some() && !was_in_run {
             runtime.closed = None;
         }
         let Some(evening) = runtime.open.as_mut() else {
@@ -260,7 +266,7 @@ impl App {
                 tracing::error!("cannot write who drives at the evening: {error}");
             }
         }
-        if std::mem::replace(&mut runtime.in_run, run.is_some()) && run.is_none() {
+        if was_in_run && run.is_none() {
             runtime.applied = None;
             let discarded = |change: &ResultChange| matches!(change, ResultChange::Forget { .. });
             runtime.kept_open &= changes.iter().any(discarded);
@@ -374,6 +380,19 @@ impl App {
         }
     }
 
+    /// Sets the evening closed last aside once `choices`, what is set up
+    /// now, are no longer those it closed with.
+    pub(crate) fn set_closed_evening_aside(&self, choices: &SetupChoices) {
+        let mut runtime = self.evening.lock_or_recover();
+        if runtime.closed.is_none() {
+            return;
+        }
+        match &runtime.closed_with {
+            Some(before) => runtime.set_aside |= before != choices,
+            None => runtime.closed_with = Some(choices.clone()),
+        }
+    }
+
     /// Sets the next section up in the session if it waits in setup and
     /// the section is not set up yet. Answers whether it did.
     pub(crate) fn apply_evening_section(&self) -> bool {
@@ -468,6 +487,7 @@ impl App {
             id: evening.id,
             name: evening.title(),
             status: evening.status(),
+            set_aside: runtime.set_aside && !evening.is_open(),
             date: evening.day.date.clone(),
             track: evening.day.track.clone(),
             series: round.map(|round| EveningSeriesDto {

@@ -226,7 +226,7 @@ impl App {
         self.switch_lights();
         self.store_journal(journal, clock);
         let entrants = choices.entrants.clone();
-        self.store_choices(choices);
+        self.store_choices(choices.clone());
         self.keep_laps(&results, laps, free);
         let results = self.missing_results(results);
         self.follow_evening(run.as_deref(), snapshot.kind, &results, entrants);
@@ -237,6 +237,9 @@ impl App {
             podium.series = self.podium_series();
         }
         self.close_evening_driven();
+        if waits {
+            self.set_closed_evening_aside(&choices);
+        }
         if self.apply_evening_section() {
             // The next section is set up: the snapshot shows it.
             let choices = {

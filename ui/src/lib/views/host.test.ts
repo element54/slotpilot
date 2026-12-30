@@ -45,6 +45,7 @@ function before(
   else if (bracket) screen = 'view';
   else if (result === 'bracket') screen = 'bracket';
   else if (result === 'evening') screen = 'evening';
+  else if (result === 'day') screen = 'day';
   else if (slide && idle) screen = 'slideshow';
   else if (lanes === 0) screen = 'no_lanes';
   else if (result === 'winner' || result === 'heat') screen = 'result';
@@ -55,12 +56,13 @@ function before(
     !bracket &&
     result !== 'bracket' &&
     result !== 'evening' &&
+    result !== 'day' &&
     !(slide && idle) &&
     !(result !== null && lanes > 0);
   return { screen, overlay };
 }
 
-const results: ResultShown[] = [null, 'winner', 'heat', 'bracket', 'evening'];
+const results: ResultShown[] = [null, 'winner', 'heat', 'bracket', 'evening', 'day'];
 const flags = [false, true];
 
 /** Every state the frame can be in: race control's commands show only with
@@ -137,6 +139,7 @@ describe('shownScreen', () => {
     const all = { ...racing, slide: true, idle: true, lanes: 0, entry: tv };
     expect(shownScreen({ ...all, result: 'bracket' }).screen).toBe('bracket');
     expect(shownScreen({ ...all, result: 'evening' }).screen).toBe('evening');
+    expect(shownScreen({ ...all, result: 'day' }).screen).toBe('day');
     expect(shownScreen({ ...all, result: 'winner' }).screen).toBe('slideshow');
     expect(shownScreen({ ...all, result: 'winner', idle: false }).screen).toBe('no_lanes');
     expect(shownScreen({ ...all, result: 'heat', slide: false, lanes: 2 }).screen).toBe('result');

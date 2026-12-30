@@ -132,12 +132,11 @@
   import { foldedCommands } from '../lib/views/raceCommands';
   import { MetreLapPrompt } from '../lib/views/metreLapDialog.svelte';
   import { openModals } from '../lib/modals.svelte';
-  import { DayEnd } from '../lib/evening';
   import { driverChangeLanes, isChangeDue } from '../lib/driverChange';
-  import { dayUrl } from '../lib/menu';
   import { StartHold } from '../lib/startHold.svelte';
   import { releaseFocus, usesKey } from '../lib/shortcuts';
   import BracketScreen from './BracketScreen.svelte';
+  import ClosedDayScreen from './ClosedDayScreen.svelte';
   import DriversDialog from './DriversDialog.svelte';
   import EveningScreen from './EveningScreen.svelte';
   import ArmScreen from './ArmScreen.svelte';
@@ -437,17 +436,19 @@
   const send = (message: ClientMessage) => connection.send(message);
 
   /** Whether this display shows the slide show now: switched on for a
-   * design that has it, and race control idle in setup. */
+   * design that has it, and race control idle in setup; a race day closed
+   * shows in its place until something else is set up. */
   const idle = $derived(
-    viewShowsSlideshow({
-      preview,
-      slideshow: settings.slideshow,
-      design: shownId,
-      choosing,
-      replay: replay !== null,
-      snapshot,
-      recovery,
-    }),
+    result !== 'day' &&
+      viewShowsSlideshow({
+        preview,
+        slideshow: settings.slideshow,
+        design: shownId,
+        choosing,
+        replay: replay !== null,
+        snapshot,
+        recovery,
+      }),
   );
   /** What the ghost drives against, if this display shows it now: in a
    * driver view during practice and qualifying, never in a replay (the
@@ -728,7 +729,6 @@
   /** The race's own state, whatever a replay shows. */
   const raceState = $derived(connection.snapshot?.state ?? null);
   const hold = new StartHold();
-  const dayEnd = new DayEnd();
   $effect(() => {
     const state = raceState;
     untrack(() => {
@@ -737,11 +737,6 @@
     });
   });
   $effect(() => () => hold.stop());
-  // Who closed the race day here sees it on its page.
-  $effect(() => {
-    const closed = dayEnd.follow(connection.snapshot);
-    if (closed !== null) window.location.assign(dayUrl(closed));
-  });
   /** The screen that shows, the view or one of the frame's, and whether
    * race control's commands lie over it. */
   const shown = $derived(
@@ -995,7 +990,6 @@
       driverChange={changeLanes.length > 0
         ? { due: isChangeDue(changeLanes), onopen: () => (changingDriver = true) }
         : null}
-      onleave={() => snapshot && dayEnd.leave(snapshot)}
       {t}
     />
   {/if}
@@ -1059,6 +1053,18 @@
     {snapshot}
     field={connection.status?.field ?? []}
     {trackName}
+    vintage={entry.resultLook === 'vintage'}
+    {trackLogo}
+    showLogo={settings.logo}
+    footer={commands ? raceCommands : undefined}
+    {t}
+  />
+{:else if shown.screen === 'day'}
+  <ClosedDayScreen
+    {api}
+    {snapshot}
+    {language}
+    staff={commands}
     vintage={entry.resultLook === 'vintage'}
     {trackLogo}
     showLogo={settings.logo}

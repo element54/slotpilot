@@ -736,7 +736,7 @@ Back in setup with no run offered for recovery, it sets up the next section (`ap
 
 This happens once per section and is kept in memory only, so a restart sets it up again; race control may still choose otherwise. A race profile deleted meanwhile is a problem in the snapshot, and is set up once it is back.
 
-Back in setup with nothing left to drive, the evening closes by itself (`close_evening_driven`), not before: the last result may still get penalties or be thrown away. Opened again with nothing left to drive, it stays open until a section is repeated or race control finishes it. The evening closed last stays in the snapshot, `done`, until another run or evening begins or the service restarts.
+Back in setup with nothing left to drive, the evening closes by itself (`close_evening_driven`), not before: the last result may still get penalties or be thrown away. Opened again with nothing left to drive, it stays open until a section is repeated or race control finishes it. The evening closed last stays in the snapshot, `done`, until another run or evening begins or the service restarts. One finished early while a result shows stays over that run too. Once the setup choices are others than those it closed with, `evening.set_aside` says so (`set_closed_evening_aside`): displays then show it no more, while its problems are still told and its results still go to a series opened again.
 
 ### Series
 
@@ -823,10 +823,14 @@ The result page names the evening that counts the result above its buttons and l
   - While an evening is open the command's button (`RaceCommands.svelte`, so in the race views too) says where that leads (`dayStep`, `stepText` in `ui/src/lib/evening.ts`).
   - Leaving a run beside the plan sets the section next up again too, so that the button leads where it says (`in_run` in the server's `evening.rs`).
   - `StartHold` holds the start back for a moment after it.
-  - `DayEnd` takes the device that closed the evening to its page; the others stay where they are.
+  - `DayEnd` takes the race page that closed the evening to the day's page; the race views stay and show the day (below).
 - **The race views in setup** are covered by `ui/src/views/EveningScreen.svelte`: `resultScreen` gives `evening`, governed by the display's `winner` setting. The slide show stays away while an evening is open, also on a display without that screen.
   - Its heading and the drivers are about what the start begins, which race control may have chosen otherwise: `setUpText` (`lib/evening.ts`) names the section next where its kind and race profile are set up, else what is, with a notice that this is not as planned; `otherTrack` gives the notice about the track. The plan beside it marks the section next all the same.
   - Who drives at the start that comes next says `nextDrivers` (`ui/src/lib/views/nextDrivers.ts`), for every kind of run, from the snapshot and the status's `field` (who waits in a practice). `NextSeats.svelte` draws it, also below the bracket (`BracketScreen.svelte`) in setup and between duels.
   - Only a race in heats has a start order (`meeting.order`, the places those of `meeting.entrants`). It is settled in setup already, also when drawn. In a race of one run everybody starts together on their lane, in a pursuit race by the gaps of `pursuit_preview`; the screen says so in the same place.
+- **Once the evening is closed** `resultScreen` gives `day` in setup, also governed by `winner`, until `set_aside` or another run or evening: `ui/src/views/ClosedDayScreen.svelte` shows who won, the pole and the fastest lap, the overview, the table of the series and the race day next (`dayAfter`: of the series, else any planned, none missed).
+  - It survives a reload of the display, not a restart of the service. The slide show stays away as long as it shows; its wait begins once it is gone. A display without the screen has the slide show as after any run.
+  - It reads `/api/evenings`, `/api/evenings/{id}` and `/api/series/{id}`, all without a login, whenever the snapshot's `evening` changes and every 30 s. The problems (`offProblems`) show only with race control's buttons.
+  - Nobody may be there to scroll: `topRows` keeps the top of a long table and says how many more, `shownParts` the sections with room for a column.
 - **The winner screen** has the day's name as its heading and names the next section.
-- `openEvening` tells the evening open from the one just closed, which only the block `evening` shows.
+- `openEvening` tells the evening open from the one just closed, which only the screen of the closed day and the block `evening` show.

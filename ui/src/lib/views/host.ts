@@ -35,14 +35,14 @@ export function shownDesign(design: ViewId, pending: boolean, entry: ViewEntry):
 
 /** The screen the frame shows after a run or a heat, as `resultScreen`
  * (heatScreen.ts) gives it for this display; `null`: none. */
-export type ResultShown = 'winner' | 'heat' | 'bracket' | 'evening' | null;
+export type ResultShown = 'winner' | 'heat' | 'bracket' | 'evening' | 'day' | null;
 
 /** What fills the frame: the message that there is nothing to show, the
- * phone's lane choice, the view, or one of the frame's screens (the bracket
- * and the evening's plan as results, the slide show, the message that no
+ * phone's lane choice, the view, or one of the frame's screens (the bracket,
+ * the evening's plan and the day closed as results, the slide show, the message that no
  * lane is shown, the winner or a heat's finish). */
 export type FrameScreen =
-  'message' | 'pick' | 'view' | 'bracket' | 'evening' | 'slideshow' | 'no_lanes' | 'result';
+  'message' | 'pick' | 'view' | 'bracket' | 'evening' | 'day' | 'slideshow' | 'no_lanes' | 'result';
 
 /** What the frame's choice of a screen depends on. */
 export interface ScreenInput {
@@ -68,7 +68,7 @@ export interface ScreenInput {
  * Without a snapshot the frame says so, and the lane choice comes before
  * anything else. A view the frame's screens never cover (`covered: false`)
  * comes next; for every other view the frame's screens come first, in this
- * order: the bracket and the evening's plan as results, the slide show, the
+ * order: the bracket, the evening's plan and the day closed as results, the slide show, the
  * message that no lane is shown, the winner and a heat's finish, and only
  * then the view. The commands lie over the view and over the message about
  * the lanes, for views that have them in the frame's overlay (`controls`:
@@ -91,6 +91,7 @@ function screenOf(input: ScreenInput): FrameScreen {
   if (!input.entry.covered) return 'view';
   if (input.result === 'bracket') return 'bracket';
   if (input.result === 'evening') return 'evening';
+  if (input.result === 'day') return 'day';
   if (input.slide && input.idle) return 'slideshow';
   if (input.lanes === 0) return 'no_lanes';
   if (input.result === 'winner' || input.result === 'heat') return 'result';

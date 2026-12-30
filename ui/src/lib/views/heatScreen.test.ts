@@ -103,7 +103,7 @@ describe('resultScreen', () => {
     expect(resultScreen(snapshot({ ...between, podium: won, state: 'over' }))).toBe('winner');
   });
 
-  it('shows the plan of a race evening between its sections', () => {
+  it('shows the plan of a race evening between its sections, and the day once closed', () => {
     const evening = {
       id: 1,
       name: 'Club night',
@@ -118,7 +118,10 @@ describe('resultScreen', () => {
     expect(resultScreen(snapshot(setup))).toBe('evening');
     expect(resultScreen(snapshot({ ...setup, evening: undefined }))).toBeNull();
     const closed = { ...evening, status: 'done' as const, current: null };
-    expect(resultScreen(snapshot({ ...setup, evening: closed }))).toBeNull();
+    expect(resultScreen(snapshot({ ...setup, evening: closed }))).toBe('day');
+    const aside = { ...closed, set_aside: true };
+    expect(resultScreen(snapshot({ ...setup, evening: aside }))).toBeNull();
+    expect(resultScreen(snapshot({ ...setup, evening: closed, state: 'running' }))).toBeNull();
     const lights: StartLights = {
       mode: 'f1',
       counting: true,
@@ -130,6 +133,7 @@ describe('resultScreen', () => {
       false_starts: [],
     };
     expect(resultScreen(snapshot({ ...setup, start_lights: lights }))).toBeNull();
+    expect(resultScreen(snapshot({ ...setup, evening: closed, start_lights: lights }))).toBeNull();
     expect(resultScreen(snapshot({ ...setup, state: 'running' }))).toBeNull();
   });
 

@@ -2257,6 +2257,11 @@ export type SnapshotEvening = {
   sections: SnapshotEveningSection[];
   /** @description The series and round it is; left out for an evening of its own. */
   series?: SnapshotEveningSeries;
+  /**
+   * @description Something else was set up since it closed, so that displays do not
+   *     show it any more; left out while not.
+   */
+  set_aside?: boolean;
   /** @description `under_way`, or `done` once closed. */
   status: EveningStatus;
   /**

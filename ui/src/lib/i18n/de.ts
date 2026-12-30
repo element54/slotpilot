@@ -3456,6 +3456,8 @@ const de = {
   'evening.section_title': '{number}. {kind} · {profile}',
   'evening.next': 'Als Nächstes: {section}',
   'evening.section_beside': '{kind} · {profile}',
+  'evening.section_short': '{number}. {kind}',
+  'evening.next_day': 'Nächster Renntag: {name} · {date}',
   'evening.beside_plan': 'Dieser Lauf ist nicht wie geplant. Im Ablauf als Nächstes: {section}',
   'evening.all_driven': 'Alle Abschnitte sind gefahren.',
   'evening.one_at_a_time': 'Einzeln: {number} von {total}',

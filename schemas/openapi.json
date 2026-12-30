@@ -23084,6 +23084,10 @@
             "$ref": "#/components/schemas/SnapshotEveningSeries",
             "description": "The series and round it is; left out for an evening of its own."
           },
+          "set_aside": {
+            "description": "Something else was set up since it closed, so that displays do not\nshow it any more; left out while not.",
+            "type": "boolean"
+          },
           "status": {
             "$ref": "#/components/schemas/EveningStatus",
             "description": "`under_way`, or `done` once closed."

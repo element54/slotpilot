@@ -33,7 +33,6 @@
     ondraw,
     drivers = null,
     driverChange = null,
-    onleave,
     t,
   }: {
     snapshot: Snapshot;
@@ -61,8 +60,6 @@
     /** Opens the dialog that hands team cars to other drivers, while that
      * may be, and whether a planned change is due. */
     driverChange?: { due: boolean; onopen: () => void } | null;
-    /** A result is left. */
-    onleave?: () => void;
     t: Translate;
   } = $props();
 
@@ -139,7 +136,6 @@
       {ondraw}
       {drivers}
       {driverChange}
-      {onleave}
       {t}
     />
   {/if}
