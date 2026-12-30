@@ -1220,6 +1220,18 @@ mod tests {
     }
 
     #[test]
+    fn the_longest_name_of_an_evening_is_the_one_described() {
+        let spec = serde_json::to_value(specification()).unwrap();
+        let name = "/components/schemas/EveningInput/properties/name/description";
+        let described = spec.pointer(name).unwrap().as_str().unwrap();
+        let most = slotpilot_store::MAX_EVENING_NAME_CHARS;
+        assert!(
+            described.contains(&format!("At most {most} characters")),
+            "{described}"
+        );
+    }
+
+    #[test]
     fn every_route_is_described() {
         let routes = plain_routes();
         let mut bypassing = Vec::new();

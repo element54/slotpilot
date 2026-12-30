@@ -7939,7 +7939,7 @@
             ]
           },
           "name": {
-            "description": "At most 60 characters. Missing or empty only in a series: then the\nevening is called by the round's number.",
+            "description": "At most 80 characters. Missing or empty only in a series: then the\nevening is called by the round's number.",
             "type": "string"
           },
           "plan": {

@@ -8988,7 +8988,7 @@ export interface components {
       /** @description Who drives, with their cars; missing or `null`: those of the series. */
       entrants?: components['schemas']['EntrantInput'][] | null;
       /**
-       * @description At most 60 characters. Missing or empty only in a series: then the
+       * @description At most 80 characters. Missing or empty only in a series: then the
        *     evening is called by the round's number.
        */
       name?: string;

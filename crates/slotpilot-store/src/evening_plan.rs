@@ -165,7 +165,7 @@ pub const MAX_EVENINGS_AT_ONCE: usize = 100;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct EveningInput {
-    /// At most 60 characters. Missing or empty only in a series: then the
+    /// At most 80 characters. Missing or empty only in a series: then the
     /// evening is called by the round's number.
     #[serde(default)]
     pub name: String,
