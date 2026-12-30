@@ -103,17 +103,27 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Car> {
 
 impl Database {
     pub fn create_car(&self, input: &CarInput) -> Result<Car, RecordError> {
+        self.create_car_as(None, input)
+    }
+
+    /// As [`create_driver_as`](Self::create_driver_as).
+    pub(crate) fn create_car_as(
+        &self,
+        id: Option<CarId>,
+        input: &CarInput,
+    ) -> Result<Car, RecordError> {
         let input = input.checked()?;
         self.conn().execute(
             "INSERT INTO cars
-                (name, maker, model, scale, class)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+                (name, maker, model, scale, class, id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 input.name,
                 input.maker,
                 input.model,
                 input.scale,
-                input.class
+                input.class,
+                id.map(|id| id.0)
             ],
         )?;
         Ok(input.with_id(CarId(self.conn().last_insert_rowid())))

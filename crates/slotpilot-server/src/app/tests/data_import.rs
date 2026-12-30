@@ -44,7 +44,7 @@ fn app_on_disk() -> (App, std::sync::mpsc::Receiver<TrackEvent>, TempDir) {
 fn a_race_starts_and_runs_while_an_import_is_tried_out() {
     let (app, _events, folder) = app_on_disk();
     add_driver(&app, "Anna");
-    let tried = app.on_a_copy(|db, _| {
+    let tried = app.on_a_copy::<_, DataImportError>(|db, _| {
         db.create_driver(&DriverInput::named("Bert", "BER"))
             .unwrap();
         // Would wait for the trial for ever if it held the database.

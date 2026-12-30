@@ -32,6 +32,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::certificates::CertificateTexts;
+use crate::drivers::DriverName;
 use crate::evening::{SectionKind, SectionStatus};
 use crate::identity::Versions;
 use crate::melodies::{AudioType, MAX_MELODY_BYTES};
@@ -41,17 +42,22 @@ use crate::series::{PointsScheme, SeriesKind, TieBreak};
 use crate::uuids::Uuid;
 
 pub mod answers;
+mod apply;
 mod check;
+mod differences;
 pub mod document;
 mod here;
-#[allow(dead_code)] // until the preview uses it
 mod matching;
-#[allow(dead_code)]
+mod pending;
+mod plan;
 pub mod read;
 mod write;
 
 pub use here::sha256;
 pub use matching::{ChoiceError, ChoiceFault};
+pub(crate) use pending::PACKAGES_TAKEN_OVER;
+pub use pending::finish_pending_files;
+pub use plan::TakeOverError;
 pub use write::{PackageError, PackageStamp, write_series_package};
 
 /// The `format` of a package.
@@ -309,6 +315,13 @@ pub struct DriverContent {
     /// The name of its file in the package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub melody: Option<String>,
+}
+
+impl DriverContent {
+    /// The name on one line.
+    fn name(&self) -> String {
+        DriverName::new(&self.first_name, self.last_name.as_deref()).full()
+    }
 }
 
 /// Without the birth date, so that no log ever holds it.

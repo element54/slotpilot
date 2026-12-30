@@ -674,6 +674,40 @@ impl Database {
         self.series(id)?.ok_or(SeriesError::UnknownSeries)
     }
 
+    /// Writes series `id`, or a new one, all at once and also a closed one,
+    /// as another installation has it: with its entrants and its plan.
+    pub(crate) fn write_series(
+        &self,
+        id: Option<SeriesId>,
+        input: &SeriesInput,
+        closed: bool,
+        entrants: &[EntrantInput],
+        plan: &[TemplateSection],
+    ) -> Result<SeriesId, SeriesError> {
+        let input = input.checked()?;
+        let id = match id {
+            Some(id) => id,
+            None => SeriesId(self.create_series(&input)?.id),
+        };
+        self.conn().execute(
+            "UPDATE series SET name = ?2, kind = ?3, scheme = ?4, drop_results = ?5,
+                 tie_break = ?6, closed = ?7, entrants = ?8, plan = ?9 WHERE id = ?1",
+            params![
+                id.0,
+                input.name,
+                input.kind.as_str(),
+                serde_json::to_string(&input.scheme).expect("a scheme serializes"),
+                input.drop_results,
+                input.tie_break.as_str(),
+                closed,
+                serde_json::to_string(entrants).expect("entrants serialize"),
+                serde_json::to_string(plan).expect("a plan serializes"),
+            ],
+        )?;
+        results_touched();
+        Ok(id)
+    }
+
     /// Changes name, kind, scheme, dropped results and tie-break of an open
     /// series; the table follows at once. Another kind only while nobody
     /// is in its field or in that of an evening still planned who could not

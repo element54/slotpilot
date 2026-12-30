@@ -1,5 +1,5 @@
-//! Taking over the data of another race program: tried out, applied and
-//! taken back, only in setup. Nothing starts while one is applied or taken
+//! Taking over the data of another race program or the package of a series:
+//! tried out, applied and taken back, only in setup. Nothing starts while one is applied or taken
 //! back; trying one out holds up nothing.
 
 use std::sync::atomic::AtomicUsize;
@@ -8,6 +8,9 @@ use slotpilot_import::Model;
 use slotpilot_store::data_import::{
     Applied, Choice, DataImportError, ImportFiles, ImportHead, InField, Report, TrialCopy,
 };
+use slotpilot_store::series_package::TakeOverError;
+use slotpilot_store::series_package::answers::{PackageChoices, PackageDone, PackagePreview};
+use slotpilot_store::series_package::read::ReadPackage;
 use slotpilot_store::{Database, IMPORT_BACKUP_PREFIX};
 
 use super::backup::write_named_backup;
@@ -22,16 +25,16 @@ pub struct ImportProgress {
 
 /// Why an import was not made or taken back; nothing was changed then.
 #[derive(Debug)]
-pub enum ImportFailure {
+pub enum ImportFailure<E = DataImportError> {
     NotInSetup,
     /// Another one is under way.
     Running,
     Backup(BackupError),
-    Import(DataImportError),
+    Import(E),
 }
 
-impl From<DataImportError> for ImportFailure {
-    fn from(error: DataImportError) -> Self {
+impl<E> From<E> for ImportFailure<E> {
+    fn from(error: E) -> Self {
         Self::Import(error)
     }
 }
@@ -66,7 +69,7 @@ impl App {
 
     /// Holds the session in setup. Taken together with looking whether it
     /// is there, so no start gets in between.
-    fn hold_for_import(&self) -> Result<Held<'_>, ImportFailure> {
+    fn hold_for_import<E>(&self) -> Result<Held<'_>, ImportFailure<E>> {
         let mut session = self.session();
         if session.importing() {
             return Err(ImportFailure::Running);
@@ -108,10 +111,10 @@ impl App {
     /// Tries something out on a copy of the database, so that nobody waits
     /// for it: a race starts and runs meanwhile. Not once a run is under
     /// way, whose writes would begin the copy over and over.
-    pub(super) fn on_a_copy<T>(
+    pub(super) fn on_a_copy<T, E: From<DataImportError>>(
         &self,
-        work: impl FnOnce(&Database, ImportFiles<'_>) -> Result<T, DataImportError>,
-    ) -> Result<T, ImportFailure> {
+        work: impl FnOnce(&Database, ImportFiles<'_>) -> Result<T, E>,
+    ) -> Result<T, ImportFailure<E>> {
         // Laps still waiting would be missing in the copy.
         self.write_laps();
         let file = self.roster.db().file();
@@ -123,7 +126,8 @@ impl App {
         let copy = {
             // So that no restore puts another file in its place.
             let _busy = self.backup_lock();
-            TrialCopy::take(&file, self.data_dir(), &|| self.waits_in_setup())?
+            let copy = TrialCopy::take(&file, self.data_dir(), &|| self.waits_in_setup());
+            copy.map_err(E::from)?
         };
         let copy = copy.ok_or(ImportFailure::NotInSetup)?;
         Ok(self.with_import_files(|files| work(copy.db(), files))?)
@@ -173,13 +177,38 @@ impl App {
         })
     }
 
+    /// What taking the package of a series over with `choices` would do.
+    pub fn preview_series_package(
+        &self,
+        package: &ReadPackage,
+        choices: &PackageChoices,
+    ) -> Result<PackagePreview, ImportFailure<TakeOverError>> {
+        self.on_a_copy(|db, files| db.preview_package(files.profiles, package, choices))
+    }
+
+    /// Takes the package of a series over with `choices`, whose preview had
+    /// the `state`, after a backup, whose name it answers.
+    pub fn take_over_series_package(
+        &self,
+        package: &ReadPackage,
+        choices: &PackageChoices,
+        state: &str,
+        now: SystemTime,
+    ) -> Result<(String, PackageDone), ImportFailure<TakeOverError>> {
+        self.change_by_import(now, |files, backup, _| {
+            let db = self.roster.db();
+            let done = db.take_over_package(files.profiles, package, choices, state)?;
+            Ok((backup, done))
+        })
+    }
+
     /// Does `work` with nothing starting meanwhile and a backup made
     /// before, whose name it is told, and shows what it changed.
-    fn change_by_import<T>(
+    fn change_by_import<T, E>(
         &self,
         now: SystemTime,
-        work: impl FnOnce(ImportFiles<'_>, String, &dyn Fn(usize, usize)) -> Result<T, DataImportError>,
-    ) -> Result<T, ImportFailure> {
+        work: impl FnOnce(ImportFiles<'_>, String, &dyn Fn(usize, usize)) -> Result<T, E>,
+    ) -> Result<T, ImportFailure<E>> {
         let held = self.hold_for_import()?;
         let busy = self.backup_lock();
         let backup = self

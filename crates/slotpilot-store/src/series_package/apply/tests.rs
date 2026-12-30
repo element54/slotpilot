@@ -1,0 +1,817 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+
+use serde_json::json;
+use tempfile::NamedTempFile;
+
+use super::*;
+use crate::evening::SectionKind;
+use crate::evening_plan::EveningInput;
+use crate::results::ResultKind;
+use crate::series_package::answers::{
+    ItemStatus, KeptReason, PackageField, PackageItemKind, PreviewItem, Side,
+};
+use crate::series_package::read::tests::{every_path, is_result, zip_of};
+use crate::series_package::write::PackageStamp;
+use crate::series_package::write::tests::{Club, NOW, Package, Season, photo, result};
+use crate::series_table::Table;
+use crate::uuids::{new_uuid, parse_uuid};
+
+/// Another installation: its ids are others, and so are the UUIDs of its
+/// profiles, which have the same names and contents.
+fn other_club() -> Club {
+    let club = Club::new();
+    for number in 0..7 {
+        let driver = club.driver(&format!("Local{number}"));
+        let car = club.car(&format!("Local car {number}"));
+        if number == 3 {
+            let photos = Photos::new(club.folder.path());
+            photos.put(driver, &photo("somebody here")).unwrap();
+            photos.cars().put(car, &photo("a car here")).unwrap();
+        }
+    }
+    for table in ["evenings", "series", "series_rounds", "results"] {
+        let sql = "UPDATE sqlite_sequence SET seq = seq + 20 WHERE name = ?1";
+        club.db.conn().execute(sql, [table]).unwrap();
+    }
+    club
+}
+
+struct Upload {
+    _file: NamedTempFile,
+    read: ReadPackage,
+}
+
+fn upload(package: &Package) -> Upload {
+    let mut file = NamedTempFile::new().unwrap();
+    file.write_all(&zip_of(&package.files)).unwrap();
+    let read = ReadPackage::open(file.path(), &is_result).unwrap();
+    Upload { _file: file, read }
+}
+
+impl Club {
+    fn preview(&self, package: &Package, choices: &PackageChoices) -> PackagePreview {
+        self.preview_of(&upload(package).read, choices)
+    }
+
+    fn preview_of(&self, read: &ReadPackage, choices: &PackageChoices) -> PackagePreview {
+        let before = dump(self);
+        let preview = self.db.preview_package(&self.files, read, choices);
+        assert_eq!(dump(self), before, "a preview changes nothing");
+        preview.unwrap()
+    }
+
+    fn take(&self, package: &Package) -> SeriesId {
+        self.take_with(package, &PackageChoices::default())
+    }
+
+    fn take_with(&self, package: &Package, choices: &PackageChoices) -> SeriesId {
+        let upload = upload(package);
+        let state = self.preview_of(&upload.read, choices).state;
+        let done = self
+            .db
+            .take_over_package(&self.files, &upload.read, choices, &state)
+            .unwrap();
+        let folder = fs::read_dir(self.folder.path()).unwrap();
+        let hidden = folder.map(|entry| entry.unwrap().file_name().into_string().unwrap());
+        let hidden: Vec<_> = hidden.filter(|name| name.starts_with('.')).collect();
+        assert_eq!(hidden, Vec::<String>::new());
+        SeriesId(done.series.id)
+    }
+
+    fn table(&self, series: SeriesId) -> Vec<(usize, String, i64)> {
+        let series = self.db.series(series).unwrap().unwrap();
+        let table: Table = self.db.table_of(&series).unwrap();
+        let rows = table.rows.into_iter();
+        rows.map(|row| (row.place, row.competitor.name, i64::from(row.total)))
+            .collect()
+    }
+
+    fn days(&self, series: SeriesId) -> Vec<EveningId> {
+        let series = self.db.series(series).unwrap().unwrap();
+        let rounds = series.rounds.iter();
+        rounds.map(|r| EveningId(r.evening.unwrap())).collect()
+    }
+
+    /// Drives day `id` with a race of `drivers`, of whom the first wins.
+    fn race(&self, id: EveningId, run: &str, drivers: &[DriverId]) {
+        let drivers: Vec<_> = drivers.iter().map(|driver| (*driver, None)).collect();
+        let race = result(ResultKind::Race, &drivers);
+        self.db.save_result(run, &race).unwrap();
+        self.drive(id, &[(SectionKind::Race, "file-of-race", run)]);
+    }
+
+    fn named(&self, first: &str) -> DriverId {
+        let drivers = self.db.drivers().unwrap();
+        let mut named = drivers.iter().filter(|driver| driver.name.first == first);
+        let found = named.next().unwrap_or_else(|| panic!("no {first}")).id;
+        assert_eq!(named.next(), None, "{first} is here twice");
+        found
+    }
+}
+
+/// Everything in the tables of `club` and every file of its data folder
+/// besides.
+fn dump(club: &Club) -> BTreeMap<String, Vec<u8>> {
+    let mut all = BTreeMap::new();
+    let conn = club.db.conn();
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    for table in tables {
+        let mut statement = conn.prepare(&format!("SELECT * FROM {table}")).unwrap();
+        let columns = statement.column_count();
+        let rows: Vec<String> = statement
+            .query_map([], |row| {
+                let values = (0..columns).map(|index| row.get::<_, rusqlite::types::Value>(index));
+                Ok(format!("{:?}", values.collect::<Result<Vec<_>, _>>()?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        all.insert(format!("table {table}"), rows.join("\n").into_bytes());
+    }
+    let mut folders = vec![club.folder.path().to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.display().to_string();
+            if path.is_dir() {
+                folders.push(path);
+            } else if !name.contains(crate::db::FILE_NAME) {
+                all.insert(name, fs::read(&path).unwrap());
+            }
+        }
+    }
+    all
+}
+
+fn at(created_at: &str) -> PackageStamp<'_> {
+    PackageStamp { created_at, ..NOW }
+}
+
+/// Each item of `preview` that is not unchanged.
+fn changed(preview: &PackagePreview) -> Vec<(String, ItemStatus)> {
+    let people = [&preview.drivers, &preview.cars, &preview.teams];
+    let days = [&preview.days, &preview.results, &preview.race_profiles];
+    std::iter::once(&preview.series)
+        .chain(days.into_iter().chain(people).flatten())
+        .filter(|item| item.status != ItemStatus::Unchanged)
+        .map(|item| (item.name.clone(), item.status))
+        .collect()
+}
+
+#[test]
+fn a_new_series_comes_to_another_installation_as_it_is() {
+    let season = Season::new();
+    let package = season.write();
+    let there = other_club();
+    let preview = there.preview(&package, &PackageChoices::default());
+    assert_eq!(preview.series.status, ItemStatus::New);
+    let count = |kind| preview.counts[&kind];
+    assert_eq!(count(PackageItemKind::Days).new, 4);
+    assert_eq!(
+        count(PackageItemKind::Results).new,
+        package.says.results.len()
+    );
+    assert_eq!(count(PackageItemKind::Drivers).new, 3);
+    assert_eq!(count(PackageItemKind::RaceProfiles).unchanged, 2);
+    assert!(preview.drivers.iter().all(|driver| driver.required));
+
+    let series = there.take(&package);
+    assert_eq!(there.table(series), season.club.table(season.series));
+    let driven = there.db.evening(there.days(series)[0]).unwrap().unwrap();
+    assert_eq!(driven.day.track, None);
+    assert_eq!(driven.day.foreign_track.unwrap().name, "Club track");
+    assert!(driven.finished_at.is_some());
+    assert_eq!(driven.day.entrants.len(), 2);
+
+    // The results are of another installation, and name who is here.
+    let runs = there.db.run_results("race-run").unwrap();
+    assert_eq!(runs.len(), 3);
+    let anna = there.named("Anna");
+    for saved in &runs {
+        assert!(saved.imported);
+        let driver = saved.result.entries[0].driver.as_ref().unwrap();
+        assert_eq!(driver.id, anna.0);
+        assert_eq!(saved.name.as_deref(), Some("The final"));
+    }
+    // So do the photos and the logo.
+    let photos = Photos::new(there.folder.path());
+    assert_eq!(photos.read(anna).unwrap(), Some(photo("face")));
+    let melodies = Melodies::new(there.folder.path());
+    assert!(melodies.read(anna).unwrap().is_some());
+    let logos = photos.foreign_tracks();
+    let logo = crate::foreign_tracks::ForeignTrackLogo(season.there);
+    assert_eq!(logos.read(logo).unwrap(), Some(photo("their logo")));
+
+    // Written again it is the same, but for the race profile, which is one
+    // of here.
+    let again = there.write_at(series, NOW).unwrap();
+    for (mine, theirs) in again.says.days.iter().zip(&package.says.days) {
+        assert_eq!(mine.uuid, theirs.uuid);
+        assert_eq!(mine.versions, theirs.versions);
+        assert_eq!(mine.changed_at, theirs.changed_at);
+    }
+    assert_eq!(again.says.drivers, package.says.drivers);
+    assert_eq!(again.says.cars, package.says.cars);
+    assert_eq!(again.says.results, package.says.results);
+    assert_eq!(again.says.tracks, package.says.tracks);
+    // Neither side has anything to do with what the other has.
+    let nothing = Vec::<(String, ItemStatus)>::new();
+    let choices = PackageChoices::default();
+    assert_eq!(changed(&there.preview(&package, &choices)), nothing);
+    assert_eq!(changed(&season.club.preview(&again, &choices)), nothing);
+    let before = there.table(series);
+    assert_eq!(there.take(&package), series);
+    assert_eq!(there.table(series), before);
+}
+
+fn none() -> PackageChoices {
+    PackageChoices::default()
+}
+
+fn item<'a>(items: &'a [PreviewItem], name: &str) -> &'a PreviewItem {
+    let mut found = items.iter().filter(|item| item.name == name);
+    let item = found.next().unwrap_or_else(|| panic!("no {name}"));
+    assert_eq!(found.next(), None, "{name} is there twice");
+    item
+}
+
+fn fields(item: &PreviewItem) -> Vec<PackageField> {
+    item.differences.iter().map(|other| other.field).collect()
+}
+
+#[test]
+fn a_day_driven_elsewhere_comes_back_and_on_to_a_third_club() {
+    let season = Season::new();
+    let (home, away, third) = (&season.club, other_club(), other_club());
+    let series = away.take(&season.write());
+    third.take(&season.write());
+    let own_results = |club: &Club| {
+        let conn = club.db.conn();
+        let mut statement = conn
+            .prepare("SELECT document FROM results WHERE NOT imported ORDER BY id")
+            .unwrap();
+        let documents = statement.query_map([], |row| row.get::<_, String>(0));
+        documents.unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+    };
+    let before = own_results(home);
+
+    // Somebody new wins there.
+    let carla = away.driver("Carla");
+    let open = away.days(series)[2];
+    away.race(open, "away-run", &[carla, away.named("Anna")]);
+    let package = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+
+    let preview = home.preview(&package, &none());
+    let expected = [
+        (String::new(), ItemStatus::Updated),
+        ("Race".to_owned(), ItemStatus::New),
+        ("Carla".to_owned(), ItemStatus::New),
+    ];
+    let mut got = changed(&preview);
+    got[1].0 = "Race".to_owned();
+    assert_eq!(got, expected);
+    let day = &preview.days[2];
+    assert!(day.taken && day.driven == Some(true));
+    assert!(fields(day).contains(&PackageField::Driven));
+    assert!(item(&preview.drivers, "Carla").required);
+
+    assert_eq!(home.take(&package), season.series);
+    assert_eq!(home.table(season.series), away.table(series));
+    assert_eq!(home.db.series_runs(season.series).unwrap().len(), 4);
+    assert_eq!(own_results(home), before, "what was driven here stays");
+    let day = home.db.evening(season.days[2]).unwrap().unwrap();
+    assert_eq!(day.status(), crate::evening::EveningStatus::Done);
+    assert_eq!(day.day.track, None);
+    assert!(day.day.foreign_track.is_some());
+    assert_eq!(home.db.drivers().unwrap().len(), 5);
+
+    // From the first on to the third, which never met the second.
+    let on = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+    let theirs = third.take(&on.unwrap());
+    assert_eq!(third.table(theirs), away.table(series));
+    let on = third.write_at(theirs, at("2027-01-02T10:00:00Z")).unwrap();
+    assert_eq!(changed(&away.preview(&on, &none())), []);
+}
+
+#[test]
+fn a_driver_here_already_is_the_one_of_the_package() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let anna = away.driver("Anna");
+    let photos = Photos::new(away.folder.path());
+    let gustav = away.driver("Gustav");
+    photos.put(gustav, &photo("another picture")).unwrap();
+    let package = season.write();
+    let preview = away.preview(&package, &none());
+    // One says what the other leaves open.
+    let shown = item(&preview.drivers, "Anna");
+    assert_eq!(shown.status, ItemStatus::Updated);
+    assert_eq!(shown.id, Some(anna.0));
+    assert!(fields(shown).contains(&PackageField::BirthDate));
+    // A guest there, a regular driver here, with a photo.
+    let shown = item(&preview.drivers, "Gustav");
+    assert_eq!(shown.status, ItemStatus::Kept);
+
+    let series = away.take(&package);
+    assert_eq!(away.named("Anna"), anna);
+    let driver = away.db.driver(anna).unwrap().unwrap();
+    assert!(driver.birth_date.is_some());
+    assert_eq!(photos.read(anna).unwrap(), Some(photo("face")));
+    assert_eq!(photos.read(gustav).unwrap(), Some(photo("another picture")));
+    assert!(!away.db.driver(gustav).unwrap().unwrap().guest);
+    let further = away.db.further_uuids(anna).unwrap();
+    assert_eq!(further, [season.uuid(season.anna)]);
+
+    // At home they are known by both UUIDs from now on, and nobody asks.
+    let back = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+    let content = home.db.package_content(&upload(&back).read).unwrap();
+    assert!(content.drivers.is_empty() && content.cars.is_empty());
+    let preview = home.preview(&back, &none());
+    let status = item(&preview.drivers, "Gustav").status;
+    assert_eq!(status, ItemStatus::Updated);
+    home.take(&back);
+    let further = home.db.further_uuids(season.anna).unwrap();
+    assert_eq!(further, [away.db.uuid(anna).unwrap().unwrap()]);
+    let photos = Photos::new(home.folder.path());
+    let theirs = photos.read(season.guest).unwrap();
+    assert_eq!(theirs, Some(photo("another picture")));
+    let again = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+    assert_eq!(changed(&away.preview(&again.unwrap(), &none())), []);
+}
+
+#[test]
+fn whoever_is_chosen_takes_the_uuids_along() {
+    let season = Season::new();
+    let away = other_club();
+    let (one, other) = (away.driver("Anna"), away.driver("Anna"));
+    let package = season.write();
+    let uuid = season.uuid(season.anna);
+    let failed = away
+        .db
+        .preview_package(&away.files, &upload(&package).read, &none());
+    assert!(matches!(failed, Err(TakeOverError::Choice(error)) if error.uuid == uuid));
+    let mut choices = none();
+    choices.drivers.insert(uuid, Some(other.0));
+    away.take_with(&package, &choices);
+    assert_eq!(away.db.item_of_uuid(uuid).unwrap(), Some(other));
+
+    // Taken back and chosen anew, as a new one.
+    away.db.remove_uuid(other, uuid).unwrap();
+    choices.drivers.insert(uuid, None);
+    let series = away.take_with(&package, &choices);
+    let new = away.db.item_of_uuid::<DriverId>(uuid).unwrap().unwrap();
+    assert!(new != one && new != other);
+    assert_eq!(away.db.uuid(new).unwrap(), Some(uuid));
+    assert_eq!(away.table(series), season.club.table(season.series));
+}
+
+fn rename(club: &Club, series: SeriesId, name: &str) {
+    let before = club.db.series(series).unwrap().unwrap();
+    let input = SeriesInput {
+        name: name.to_owned(),
+        kind: before.kind,
+        scheme: before.scheme,
+        drop_results: before.drop_results,
+        tie_break: before.tie_break,
+    };
+    club.db.update_series(series, &input).unwrap();
+}
+
+#[test]
+fn of_two_states_one_is_chosen_and_the_other_side_takes_it_unasked() {
+    for side in [Side::Here, Side::There] {
+        let season = Season::new();
+        let (home, away) = (&season.club, other_club());
+        let series = away.take(&season.write());
+        rename(home, season.series, "Cup of home");
+        rename(&away, series, "Cup of away");
+        let (first, last) = (Some("2026-12-30T08:00:00Z"), Some("2026-12-30T09:00:00Z"));
+        home.db.set_changed_at(season.series, first).unwrap();
+        away.db.set_changed_at(series, last).unwrap();
+        let package = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+
+        let preview = home.preview(&package, &none());
+        assert_eq!(preview.series.status, ItemStatus::Conflict);
+        let conflict = preview.series.conflict.unwrap();
+        assert_eq!(conflict.preselected, Side::There, "changed last");
+        assert_eq!(conflict.here_changed_at.as_deref(), first);
+        assert_eq!(conflict.there_changed_at.as_deref(), last);
+        let [name] = preview.series.differences.as_slice() else {
+            panic!("{:?}", preview.series.differences);
+        };
+        assert_eq!(name.here.as_deref(), Some("Cup of home"));
+        assert_eq!(name.there.as_deref(), Some("Cup of away"));
+
+        let mut choices = none();
+        choices.conflicts.insert(season.uuid(season.series), side);
+        home.take_with(&package, &choices);
+        let wanted = match side {
+            Side::Here => "Cup of home",
+            Side::There => "Cup of away",
+        };
+        let name = |club: &Club, id| club.db.series(id).unwrap().unwrap().name;
+        assert_eq!(name(home, season.series), wanted);
+        let back = home.write_at(season.series, at("2027-01-01T10:00:00Z"));
+        let preview = away.preview(&back.unwrap(), &none());
+        let expected = match side {
+            Side::Here => ItemStatus::Updated,
+            Side::There => ItemStatus::Unchanged,
+        };
+        assert_eq!(preview.series.status, expected);
+    }
+}
+
+#[test]
+fn a_day_driven_here_stays_beside_a_package_that_only_plans_it() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let series = away.take(&season.write());
+    let day = EveningInput {
+        name: "Moved".to_owned(),
+        date: Some("2027-02-01".to_owned()),
+        ..EveningInput::default()
+    };
+    away.db.update_day(away.days(series)[2], &day).unwrap();
+    let package = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+    let shown = &home.preview(&package, &none()).days;
+    assert_eq!(item(shown, "Moved").status, ItemStatus::Updated);
+
+    home.race(season.days[2], "home-run", &[season.anna]);
+    let preview = home.preview(&package, &none());
+    let moved = item(&preview.days, "Moved");
+    assert_eq!(moved.reason, Some(KeptReason::DrivenHere));
+    assert!(!moved.taken);
+    home.take(&package);
+    let day = home.db.evening(season.days[2]).unwrap().unwrap();
+    assert!(day.has_begun() && day.name.is_empty());
+}
+
+#[test]
+fn what_was_deleted_here_comes_back_only_if_chosen() {
+    let season = Season::new();
+    let away = other_club();
+    let series = away.take(&season.write());
+    let gustav = away.named("Gustav");
+    let photos = Photos::new(away.folder.path());
+    away.db.delete_driver(gustav, &photos).unwrap();
+    away.db.delete_day(away.days(series)[2]).unwrap();
+    let practice = away.db.run_results("practice-run").unwrap()[0].id;
+    away.db.delete_result(practice).unwrap();
+    let race = away.db.run_results("race-run").unwrap().pop().unwrap().id;
+    away.db.delete_result(race).unwrap();
+    let package = season.write();
+    let preview = away.preview(&package, &none());
+    let deleted: Vec<_> = changed(&preview);
+    assert_eq!(deleted.len(), 4, "{deleted:?}");
+    assert!(
+        deleted
+            .iter()
+            .all(|(_, status)| *status == ItemStatus::Deleted)
+    );
+    let driver = item(&preview.drivers, "Gustav");
+    assert!(driver.deleted_at.is_some() && !driver.taken);
+    away.take(&package);
+    assert_eq!(away.days(series).len(), 3);
+    assert_ne!(away.table(series), season.club.table(season.series));
+
+    let mut choices = none();
+    let days = &preview.days;
+    let results = preview.results.iter();
+    let gone = results.chain(&preview.drivers).chain(days);
+    let gone = gone.filter(|item| item.status == ItemStatus::Deleted);
+    choices.take_deleted = gone.map(|item| item.uuid).collect();
+    away.take_with(&package, &choices);
+    assert_eq!(away.days(series).len(), 4);
+    assert_eq!(away.table(series), season.club.table(season.series));
+    away.named("Gustav");
+    assert_eq!(away.db.run_results("practice-run").unwrap().len(), 1);
+    assert_eq!(changed(&away.preview(&package, &none())), []);
+}
+
+#[test]
+fn a_day_left_out_leaves_its_results_and_whoever_only_drove_there() {
+    let season = Season::new();
+    let away = other_club();
+    let package = season.write();
+    let mut choices = none();
+    let opening = season.uuid(season.days[0]);
+    let bert = package.driver("Bert").uuid;
+    choices.leave_out.extend([opening, bert]);
+    let preview = away.preview(&package, &choices);
+    assert!(!item(&preview.days, "Opening").taken);
+    let of_day = preview.results.iter().filter(|r| r.day == Some(opening));
+    assert_eq!(of_day.clone().count(), 7);
+    assert!(of_day.into_iter().all(|result| !result.taken));
+    assert!(
+        item(&preview.drivers, "Bert").taken,
+        "the series needs them"
+    );
+    let series = away.take_with(&package, &choices);
+    assert_eq!(away.days(series).len(), 3);
+    assert_eq!(away.db.run_results("race-run").unwrap().len(), 0);
+}
+
+#[test]
+fn a_correction_made_elsewhere_comes_home() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let series = away.take(&season.write());
+    let whole = away.db.run_results("race-run").unwrap().pop().unwrap();
+    let mut corrected = whole.result.clone();
+    let penalty = json!({
+        "id": 1, "lane": null, "driver": corrected.entries[0].driver,
+        "penalty": {"kind": "disqualified"}, "status": "active", "lap": 1, "at_s": 9.0,
+        "name": "Rough driving", "source": "race_control",
+    });
+    corrected.penalties = vec![serde_json::from_value(penalty).unwrap()];
+    corrected.entries.swap(0, 1);
+    corrected.entries[0].position = 1;
+    corrected.entries[1].position = 2;
+    away.db.replace_document(whole.id, &corrected).unwrap();
+    let package = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+
+    let own = home.db.run_results("race-run").unwrap().pop().unwrap();
+    let preview = home.preview(&package, &none());
+    let uuid = season.uuid(own.id);
+    let shown = preview.results.iter().find(|result| result.uuid == uuid);
+    let shown = shown.unwrap();
+    assert_eq!(shown.status, ItemStatus::Updated);
+    assert_eq!(fields(shown), [PackageField::Penalties]);
+    home.take(&package);
+    assert_eq!(home.table(season.series), away.table(series));
+    let now = home.db.result(own.id).unwrap().unwrap();
+    assert!(!now.imported, "it was driven here");
+    assert_eq!(now.result.track.id, "file-of-track");
+    assert_eq!(now.result.race_profile.id, "file-of-race");
+    assert_eq!(now.result.events, own.result.events, "with who said so");
+    let first = now.result.entries[0].driver.as_ref().unwrap();
+    assert_eq!(first.id, season.guest.0);
+}
+
+#[test]
+fn a_result_brought_in_alone_before_is_found_again() {
+    let season = Season::new();
+    let away = other_club();
+    let package = season.write();
+    // As 0.3.0 did: a run of its own with whoever is here.
+    let whole = season.club.db.run_results("race-run").unwrap();
+    let mut alone = whole.last().unwrap().result.clone();
+    let local = away.named("Local1").0;
+    map_ids(&mut alone, &mut |_, _| local);
+    alone.track.uuid = None;
+    let known = away.db.save_imported_result("import-1", &alone).unwrap();
+    // The practice began in the same second, but had another end.
+    let practice = &season.club.db.run_results("practice-run").unwrap()[0];
+    let mut other = practice.result.clone();
+    other.entries[0].best_lap_s = Some(3.999);
+    let similar = away.db.save_imported_result("import-2", &other).unwrap();
+
+    let preview = away.preview(&package, &none());
+    let notes: Vec<_> = (preview.notes.iter())
+        .map(|note| (note.what, note.count))
+        .collect();
+    use crate::series_package::answers::PackageNoteKind::{ResultsReplaced, SimilarResults};
+    assert_eq!(notes, [(ResultsReplaced, 1), (SimilarResults, 1)]);
+    let series = away.take(&package);
+    let runs = away.db.run_results("race-run").unwrap();
+    assert!(runs.iter().any(|saved| saved.id == known));
+    assert_eq!(runs.len(), 3);
+    assert!(away.db.run_results("import-1").unwrap().is_empty());
+    assert!(away.db.result(similar).unwrap().is_some());
+    assert_eq!(away.table(series), season.club.table(season.series));
+    assert_eq!(changed(&away.preview(&package, &none())), []);
+}
+
+#[test]
+fn a_race_profile_of_another_content_is_a_new_one() {
+    let season = Season::new();
+    let away = other_club();
+    let mut race = away.files.load().races.remove(1);
+    assert_eq!(race.name, "Ten laps");
+    race.rules.mode = slotpilot_core::RaceMode::Laps(77);
+    away.files.update_race(&race).unwrap();
+    let package = season.write();
+    let uuid = item_uuid(&package, "Ten laps");
+
+    let mut choices = none();
+    choices.leave_out.insert(uuid);
+    let series = away.take_with(&package, &choices);
+    let plan = |series| away.db.series(series).unwrap().unwrap().plan;
+    assert_eq!(plan(series)[0].race_profile, uuid.to_string());
+    let preview = away.preview(&package, &none());
+    let expected = [("Ten laps".to_owned(), ItemStatus::New)];
+    assert_eq!(changed(&preview), expected);
+
+    away.take(&package);
+    let id = plan(series)[0].race_profile.clone();
+    let races = away.files.load().races;
+    let new = races.iter().find(|race| race.id == id).unwrap();
+    assert_eq!(new.name, "Ten laps (2)");
+    assert_eq!(new.uuid, Some(uuid));
+    assert_eq!(races.len(), 3);
+    assert_eq!(changed(&away.preview(&package, &none())), []);
+
+    // Changed here it stays as it is.
+    let mut own = new.clone();
+    own.rules.mode = slotpilot_core::RaceMode::Laps(5);
+    away.files.update_race(&own).unwrap();
+    let preview = away.preview(&package, &none());
+    let kept = item(&preview.race_profiles, "Ten laps");
+    assert_eq!(kept.reason, Some(KeptReason::OwnProfile));
+    away.take(&package);
+    assert_eq!(away.files.load().races.len(), 3);
+}
+
+fn item_uuid(package: &Package, race_profile: &str) -> Uuid {
+    let mut profiles = package.says.race_profiles.iter();
+    let named = profiles.find(|profile| profile.name == race_profile);
+    named.unwrap().uuid
+}
+
+#[test]
+fn a_series_under_way_and_an_outdated_preview_are_refused() {
+    let season = Season::new();
+    let (home, away) = (&season.club, other_club());
+    let series = away.take(&season.write());
+    let package = away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap();
+    let upload = upload(&package);
+    let state = home.preview_of(&upload.read, &none()).state;
+    let import = |choices: &PackageChoices, state: &str| {
+        let before = dump(home);
+        let done = (home.db).take_over_package(&home.files, &upload.read, choices, state);
+        assert_eq!(dump(home), before);
+        done.unwrap_err()
+    };
+    let mut others = none();
+    others.leave_out.insert(season.uuid(season.zora));
+    let error = import(&others, &state);
+    assert!(matches!(error, TakeOverError::Outdated), "{error}");
+    rename(home, season.series, "Another");
+    let error = import(&none(), &state);
+    assert!(matches!(error, TakeOverError::Outdated), "{error}");
+    home.begin(season.days[2], &[(SectionKind::Race, "file-of-race", "x")]);
+    let error = import(&none(), &state);
+    assert!(matches!(error, TakeOverError::UnderWay), "{error}");
+}
+
+#[test]
+fn a_failure_on_the_way_leaves_everything_as_it_was() {
+    let season = Season::new();
+    let package = season.write();
+    let upload = upload(&package);
+    for (table, what) in [
+        ("cars", "INSERT"),
+        ("drivers", "INSERT"),
+        ("foreign_tracks", "INSERT"),
+        ("results", "INSERT"),
+        ("evenings", "UPDATE"),
+        ("item_versions", "INSERT"),
+        ("pending_files", "INSERT"),
+    ] {
+        let away = other_club();
+        let state = away.preview_of(&upload.read, &none()).state;
+        let fail = format!(
+            "CREATE TEMP TRIGGER fails BEFORE {what} ON main.{table}
+             BEGIN SELECT RAISE(ABORT, 'full'); END"
+        );
+        away.db.conn().execute_batch(&fail).unwrap();
+        let before = dump(&away);
+        let done = (away.db).take_over_package(&away.files, &upload.read, &none(), &state);
+        assert!(done.is_err(), "{table}");
+        assert!(dump(&away) == before, "{table}");
+    }
+}
+
+#[test]
+fn files_not_in_their_place_yet_get_there_at_the_next_start() {
+    let season = Season::new();
+    let away = other_club();
+    let package = season.write();
+    let upload = upload(&package);
+    let state = away.preview_of(&upload.read, &none()).state;
+    // As if the service ended before the last one.
+    let logos = away.folder.path().join("photos/tracks");
+    fs::write(&logos, "in the way").unwrap();
+    (away.db)
+        .take_over_package(&away.files, &upload.read, &none(), &state)
+        .unwrap();
+    let photos = Photos::new(away.folder.path());
+    let logo = || {
+        let track = crate::foreign_tracks::ForeignTrackLogo(season.there);
+        photos.foreign_tracks().read(track)
+    };
+    assert!(!matches!(logo(), Ok(Some(_))));
+
+    fs::remove_file(&logos).unwrap();
+    assert!(finish_pending_files(&away.db, &away.files).unwrap() > 0);
+    assert_eq!(logo().unwrap(), Some(photo("their logo")));
+    assert_eq!(finish_pending_files(&away.db, &away.files).unwrap(), 0);
+    assert_eq!(changed(&away.preview(&package, &none())), []);
+}
+
+#[test]
+fn of_a_data_folder_copied_before_there_were_uuids_the_series_is_found() {
+    let season = Season::new();
+    let package = season.write();
+    let copy = Season::new();
+    // The same runs, but everything has a UUID of its own.
+    let preview = copy.club.preview(&package, &none());
+    assert_eq!(preview.series.id, Some(copy.series.0));
+    let days: Vec<_> = preview.days.iter().map(|day| day.id).collect();
+    assert_eq!(days, copy.days.map(|day| Some(day.0)));
+    copy.club.take(&package);
+    assert_eq!(copy.club.days(copy.series).len(), 4);
+    assert_eq!(copy.club.db.run_results("race-run").unwrap().len(), 3);
+    assert_eq!(copy.club.db.series_list().unwrap().len(), 1);
+}
+
+/// Packages that are as the format says but do not fit together: names of
+/// others, of nobody, and things left out. Each is taken over whole or not
+/// at all, and what is here can be read and sent on after it. Tries some:
+/// every one takes half a minute (`EVERY` = 1).
+#[test]
+fn a_package_that_does_not_fit_together_does_no_harm() {
+    let season = Season::new();
+    let package = season.write();
+    let says: serde_json::Value = serde_json::from_slice(&package.files["package.json"]).unwrap();
+    let mut paths = Vec::new();
+    every_path(&says, String::new(), &mut paths);
+    let uuids = [
+        season.uuid(season.anna),
+        season.uuid(season.days[1]),
+        new_uuid(),
+    ];
+    let clubs = [Season::new().club, other_club()];
+    const EVERY: usize = 17;
+    let (mut taken, mut tried) = (0, 0);
+    for path in &paths {
+        let value = says.pointer(path).unwrap();
+        let is_uuid = value.as_str().and_then(parse_uuid).is_some();
+        let mut others = vec![None];
+        if is_uuid {
+            others.extend(uuids.map(|uuid| Some(json!(uuid.to_string()))));
+        }
+        for other in others {
+            tried += 1;
+            if tried % EVERY != 0 {
+                continue;
+            }
+            let mut says = says.clone();
+            let (parent, key) = path.rsplit_once('/').unwrap_or_default();
+            match (says.pointer_mut(parent), other) {
+                (Some(parent), Some(other)) => {
+                    let index = key.parse::<usize>();
+                    match index {
+                        Ok(index) => parent[index] = other,
+                        Err(_) => parent[key] = other,
+                    }
+                }
+                (Some(serde_json::Value::Object(fields)), None) => {
+                    fields.remove(key);
+                }
+                (Some(serde_json::Value::Array(items)), None) => {
+                    items.remove(key.parse().unwrap());
+                }
+                _ => continue,
+            }
+            let mut files = package.files.clone();
+            files.insert("package.json".to_owned(), says.to_string().into_bytes());
+            let mut file = NamedTempFile::new().unwrap();
+            file.write_all(&zip_of(&files)).unwrap();
+            let Ok(read) = ReadPackage::open(file.path(), &is_result) else {
+                continue;
+            };
+            for club in &clubs {
+                let Ok(preview) = club.db.preview_package(&club.files, &read, &none()) else {
+                    continue;
+                };
+                taken += 1;
+                // Tried only.
+                let undone: Result<(), DbError> = club.db.atomically(|db| {
+                    let state = &preview.state;
+                    let done = db.take_over_package(&club.files, &read, &none(), state);
+                    let series = SeriesId(done.unwrap_or_else(|e| panic!("{path}: {e}")).series.id);
+                    club.table(series);
+                    db.all_evenings()?;
+                    let now = db.preview_package(&club.files, &read, &none()).unwrap();
+                    let left = changed(&now);
+                    assert!(
+                        left.iter().all(|(_, status)| *status != ItemStatus::New),
+                        "{path}: {left:?}"
+                    );
+                    Err(DbError::Sqlite(rusqlite::Error::InvalidQuery))
+                });
+                assert!(undone.is_err());
+            }
+        }
+    }
+    assert!(taken > 10, "{taken}");
+}

@@ -19,6 +19,7 @@ use super::check::{Files, check};
 use super::document::numbers_fit;
 use super::here::sha256;
 use super::matching::Unknown;
+use super::plan::find_days;
 use super::{
     Item, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES, PACKAGE_FILE, PACKAGE_FORMAT,
     PACKAGE_MELODIES_FOLDER, PACKAGE_PHOTOS_FOLDER, PACKAGE_VERSION, PackageRaceProfile,
@@ -32,7 +33,7 @@ use crate::photos::{ImageType, Photo};
 use crate::profile::RaceProfile;
 use crate::result_bounds::foreign_result_fits;
 use crate::results::{RaceResult, ResultKind};
-use crate::series::{RoundSlot, SeriesId};
+use crate::series::RoundSlot;
 use crate::uuids::{Uuid, parse_uuid};
 
 /// Why a file is not taken as the package of a series.
@@ -457,7 +458,7 @@ impl Database {
     pub fn package_content(&self, read: &ReadPackage) -> Result<PackageContent, DbError> {
         let package = &read.package;
         let series = &package.series;
-        let here = self.item_of_uuid::<SeriesId>(series.uuid)?;
+        let here = find_days(self, package, &self.all_evenings()?)?.series;
         let here = here.map(|id| self.series(id)).transpose()?.flatten();
         let unknown = Unknown::of(self, read)?;
         Ok(PackageContent {
@@ -485,4 +486,4 @@ impl Database {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

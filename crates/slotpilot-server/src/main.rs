@@ -143,6 +143,7 @@ use std::time::Duration;
 
 use axum::Router;
 use slotpilot_cc_sim::{SIMULATOR_LANES, Simulator};
+use slotpilot_store::series_package::finish_pending_files;
 use slotpilot_store::{Database, Melodies, Photos, ProfileDir, db};
 use utoipa_axum::router::OpenApiRouter;
 
@@ -509,6 +510,12 @@ async fn run(
             "removed what making the default profiles left behind: {}",
             removed.join(", ")
         );
+    }
+    // Before anything reads them.
+    match finish_pending_files(&roster.db(), &profile_dir) {
+        Ok(0) => {}
+        Ok(count) => tracing::info!("put {count} files of a package taken over in their place"),
+        Err(error) => tracing::error!("cannot put the files of a package in place: {error}"),
     }
     if let Err(error) = profile_dir.create_defaults() {
         fail(format!(

@@ -8,12 +8,13 @@ use tempfile::TempDir;
 use super::*;
 use crate::app::tests::app_on;
 use crate::openapi::assert_matches;
-use crate::test_support::{self, assert_problem};
+use crate::test_support::{self, assert_problem, code_of};
 
 struct Fixture {
     service: Router,
     race_control: String,
-    _folder: TempDir,
+    app: App,
+    folder: TempDir,
 }
 
 fn fixture() -> Fixture {
@@ -29,13 +30,14 @@ fn fixture() -> Fixture {
     let race_control = auth.login("Rita", "rita-password", ip).unwrap().token;
     let service = router(SeriesPackageState {
         auth,
-        app,
+        app: app.clone(),
         uploads: PackageUploads::new(folder.path()),
     });
     Fixture {
         service: service.split_for_parts().0,
         race_control,
-        _folder: folder,
+        app,
+        folder,
     }
 }
 
@@ -155,4 +157,92 @@ async fn what_is_no_package_or_of_a_newer_version_is_refused() {
     let newer = json!({"format": "slotpilot.series-package", "version": 2, "more": {}});
     let reply = f.upload(zip_of(&newer)).await;
     assert_problem(&reply, ErrorCode::SeriesPackageTooNew);
+}
+
+/// A package with a driver who may be two here.
+fn package_of_anna() -> Value {
+    let mut package = package_json();
+    let anna = "6b1f7f0e-52c1-4b43-9d9b-2f8f3b1f0a03";
+    package["drivers"] = json!([{
+        "uuid": anna,
+        "versions": ["6b1f7f0e-52c1-4b43-9d9b-2f8f3b1f0a04"],
+        "content": {"first_name": "Anna", "short_name": "ANN"},
+    }]);
+    package["series"]["content"]["entrants"] = json!([{"driver": anna}]);
+    package
+}
+
+#[tokio::test]
+async fn a_package_is_tried_out_and_imported_after_a_backup() {
+    let f = fixture();
+    let driver = |short: &str| {
+        let input = slotpilot_store::DriverInput::named("Anna", short);
+        let db = f.app.roster().db();
+        db.create_driver(&input).unwrap().id.0
+    };
+    let (first, second) = (driver("ANN"), driver("AN2"));
+    let upload = f.upload(zip_of(&package_of_anna())).await.json();
+    let anna = &upload["content"]["drivers"][0];
+    assert_eq!(anna["open"], true);
+    assert_eq!(anna["candidates"].as_array().unwrap().len(), 2);
+    let uuid = anna["uuid"].as_str().unwrap();
+    let path = format!("/{}", upload["id"].as_str().unwrap());
+    let preview = format!("{path}/preview");
+    let import = format!("{path}/import");
+
+    let (status, answer) = f.call(Method::POST, &preview, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(code_of(&answer), "invalid_series_package_choice");
+    assert_eq!(answer["reason"], "open");
+    assert_eq!(answer["field"], uuid);
+
+    let choices = json!({"drivers": {uuid: second}});
+    let (status, shown) = f.call(Method::POST, &preview, Some(choices.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    assert_matches(
+        json!({"$ref": "#/components/schemas/SeriesPackagePreview"}),
+        &shown,
+    );
+    assert_eq!(shown["series"]["status"], "new");
+    assert_eq!(shown["drivers"][0]["id"], second);
+    assert_eq!(shown["drivers"][0]["status"], "conflict", "short names");
+
+    let order = json!({"state": "of before", "choices": choices});
+    let (_, answer) = f.call(Method::POST, &import, Some(order)).await;
+    assert_eq!(
+        answer,
+        test_support::problem(ErrorCode::SeriesPackageOutdated)
+    );
+    let order = json!({"state": shown["state"], "choices": choices});
+    let (status, done) = f.call(Method::POST, &import, Some(order)).await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_matches(
+        json!({"$ref": "#/components/schemas/SeriesPackageImported"}),
+        &done,
+    );
+    assert_eq!(done["series"]["name"], "Winter cup");
+    assert_eq!(done["counts"]["series"]["new"], 1);
+    let backup = done["backup"].as_str().unwrap();
+    assert!(f.folder.path().join("backups").join(backup).exists());
+    let db = f.app.roster().db();
+    let series = &db.series_list().unwrap()[0];
+    assert_eq!(series.entrants[0].driver, second);
+    assert_ne!(series.entrants[0].driver, first);
+}
+
+#[tokio::test]
+async fn nothing_of_a_package_happens_while_a_run_is_under_way() {
+    let f = fixture();
+    let upload = f.upload(zip_of(&package_json())).await.json();
+    let path = format!("/{}", upload["id"].as_str().unwrap());
+    f.app
+        .handle(r#"{"type":"start"}"#, Some(Role::RaceControl))
+        .unwrap();
+    let reply = f.upload(zip_of(&package_json())).await;
+    assert_problem(&reply, ErrorCode::NotInSetup);
+    for (what, body) in [("preview", json!({})), ("import", json!({"state": ""}))] {
+        let path = format!("{path}/{what}");
+        let (_, answer) = f.call(Method::POST, &path, Some(body)).await;
+        assert_eq!(answer, test_support::problem(ErrorCode::NotInSetup));
+    }
 }

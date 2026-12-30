@@ -85,11 +85,25 @@ impl Database {
     }
 
     pub fn create_team(&self, input: &TeamInput) -> Result<Team, RecordError> {
+        self.create_team_as(None, input)
+    }
+
+    /// As [`create_driver_as`](Self::create_driver_as).
+    pub(crate) fn create_team_as(
+        &self,
+        id: Option<TeamId>,
+        input: &TeamInput,
+    ) -> Result<Team, RecordError> {
         let input = input.checked(self)?;
         let id = self.atomically(|db| -> Result<TeamId, DbError> {
             db.conn().execute(
-                "INSERT INTO teams (name, short_name, spoken_name) VALUES (?1, ?2, ?3)",
-                params![input.name, input.short_name, input.spoken_name],
+                "INSERT INTO teams (name, short_name, spoken_name, id) VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    input.name,
+                    input.short_name,
+                    input.spoken_name,
+                    id.map(|id| id.0)
+                ],
             )?;
             let id = TeamId(db.conn().last_insert_rowid());
             db.write_members(id, &input.members)?;

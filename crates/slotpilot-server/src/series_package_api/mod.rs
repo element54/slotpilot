@@ -24,18 +24,18 @@ use axum::middleware;
 use axum::response::Response;
 use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
-use slotpilot_store::series_package::MAX_PACKAGE_BYTES;
 use slotpilot_store::series_package::answers::{
     PackageChoices, PackageContent, PackageDone, PackagePreview,
 };
 use slotpilot_store::series_package::read::{ReadPackage, ReadPackageError};
+use slotpilot_store::series_package::{MAX_PACKAGE_BYTES, TakeOverError};
 use slotpilot_store::{Role, utc_timestamp};
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::api::{ApiError, ApiResult, ErrorCode, credential, same_origin_only};
-use crate::app::App;
+use crate::app::{App, ImportFailure};
 use crate::auth::Auth;
 use crate::openapi::NeedsLogin;
 use crate::roster_api::{melody_response, photo_response};
@@ -155,6 +155,28 @@ fn unreadable(error: ReadPackageError) -> ApiError {
         ReadPackageError::TooNew => ApiError::Code(ErrorCode::SeriesPackageTooNew),
         ReadPackageError::TooLarge => ApiError::Code(ErrorCode::SeriesPackageTooLarge),
         ReadPackageError::Io(error) => internal(error),
+    }
+}
+
+fn failure(error: ImportFailure<TakeOverError>) -> ApiError {
+    let error = match error {
+        ImportFailure::NotInSetup => return ApiError::Code(ErrorCode::NotInSetup),
+        ImportFailure::Running => return ApiError::Code(ErrorCode::ImportRunning),
+        ImportFailure::Backup(error) => {
+            tracing::error!("no backup before taking over a package: {error}");
+            return ApiError::Code(ErrorCode::BackupFailed);
+        }
+        ImportFailure::Import(error) => error,
+    };
+    match error {
+        TakeOverError::Choice(error) => ApiError::Code(ErrorCode::InvalidSeriesPackageChoice)
+            .with_detail(error.to_string())
+            .with_reason(error.fault.as_str())
+            .with_field(error.uuid.to_string()),
+        TakeOverError::UnderWay => ApiError::Code(ErrorCode::SeriesUnderWay),
+        TakeOverError::Outdated => ApiError::Code(ErrorCode::SeriesPackageOutdated),
+        TakeOverError::Read(error) => unreadable(error),
+        error => internal(error),
     }
 }
 
@@ -435,10 +457,11 @@ async fn preview(
     Path(id): Path<String>,
     body: Result<Json<PackageChoices>, JsonRejection>,
 ) -> ApiResult<Json<PackagePreview>> {
-    let Json(_choices) = body?;
+    let Json(choices) = body?;
     in_setup(&state, &headers, move |state| {
-        let _upload = upload_of(state, &id)?;
-        Err(internal("a package cannot be tried out yet"))
+        let upload = upload_of(state, &id)?;
+        let preview = state.app.preview_series_package(&upload, &choices);
+        preview.map(Json).map_err(failure)
     })
     .await
 }
@@ -501,9 +524,13 @@ async fn import(
 ) -> ApiResult<Json<SeriesPackageImported>> {
     let Json(order) = body?;
     in_setup(&state, &headers, move |state| {
-        let _upload = upload_of(state, &id)?;
-        let _ = (SystemTime::now(), order.state, order.choices);
-        Err(internal("a package cannot be imported yet"))
+        let upload = upload_of(state, &id)?;
+        let now = SystemTime::now();
+        let done = (state.app)
+            .take_over_series_package(&upload, &order.choices, &order.state, now)
+            .map_err(failure)?;
+        let (backup, done) = done;
+        Ok(Json(SeriesPackageImported { backup, done }))
     })
     .await
 }

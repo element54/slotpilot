@@ -219,20 +219,31 @@ fn from_row(row: &Row<'_>) -> rusqlite::Result<Driver> {
 
 impl Database {
     pub fn create_driver(&self, input: &DriverInput) -> Result<Driver, RecordError> {
+        self.create_driver_as(None, input)
+    }
+
+    /// Creates a driver with the id they had when they were deleted here, so
+    /// that what still names it means them again; `None`: with a new one.
+    pub(crate) fn create_driver_as(
+        &self,
+        id: Option<DriverId>,
+        input: &DriverInput,
+    ) -> Result<Driver, RecordError> {
         let input = input.checked()?;
         let guest = input.guest.unwrap_or(false);
         let birth_date = input.birth_date.clone().flatten();
         self.conn().execute(
             "INSERT INTO drivers
-                 (first_name, last_name, short_name, spoken_name, birth_date, guest)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                 (first_name, last_name, short_name, spoken_name, birth_date, guest, id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 input.first_name,
                 input.last_name,
                 input.short_name,
                 input.spoken_name,
                 birth_date,
-                guest
+                guest,
+                id.map(|id| id.0)
             ],
         )?;
         let id = DriverId(self.conn().last_insert_rowid());

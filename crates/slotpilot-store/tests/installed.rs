@@ -607,7 +607,7 @@ fn the_database_of_version_0_2_0_gets_the_schema_of_a_new_one() {
     .unwrap();
     drop(conn);
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (12, 25));
+    assert_eq!((pending.from, pending.to), (12, 26));
     let db = Database::open(&path).unwrap();
     assert!(db.presets().unwrap()[0].in_menu);
     let jonas = db.drivers().unwrap().remove(0);
@@ -626,7 +626,7 @@ fn the_database_of_version_0_3_0_gets_the_schema_of_a_new_one() {
     let path = folder.path().join("slotpilot.db");
     write_installed(&path, "0.3.0");
     let pending = pending_migrations(&path).unwrap().unwrap();
-    assert_eq!((pending.from, pending.to), (19, 25));
+    assert_eq!((pending.from, pending.to), (19, 26));
     drop(Database::open(&path).unwrap());
     assert_eq!(schema_of(&path), new_schema());
 }

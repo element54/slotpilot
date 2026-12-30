@@ -257,6 +257,19 @@ impl Database {
         Ok(Lineage::compare(here.as_ref(), now, theirs, there))
     }
 
+    /// Whether `item` and another with the versions `theirs` ever had a
+    /// state in common. Not so for two made apart.
+    pub(crate) fn have_met<I: Item>(&self, item: I, theirs: &Versions) -> Result<bool, DbError> {
+        let Some(uuid) = self.uuid(item)? else {
+            return Ok(false);
+        };
+        let here = self.lineage(I::KIND, uuid)?.unwrap_or_default();
+        Ok(theirs
+            .0
+            .iter()
+            .any(|version| here.versions.has(Some(*version))))
+    }
+
     /// Notes what became of `item` when a state of it with the versions
     /// `theirs` came, once it is written; `now` is of what is here then.
     pub fn settle_versions<I: Item>(

@@ -389,7 +389,7 @@ fn a_damaged_package_is_refused_or_read() {
     assert!(refused > tried / 2, "{refused} of {tried}");
 }
 
-fn every_path(value: &Value, at: String, paths: &mut Vec<String>) {
+pub(in crate::series_package) fn every_path(value: &Value, at: String, paths: &mut Vec<String>) {
     match value {
         Value::Array(items) => {
             for (index, item) in items.iter().enumerate() {

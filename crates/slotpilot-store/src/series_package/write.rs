@@ -15,13 +15,12 @@ use serde::Serialize;
 use tempfile::TempDir;
 use zip::ZipWriter;
 
-use super::document;
-use super::here::{About, Here, sha256};
+use super::here::{About, Here, melody_name, photo_name};
 use super::{
     CarContent, DayContent, DriverContent, Item, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
     PACKAGE_FILE, PACKAGE_FORMAT, PACKAGE_VERSION, PackageEntrant, PackageRaceProfile,
-    PackageTrack, ResultContent, SeriesContent, SeriesPackage, TeamContent, melody_file,
-    most_bytes, photo_file, race_profile_file, result_file, track_logo_file,
+    PackageTrack, ResultContent, SeriesContent, SeriesPackage, TeamContent, most_bytes,
+    race_profile_file, result_file, track_logo_file,
 };
 use crate::backup::{BACKUP_PREFIX, options};
 use crate::cars::Car;
@@ -32,10 +31,9 @@ use crate::foreign_tracks::{ForeignTrack, ForeignTrackError, ForeignTrackLogo};
 use crate::identity::{ItemKind, Versions, content_hash};
 use crate::melodies::{Melodies, Melody};
 use crate::photos::{Photo, PhotoOwner, Photos, TrackLogo};
-use crate::profile_dir::{ProfileDir, ProfileKind, Profiles};
-use crate::result_bounds::track_fits;
-use crate::result_track::{OwnTracks, ResultTrack};
-use crate::results::{ResultId, SavedResult, UnreadResult};
+use crate::profile_dir::{ProfileDir, Profiles};
+use crate::result_track::ResultTrack;
+use crate::results::{ResultId, UnreadResult};
 use crate::series::SeriesId;
 use crate::teams::Team;
 use crate::uuids::Uuid;
@@ -362,56 +360,13 @@ impl<W: Write + Seek> Writer<'_, W> {
         let id = unread.id();
         let file = self.taken.documents.path().join(taken_document(id));
         let document = fs::read_to_string(file)?;
-        let (Some(mut saved), Some(about)) = (unread.read(document), here.about(id)) else {
+        let (Some(saved), Some(about)) = (unread.read(document), here.about(id)) else {
             tracing::error!("cannot read result {}, left out of the package", id.0);
             return Ok(None);
         };
-        self.place(&mut saved);
-        let race_profile = match saved.imported {
-            // Its id is of another installation, or its UUID.
-            true => crate::uuids::parse_uuid(&saved.result.race_profile.id),
-            false => here.profile(ProfileKind::Race, &saved.result.race_profile.id),
-        };
-        let track = saved.result.track.uuid;
-        let uuid_of = |named, id| here.uuid(named, id);
-        let names = document::pack(&mut saved.result, uuid_of, track, race_profile);
-        let json = saved.result.to_json();
-        self.pack(&result_file(about.uuid), json.as_bytes())?;
-        let content = ResultContent {
-            run: saved.run,
-            name: saved.name,
-            certificate: saved.certificate,
-            drivers: names.drivers,
-            cars: names.cars,
-            teams: names.teams,
-            sha256: sha256(json.as_bytes()),
-        };
-        Ok(Some((item(about, content), saved.result.track)))
-    }
-
-    /// Gives the track of a result driven here the UUID it has now, or had
-    /// when its profile was deleted, and one of before 0.4.0 the lanes of
-    /// its profile.
-    fn place(&self, saved: &mut SavedResult) {
-        let own = OwnTracks::of(&self.profiles.tracks);
-        own.place(saved);
-        let imported = saved.imported;
-        let track = &mut saved.result.track;
-        if track.uuid.is_none() && !imported {
-            track.uuid = self.taken.here.profile(ProfileKind::Track, &track.id);
-        }
-        let profile = track
-            .uuid
-            .and_then(|uuid| self.profiles.track_with_uuid(uuid));
-        if let Some(profile) = profile
-            && track.lanes.is_empty()
-        {
-            track.lanes = ResultTrack::of(profile).lanes;
-            // The track had more lanes then: nobody would take the result.
-            if !track_fits(&saved.result) {
-                saved.result.track.lanes.clear();
-            }
-        }
+        let packed = here.result(self.profiles, saved);
+        self.pack(&result_file(about.uuid), packed.json.as_bytes())?;
+        Ok(Some((item(about, packed.content), packed.document.track)))
     }
 
     fn drivers(&mut self, wanted: &mut Wanted) -> Result<Vec<Item<DriverContent>>, PackageError> {
@@ -464,20 +419,20 @@ impl<W: Write + Seek> Writer<'_, W> {
         photos: &Photos<Id>,
         owner: Id,
     ) -> Result<Option<String>, PackageError> {
-        let Some(Photo { image_type, bytes }) = photos.read(owner)? else {
+        let Some(photo) = photos.read(owner)? else {
             return Ok(None);
         };
-        let name = photo_file(&sha256(&bytes), image_type);
-        self.pack(&name, &bytes)?;
+        let name = photo_name(&photo);
+        self.pack(&name, &photo.bytes)?;
         Ok(Some(name))
     }
 
     fn melody(&mut self, melody: Option<Melody>) -> Result<Option<String>, PackageError> {
-        let Some(Melody { audio_type, bytes }) = melody else {
+        let Some(melody) = melody else {
             return Ok(None);
         };
-        let name = melody_file(&sha256(&bytes), audio_type);
-        self.pack(&name, &bytes)?;
+        let name = melody_name(&melody);
+        self.pack(&name, &melody.bytes)?;
         Ok(Some(name))
     }
 

@@ -10,6 +10,7 @@ use crate::evening_plan::{EveningInput, EveningStart};
 use crate::photo_image::tests::image_bytes;
 use crate::photos::ImageType;
 use crate::profile::{RaceProfile, TrackProfile};
+use crate::profile_dir::ProfileKind;
 use crate::result_bounds::foreign_result_fits;
 use crate::results::tests::sample;
 use crate::results::{
@@ -17,6 +18,7 @@ use crate::results::{
 };
 use crate::series::{PointsScheme, RoundId, SeriesInput, SeriesKind};
 use crate::series_package::MAX_PACKAGE_DAYS;
+use crate::series_package::{document, sha256};
 use crate::uuids::new_uuid;
 use crate::{CarId, CarInput, CertificateTexts, DriverId, DriverInput, TeamInput};
 

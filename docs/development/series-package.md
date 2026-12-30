@@ -8,6 +8,8 @@ One ZIP file takes a race series to another SlotPilot, with everything needed to
 - `write.rs`: writing one;
 - `read.rs` and `check.rs`: reading one that was uploaded, trusting nothing in it;
 - `matching.rs`: who of it is whom here;
+- `plan.rs` and `differences.rs`: what taking it over changes here, and what differs where a choice is needed;
+- `apply.rs` and `pending.rs`: taking it over, and the files that change with the database;
 - `answers.rs`: what the API says about all that.
 
 `schemas/slotpilot.series-package.v1.schema.json` describes `package.json`; `tests/schema.rs` holds it to the types and the limits.
@@ -54,7 +56,7 @@ A document is what an export of the result is, but for what would mean something
 - **Tracks** are as their profile here has them, else as noted from another package, else as a result says.
 - **Order**: lists without an order of their own are in that of the UUIDs, so two packages without a change in between differ only in when they were written.
 
-`POST /api/series/{id}/package` in `series_api.rs` gives it to race control, not to everybody as the exports of a series and a result: it has birth dates. It is `POST` since the versions it notes are a change, which `same_origin_only` keeps from pages of other sites. `App::write_series_package` holds the lock of the backups (`backup_lock`), so no restore changes the database in between, and only one package is made at a time; reading one has to hold it too.
+`POST /api/series/{id}/package` in `series_api.rs` gives it to race control, not to everybody as the exports of a series and a result: it has birth dates. It is `POST` since the versions it notes are a change, which `same_origin_only` keeps from pages of other sites. `App::write_series_package` holds the lock of the backups (`backup_lock`), so no restore changes the database in between, and only one package is made at a time.
 
 ## Reading one
 
@@ -74,6 +76,43 @@ The two installations may have made the same driver, car or team by hand before 
 - **Of the same name** (as everywhere, whatever the case and the spaces): suggested, unless birth dates, or the maker, model or scale of a car, speak against it. Of several namesakes the one with the same birth date or the same car data is.
 - **`open`**: several here may be it, or several of the package may be the same one here. Then a choice is needed; nothing is guessed, and two of a package never become one here.
 - Nobody of that name: a new one. A choice may name anybody all the same.
+
+## What it changes here
+
+`plan.rs` works out what taking a package over with some choices does, without writing anything: for the preview, on a copy of the database, and again for the import, which does just that. The `state` of a preview is the hash of all it says, of everything it looked at here and of the choices; the import makes the plan anew and is refused if the state is another one (`Outdated`).
+
+**Said in the names of here, then compared.** Every UUID of the package is replaced by the one the same thing has here (`Names`), and the content that comes out is compared with what is here by `changed_where` ([Versions](users-and-api.md#uuids-changes-and-deletions)):
+
+| Changed | Status | What happens |
+|---|---|---|
+| nowhere | `unchanged` | the versions of both are joined |
+| there | `updated` | theirs is taken |
+| here | `kept` (`newer_here`) | ours stays, and is a newer version for the others |
+| on both sides | `conflict` | the side chosen is taken, else the one changed last, else ours; it becomes a new version, so the other side takes it unasked |
+| | `new` | it is made here with the UUID of the package as its own |
+| | `deleted` | it was deleted here: not taken unless chosen |
+
+- **Two made apart** (`have_met` says they never had a version in common) complete each other: a birth date, a photo or a usual car only one of them has is no difference, and a driver is a guest only if both say so. Only what both have otherwise is a conflict.
+- **What goes together**: a result comes with its race day, and is left out with it. Whoever a field or a result taken over names comes along, and so do the drivers of a team and the usual car of a driver; they are `required`, and leaving them out has no effect.
+- **Somebody deleted here** and not taken back is left out of the fields and teams of the package, as everywhere. Results go on naming them, by the id they had. Taken back they get that id again (`create_driver_as`).
+- **A race day** knows how far it is: driven, with a race assigned, or planned. The further one wins (`driven_here`), only two equally far are compared. One that is of another series here, or was taken out of this one, stays as it is (`not_in_series`).
+- **A race profile** with a UUID known here is never changed. One not known but with the content of one here becomes that one (`profile_aliases`), so both keep their UUID and the plans of the series still compare as the same. Else it is a new file, under a free name and id; until it is taken over, plans name it by its UUID.
+- **Results**: a new one is saved as imported, under the run it is of. One driven here stays one of here when a correction made elsewhere is taken: it keeps its track, its race profile and who gave which command. It is found by its UUID, else by its run, kind, heat and start.
+- **Results of before 0.4.0, brought in one by one**, have a run of their own (`import-…`). One is taken for a result of the package only if it is the same but for the names and ids bringing it in replaced (`same_run`); it then takes the place of a new one (`results_replaced`). One of the same kind and start that is not is left alone and told of (`similar_results`).
+- **Two copies of a data folder made before 0.4.0** each gave the same series other UUIDs. A series of the same name with a run of the package is therefore the same one, and so are its days with the same runs, or while planned with the same name and date.
+
+## Taking it over
+
+`take_over_package` writes the plan in one transaction, in this order: cars, drivers and teams, race profiles, tracks, the series, the results, the race days. Then come the versions, whose hashes are made of what is here by then with the functions of `Here`, and last the times of the changes, which every write before set to now.
+
+**Files** cannot be part of a transaction. New photos, melodies, logos and race profiles are first written to the hidden folder `.series-package-files` in the data folder, and where each belongs is noted in the table `pending_files`, in the same transaction. After it `finish_pending_files` puts them in their place, one after the other, and again before the service reads anything at its next start. So whenever it ends:
+
+- before the transaction does, the folder goes at the next start, and no file was touched;
+- after it, everything is taken over, and the files still missing get there at the next start.
+
+`App::take_over_series_package` holds the session in setup and the lock of the backups, makes a backup as before any other import, and reads the profiles and the roster anew afterwards.
+
+`apply/tests.rs` tells it as stories between clubs: a series that comes to a second and on to a third one, a race day driven elsewhere that comes home, a choice each way, and a failure at each step that leaves every table and file as it was.
 
 ## Tracks of other installations
 

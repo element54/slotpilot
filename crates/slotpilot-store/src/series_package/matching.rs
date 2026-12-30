@@ -12,8 +12,8 @@ use super::read::ReadPackage;
 use super::{Item, SeriesPackage};
 use crate::cars::CarId;
 use crate::db::{Database, DbError};
-use crate::drivers::{DriverId, DriverName};
-use crate::identity::{self, ItemKind};
+use crate::drivers::DriverId;
+use crate::identity;
 use crate::roster_file::name_key;
 use crate::teams::TeamId;
 use crate::uuids::Uuid;
@@ -368,14 +368,13 @@ fn there<T>(items: &[Item<T>], read: impl Fn(&T) -> (String, Traits)) -> Vec<The
 
 fn drivers(db: &Database, package: &SeriesPackage) -> Result<Kind, DbError> {
     let there = there(&package.drivers, |driver| {
-        let name = DriverName::new(&driver.first_name, driver.last_name.as_deref());
         let traits = Traits {
             short_name: Some(driver.short_name.clone()),
             birth_date: driver.birth_date.clone(),
             photo: driver.photo.clone(),
             ..Traits::default()
         };
-        (name.full(), traits)
+        (driver.name(), traits)
     });
     let here = db.drivers()?.into_iter().map(|driver| Known {
         id: driver.id.0,
@@ -415,11 +414,7 @@ fn cars(db: &Database, package: &SeriesPackage) -> Result<Kind, DbError> {
 
 fn teams(db: &Database, package: &SeriesPackage) -> Result<Kind, DbError> {
     let names: HashMap<Uuid, String> = (package.drivers.iter())
-        .map(|driver| {
-            let content = &driver.content;
-            let name = DriverName::new(&content.first_name, content.last_name.as_deref());
-            (driver.uuid, name.full())
-        })
+        .map(|driver| (driver.uuid, driver.content.name()))
         .collect();
     let there = there(&package.teams, |team| {
         let members = team.members.iter().filter_map(|uuid| names.get(uuid));
@@ -483,15 +478,6 @@ impl Matched {
             })
         };
         Ok(all())
-    }
-
-    pub fn of_kind(&self, kind: ItemKind) -> &[Who] {
-        match kind {
-            ItemKind::Driver => &self.drivers,
-            ItemKind::Car => &self.cars,
-            ItemKind::Team => &self.teams,
-            _ => &[],
-        }
     }
 }
 

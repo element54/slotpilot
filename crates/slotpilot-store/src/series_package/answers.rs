@@ -188,6 +188,24 @@ pub struct PackagePreview {
     pub notes: Vec<PackageNote>,
 }
 
+impl PackagePreview {
+    /// Nothing yet, of the series `uuid`.
+    pub(super) fn empty(uuid: Uuid) -> Self {
+        Self {
+            state: String::new(),
+            counts: BTreeMap::new(),
+            series: PreviewItem::unchanged(uuid),
+            days: Vec::new(),
+            results: Vec::new(),
+            drivers: Vec::new(),
+            cars: Vec::new(),
+            teams: Vec::new(),
+            race_profiles: Vec::new(),
+            notes: Vec::new(),
+        }
+    }
+}
+
 /// What a package was taken over as.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -290,6 +308,29 @@ pub struct PreviewItem {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "openapi", schema(nullable = false))]
     pub day: Option<Uuid>,
+}
+
+impl PreviewItem {
+    pub(super) fn unchanged(uuid: Uuid) -> Self {
+        Self {
+            uuid,
+            id: None,
+            name: String::new(),
+            status: ItemStatus::Unchanged,
+            taken: false,
+            required: false,
+            reason: None,
+            deleted_at: None,
+            conflict: None,
+            differences: Vec::new(),
+            date: None,
+            track: None,
+            driven: None,
+            result_kind: None,
+            heat: None,
+            day: None,
+        }
+    }
 }
 
 /// How the state of the package compares with what is here.

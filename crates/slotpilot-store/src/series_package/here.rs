@@ -2,15 +2,16 @@
 //! an item is that of this form, so whoever compares an item here with one
 //! of a package makes its content here too.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use rusqlite::params;
 use sha2::{Digest, Sha256};
 
-use super::document::Named;
+use super::document::{self, Named};
 use super::{
     CarContent, CountedRuns, DayContent, DrivenDay, DrivenSection, DriverContent, PackageEntrant,
-    PlanSection, SeriesContent, TeamContent,
+    PlanSection, ResultContent, SeriesContent, TeamContent, melody_file, photo_file,
 };
 use crate::cars::Car;
 use crate::db::{Database, DbError};
@@ -18,7 +19,12 @@ use crate::drivers::Driver;
 use crate::entrants::EntrantInput;
 use crate::evening::{Evening, EveningId, SectionStatus, TemplateSection};
 use crate::identity::{Item, ItemKind};
+use crate::melodies::Melody;
+use crate::photos::Photo;
 use crate::profile_dir::{ProfileKind, Profiles};
+use crate::result_bounds::track_fits;
+use crate::result_track::{OwnTracks, ResultTrack};
+use crate::results::{RaceResult, SavedResult};
 use crate::series::{Series, SeriesRound};
 use crate::teams::Team;
 use crate::uuids::{Uuid, parse_uuid};
@@ -219,6 +225,61 @@ impl Here {
         }
     }
 
+    /// The result `saved`, one of here or brought in, as a package has it.
+    pub fn result(&self, profiles: &Profiles, mut saved: SavedResult) -> PackedResult {
+        self.place(profiles, &mut saved);
+        let race_profile = match saved.imported {
+            // Its id is of another installation, or its UUID.
+            true => parse_uuid(&saved.result.race_profile.id),
+            false => self.profile(ProfileKind::Race, &saved.result.race_profile.id),
+        };
+        let track = saved.result.track.uuid;
+        let ids = RefCell::new(HashMap::<Named, Vec<i64>>::new());
+        let uuid_of = |named, id| {
+            ids.borrow_mut().entry(named).or_default().push(id);
+            self.uuid(named, id)
+        };
+        let names = document::pack(&mut saved.result, uuid_of, track, race_profile);
+        let json = saved.result.to_json();
+        let content = ResultContent {
+            run: saved.run,
+            name: saved.name,
+            certificate: saved.certificate,
+            drivers: names.drivers,
+            cars: names.cars,
+            teams: names.teams,
+            sha256: sha256(json.as_bytes()),
+        };
+        PackedResult {
+            content,
+            json,
+            document: saved.result,
+            ids: ids.into_inner(),
+        }
+    }
+
+    /// Gives the track of a result driven here the UUID it has now, or had
+    /// when its profile was deleted, and one of before 0.4.0 the lanes of
+    /// its profile.
+    fn place(&self, profiles: &Profiles, saved: &mut SavedResult) {
+        OwnTracks::of(&profiles.tracks).place(saved);
+        let imported = saved.imported;
+        let track = &mut saved.result.track;
+        if track.uuid.is_none() && !imported {
+            track.uuid = self.profile(ProfileKind::Track, &track.id);
+        }
+        let profile = track.uuid.and_then(|uuid| profiles.track_with_uuid(uuid));
+        if let Some(profile) = profile
+            && track.lanes.is_empty()
+        {
+            track.lanes = ResultTrack::of(profile).lanes;
+            // The track had more lanes then: nobody would take the result.
+            if !track_fits(&saved.result) {
+                saved.result.track.lanes.clear();
+            }
+        }
+    }
+
     pub fn car(&self, car: &Car, photo: Option<String>) -> CarContent {
         CarContent {
             name: car.name.clone(),
@@ -242,6 +303,28 @@ impl Here {
             melody,
         }
     }
+}
+
+/// A result as a package has it.
+#[derive(Debug)]
+pub(crate) struct PackedResult {
+    pub content: ResultContent,
+    /// Its document, also as the bytes of its file.
+    pub document: RaceResult,
+    pub json: String,
+    /// The ids here of who the numbers of the document are: the first is
+    /// number 1.
+    pub ids: HashMap<Named, Vec<i64>>,
+}
+
+/// The name of `photo` in a package.
+pub(crate) fn photo_name(photo: &Photo) -> String {
+    photo_file(&sha256(&photo.bytes), photo.image_type)
+}
+
+/// The name of `melody` in a package.
+pub(crate) fn melody_name(melody: &Melody) -> String {
+    melody_file(&sha256(&melody.bytes), melody.audio_type)
 }
 
 impl Database {
