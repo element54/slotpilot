@@ -302,11 +302,13 @@ In races and practice with rain and without tire wear, a stop now changes the ti
 
 ### Metre laps
 
-Laps with a [metre lap](../race-control/practice-qualifying-race.md#the-metre-lap) now read "123,47" instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too. Nothing changes in the placing.
+Laps with a [metre lap](../race-control/practice-qualifying-race.md#the-metre-lap) now read "123,47" instead of "123 + 47", with a comma in every language: 123 laps and 47 marks. Results you already have show it too.
 
 A track profile can now say how many [marks per lap](../race-control/track-profiles.md#general) the track has. The marks are then filled up with zeros, "123,047". If you leave the field empty, they stay as entered, and any number is taken as before.
 
 > **Warning:** Once you fill it in, 0.3.0 can no longer read that track profile, nor results with metre laps driven on it, nor continue a race begun with it. If you may go back to 0.3.0, leave the field empty; going back later, empty it first.
+
+In a race in heats, the metre lap now counts only after a driver's last heat (see [The metre lap in heats](../race-control/heats.md#the-metre-lap-in-heats)). Before, SlotPilot asked for it after every heat and added all of them up, and every heat started at the line. Now the cars go on in the next heat from where they stopped, so leave them at their mark or put them there on their new lane. This holds for the race profiles you already have too, without a change to them. A race begun before the update goes on by the old rule, and saved results stay as they are.
 
 A lap begun in one heat and completed in the next, or completed rolling out after the time was up, counts as a lap, but its time no longer does: not for best laps, records, averages or the consistency rating. Lists of laps mark it with "*". Results saved before stay as they are.
 
@@ -333,20 +335,15 @@ A [qualifying](../race-control/practice-qualifying-race.md#qualifying) takes eve
 
 ### Programs that use the API
 
-The status has the drivers of the next run in `field`, whatever kind of run is chosen, and the commands `add_entrants`, `remove_entrant`, `move_entrant` and `place_entrant` change them. `assign_lane` and `set_entrants` change the same list: a driver put on a second lane moves there, a lane the track does not have is refused with `unknown_lane`, and a driver listed twice with [`driver_twice`](../reference/errors.md#driver_twice) instead of `not_allowed`. A start that would leave drivers out is refused with [`drivers_without_lane`](../reference/errors.md#drivers_without_lane).
+Programs that talk to SlotPilot's [API](../reference/api.md) may need changes:
 
-[Metre laps](../reference/api.md): track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
-
-In a race in heats, `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats, and `end` takes the `metre_laps` still missing. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more. `laps_off_pace` names laps whose times do not count.
-
-Programs that read or write race profiles (`/api/races`) find `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s` in `rain.random`, in place of `every_s`, `chance`, `shortest_s` and `longest_s`. A profile sent with the old fields is still taken and converted; one with both is refused with `invalid_profile`.
-
-Programs that follow a qualifying find its groups in the snapshot's `qualifying.plan`, when its drivers take turns. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
-
-Programs that read chaos events find all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
-
-Programs that talk to SlotPilot's [API](../reference/api.md) may need changes if they deal with speech:
-
+- **Drivers of the next run**: the status has them in `field`, whatever kind of run is chosen, and the commands `add_entrants`, `remove_entrant`, `move_entrant` and `place_entrant` change them. `assign_lane` and `set_entrants` change the same list: a driver put on a second lane moves there, a lane the track does not have is refused with `unknown_lane`, and a driver listed twice with [`driver_twice`](../reference/errors.md#driver_twice) instead of `not_allowed`. A start that would leave drivers out is refused with [`drivers_without_lane`](../reference/errors.md#drivers_without_lane).
+- **Marks per lap**: track profiles, the snapshot's `track` and results have `marks_per_lap` where the track profile sets it, and `enter_metre_laps` with a mark too large for it is refused with [`mark_too_large`](../reference/errors.md#mark_too_large). `laps` and `metre_lap` stay numbers of their own.
+- **Metre laps in heats**: `enter_metre_laps` takes `null` for a lane where nothing is given; a number for a driver with more heats to come, also 0, notes where the car stands. `note_positions` does so between the heats, and `end` takes the `metre_laps` still missing. The overall standings' `metre_laps` is the metre lap after the driver's last heat, no sum any more.
+- **Laps whose times do not count** are named by `laps_off_pace`. Leave their times out of whatever you work out from the lap times.
+- **A qualifying whose drivers take turns** has its groups in the snapshot's `qualifying.plan`. Its penalties and corrections then have the run in `heat`, its end is the announcement `meeting_over` instead of `race_over`, and each group's end is `qualifying_group_over`. In saved results of a qualifying of several runs, entries have `runs` and events `run`, and `events.csv` has a last column `run` (see [the API](../reference/api.md)).
+- **Race profiles** (`/api/races`) have `average_dry_s`, `average_rain_s`, `shortest_rain_s` and `shortest_dry_s` in `rain.random`, in place of `every_s`, `chance`, `shortest_s` and `longest_s`. A profile sent with the old fields is still taken and converted; one with both is refused with `invalid_profile`.
+- **Chaos events** name all lanes of a [chaos button that lanes share](../race-control/track-profiles.md#chaos-buttons-and-switches) in the new `lanes`, in the announcement `chaos_called` (counting from 0) and in the events of saved results (counting from 1). It is there only for several lanes; `lane` is the first of them, as before. In `events.csv`, `lane` and `driver` then name them all.
 - **Speech settings** (`/api/settings/speech`) have `speak`, `entries` and `fallback_after_s` in place of `output` and `voices`. A change sent in the old form is refused with `bad_request`, and nothing is changed. The answer also has `paused`, the entries skipped after errors; its `seconds` are 0 while the service tries an entry again.
 - **Deleting a voice** no longer changes the speech settings: an entry that names it stays.
 - **`GET /api/speech`** takes `entry`, the entry of the table that is to speak. If the speech program fails or takes too long, the error is [`speech_failed`](../reference/errors.md#speech_failed) (503) instead of `internal` (500).

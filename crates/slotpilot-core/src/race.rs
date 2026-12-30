@@ -47,7 +47,8 @@ pub enum TimeEnd {
     /// [`FinishRule`] says.
     #[default]
     FinishLap,
-    /// The power goes off at once and later passes count no more: the race
+    /// The power goes off at once, and passes count no more once the cars
+    /// have rolled out ([`ROLL_OUT`]): the race
     /// waits in [`RaceState::TimeUp`] until race control enters how far each car
     /// got on its last lap, its metre lap ([`Race::enter_metre_laps`]),
     /// which places drivers on the same laps. The finish rule has no effect.

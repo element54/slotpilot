@@ -284,7 +284,8 @@ pub enum RaceStatus {
     /// control to start the next run or heat.
     BetweenRuns,
     /// The time of a race (or heat) ending with the metre lap ran out: the
-    /// track power is off, passes count no more, and race control enters
+    /// track power is off, passes count no more once the cars have rolled
+    /// out (3 s), and race control enters
     /// how far each car got on its last lap (`enter_metre_laps`) before the
     /// race or heat is over. The standings are provisional meanwhile.
     MetreLaps,
