@@ -1245,5 +1245,10 @@
     .sheet table {
       break-inside: avoid;
     }
+
+    /* A heading goes to the new page with what it is above. */
+    .sheet h3 {
+      break-after: avoid;
+    }
   }
 </style>

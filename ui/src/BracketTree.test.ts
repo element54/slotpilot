@@ -117,3 +117,19 @@ describe('a display', () => {
     expect(rounds(8)).toContain('--rows: 8');
   });
 });
+
+describe('on paper', () => {
+  const source = readFileSync(new URL('./BracketTree.svelte', import.meta.url), 'utf8');
+  const print = source.split('@media print')[1]?.split('\n  }\n')[0] ?? '';
+
+  it('keeps all rounds side by side and the bracket on one page if it fits', () => {
+    // Wrapped, a round after a page break was printed over the one before it.
+    expect(print).not.toContain('flex-wrap: wrap');
+    expect(print).toMatch(/\.bracket \{[^}]*break-inside: avoid;/);
+    expect(print).toMatch(/\.round \{[^}]*flex: 1 1 0;[^}]*min-width: 0;/);
+  });
+
+  it('puts the rounds of a bracket longer than a page one below the other', () => {
+    expect(print).toMatch(/\.long \{[^}]*display: block;/);
+  });
+});

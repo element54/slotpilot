@@ -46,7 +46,14 @@
   }
 </script>
 
-<div class="bracket" class:display class:scrolls class:dense style:--rows={rows}>
+<div
+  class="bracket"
+  class:display
+  class:scrolls
+  class:dense
+  class:long={rows > 8}
+  style:--rows={rows}
+>
   {#each columns as column, round (round)}
     <section class="round">
       <h3>{t(column.title.key, column.title.params)}</h3>
@@ -244,15 +251,41 @@
     }
   }
 
-  /* On paper every round shows, wrapped if need be. */
+  /* On paper every round shows, all side by side: a round wrapped below
+     the others would be printed over them after a page break. The bracket
+     goes to a new page as a whole if it fits on one. */
   @media print {
     .bracket {
-      flex-wrap: wrap;
+      gap: 8px;
       overflow: visible;
+      break-inside: avoid;
+    }
+
+    .round {
+      flex: 1 1 0;
+      min-width: 0;
     }
 
     .duel {
       break-inside: avoid;
+    }
+
+    /* Longer than a page: the rounds one below the other, each with its
+       duels in rows. */
+    .long {
+      display: block;
+      break-inside: auto;
+    }
+
+    .long .round {
+      margin-bottom: 16px;
+      break-inside: avoid;
+    }
+
+    .long .duels {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: start;
     }
   }
 
