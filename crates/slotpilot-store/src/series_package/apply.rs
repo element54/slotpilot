@@ -216,16 +216,16 @@ impl Writer<'_> {
         Ok(())
     }
 
-    /// Makes `id` known by every UUID of `item` nobody else has; `new`: its
-    /// own one is that of the package.
+    /// Makes `id` known by every UUID of `item` nobody else has; `own`: that
+    /// is its own one, as it is new.
     fn name<I: identity::Item, C>(
         &self,
         id: I,
         item: &Item<C>,
-        new: bool,
+        own: Option<Uuid>,
     ) -> Result<(), UuidError> {
-        if new {
-            self.db.give_uuid(id, item.uuid)?;
+        if let Some(own) = own {
+            self.db.give_uuid(id, own)?;
         }
         for uuid in uuids(item) {
             if self.db.item_of_uuid::<I>(uuid)?.is_none() {
@@ -239,15 +239,15 @@ impl Writer<'_> {
         let (db, package, plan) = (self.db, self.package, self.plan);
         let photos = Photos::new(self.files.root()).cars();
         let mut ids = Vec::with_capacity(plan.cars.len());
-        for (item, step) in package.cars.iter().zip(&plan.cars) {
+        for ((item, step), who) in package.cars.iter().zip(&plan.cars).zip(&plan.who.cars) {
             let mut id = step.id.map(CarId);
-            let new = id.is_none();
+            let own = id.is_none().then_some(who.own);
             if let Some(content) = &step.write {
                 let car = match id {
                     Some(id) => db.update_car(id, &car_input(content))?.id,
                     None => {
                         db.create_car_as(
-                            self.people.former(Named::Car, item).map(CarId),
+                            self.people.former(db, Named::Car, item)?.map(CarId),
                             &car_input(content),
                         )?
                         .id
@@ -257,7 +257,7 @@ impl Writer<'_> {
                 self.photo(&photos, car, Owner::CarPhoto(car), &content.photo)?;
             }
             if let Some(id) = id {
-                self.name(id, item, new)?;
+                self.name(id, item, own)?;
             }
             ids.push(id);
         }
@@ -269,9 +269,14 @@ impl Writer<'_> {
         let photos = Photos::new(self.files.root());
         let melodies = Melodies::new(self.files.root());
         let mut ids = Vec::with_capacity(plan.drivers.len());
-        for (item, step) in package.drivers.iter().zip(&plan.drivers) {
+        for ((item, step), who) in package
+            .drivers
+            .iter()
+            .zip(&plan.drivers)
+            .zip(&plan.who.drivers)
+        {
             let mut id = step.id.map(DriverId);
-            let new = id.is_none();
+            let own = id.is_none().then_some(who.own);
             if let Some(content) = &step.write {
                 let input = DriverInput {
                     first_name: content.first_name.clone(),
@@ -284,7 +289,7 @@ impl Writer<'_> {
                 let driver = match id {
                     Some(id) => db.update_driver(id, &input)?.id,
                     None => {
-                        let former = self.people.former(Named::Driver, item);
+                        let former = self.people.former(db, Named::Driver, item)?;
                         db.create_driver_as(former.map(DriverId), &input)?.id
                     }
                 };
@@ -297,7 +302,7 @@ impl Writer<'_> {
                 self.melody(&melodies, driver, owner, &content.melody)?;
             }
             if let Some(id) = id {
-                self.name(id, item, new)?;
+                self.name(id, item, own)?;
             }
             ids.push(id);
         }
@@ -308,9 +313,9 @@ impl Writer<'_> {
         let (db, package, plan) = (self.db, self.package, self.plan);
         let melodies = Melodies::new(self.files.root()).teams();
         let mut ids = Vec::with_capacity(plan.teams.len());
-        for (item, step) in package.teams.iter().zip(&plan.teams) {
+        for ((item, step), who) in package.teams.iter().zip(&plan.teams).zip(&plan.who.teams) {
             let mut id = step.id.map(TeamId);
-            let new = id.is_none();
+            let own = id.is_none().then_some(who.own);
             if let Some(content) = &step.write {
                 let mut members = Vec::with_capacity(content.members.len());
                 for member in &content.members {
@@ -325,7 +330,7 @@ impl Writer<'_> {
                 let team = match id {
                     Some(id) => db.update_team(id, &input)?.id,
                     None => {
-                        let former = self.people.former(Named::Team, item);
+                        let former = self.people.former(db, Named::Team, item)?;
                         db.create_team_as(former.map(TeamId), &input)?.id
                     }
                 };
@@ -333,7 +338,7 @@ impl Writer<'_> {
                 self.melody(&melodies, team, Owner::TeamMelody(team), &content.melody)?;
             }
             if let Some(id) = id {
-                self.name(id, item, new)?;
+                self.name(id, item, own)?;
             }
             ids.push(id);
         }
@@ -544,7 +549,11 @@ impl Writer<'_> {
             id = Some(written.map_err(|error| TakeOverError::Record(error.to_string()))?);
         }
         let id = id.ok_or_else(gone)?;
-        self.name(id, &self.package.series, new)?;
+        self.name(
+            id,
+            &self.package.series,
+            new.then_some(self.package.series.uuid),
+        )?;
         Ok(id)
     }
 
@@ -561,7 +570,7 @@ impl Writer<'_> {
                 id = Some(self.result(id, content, document, &here, &mut people)?);
             }
             if let Some(id) = id {
-                self.name(id, item, new)?;
+                self.name(id, item, new.then_some(item.uuid))?;
             }
             ids.push(id);
         }
@@ -649,7 +658,7 @@ impl Writer<'_> {
                 id = Some(self.day(series, id, content)?);
             }
             if let Some(id) = id {
-                self.name(id, item, new)?;
+                self.name(id, item, new.then_some(item.uuid))?;
             }
             ids.push(id);
         }
@@ -837,10 +846,32 @@ impl People {
 
     /// The id `item`, which is not here, had when it was deleted, or got when
     /// a result named it.
-    fn former<T>(&self, named: Named, item: &Item<T>) -> Option<i64> {
+    fn former<T>(
+        &self,
+        db: &Database,
+        named: Named,
+        item: &Item<T>,
+    ) -> Result<Option<i64>, DbError> {
+        for uuid in uuids(item) {
+            if let Some(id) = self.free(db, named, uuid)? {
+                return Ok(Some(id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The id whoever had `uuid` had, unless somebody with that id is here:
+    /// one that came back under another UUID and was disconnected since.
+    fn free(&self, db: &Database, named: Named, uuid: Uuid) -> Result<Option<i64>, DbError> {
         let (kind, _) = kind_of(named);
-        let id = uuids(item).find_map(|uuid| self.former.get(&(kind.to_owned(), uuid)));
-        id.copied()
+        let Some(id) = self.former.get(&(kind.to_owned(), uuid)) else {
+            return Ok(None);
+        };
+        let here: bool = db
+            .conn()
+            .prepare_cached("SELECT EXISTS (SELECT 1 FROM items WHERE kind = ?1 AND id = ?2)")?
+            .query_row(params![kind, id], |row| row.get(0))?;
+        Ok((!here).then_some(*id))
     }
 
     /// Whoever has `uuid`; one not here gets an id nobody else ever has.
@@ -857,8 +888,8 @@ impl People {
             return Ok(id);
         }
         let (kind, _) = kind_of(named);
-        if let Some(id) = self.former.get(&(kind.to_owned(), uuid)) {
-            return Ok(*id);
+        if let Some(id) = self.free(db, named, uuid)? {
+            return Ok(id);
         }
         let id = self.nobody(db, named)?;
         db.conn().execute(

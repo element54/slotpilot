@@ -359,8 +359,8 @@ export interface paths {
     /**
      * Drop a car's connections to other installations
      * @description For a wrong match when the package of a series was taken over: the UUIDs
-     *     by which others know the car are forgotten, so the next package asks
-     *     again who it is. The car and its results stay as they are.
+     *     by which others know the car are taken away, and the next package with one
+     *     of them asks again who it is. The car and its results stay as they are.
      *
      *     Role: race control.
      */
@@ -1640,8 +1640,8 @@ export interface paths {
     /**
      * Drop a driver's connections to other installations
      * @description For a wrong match when the package of a series was taken over: the UUIDs
-     *     by which others know the driver are forgotten, so the next package asks
-     *     again who it is. The driver and its results stay as they are.
+     *     by which others know the driver are taken away, and the next package with
+     *     one of them asks again who it is. The driver and its results stay as they are.
      *
      *     Role: race control.
      */
@@ -5367,8 +5367,8 @@ export interface paths {
     /**
      * Drop a team's connections to other installations
      * @description For a wrong match when the package of a series was taken over: the UUIDs
-     *     by which others know the team are forgotten, so the next package asks
-     *     again who it is. The team and its results stay as they are.
+     *     by which others know the team are taken away, and the next package with one
+     *     of them asks again who it is. The team and its results stay as they are.
      *
      *     Role: race control.
      */

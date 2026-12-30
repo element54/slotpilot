@@ -364,13 +364,198 @@ fn whoever_is_chosen_takes_the_uuids_along() {
     assert_eq!(away.db.item_of_uuid(uuid).unwrap(), Some(other));
 
     // Taken back and chosen anew, as a new one.
-    away.db.remove_uuid(other, uuid).unwrap();
+    away.db.disconnect(other).unwrap();
     choices.drivers.insert(uuid, None);
     let series = away.take_with(&package, &choices);
     let new = away.db.item_of_uuid::<DriverId>(uuid).unwrap().unwrap();
     assert!(new != one && new != other);
     assert_eq!(away.db.uuid(new).unwrap(), Some(uuid));
     assert_eq!(away.table(series), season.club.table(season.series));
+}
+
+/// Asserts that `package` asks at `club` about one driver alone, who may be
+/// `driver`, and gives the UUID of that one there.
+fn asks_about(club: &Club, package: &Package, driver: DriverId) -> Uuid {
+    let read = &upload(package).read;
+    let content = club.db.package_content(read).unwrap();
+    assert!(content.cars.is_empty() && content.teams.is_empty());
+    let [asked] = content.drivers.as_slice() else {
+        panic!("{:?}", content.drivers);
+    };
+    assert!(asked.open && asked.suggested.is_none());
+    let may_be: Vec<_> = asked
+        .candidates
+        .iter()
+        .map(|one| (one.id, one.known))
+        .collect();
+    assert_eq!(may_be, [(driver.0, true)]);
+    let failed = club.db.preview_package(&club.files, read, &none());
+    assert!(matches!(failed, Err(TakeOverError::Choice(error)) if error.uuid == asked.uuid));
+    asked.uuid
+}
+
+fn asks_nobody(club: &Club, package: &Package) -> bool {
+    let content = club.db.package_content(&upload(package).read).unwrap();
+    content.drivers.is_empty() && content.cars.is_empty() && content.teams.is_empty()
+}
+
+/// Who won the race of `run`.
+fn winner(club: &Club, run: &str) -> i64 {
+    let saved = club.db.run_results(run).unwrap().pop().unwrap();
+    saved.result.entries[0].driver.as_ref().unwrap().id
+}
+
+/// The Anna of the second club was taken for the one of the first, which
+/// has learned of it over a third one: their package names her by both
+/// UUIDs.
+#[test]
+fn a_match_taken_back_is_asked_about_again_whoever_learned_of_it() {
+    let season = Season::new();
+    let (first, second, third) = (&season.club, other_club(), other_club());
+    let anna = second.driver("Anna");
+    let series = second.take(&season.write());
+    let own = second.db.uuid(anna).unwrap().unwrap();
+    let theirs = season.uuid(season.anna);
+    let there = third.take(&second.write_at(series, at("2026-12-31T10:00:00Z")).unwrap());
+    first.take(&third.write_at(there, at("2026-12-31T11:00:00Z")).unwrap());
+    assert_eq!(first.db.further_uuids(season.anna).unwrap(), [own]);
+    let package = first
+        .write_at(season.series, at("2026-12-31T12:00:00Z"))
+        .unwrap();
+    assert!(asks_nobody(&second, &package));
+
+    // The same after all: as it was.
+    second.db.disconnect(anna).unwrap();
+    assert!(!second.db.is_connected(anna).unwrap());
+    let before = second.table(series);
+    let asked = asks_about(&second, &package, anna);
+    assert_eq!(asked, theirs);
+    let mut choices = none();
+    choices.drivers.insert(asked, Some(anna.0));
+    assert_eq!(changed(&second.preview(&package, &choices)), []);
+    second.take_with(&package, &choices);
+    assert_eq!(second.db.further_uuids(anna).unwrap(), [theirs]);
+    assert_eq!(second.table(series), before);
+    assert!(asks_nobody(&second, &package));
+
+    // Another one: she drives there from now on, and what the package names
+    // is her, though it has the UUID of the one here as well.
+    second.db.disconnect(anna).unwrap();
+    first.race(season.days[2], "later-run", &[season.anna, season.guest]);
+    let package = first
+        .write_at(season.series, at("2027-01-01T10:00:00Z"))
+        .unwrap();
+    assert_eq!(asks_about(&second, &package, anna), theirs);
+    choices.drivers.insert(theirs, None);
+    second.take_with(&package, &choices);
+    let new = second.db.item_of_uuid::<DriverId>(theirs).unwrap().unwrap();
+    assert_ne!(new, anna);
+    assert_eq!(second.db.uuid(anna).unwrap(), Some(own));
+    assert_eq!(second.db.uuid(new).unwrap(), Some(theirs));
+    assert!(!second.db.is_connected(anna).unwrap());
+    assert_eq!(winner(&second, "later-run"), new.0);
+    assert_eq!(winner(&second, "race-run"), anna.0, "it stays as it was");
+    assert!(asks_nobody(&second, &package));
+
+    // Back at the first, where both are still one: the one with its own
+    // UUID is the one there, the other is asked about.
+    let back = second.write_at(series, at("2027-01-02T10:00:00Z")).unwrap();
+    let names: Vec<_> = back.says.drivers.iter().map(|driver| driver.uuid).collect();
+    assert!(names.contains(&own) && names.contains(&theirs));
+    let content = first.db.package_content(&upload(&back).read).unwrap();
+    let [asked] = content.drivers.as_slice() else {
+        panic!("{:?}", content.drivers);
+    };
+    assert_eq!((asked.uuid, asked.open), (own, true));
+    let mut choices = none();
+    choices.drivers.insert(own, None);
+    first.take_with(&back, &choices);
+    let other = first.db.item_of_uuid::<DriverId>(own).unwrap().unwrap();
+    assert_ne!(other, season.anna);
+    assert_eq!(winner(first, "later-run"), season.anna.0);
+    assert!(asks_nobody(first, &back));
+}
+
+/// The third club has the one of here as its own, and she won there.
+#[test]
+fn a_match_taken_back_is_asked_about_by_the_uuid_of_here_too() {
+    let season = Season::new();
+    let (home, other, third) = (&season.club, other_club(), other_club());
+    let own = season.uuid(season.anna);
+    let anna = other.driver("Anna");
+    let theirs = other.db.uuid(anna).unwrap().unwrap();
+    let series = other.take(&season.write());
+    home.take(&other.write_at(series, at("2026-12-31T10:00:00Z")).unwrap());
+    let package = home
+        .write_at(season.series, at("2026-12-31T11:00:00Z"))
+        .unwrap();
+    let there = third.take(&package);
+    let of_third = third.db.item_of_uuid::<DriverId>(own).unwrap().unwrap();
+    assert_eq!(third.db.uuid(of_third).unwrap(), Some(own));
+    third.race(third.days(there)[2], "their-run", &[of_third]);
+    let package = third.write_at(there, at("2027-01-01T10:00:00Z")).unwrap();
+
+    home.db.disconnect(season.anna).unwrap();
+    assert_eq!(asks_about(home, &package, season.anna), own);
+    let mut choices = none();
+    choices.drivers.insert(own, None);
+    home.take_with(&package, &choices);
+    let new = home.db.item_of_uuid::<DriverId>(theirs).unwrap().unwrap();
+    assert_ne!(new, season.anna);
+    assert_eq!(home.db.uuid(season.anna).unwrap(), Some(own));
+    assert_eq!(home.db.uuid(new).unwrap(), Some(theirs));
+    assert_eq!(winner(home, "their-run"), new.0);
+    assert_eq!(winner(home, "race-run"), season.anna.0);
+    assert!(asks_nobody(home, &package));
+
+    // Or somebody else who is here.
+    home.db.disconnect(new).unwrap();
+    let gone = home.db.delete_driver(new, &Photos::new(home.folder.path()));
+    gone.unwrap();
+    let gustav = season.guest;
+    choices.drivers.insert(own, Some(gustav.0));
+    let failed = home
+        .db
+        .preview_package(&home.files, &upload(&package).read, &choices);
+    // Gustav is there as himself.
+    assert!(matches!(failed, Err(TakeOverError::Choice(error)) if error.uuid == own));
+    let carla = home.driver("Carla");
+    choices.drivers.insert(own, Some(carla.0));
+    home.take_with(&package, &choices);
+    assert_eq!(home.db.further_uuids(carla).unwrap(), [theirs]);
+    assert!(asks_nobody(home, &package));
+}
+
+/// Somebody deleted who came back under the UUID there keeps the id, which
+/// no new one may get.
+#[test]
+fn whoever_came_back_and_is_disconnected_keeps_the_id() {
+    let season = Season::new();
+    let away = other_club();
+    let anna = away.driver("Anna");
+    let series = away.take(&season.write());
+    let home = &season.club;
+    home.take(&away.write_at(series, at("2026-12-31T10:00:00Z")).unwrap());
+    let package = home
+        .write_at(season.series, at("2026-12-31T11:00:00Z"))
+        .unwrap();
+    let photos = Photos::new(away.folder.path());
+    away.db.delete_driver(anna, &photos).unwrap();
+    let theirs = season.uuid(season.anna);
+    let mut choices = none();
+    choices.take_deleted.insert(theirs);
+    away.take_with(&package, &choices);
+    assert_eq!(away.db.item_of_uuid(theirs).unwrap(), Some(anna));
+
+    away.db.disconnect(anna).unwrap();
+    assert_eq!(asks_about(&away, &package, anna), theirs);
+    let mut choices = none();
+    choices.drivers.insert(theirs, None);
+    away.take_with(&package, &choices);
+    let drivers = away.db.drivers().unwrap();
+    let annas = drivers.iter().filter(|driver| driver.name.first == "Anna");
+    assert_eq!(annas.count(), 2);
+    assert!(asks_nobody(&away, &package));
 }
 
 fn rename(club: &Club, series: SeriesId, name: &str) {

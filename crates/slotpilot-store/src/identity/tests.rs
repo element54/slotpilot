@@ -549,6 +549,30 @@ fn an_item_is_found_by_every_uuid_it_is_known_by() {
 }
 
 #[test]
+fn a_dropped_uuid_is_remembered_until_it_is_one_again() {
+    let club = club();
+    let db = &club.db;
+    let own = club.uuid(club.driver);
+    let theirs = Uuid::from_u128(1);
+    let dropped = || db.dropped_from::<DriverId>(theirs).unwrap();
+    db.add_uuid(club.driver, theirs).unwrap();
+    assert!(db.is_connected(club.driver).unwrap() && dropped().is_empty());
+    for _ in 0..2 {
+        db.disconnect(club.driver).unwrap();
+        assert!(!db.is_connected(club.driver).unwrap());
+        assert_eq!(db.item_of_uuid::<DriverId>(theirs).unwrap(), None);
+        assert_eq!(db.uuid(club.driver).unwrap(), Some(own));
+        assert_eq!(dropped(), [club.driver]);
+    }
+    db.add_uuid(club.driver, theirs).unwrap();
+    assert!(dropped().is_empty());
+    // It goes with the driver.
+    db.disconnect(club.driver).unwrap();
+    db.delete_driver(club.driver, &club.photos()).unwrap();
+    assert!(dropped().is_empty());
+}
+
+#[test]
 fn what_is_deleted_here_is_known_by_all_its_uuids() {
     let club = club();
     let db = &club.db;

@@ -742,7 +742,7 @@ impl Planner<'_> {
             match who.id {
                 Some(id) => self.learn(item, self.db.uuid(I::from_number(id))?),
                 None => {
-                    self.learn(item, None);
+                    self.learn(item, Some(who.own));
                     let mut step = Step::<()>::new(item.uuid, None, ItemStatus::New);
                     self.deleted(&mut step, I::KIND, item)?;
                     if step.status == ItemStatus::Deleted && !self.takes_deleted(item.uuid) {

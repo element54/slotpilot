@@ -3,6 +3,10 @@
 //! Somebody known here by a UUID is that one. Everybody else may be here
 //! all the same, made by hand before the two installations met: one of the
 //! same name is suggested, and where nobody can tell a choice has to.
+//!
+//! Whoever was matched wrongly and disconnected again is not found by a UUID
+//! as long as one dropped then comes along: other installations still have
+//! both as one, and may say so by the UUID of the one here.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -70,6 +74,13 @@ struct There {
     traits: Traits,
 }
 
+impl There {
+    /// Every UUID of it, its own one first.
+    fn uuids(&self) -> impl Iterator<Item = Uuid> {
+        std::iter::once(self.uuid).chain(self.further.iter().copied())
+    }
+}
+
 /// Somebody or something here.
 struct Known {
     id: i64,
@@ -95,6 +106,9 @@ enum Match {
 /// The one here with a UUID, and whether it is its own.
 type ByUuid = HashMap<Uuid, (i64, bool)>;
 
+/// Those here that had a UUID until they were disconnected.
+type Dropped = HashMap<Uuid, Vec<i64>>;
+
 /// Whether what is known of both says that they are not the same.
 fn contradict(a: &Traits, b: &Traits) -> bool {
     fn differ<T>(a: &Option<T>, b: &Option<T>, same: impl Fn(&T, &T) -> bool) -> bool {
@@ -115,21 +129,34 @@ fn agree(a: &Traits, b: &Traits) -> bool {
 }
 
 /// Who each of `there` is among `here`.
-fn matches(there: &[There], here: &[Known], by_uuid: &ByUuid) -> Vec<Match> {
+fn matches(there: &[There], here: &[Known], by_uuid: &ByUuid, dropped: &Dropped) -> Vec<Match> {
+    // Who may be it, but was said not to be.
+    let mut doubted: Vec<Vec<i64>> = Vec::with_capacity(there.len());
     // By UUID: its own decides, else the further ones if they agree.
     let mut found: Vec<Vec<i64>> = Vec::with_capacity(there.len());
     for item in there {
+        let mut doubts: Vec<i64> = Vec::new();
+        for id in item.uuids().filter_map(|uuid| dropped.get(&uuid)).flatten() {
+            if !doubts.contains(id) {
+                doubts.push(*id);
+            }
+        }
+        let of = |uuid: &Uuid| {
+            let (id, _) = by_uuid.get(uuid)?;
+            (!doubts.contains(id)).then_some(*id)
+        };
         let mut ids = Vec::new();
-        if let Some((id, _)) = by_uuid.get(&item.uuid) {
-            ids.push(*id);
+        if let Some(id) = of(&item.uuid) {
+            ids.push(id);
         } else {
-            for (id, _) in item.further.iter().filter_map(|uuid| by_uuid.get(uuid)) {
-                if !ids.contains(id) {
-                    ids.push(*id);
+            for id in item.further.iter().filter_map(of) {
+                if !ids.contains(&id) {
+                    ids.push(id);
                 }
             }
         }
         found.push(ids);
+        doubted.push(doubts);
     }
     // Several of the package that are one here: the one it was made from is
     // it, if there is one.
@@ -184,7 +211,10 @@ fn matches(there: &[There], here: &[Known], by_uuid: &ByUuid) -> Vec<Match> {
             matches.push(Match::Known(id));
             continue;
         }
-        let by_uuid = found[index].iter().filter(|id| !taken.contains(id));
+        let left = |id: &&i64| !taken.contains(id);
+        // One that another of the package is for sure is in doubt no more.
+        let doubts = doubted[index].iter().filter(left).count() > 0;
+        let by_uuid = found[index].iter().chain(&doubted[index]).filter(left);
         let mut candidates: Vec<(i64, bool)> = by_uuid.map(|id| (*id, true)).collect();
         for one in names.get(&name_key(&item.name)).into_iter().flatten() {
             if !candidates.iter().any(|(id, _)| *id == one.id) {
@@ -192,10 +222,11 @@ fn matches(there: &[There], here: &[Known], by_uuid: &ByUuid) -> Vec<Match> {
             }
         }
         let suggested = match fitting[index].as_slice() {
-            [id] if found[index].is_empty() && fits[id] == 1 => Some(*id),
+            [id] if found[index].is_empty() && !doubts && fits[id] == 1 => Some(*id),
             _ => None,
         };
-        let open = !found[index].is_empty() || suggested.is_none() && !fitting[index].is_empty();
+        let open =
+            !found[index].is_empty() || doubts || suggested.is_none() && !fitting[index].is_empty();
         matches.push(Match::Unknown {
             suggested,
             open,
@@ -212,6 +243,9 @@ pub(super) struct Who {
     pub id: Option<i64>,
     /// Somebody said so, not a UUID known before.
     pub chosen: bool,
+    /// The UUID of its own that a new one gets: that of the package, unless
+    /// somebody else here has it.
+    pub own: Uuid,
 }
 
 /// Who each of `there` is by `matches` and `choices`.
@@ -219,6 +253,7 @@ fn chosen(
     there: &[There],
     here: &[Known],
     matches: &[Match],
+    by_uuid: &ByUuid,
     choices: &BTreeMap<Uuid, Option<i64>>,
 ) -> Result<Vec<Who>, ChoiceError> {
     let fail = |fault, uuid| Err(ChoiceError { fault, uuid });
@@ -243,7 +278,14 @@ fn chosen(
             (Match::Unknown { suggested, .. }, None) => *suggested,
         };
         let chosen = !matches!(is, Match::Known(_));
-        who.push(Who { id, chosen });
+        let free = |uuid: &Uuid| !matches!(by_uuid.get(uuid), Some((_, true)));
+        let own = match item.uuids().find(free) {
+            Some(uuid) => uuid,
+            None if id.is_some() => item.uuid,
+            // Each is the own one of somebody here: it cannot be new.
+            None => return fail(ChoiceFault::UnknownItem, item.uuid),
+        };
+        who.push(Who { id, chosen, own });
     }
     if seen < choices.len() {
         let known: HashSet<Uuid> = there.iter().map(|item| item.uuid).collect();
@@ -276,6 +318,7 @@ struct Kind {
     there: Vec<There>,
     here: Vec<Known>,
     by_uuid: ByUuid,
+    dropped: Dropped,
     deleted: HashSet<Uuid>,
 }
 
@@ -286,9 +329,14 @@ impl Kind {
         here: Vec<Known>,
     ) -> Result<Self, DbError> {
         let mut by_uuid = ByUuid::new();
+        let mut dropped = Dropped::new();
         let mut deleted = HashSet::new();
         for item in &there {
-            for &uuid in std::iter::once(&item.uuid).chain(&item.further) {
+            for uuid in item.uuids() {
+                let had = db.dropped_from::<I>(uuid)?;
+                if !had.is_empty() {
+                    dropped.insert(uuid, had.iter().map(|id| id.number()).collect());
+                }
                 if let Some(id) = db.item_of_uuid::<I>(uuid)? {
                     let own = db.uuid(id)? == Some(uuid);
                     by_uuid.insert(uuid, (id.number(), own));
@@ -302,12 +350,13 @@ impl Kind {
             there,
             here,
             by_uuid,
+            dropped,
             deleted,
         })
     }
 
     fn matches(&self) -> Vec<Match> {
-        matches(&self.there, &self.here, &self.by_uuid)
+        matches(&self.there, &self.here, &self.by_uuid, &self.dropped)
     }
 
     fn unknown(self) -> Vec<UnknownItem> {
@@ -349,7 +398,13 @@ impl Kind {
     }
 
     fn chosen(&self, choices: &BTreeMap<Uuid, Option<i64>>) -> Result<Vec<Who>, ChoiceError> {
-        chosen(&self.there, &self.here, &self.matches(), choices)
+        chosen(
+            &self.there,
+            &self.here,
+            &self.matches(),
+            &self.by_uuid,
+            choices,
+        )
     }
 }
 
@@ -523,7 +578,7 @@ mod tests {
             here(2, "Ben", Some("1991-01-01")),
         ];
         assert_eq!(
-            matches(&package, &known, &ByUuid::new()),
+            matches(&package, &known, &ByUuid::new(), &Dropped::new()),
             [
                 unknown(Some(1), false, &[1]),
                 // Still among those to choose from.
@@ -540,7 +595,14 @@ mod tests {
             here(2, "Anna", None),
             here(3, "Anna", Some("1970-01-01")),
         ];
-        let of = |born| matches(&[there("Anna", born)], &known, &ByUuid::new());
+        let of = |born| {
+            matches(
+                &[there("Anna", born)],
+                &known,
+                &ByUuid::new(),
+                &Dropped::new(),
+            )
+        };
         assert_eq!(
             of(Some("1990-05-17")),
             [unknown(Some(1), false, &[1, 2, 3])]
@@ -548,7 +610,12 @@ mod tests {
         assert_eq!(of(None), [unknown(None, true, &[1, 2, 3])]);
         // Two of the package may both be the one here.
         let twice = [there("Ben", None), there("Ben", None)];
-        let of = matches(&twice, &[here(7, "Ben", None)], &ByUuid::new());
+        let of = matches(
+            &twice,
+            &[here(7, "Ben", None)],
+            &ByUuid::new(),
+            &Dropped::new(),
+        );
         assert_eq!(of, [unknown(None, true, &[7]), unknown(None, true, &[7])]);
     }
 
@@ -561,7 +628,7 @@ mod tests {
         let known = [here(1, "Annika", None), here(2, "Anna", None)];
         let by_uuid = ByUuid::from([(foreign, (1, false))]);
         assert_eq!(
-            matches(&[anna, namesake], &known, &by_uuid),
+            matches(&[anna, namesake], &known, &by_uuid, &Dropped::new()),
             [Match::Known(1), unknown(Some(2), false, &[2])]
         );
     }
@@ -574,13 +641,13 @@ mod tests {
         let package = [own, further];
         // The one she was made from is her, the other has to be said.
         assert_eq!(
-            matches(&package, &known, &by_uuid),
+            matches(&package, &known, &by_uuid, &Dropped::new()),
             [Match::Known(1), unknown(None, true, &[])]
         );
         let by_uuid = by_uuid
             .into_iter()
             .map(|(uuid, (id, _))| (uuid, (id, false)));
-        let found = matches(&package, &known, &by_uuid.collect());
+        let found = matches(&package, &known, &by_uuid.collect(), &Dropped::new());
         let may_be = Match::Unknown {
             suggested: None,
             open: true,
@@ -595,7 +662,7 @@ mod tests {
         anna.further = vec![new_uuid(), new_uuid()];
         let by_uuid = ByUuid::from([(anna.further[0], (1, true)), (anna.further[1], (2, true))]);
         let known = [here(1, "Anna", None), here(2, "Anne", None)];
-        let found = matches(&[anna], &known, &by_uuid);
+        let found = matches(&[anna], &known, &by_uuid, &Dropped::new());
         let candidates = vec![(1, true), (2, true)];
         let (suggested, open) = (None, true);
         assert_eq!(
@@ -609,6 +676,44 @@ mod tests {
     }
 
     #[test]
+    fn whoever_was_disconnected_is_asked_about_until_it_is_said() {
+        // There both are one, by its own UUID or a further one.
+        let (own, other) = (new_uuid(), new_uuid());
+        let known = [here(1, "Tom", None), here(2, "Thomas", None)];
+        let dropped = Dropped::from([(other, vec![1])]);
+        let by_uuid = ByUuid::from([(own, (1, true))]);
+        for (uuid, further) in [(own, other), (other, own)] {
+            let one = || {
+                let mut one = there("Thomas", None);
+                (one.uuid, one.further) = (uuid, vec![further]);
+                one
+            };
+            let found = matches(&[one()], &known, &by_uuid, &dropped);
+            let in_doubt = Match::Unknown {
+                suggested: None,
+                open: true,
+                candidates: vec![(1, true), (2, false)],
+            };
+            assert_eq!(found, [in_doubt]);
+            // A new one gets the UUID nobody has as its own.
+            let new = BTreeMap::from([(uuid, None)]);
+            let who = chosen(&[one()], &known, &found, &by_uuid, &new).unwrap();
+            assert_eq!((who[0].id, who[0].own), (None, other));
+
+            // The other one here has it since.
+            let mut by_uuid = by_uuid.clone();
+            by_uuid.insert(other, (2, false));
+            let found = matches(&[one()], &known, &by_uuid, &dropped);
+            assert_eq!(found, [Match::Known(2)]);
+        }
+        // Where they are two there as well, nobody has to be asked.
+        let mut both = [there("Thomas", None), there("Tom", None)];
+        (both[0].uuid, both[1].uuid) = (other, own);
+        let found = matches(&both, &known, &by_uuid, &dropped);
+        assert_eq!(found, [unknown(Some(2), false, &[2]), Match::Known(1)]);
+    }
+
+    #[test]
     fn choices_have_to_go_together() {
         let package = [there("Anna", None), there("Ben", None), there("Carl", None)];
         let [anna, ben, carl] = [package[0].uuid, package[1].uuid, package[2].uuid];
@@ -619,10 +724,10 @@ mod tests {
             here(9, "Carla", None),
         ];
         let by_uuid = ByUuid::from([(carl, (9, false))]);
-        let found = matches(&package, &known, &by_uuid);
+        let found = matches(&package, &known, &by_uuid, &Dropped::new());
         let who = |choices: &[(Uuid, Option<i64>)]| {
             let choices = choices.iter().copied().collect();
-            chosen(&package, &known, &found, &choices)
+            chosen(&package, &known, &found, &by_uuid, &choices)
                 .map(|who| who.iter().map(|who| who.id).collect::<Vec<_>>())
                 .map_err(|error| (error.fault, error.uuid))
         };

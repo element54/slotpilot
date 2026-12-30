@@ -312,7 +312,7 @@ curl -o my-theme.zip -H "Authorization: Bearer $SLOTPILOT_TOKEN" \
 
 A photo or melody is named by its file in the package, `photos/….jpg` or `melodies/….mp3`, which `GET /api/series-packages/{id}/photos/….jpg` serves.
 
-**Taking back a match.** A driver, car or team matched with one of another installation has `connected: true` in the lists (`GET /api/drivers`, `/api/cars`, `/api/teams`). `DELETE /api/drivers/{id}/connections`, and the same for cars and teams, forgets the UUIDs others know them by, so the next package asks again; what was taken over stays (experimental, race control, also outside setup).
+**Taking back a match.** A driver, car or team matched with one of another installation has `connected: true` in the lists (`GET /api/drivers`, `/api/cars`, `/api/teams`). `DELETE /api/drivers/{id}/connections`, and the same for cars and teams, takes away the UUIDs others know them by; what was taken over stays. The next package with one of these asks again (`open`, with the one here among the `candidates`), also one of a third installation, until a choice says who it is (experimental, race control, also outside setup).
 
 **Teams in the overview of a race evening.** In `GET /api/evenings/{id}` (experimental) the `key` of a team put together for a race is made of its drivers' ids (`n3+7`), up to 0.2.0 of its name, so that two teams of the same name stay apart.
 

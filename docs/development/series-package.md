@@ -77,7 +77,13 @@ The two installations may have made the same driver, car or team by hand before 
 - **`open`**: several here may be it, or several of the package may be the same one here. Then a choice is needed; nothing is guessed, and two of a package never become one here.
 - Nobody of that name: a new one. A choice may name anybody all the same.
 
-A match stays: the UUIDs there become further ones of the item here. `DELETE /api/drivers/{id}/connections` (also for cars and teams) forgets them after a wrong match, so the next package asks again. It does not undo what was taken over, and somebody who came here as new has the UUID there as their own, which stays.
+A match stays: the UUIDs there become further ones of the item here. `DELETE /api/drivers/{id}/connections` (also for cars and teams) takes them away after a wrong match, so the next package asks again. It does not undo what was taken over, and somebody who came here as new has the UUID there as their own, which stays.
+
+**A match taken back** stays known as such (`disconnect`, the table `dropped_uuids`). Other installations may have learned of it and go on saying that both are one, also by the UUID of the one here. So whoever comes with a dropped UUID is never matched with the one it was dropped from, whatever other UUID they have in common: that one is a candidate, and a choice is needed.
+
+- **The same after all**: the UUIDs are back, and nothing is noted any more.
+- **Somebody else or a new one**: that one gets the UUIDs nobody here has as their own, and is found by them the next time. A new one whose UUID in the package is that of the one here gets the first of the others as its own (`Who::own`). What the package says of them is about that one: a UUID in a package is of one item only.
+- **Two in the package as well**: the one with the UUID here is that one, and nobody has to be asked about the other.
 
 ## What it changes here
 

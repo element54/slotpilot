@@ -304,7 +304,7 @@ fn connected(app: &App, item: impl Item) -> bool {
     })
 }
 
-/// Forgets the UUIDs of other installations `item` has.
+/// Takes away the UUIDs of other installations `item` has.
 fn disconnect(app: &App, item: impl Item) -> Result<StatusCode, ApiError> {
     let done = app.roster().db().disconnect(item);
     done.map_err(|error| ApiError::Code(internal(error)))?;
@@ -756,8 +756,8 @@ fn mark_changed(app: &App, item: impl Item) -> Result<(), ApiError> {
 /// Drop a driver's connections to other installations
 ///
 /// For a wrong match when the package of a series was taken over: the UUIDs
-/// by which others know the driver are forgotten, so the next package asks
-/// again who it is. The driver and its results stay as they are.
+/// by which others know the driver are taken away, and the next package with
+/// one of them asks again who it is. The driver and its results stay as they are.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -788,8 +788,8 @@ async fn disconnect_driver(
 /// Drop a car's connections to other installations
 ///
 /// For a wrong match when the package of a series was taken over: the UUIDs
-/// by which others know the car are forgotten, so the next package asks
-/// again who it is. The car and its results stay as they are.
+/// by which others know the car are taken away, and the next package with one
+/// of them asks again who it is. The car and its results stay as they are.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -820,8 +820,8 @@ async fn disconnect_car(
 /// Drop a team's connections to other installations
 ///
 /// For a wrong match when the package of a series was taken over: the UUIDs
-/// by which others know the team are forgotten, so the next package asks
-/// again who it is. The team and its results stay as they are.
+/// by which others know the team are taken away, and the next package with one
+/// of them asks again who it is. The team and its results stay as they are.
 ///
 /// Role: race control.
 #[utoipa::path(

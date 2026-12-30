@@ -30,8 +30,10 @@ use crate::teams::TeamId;
 use crate::uuids::{Uuid, parse_uuid};
 
 /// Under which UUID of here a race profile of another installation is
-/// known, as both had the same content when they met; and the files still
-/// to be put in their place.
+/// known, as both had the same content when they met; the files still to be
+/// put in their place; and which UUIDs of others a driver, car or team had
+/// until race control said that they are not the same
+/// ([`Database::disconnect`]).
 pub(crate) const PACKAGES_TAKEN_OVER: &str = "
 CREATE TABLE profile_aliases (
     uuid TEXT PRIMARY KEY,
@@ -46,6 +48,13 @@ CREATE TABLE pending_files (
     -- Its name in the folder of the staged ones; none: the owner has none
     -- any more.
     file TEXT
+) STRICT;
+CREATE TABLE dropped_uuids (
+    kind TEXT NOT NULL,
+    item INTEGER NOT NULL,
+    uuid TEXT NOT NULL,
+    PRIMARY KEY (kind, item, uuid),
+    FOREIGN KEY (kind, item) REFERENCES items (kind, id) ON DELETE CASCADE
 ) STRICT;
 ";
 
