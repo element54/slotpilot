@@ -12,10 +12,14 @@
   let {
     columns,
     display = false,
+    scrolls = false,
     t,
   }: {
     columns: BracketColumn[];
     display?: boolean;
+    /** Whether a display may be taller than its room on a phone, which
+     * then scrolls: a screen of its own, not a field of a layout. */
+    scrolls?: boolean;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
@@ -38,7 +42,7 @@
   }
 </script>
 
-<div class="bracket" class:display style:--rows={rows}>
+<div class="bracket" class:display class:scrolls style:--rows={rows}>
   {#each columns as column, round (round)}
     <section class="round">
       <h3>{t(column.title.key, column.title.params)}</h3>
@@ -65,7 +69,8 @@
                   </span>
                   {#if side.laps !== null}
                     <span class="mono figures">
-                      {side.laps} · {formatLapTime(side.timeMs)}
+                      {side.laps}
+                      <span class="time">· {formatLapTime(side.timeMs)}</span>
                     </span>
                   {/if}
                 </div>
@@ -221,5 +226,59 @@
 
   .display .won .name {
     color: var(--gold);
+  }
+
+  /* On an upright phone, where the screen around it scrolls: who drives
+     goes first. A name breaks instead of being cut off, a narrow duel has
+     the figures on a line below it, and a very narrow one (from four
+     rounds on) leaves out the seed and the time. The widths are in the
+     duel's own font size. */
+  @media (orientation: portrait) and (max-width: 640px) {
+    .scrolls {
+      flex: 1 0 auto;
+      gap: calc(14 * var(--v));
+    }
+
+    .scrolls .duel {
+      container-type: inline-size;
+      padding-inline: calc(10 * var(--v));
+    }
+
+    .scrolls .side {
+      grid-template-columns: 1.3em minmax(0, 1fr) auto;
+      gap: 0 0.4em;
+    }
+
+    .scrolls .name {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    @container (width < 20em) {
+      .scrolls .figures {
+        grid-column: 1 / -1;
+        justify-self: end;
+        font-size: 0.85em;
+        white-space: nowrap;
+      }
+    }
+
+    @container (width < 8em) {
+      .scrolls .side {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .scrolls .seed,
+      .scrolls .time {
+        display: none;
+      }
+    }
+  }
+
+  /* On a phone on its side the duels of a long round are in reach. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .scrolls {
+      overflow-y: auto;
+    }
   }
 </style>

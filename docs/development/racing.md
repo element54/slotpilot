@@ -783,7 +783,7 @@ After a disqualification `classify` places again from the stored duels (`result_
 ### UI
 
 - `ui/src/lib/bracket.ts`: columns by round, duel status, `placeText`.
-- `BracketTree.svelte` (also on displays, `display`).
+- `BracketTree.svelte` (also on displays, `display`). On a screen of its own (`scrolls`, set by `BracketScreen`, not by the block) an upright phone shows names in full, broken over lines, with the figures below them; in very narrow duels, from four rounds on, without the seed and the time. A phone on its side scrolls a long round.
 - Race control's `BracketPanel.svelte` beside the heat plan (in setup the seeding behind its help button, and a hint when a lane stays unused).
 - `views/BracketScreen.svelte`:
   - covering every race view between duels (`resultScreen` gives `bracket`);

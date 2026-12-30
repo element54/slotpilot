@@ -47,7 +47,7 @@
   {footer}
 >
   {#if columns}
-    <BracketTree {columns} display {t} />
+    <BracketTree {columns} display scrolls {t} />
     {#if next && next.seats.length > 0}
       <section class="next">
         <h2>{t('meeting.next', { heat: next.title ?? '' })}</h2>
