@@ -1175,6 +1175,30 @@ mod tests {
     }
 
     #[test]
+    fn a_race_goes_to_no_round_of_an_evening_under_way_unless_chosen() {
+        let club = club();
+        club.db
+            .set_series_plan(club.series, &plan(&[SectionKind::Race]))
+            .unwrap();
+        let ids = club
+            .db
+            .plan_evenings(Some(club.series), &[on("2027-01-08"), on("2027-02-05")])
+            .unwrap();
+        let mut evening = club.begin(ids[0]);
+        // Its own race is still to come and would take the place.
+        let other = club.race("r1");
+        let round = club.db.assign_result(club.series, None, other).unwrap();
+        assert_eq!(round, club.round_of(ids[1]));
+        assert!(evening.run_began("r2", Some(SectionKind::Race)));
+        let own = club.race("r2");
+        evening.run_saved("r2");
+        club.db.assign_evening_series(&mut evening).unwrap();
+        let race_of = |id| club.evening(id).day.round.unwrap().race;
+        assert_eq!(race_of(ids[0]), Some(own.0));
+        assert_eq!(race_of(ids[1]), Some(other.0));
+    }
+
+    #[test]
     fn a_race_without_a_round_left_makes_an_evening_done_by_it() {
         let club = club();
         let race = club.race("r1");

@@ -772,7 +772,7 @@ impl Database {
     /// Assigns result `result` to round `round` of `series`: a race or the
     /// overall result of a race in heats as the round's race, a qualifying
     /// as its qualifying. Without a round, to the first round not cancelled
-    /// without a race, or to a new one (named after nothing, dated the day the
+    /// nor under way without a race, or to a new one (named after nothing, dated the day the
     /// result was driven, on its track) if every round has one. A result
     /// assigned to another round of the series moves; one the round had
     /// in that place is replaced. Answers the round.
@@ -793,6 +793,9 @@ impl Database {
             if !fits(held.kind, &saved.result) {
                 return Err(SeriesError::WrongEntrants);
             }
+            // Its own final race is still to come, and would take the place.
+            let under_way = self.open_evening()?.and_then(|evening| evening.day.round);
+            let under_way = under_way.map(|round| round.round);
             let round = match round {
                 Some(round) => {
                     if !held.rounds.iter().any(|r| r.id == round.0) {
@@ -800,7 +803,9 @@ impl Database {
                     }
                     round
                 }
-                None => match (held.rounds.iter()).find(|r| r.race.is_none() && !r.cancelled) {
+                None => match (held.rounds.iter()).find(|r| {
+                    r.race.is_none() && !r.cancelled && Some(r.id) != under_way
+                }) {
                     Some(open) => RoundId(open.id),
                     None => {
                         let date: Option<String> = self

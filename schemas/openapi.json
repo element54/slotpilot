@@ -21192,7 +21192,7 @@
             "type": "integer"
           },
           "round": {
-            "description": "The round's id; missing or `null`: the first round without a race,\nelse a new one.",
+            "description": "The round's id; missing or `null`: the first round without a race,\nneither cancelled nor under way, else a new one.",
             "format": "int64",
             "type": [
               "integer",
@@ -21368,7 +21368,7 @@
             "description": "The `slotpilot.result` file."
           },
           "round": {
-            "description": "The round; missing or `null`: the first round without a race, else\na new one.",
+            "description": "The round; missing or `null`: the first round without a race,\nneither cancelled nor under way, else a new one.",
             "format": "int64",
             "type": [
               "integer",

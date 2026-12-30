@@ -14328,7 +14328,7 @@ export interface components {
       /**
        * Format: int64
        * @description The round's id; missing or `null`: the first round without a race,
-       *     else a new one.
+       *     neither cancelled nor under way, else a new one.
        */
       round?: number | null;
     };
@@ -14415,8 +14415,8 @@ export interface components {
       file: components['schemas']['RaceResult'];
       /**
        * Format: int64
-       * @description The round; missing or `null`: the first round without a race, else
-       *     a new one.
+       * @description The round; missing or `null`: the first round without a race,
+       *     neither cancelled nor under way, else a new one.
        */
       round?: number | null;
     };

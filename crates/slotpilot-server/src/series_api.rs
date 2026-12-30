@@ -639,7 +639,7 @@ struct AssignBody {
     /// The saved result's id.
     result: i64,
     /// The round's id; missing or `null`: the first round without a race,
-    /// else a new one.
+    /// neither cancelled nor under way, else a new one.
     #[serde(default)]
     round: Option<i64>,
 }
@@ -1188,8 +1188,8 @@ struct ImportBody {
     /// several here, by the preview, has to be listed.
     #[serde(default)]
     drivers: Vec<DriverChoice>,
-    /// The round; missing or `null`: the first round without a race, else
-    /// a new one.
+    /// The round; missing or `null`: the first round without a race,
+    /// neither cancelled nor under way, else a new one.
     #[serde(default)]
     round: Option<i64>,
 }

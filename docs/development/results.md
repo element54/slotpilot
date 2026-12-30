@@ -552,7 +552,7 @@ The store's `series.rs` keeps them (tables `points_schemes`, `series`, `series_r
 
 ### Assigning results
 
-`Database::assign_result` puts a result into a round given, else the first round without a race whose evening is not cancelled, else a new one dated the run's local day with the result's track. A result in another round of the series in the same slot moves.
+`Database::assign_result` puts a result into a round given, else the first round without a race whose evening is neither cancelled nor under way (its own final race would take the place), else a new one dated the run's local day with the result's track. A result in another round of the series in the same slot moves.
 
 - `RoundSlot::of`: a race but no mini race and the overall result of a race in heats go to `race`, a qualifying to `qualifying`, anything else `NotCountable`.
 - `fits`: a driver series takes no entry with a team, a team series only entries of saved teams, else `WrongEntrants`.
