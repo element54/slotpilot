@@ -3,9 +3,12 @@
 
 class OpenModals {
   count = $state(0);
+  /** The race was stopped from behind them (StopBehindDialog.svelte). */
+  stopped = $state(false);
 
   /** Counts a dialog that opens; gives what to call once it closes. */
   opened(): () => void {
+    if (this.count === 0) this.stopped = false;
     this.count += 1;
     let open = true;
     return () => {

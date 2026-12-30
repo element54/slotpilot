@@ -173,6 +173,29 @@ describe('spaceBehindDialog', () => {
     );
   });
 
+  it('stops the run from a field for a number too, which takes no space', () => {
+    for (const field of [{ type: 'number' }, { type: 'text', inputMode: 'numeric' }]) {
+      const target = { tagName: 'INPUT', ...field };
+      expect(spaceBehindDialog(press('INPUT', { target }), snapshot([team()]))).toBe('stop');
+    }
+  });
+
+  it('calls a countdown off', () => {
+    const lights = { counting: true };
+    expect(
+      spaceBehindDialog(
+        press('BUTTON'),
+        snapshot([team()], { state: 'setup', start_lights: lights }),
+      ),
+    ).toBe('stop');
+  });
+
+  it('is left to the dialog where nothing can be stopped or resumed', () => {
+    for (const state of ['between_runs', 'metre_laps', 'over']) {
+      expect(spaceBehindDialog(press('BUTTON'), snapshot([team()], { state })), state).toBeNull();
+    }
+  });
+
   it('is left to a field being typed in, and in setup to the dialog; so is every other key', () => {
     expect(spaceBehindDialog(press('INPUT'), snapshot([team()]))).toBeNull();
     expect(spaceBehindDialog(press('BUTTON'), snapshot([team()], { state: 'setup' }))).toBeNull();

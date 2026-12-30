@@ -155,6 +155,7 @@
   import SideMenu from '../SideMenu.svelte';
   import { menuPresets } from '../lib/menuPresets.svelte';
   import StartLightsPanel from '../StartLightsPanel.svelte';
+  import StopBehindDialog from '../StopBehindDialog.svelte';
   import { displayName } from '../lib/probe';
   import { can } from '../lib/permissions';
   import {
@@ -1176,6 +1177,10 @@
   />
 {/if}
 
+{#if snapshot && !preview && replay === null && can(staff, 'control_race')}
+  <StopBehindDialog {snapshot} onstop={() => send({ type: 'pause' })} />
+{/if}
+
 {#if driversDue && driversOpen && snapshot}
   <DriversDialog
     {api}
@@ -1195,7 +1200,6 @@
 {#if changingDriver && changeLanes.length > 0 && snapshot}
   <DriverChangeDialog
     lanes={changeLanes}
-    {snapshot}
     {connection}
     onclose={() => (changingDriver = false)}
     {t}

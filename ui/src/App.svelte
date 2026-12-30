@@ -5,6 +5,7 @@
   import RaceCommands from './RaceCommands.svelte';
   import RacePage from './RacePage.svelte';
   import StatusDot from './StatusDot.svelte';
+  import StopBehindDialog from './StopBehindDialog.svelte';
   import { blockedBy, giveCommand, offeredCommands, sensorBounceNotices } from './lib/raceControl';
   import { StartHold } from './lib/startHold.svelte';
   import { RunNameField } from './lib/runName.svelte';
@@ -602,6 +603,9 @@
   }}
   onblur={() => simKeys.releaseAll().forEach((message) => connection.send(message))}
 />
+{#if controls && snapshot}
+  <StopBehindDialog {snapshot} onstop={() => send({ type: 'pause' })} />
+{/if}
 
 {#snippet state(current: Snapshot)}
   {@const badge = stateBadge(current.state, devicesAbsent, deviceUpdating, turnsOf(current))}

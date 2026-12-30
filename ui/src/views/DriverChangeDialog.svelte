@@ -3,25 +3,21 @@
   // behind it: a row per lane with a team, each driver a large button, the
   // one at the controller marked in the same place. With one such lane it
   // closes once the change is in, else it stays for the next. The space bar
-  // stops the race here too, wherever the focus is, and never picks a driver.
+  // stops the race (StopBehindDialog.svelte) and never picks a driver.
   import Modal from '../Modal.svelte';
   import type { Connection } from '../lib/connection.svelte';
-  import { spaceBehindDialog, type DriverChangeLane } from '../lib/driverChange';
+  import type { DriverChangeLane } from '../lib/driverChange';
   import type { Translate } from '../lib/i18n';
   import { laneNumber } from '../lib/lanes';
-  import type { Snapshot } from '../lib/protocol';
-  import { giveCommand } from '../lib/raceControl';
 
   let {
     lanes,
-    snapshot,
     connection,
     onclose,
     t,
   }: {
     /** The lanes whose driver can change (`driverChangeLanes`). */
     lanes: readonly DriverChangeLane[];
-    snapshot: Snapshot;
     connection: Connection;
     onclose: () => void;
     t: Translate;
@@ -56,19 +52,7 @@
     list.focus(); // The button goes.
     connection.send({ type: 'change_driver', lane, driver });
   }
-
-  function space(event: KeyboardEvent) {
-    const does = spaceBehindDialog(event, snapshot);
-    if (does === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (event.type === 'keydown' && does === 'stop') {
-      void giveCommand('pause', snapshot, (message) => connection.send(message), t);
-    }
-  }
 </script>
-
-<svelte:window onkeydowncapture={space} onkeyupcapture={space} />
 
 <Modal
   kind="modal driver-change-dialog"

@@ -98,9 +98,10 @@ export function stopsRace(
 }
 
 /** What the space bar does in a dialog the cars go on behind: it stops the
- * run (`stop`), wherever the focus is but in a field, and while the run is
- * paused it does `nothing`, so that it never presses the button clicked last
- * once more. `null`: the dialog has the key, as it has every other one. */
+ * run or calls its countdown off (`stop`), wherever the focus is but in a
+ * field that takes a space (a number does not), and while the run is paused
+ * or the key held down it does `nothing`, so that a second press neither
+ * answers a question nor presses the button clicked last. `null`: the dialog has the key, as it has every other one. */
 export function spaceBehindDialog(
   event: Pick<
     KeyboardEvent,
@@ -108,7 +109,10 @@ export function spaceBehindDialog(
   >,
   snapshot: Snapshot,
 ): 'stop' | 'nothing' | null {
-  if (event.key !== ' ' || snapshot.state === 'setup') return null;
-  if (isField(event.target as HTMLElement | null)) return null;
-  return stopsRace(event, snapshot) ? 'stop' : 'nothing';
+  const target = event.target as HTMLInputElement | null;
+  const number = target?.type === 'number' || target?.inputMode === 'numeric';
+  if (event.key !== ' ' || (isField(target) && !number)) return null;
+  if (stopsRace(event, snapshot)) return 'stop';
+  const under = snapshot.state === 'paused' || offeredCommands(snapshot).includes('pause');
+  return under ? 'nothing' : null;
 }

@@ -9,6 +9,7 @@
   import type { DriverMetreLap, Snapshot } from './lib/protocol';
   import type { Translate } from './lib/i18n';
   import { openMetreLapFields } from './lib/markEntry';
+  import { openModals } from './lib/modals.svelte';
 
   let {
     snapshot,
@@ -36,7 +37,7 @@
   <div bind:this={content}>
     <div id="{id}-text">
       <p>{t(snapshot.meeting ? 'end_metre_laps.text' : 'end_metre_laps.text_race')}</p>
-      {#if snapshot.state === 'running'}
+      {#if snapshot.state === 'running' && !openModals.stopped}
         <p class="running">
           {t(snapshot.meeting ? 'end_metre_laps.running' : 'end_metre_laps.running_race')}
         </p>
