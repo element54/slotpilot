@@ -1467,6 +1467,8 @@ It:
 
 A false start's penalty waits until lights out; a lane's chaos button gives one at once (one that lanes share to each of them, `Session::penalize_chaos`), but during the countdown before a start (also between heats) it waits for that start as well (`pending_penalties`). What waits goes with the run when it is thrown away, restarted or over, and so with a run left by `back_to_setup` (cleared in `execute`): the next start begins another run, whose first heat may seat someone else on that lane. Only a start from setup that was called off keeps them for the next try, and changing the choices in setup forgets them.
 
+Between heats or runs the journal keeps what waits (`JournalEntry::PenaltyWaits`, by lane: who drives there next is fixed once the heat before is over), so it hits the same driver after a crash. In a replay the start drops it again, as the penalties given there follow as entries of their own. Older journals have no such entry; there a crash drops it, as before.
+
 ### Snapshot
 
 The snapshot carries:

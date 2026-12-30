@@ -392,24 +392,25 @@ impl Session {
             .profile()
             .start_lights
             .map_or(FalseStart::Abort, |lights| lights.false_start);
-        let Some(countdown) = self
-            .countdown
-            .as_mut()
+        let counting = self.countdown.as_ref();
+        let Some((command, known)) = counting
             .filter(|c| c.lights.out_by(at).is_none())
+            .map(|c| (c.command, c.false_starts.contains(&lane)))
         else {
             return;
         };
         // Only before a start, and once per lane.
         if let Some(penalty) = false_start_penalty
-            && countdown.command == Command::Start
+            && command == Command::Start
             && !self.pending_penalties.iter().any(|p| p.lane == lane)
         {
-            self.pending_penalties.push(PendingPenalty {
+            let pending = PendingPenalty {
                 lane,
                 penalty,
                 source: PenaltySource::FalseStart,
                 shared: false,
-            });
+            };
+            self.wait_for_start(pending, at);
         }
         match rule {
             FalseStart::Abort => {
@@ -425,8 +426,10 @@ impl Session {
                 );
                 self.countdown_aborted(at);
             }
-            FalseStart::Report if !countdown.false_starts.contains(&lane) => {
-                countdown.false_starts.push(lane);
+            FalseStart::Report if !known => {
+                if let Some(countdown) = &mut self.countdown {
+                    countdown.false_starts.push(lane);
+                }
                 self.log_event(ResultEventKind::FalseStart, Some(lane), at, true);
                 self.say(
                     AnnouncementDto::FalseStart {

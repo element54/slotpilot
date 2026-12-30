@@ -448,6 +448,23 @@ impl Session {
         self.log.correction(kind, on, id.0, heat, &moment);
     }
 
+    /// Keeps `pending`, due since `at`, for the next start. While a run is
+    /// under way the journal keeps it too: the next heat has its drivers by
+    /// then, so after a crash its start costs the same one. Before a run
+    /// there is no journal, and nothing to continue.
+    pub(super) fn wait_for_start(&mut self, pending: PendingPenalty, at: Timestamp) {
+        if self.run.is_some() {
+            self.journal(JournalEntry::PenaltyWaits {
+                lane: pending.lane,
+                penalty: penalty_dto(pending.penalty),
+                source: pending.source,
+                shared: pending.shared,
+                at_ms: at.as_millis(),
+            });
+        }
+        self.pending_penalties.push(pending);
+    }
+
     /// Gives the penalties the race profile holds for the run that just
     /// started (e.g. for a false start) at `at`.
     pub(super) fn give_pending_penalties(&mut self, at: Timestamp) {
@@ -501,12 +518,15 @@ impl Session {
                 }
                 None if shared && running => {}
                 // During the countdown before a start: at the start.
-                None => self.pending_penalties.push(PendingPenalty {
-                    lane,
-                    penalty,
-                    source: PenaltySource::Chaos,
-                    shared,
-                }),
+                None => {
+                    let pending = PendingPenalty {
+                        lane,
+                        penalty,
+                        source: PenaltySource::Chaos,
+                        shared,
+                    };
+                    self.wait_for_start(pending, at);
+                }
             }
         }
     }

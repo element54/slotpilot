@@ -233,6 +233,11 @@ impl Session {
                     last = last.max(at);
                     // It was accepted then, so it is again.
                     let _ = self.acting_as(by.clone(), |s| s.command_at(*command, at));
+                    if *command == Command::Start {
+                        // What waited for it was given then: it follows as
+                        // penalties of its own.
+                        self.pending_penalties.clear();
+                    }
                 }
                 JournalEntry::Pass {
                     lane,
@@ -329,6 +334,25 @@ impl Session {
                         let _ = self.acting_as(by.clone(), |s| {
                             s.penalize(*lane, *heat, penalty, name.clone(), *source, at)
                         });
+                    }
+                }
+                JournalEntry::PenaltyWaits {
+                    lane,
+                    penalty,
+                    source,
+                    shared,
+                    at_ms,
+                } => {
+                    let at = Timestamp::from_millis(*at_ms);
+                    last = last.max(at);
+                    if let Some(penalty) = penalty_of(*penalty) {
+                        let pending = PendingPenalty {
+                            lane: *lane,
+                            penalty,
+                            source: *source,
+                            shared: *shared,
+                        };
+                        self.wait_for_start(pending, at);
                     }
                 }
                 JournalEntry::PenaltyRevoked {
@@ -558,7 +582,9 @@ impl Session {
         let recovery = self.recovery.take().ok_or(SessionError::NotAllowed)?;
         self.cut_free_laps();
         self.log = RunLog::default();
+        // What waited for a start in setup was for another run.
         self.pending_journal.clear();
+        self.pending_penalties.clear();
         let last = match self.replay(&recovery.entries, recovery.clock_ms) {
             Ok(last) => last,
             Err(error) => {

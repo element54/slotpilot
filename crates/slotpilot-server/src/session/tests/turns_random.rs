@@ -119,6 +119,7 @@ fn profile_of(dice: &mut Dice) -> RaceProfile {
         let false_start = dice.of(&[FalseStart::Report, FalseStart::Abort]);
         profile.start_lights = Some(lights(false_start));
         profile.penalties.false_start = Some(Penalty::Laps(1));
+        profile.penalties.chaos = Some(Penalty::Time(Duration::from_secs(1)));
     }
     profile
 }
@@ -287,7 +288,7 @@ impl Course {
 
 fn rounds(course: &Course, count: u64) {
     let kind = course.kind;
-    let mut crashed = 0;
+    let (mut crashed, mut waited) = (0, 0);
     for round in 0..count {
         let mut dice = Dice(0x5107_1230 + round * 7_919);
         dice.below(3);
@@ -305,6 +306,8 @@ fn rounds(course: &Course, count: u64) {
         let mut told = Vec::new();
         take(&mut steady, now, &Step::Do(Command::Start)).ok();
         take(&mut other, now, &Step::Do(Command::Start)).ok();
+        // Nobody starts too early into the first run: that would call it off.
+        now += 5_000;
         for _ in 0..120 {
             now += 100 + dice.below(2_500);
             let step = (course.step)(&mut dice, lanes);
@@ -366,9 +369,7 @@ fn rounds(course: &Course, count: u64) {
                     | RaceStatus::MetreLaps
                     | RaceStatus::BetweenRuns
             );
-            // A penalty for the next start is not kept over a stop.
-            let waiting = !steady.session.pending_penalties.is_empty();
-            if !stoppable || counting || waiting || !dice.one_in(8) {
+            if !stoppable || counting || !dice.one_in(8) {
                 continue;
             }
             // Something is journaled at the very moment.
@@ -383,6 +384,7 @@ fn rounds(course: &Course, count: u64) {
             }
             journal_of(&mut other, &mut journal);
             crashed += 1;
+            waited += usize::from(!steady.session.pending_penalties.is_empty());
             told.push((now, Step::Do(Command::BackToSetup)));
             let text = serde_json::to_string(&journal).unwrap();
             let mut again = session_of(&profile, lanes, &drivers, kind);
@@ -405,6 +407,8 @@ fn rounds(course: &Course, count: u64) {
         }
     }
     assert!(crashed > count / 2);
+    // Now and then a penalty waited for the next heat meanwhile.
+    assert!(waited > 0 || kind != SessionKind::Race);
 }
 
 #[test]

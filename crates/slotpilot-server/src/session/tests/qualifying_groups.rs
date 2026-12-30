@@ -803,6 +803,45 @@ fn a_false_start_costs_nobody_put_on_the_lane_since() {
 }
 
 #[test]
+fn a_false_start_before_the_next_group_costs_its_driver_after_a_crash() {
+    for style in [QualifyingStyle::Simultaneous, QualifyingStyle::EveryLane] {
+        let build = || {
+            let mut setup = taking_turns(2, 2, style, &[1, 2, 3, 4]);
+            let mut profile = setup.session.profile().clone();
+            profile.start_lights = Some(lights(FalseStart::Abort));
+            profile.penalties.false_start = Some(Penalty::Laps(1));
+            let tracks = vec![real_track(2)];
+            setup.session.set_profiles(tracks, vec![profile]).unwrap();
+            setup.session.hold = || 0.0;
+            setup
+        };
+        let mut setup = build();
+        setup.command_at(0, Command::Start).unwrap();
+        tick_at(&mut setup, 4_300);
+        setup.command_at(6_000, Command::EndRun).unwrap();
+        setup.command_at(10_000, Command::Start).unwrap();
+        setup.pass(1, 11_000);
+        let mut journal = Vec::new();
+        journal_of(&mut setup, &mut journal);
+        let mut after = build();
+        after.at(12_000);
+        after.session.offer_recovery(journal, Some(12_000));
+        after.session.recover().unwrap();
+        let given = [setup, after].map(|mut setup| {
+            setup.command_at(20_000, Command::Start).unwrap();
+            tick_at(&mut setup, 24_300);
+            let snapshot = setup.session.snapshot();
+            assert_eq!(snapshot.state, RaceStatus::Running);
+            let penalties = snapshot.penalties.iter();
+            let lanes: Vec<_> = penalties.map(|p| (p.heat, p.lane)).collect();
+            assert_eq!(lanes.len(), 1, "{style:?}");
+            (lanes, lane_drivers(&snapshot))
+        });
+        assert_eq!(given[0], given[1], "{style:?}");
+    }
+}
+
+#[test]
 fn a_track_record_goes_with_the_group_it_was_driven_in() {
     let mut setup = two_groups();
     setup.session.set_track_record("a", Some(3_000));

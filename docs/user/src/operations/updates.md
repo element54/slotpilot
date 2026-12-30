@@ -310,6 +310,10 @@ SlotPilot now keeps one list of drivers for every kind of run (see [Choosing the
 
 Logged in as race control, you can run a race from every race view: the buttons are there during a run too, under **Controls**, and the metre laps are asked for in a dialog over the view (see [Running the race from a display](../race-control/race-views.md#running-the-race-from-a-display)). The **Race** page can switch to a view by itself when you start. Displays without a login show no buttons, as before.
 
+### Penalties for a false start
+
+A penalty for a false start before the next heat now also counts if the service stops before that heat starts. Before, it was lost then.
+
 ### Rain and tires
 
 - **Rain at random goes by average times** and comes at any moment (see [Rain at random](../race-control/fuel-and-pit-stops.md#rain-at-random)). Before, SlotPilot drew every few minutes whether it rains, so with the default settings it never rained in a race of 5 minutes. Your race profiles are converted, and it rains about as often and as long as before: a draw every 5 minutes with a chance of 20 % and rain for 2 to 5 minutes becomes 25 minutes of dry time and showers of 3.5 minutes on average, at least 2 minutes. A chance of 0 % becomes rain only when race control calls it.

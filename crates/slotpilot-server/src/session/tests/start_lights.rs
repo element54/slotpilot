@@ -1105,6 +1105,101 @@ fn a_penalty_waiting_for_the_next_heat_goes_with_the_race_left() {
     }
 }
 
+/// The race of `setup` in a service started again at `clock`.
+fn after_a_crash(setup: &mut Setup, journal: &mut Vec<JournalEntry>, clock: u64) -> Setup {
+    journal_of(setup, journal);
+    let text = serde_json::to_string(journal).unwrap();
+    let mut after = heats_with_lights();
+    after.at(clock);
+    after
+        .session
+        .offer_recovery(serde_json::from_str(&text).unwrap(), Some(clock));
+    after.session.recover().unwrap();
+    after
+}
+
+fn penalties_given(setup: &Setup) -> Vec<(Option<usize>, usize, PenaltySource)> {
+    let penalties = setup.session.snapshot().penalties.into_iter();
+    let given = penalties.map(|penalty| (penalty.heat, penalty.lane, penalty.source));
+    given.collect()
+}
+
+#[test]
+fn a_penalty_waiting_for_the_next_heat_survives_a_crash() {
+    for source in [PenaltySource::FalseStart, PenaltySource::Chaos] {
+        let mut setup = between_heats_with_lights();
+        setup.session.race_profile.penalties.false_start = Some(Penalty::Laps(1));
+        setup.command_at(10_000, Command::Start).unwrap();
+        match source {
+            PenaltySource::Chaos => chaos(&mut setup, 1, 11_000),
+            _ => setup.pass(1, 11_000),
+        }
+        assert_eq!(penalties_given(&setup), []);
+
+        let mut journal = Vec::new();
+        let mut after = after_a_crash(&mut setup, &mut journal, 12_000);
+        // And once more, before anything else happened.
+        let mut after = after_a_crash(&mut after, &mut journal, 13_000);
+        for setup in [&mut setup, &mut after] {
+            setup.command_at(20_000, Command::Start).unwrap();
+            tick_at(setup, 24_200);
+            assert_eq!(lane_drivers(&setup.session.snapshot())[1], Some(1));
+            assert_eq!(penalties_given(setup), [(Some(1), 1, source)]);
+        }
+
+        // Given, it waits no more: neither after another crash nor when
+        // the heat is driven again.
+        let mut again = after_a_crash(&mut after, &mut journal, 25_000);
+        assert_eq!(penalties_given(&again), [(Some(1), 1, source)]);
+        again.command_at(26_000, Command::DiscardHeat).unwrap();
+        again.command_at(30_000, Command::Start).unwrap();
+        tick_at(&mut again, 34_200);
+        assert_eq!(again.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(penalties_given(&again), []);
+    }
+}
+
+#[test]
+fn a_penalty_waiting_goes_with_the_race_left_after_a_crash() {
+    let leave: [fn(&mut Setup); 3] = [
+        |setup| setup.command_at(14_000, Command::Discard).unwrap(),
+        |setup| setup.command_at(14_000, Command::Restart).unwrap(),
+        |setup| {
+            setup.command_at(14_000, Command::End).unwrap();
+            setup.command_at(15_000, Command::BackToSetup).unwrap();
+        },
+    ];
+    for leave in leave {
+        let mut setup = between_heats_with_lights();
+        setup.command_at(10_000, Command::Start).unwrap();
+        chaos(&mut setup, 0, 11_000);
+        let mut after = after_a_crash(&mut setup, &mut Vec::new(), 12_000);
+        leave(&mut after);
+        after.command_at(20_000, Command::Start).unwrap();
+        tick_at(&mut after, 24_200);
+        assert_eq!(after.session.snapshot().state, RaceStatus::Running);
+        assert_eq!(penalties_given(&after), []);
+    }
+}
+
+#[test]
+fn a_race_continued_after_a_crash_takes_no_penalty_meant_for_another_start() {
+    // While the race interrupted is offered, someone starts too early in
+    // setup: that costs the race then begun, not the one continued.
+    let mut setup = between_heats_with_lights();
+    let mut journal = Vec::new();
+    journal_of(&mut setup, &mut journal);
+    let mut after = heats_with_lights();
+    after.session.offer_recovery(journal, Some(10_000));
+    after.command_at(11_000, Command::Start).unwrap();
+    chaos(&mut after, 0, 12_000);
+    after.session.recover().unwrap();
+    after.command_at(20_000, Command::Start).unwrap();
+    tick_at(&mut after, 24_300);
+    assert_eq!(after.session.snapshot().state, RaceStatus::Running);
+    assert_eq!(penalties_given(&after), []);
+}
+
 #[test]
 fn a_heat_thrown_away_stays_on_show_with_nothing_driven() {
     let mut setup = between_heats_with_lights();

@@ -62,7 +62,7 @@ The form shows the rules of the race profile, e.g. "Stop and go: stand 5 s at th
 
 Some penalties are given by SlotPilot itself, marked in the list with where they came from:
 
-- **automatic: false start**: for a pass on red, if the race profile gives a penalty for it. It is given when the lights go out.
+- **automatic: false start**: for a pass on red, if the race profile gives a penalty for it. It is given when the lights go out, after a start called off at the next one. Between two heats, groups or runs it also waits if the service stops meanwhile.
 - **automatic: chaos button**: for pressing the lane's own chaos button, if the race profile gives one. It is given at once. If several lanes share the button, each lane with a driver gets it.
 - **automatic: pit stops**: for pit stops beyond the most allowed, or for each required stop missing (see [Fuel and pit stops](fuel-and-pit-stops.md)).
 - **automatic: driver changes**: for a rule of team driver changes broken (see [Drivers, cars and teams](drivers-cars-teams.md)).

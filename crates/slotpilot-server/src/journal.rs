@@ -233,6 +233,20 @@ pub enum JournalEntry {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         by: Option<CommandGiver>,
     },
+    /// The race profile gives a penalty at the start of the next heat, or
+    /// the next run of a qualifying: to whoever drives there on track lane
+    /// `lane`, after a false start or a chaos button before it. The start
+    /// that gives it writes its own `Penalty`. Not in journals written
+    /// before 0.4.0, where a crash dropped it.
+    PenaltyWaits {
+        lane: usize,
+        penalty: PenaltyDto,
+        source: PenaltySource,
+        /// For a chaos button that several lanes share.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        shared: bool,
+        at_ms: u64,
+    },
     /// Race control took penalty `id` (of heat `heat`) back.
     PenaltyRevoked {
         heat: Option<usize>,
