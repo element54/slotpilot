@@ -366,11 +366,19 @@ impl Database {
     /// Changes what is planned of evening `id`. Its name, date and track
     /// may change at any time (a series puts its rounds in the order of
     /// their dates), its entrants and its plan until it begins; later both
-    /// must be left out, which keeps them.
+    /// must be left out, which keeps them. A date shown only as the day it
+    /// was driven ([`crate::evening::EveningDay::date`]) is none planned.
     pub fn update_day(&self, id: EveningId, input: &EveningInput) -> Result<Evening, PlanError> {
         self.atomically(|_| {
             let evening = self.evening_to_change(id)?;
             let begun = evening.has_begun();
+            let planned_date: Option<String> = self.conn().query_row(
+                "SELECT coalesce(evenings.date, round.date) FROM evenings
+                 LEFT JOIN series_rounds AS round ON round.id = evenings.round_id
+                 WHERE evenings.id = ?1",
+                [id.0],
+                |row| row.get(0),
+            )?;
             if begun && (input.plan.is_some() || input.entrants.is_some()) {
                 return Err(PlanError::NotPlanned);
             }
@@ -390,6 +398,12 @@ impl Database {
             }
             check_plan(input.plan.as_deref().unwrap_or_default())?;
             let RoundInput { name, date, track } = checked;
+            // The day it was driven, shown as nobody planned one, stays so:
+            // planned it would change the order of the rounds.
+            let date = date.filter(|date| {
+                let shown = evening.day.date.as_ref() == Some(date);
+                !shown || planned_date.is_some()
+            });
             let (name, date, track) = match &evening.day.round {
                 // Kept with the round only.
                 Some(round) => {
@@ -1196,6 +1210,34 @@ mod tests {
         let race_of = |id| club.evening(id).day.round.unwrap().race;
         assert_eq!(race_of(ids[0]), Some(own.0));
         assert_eq!(race_of(ids[1]), Some(other.0));
+    }
+
+    /// The day a race was driven shows where nobody planned one; saved with
+    /// the rest of a form, it must not put the round before the others.
+    #[test]
+    fn a_date_only_shown_is_not_planned_by_saving_it() {
+        let club = club();
+        let ids = club
+            .db
+            .plan_evenings(Some(club.series), &[named("First"), named("Second")])
+            .unwrap();
+        let race = club.race("r1");
+        let second = club.round_of(ids[1]);
+        club.db
+            .assign_result(club.series, Some(second), race)
+            .unwrap();
+        let shown = club.evening(ids[1]).day.date;
+        assert!(shown.is_some());
+        let renamed = EveningInput {
+            date: shown.clone(),
+            ..named("Finale")
+        };
+        let saved = club.db.update_day(ids[1], &renamed).unwrap();
+        assert_eq!((saved.name.as_str(), &saved.day.date), ("Finale", &shown));
+        assert_eq!(club.order(), [ids[0].0, ids[1].0]);
+        // Another one is planned.
+        club.db.update_day(ids[1], &on("2027-01-08")).unwrap();
+        assert_eq!(club.order(), [ids[1].0, ids[0].0]);
     }
 
     #[test]
