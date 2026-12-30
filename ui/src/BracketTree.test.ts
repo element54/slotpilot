@@ -57,22 +57,63 @@ describe('a duel under way', () => {
   });
 });
 
-describe('the bracket on an upright phone', () => {
+describe('the room in a duel', () => {
   const source = readFileSync(new URL('./BracketTree.svelte', import.meta.url), 'utf8');
-  const phone = source.split('@media (orientation: portrait) and (max-width: 640px)')[1] ?? '';
+  /** The rules of duels narrower than their names and figures need. */
+  const narrow = source.split('@container duel (width < 16em)')[1] ?? '';
 
-  it('applies to the bracket on a screen of its own, not in a field of a layout', () => {
+  it('goes to the name first, then the laps, and the time only where it fits', () => {
+    expect(source).toMatch(
+      /\.duel \{[^}]*grid-template-columns: var\(--seed\) minmax\(0, max-content\) minmax\([^)]*, 1fr\);/,
+    );
+    expect(source).toMatch(/\.figures \{[^}]*flex-wrap: wrap;[^}]*height: 1lh;/);
+  });
+
+  it('breaks a name and puts the figures below it where a duel is narrow', () => {
+    expect(narrow).toMatch(/\.name \{[^}]*white-space: normal;/);
+    expect(narrow).toMatch(/\.figures \{[^}]*grid-column: 1 \/ -1;/);
+  });
+
+  it('is narrow by its own width, on every page and in a screen that may scroll', () => {
+    expect(source).toMatch(/\.duel \{[^}]*container: duel \/ inline-size;/);
     expect(readFileSync(new URL('./views/BracketScreen.svelte', import.meta.url), 'utf8')).toMatch(
       /<BracketTree [^>]*\bscrolls\b/,
     );
     expect(html(side(4, 'Sofia Novak', 12, 71_312))).not.toMatch(/class="[^"]*\bscrolls\b/);
   });
+});
 
-  it('breaks a long name instead of cutting it off', () => {
-    expect(phone).toMatch(/\.scrolls \.name \{[^}]*white-space: normal;/);
+describe('a display', () => {
+  it('sizes nothing inside a duel by --v, which the block measures by the nearest container', () => {
+    const source = readFileSync(new URL('./BracketTree.svelte', import.meta.url), 'utf8');
+    const inside = [
+      ...source.matchAll(/\.(?:seed|name|figures|time|badge|side|duel-title)[^{}]*\{([^}]*)\}/g),
+    ];
+    expect(inside.length).toBeGreaterThan(8);
+    expect(inside.filter(([, body]) => body.includes('--v)'))).toEqual([]);
   });
 
-  it('puts the figures below the name where a duel is narrow', () => {
-    expect(phone).toMatch(/@container[^{]*\{[^}]*\.figures \{[^}]*grid-column: 1 \/ -1;/);
+  const rounds = (duels: number) => {
+    const sides = [side(4, 'Sofia Novak', 12, 71_312), side(5, 'Mia Lindqvist', 0, null)];
+    const columns: BracketColumn[] = [
+      {
+        title: { key: 'bracket.final', params: {} },
+        duels: Array.from({ length: duels }, (_, index) => ({
+          index,
+          round: 0,
+          thirdPlace: false,
+          sides,
+          status: 'planned',
+          run: null,
+        })),
+      },
+    ];
+    return render(BracketTree, { props: { columns, display: true, t } }).body;
+  };
+
+  it('sets a round of more than four duels tighter, to have them all in sight', () => {
+    expect(rounds(4)).not.toMatch(/class="[^"]*\bdense\b/);
+    expect(rounds(5)).toMatch(/class="[^"]*\bdense\b/);
+    expect(rounds(8)).toContain('--rows: 8');
   });
 });

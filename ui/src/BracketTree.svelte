@@ -17,14 +17,18 @@
   }: {
     columns: BracketColumn[];
     display?: boolean;
-    /** Whether a display may be taller than its room on a phone, which
-     * then scrolls: a screen of its own, not a field of a layout. */
+    /** Whether a display may be taller than its room where the screen
+     * scrolls (upright, a phone on its side): a screen of its own, not a
+     * field of a layout. */
     scrolls?: boolean;
     t: (key: MessageKey, params?: Params) => string;
   } = $props();
 
   /** The most duels in one column, which a display fits in its height. */
   const rows = $derived(Math.max(1, ...columns.map((column) => column.duels.length)));
+
+  /** A round of more duels than a display has room for at its usual size. */
+  const dense = $derived(display && rows > 4);
 
   /** What the badge of a duel says, if anything. */
   function badge(duel: BracketDuel): string | null {
@@ -42,7 +46,7 @@
   }
 </script>
 
-<div class="bracket" class:display class:scrolls style:--rows={rows}>
+<div class="bracket" class:display class:scrolls class:dense style:--rows={rows}>
   {#each columns as column, round (round)}
     <section class="round">
       <h3>{t(column.title.key, column.title.params)}</h3>
@@ -121,11 +125,17 @@
     gap: 10px;
   }
 
-  /* The look of the heat plan's heats. */
+  /* The look of the heat plan's heats. Its two sides share the columns:
+     the seed, the name with the width it needs, and the figures with what
+     is left, at least the laps. */
   .duel {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+    --seed: 2em;
+    --between: 8px;
+    container: duel / inline-size;
+    display: grid;
+    grid-template-columns: var(--seed) minmax(0, max-content) minmax(2.4em, 1fr);
+    gap: 4px var(--between);
+    align-items: baseline;
     padding: 8px 12px;
     border-radius: 12px;
     background: var(--surface);
@@ -137,15 +147,17 @@
     border-color: var(--accent);
   }
 
+  .duel-title,
+  .badge {
+    grid-column: 1 / -1;
+  }
+
   .duel-title {
     font-weight: 700;
   }
 
   .side {
-    display: grid;
-    grid-template-columns: 2em minmax(0, 1fr) auto;
-    gap: 8px;
-    align-items: baseline;
+    display: contents;
   }
 
   .seed {
@@ -159,6 +171,23 @@
     white-space: nowrap;
   }
 
+  .name:last-child {
+    grid-column: 2 / -1;
+  }
+
+  /* One line high: the time, which has no room beside a long name, breaks
+     into a second one out of sight. */
+  .figures {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: flex-end;
+    column-gap: 1ch;
+    height: 1lh;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
   .won .name {
     font-weight: 800;
   }
@@ -169,12 +198,50 @@
   }
 
   .badge {
-    align-self: flex-start;
+    justify-self: start;
     font-size: var(--text-sm);
     padding: 2px 8px;
     border-radius: 999px;
     background: var(--running-bg);
     color: var(--running-fg);
+  }
+
+  /* A narrow duel, in its own font size: a name breaks instead of being cut
+     off and has the figures on a line below it; a very narrow one leaves
+     out the seed and the time. */
+  @container duel (width < 16em) {
+    .side {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: var(--seed) minmax(0, 1fr);
+      gap: 0 var(--between);
+      align-items: baseline;
+    }
+
+    .name {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .figures {
+      grid-column: 1 / -1;
+      font-size: 0.85em;
+    }
+  }
+
+  @container duel (width < 8em) {
+    .side {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .name:last-child {
+      grid-column: 1;
+    }
+
+    .seed,
+    .time {
+      display: none;
+    }
   }
 
   /* On paper every round shows, wrapped if need be. */
@@ -212,73 +279,83 @@
   }
 
   .display .duel {
-    gap: calc(6 * var(--v));
+    /* Its height is given: nothing goes on a line of its own. */
+    container-name: none;
+    row-gap: calc(6 * var(--v));
     padding: calc(10 * var(--v)) calc(16 * var(--v));
     border-radius: calc(14 * var(--v));
     border-width: calc(3 * var(--v));
     font-size: calc(min(22, 260 / var(--rows)) * var(--v));
   }
 
+  /* In the duel's font size: in the block --v follows the nearest
+     container, which inside a duel is the duel. */
   .display .badge {
-    font-size: calc(16 * var(--v));
-    padding: calc(2 * var(--v)) calc(10 * var(--v));
+    font-size: calc(16em / 22);
+    padding: 0.125em 0.625em;
   }
 
   .display .won .name {
     color: var(--gold);
   }
 
-  /* On an upright phone, where the screen around it scrolls: who drives
-     goes first. A name breaks instead of being cut off, a narrow duel has
-     the figures on a line below it, and a very narrow one (from four
-     rounds on) leaves out the seed and the time. The widths are in the
-     duel's own font size. */
-  @media (orientation: portrait) and (max-width: 640px) {
+  /* A long round in a given height: as large as all its duels fit in, each
+     3.7em with what lies between them, and 3em for the badges. */
+  .dense {
+    container-type: size;
+  }
+
+  .dense .duels {
+    gap: 0;
+  }
+
+  .dense .duel {
+    --seed: 1.3em;
+    --between: 0.5em;
+    row-gap: 0.1em;
+    padding: 0.2em 0.6em;
+    border-width: calc(2 * var(--v));
+    font-size: min(19 * var(--v), (100cqh - 40 * var(--v)) / (3.7 * var(--rows) + 3));
+    line-height: 1.25;
+  }
+
+  .dense .figures {
+    font-size: 0.85em;
+  }
+
+  .dense .badge {
+    padding-block: 0;
+  }
+
+  /* Upright the screen scrolls, so the height is free. */
+  @media (orientation: portrait) {
     .scrolls {
+      container-type: normal;
       flex: 1 0 auto;
       gap: calc(14 * var(--v));
     }
 
+    .scrolls .duels {
+      gap: calc(14 * var(--v));
+    }
+
     .scrolls .duel {
-      container-type: inline-size;
-      padding-inline: calc(10 * var(--v));
-    }
-
-    .scrolls .side {
-      grid-template-columns: 1.3em minmax(0, 1fr) auto;
-      gap: 0 0.4em;
-    }
-
-    .scrolls .name {
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
-
-    @container (width < 20em) {
-      .scrolls .figures {
-        grid-column: 1 / -1;
-        justify-self: end;
-        font-size: 0.85em;
-        white-space: nowrap;
-      }
-    }
-
-    @container (width < 8em) {
-      .scrolls .side {
-        grid-template-columns: minmax(0, 1fr);
-      }
-
-      .scrolls .seed,
-      .scrolls .time {
-        display: none;
-      }
+      --seed: 1.3em;
+      --between: 0.4em;
+      container-name: duel;
+      padding: calc(10 * var(--v));
+      font-size: calc(min(22, 260 / var(--rows)) * var(--v));
     }
   }
 
-  /* On a phone on its side the duels of a long round are in reach. */
+  /* A phone on its side: no smaller than this, the rest is in reach. */
   @media (orientation: landscape) and (max-height: 500px) {
     .scrolls {
       overflow-y: auto;
+    }
+
+    .scrolls.dense .duel {
+      font-size: max(8px, (100cqh - 40 * var(--v)) / (3.7 * var(--rows) + 3));
     }
   }
 </style>
