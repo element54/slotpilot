@@ -1126,6 +1126,45 @@ fn a_race_in_heats_ended_early_counts_the_metre_laps_given() {
 }
 
 #[test]
+fn metre_laps_of_an_earlier_heat_show_in_the_standings_after_later_ones() {
+    let format = MeetingFormat::HeatsAndFinal {
+        seeding: GroupSeeding::Consecutive,
+        heat_rotation: None,
+        finalists: Some(2),
+        final_rotation: None,
+    };
+    let mut setup = metre_format(format, &[1, 2, 3, 4, 5, 6]);
+    // Heat 1 is ended by hand, so its drivers have no metre lap yet.
+    setup.command_at(0, Command::Start).unwrap();
+    setup.pass(0, 3_000);
+    setup.pass(1, 3_500);
+    setup.command_at(5_000, Command::EndRun).unwrap();
+    to_time_up_from(&mut setup, 20_000);
+    setup.at(32_000);
+    setup
+        .session
+        .enter_metre_laps(&[Some(40), Some(30)])
+        .unwrap();
+    results(&mut setup);
+    // Before heat 3 the race ends with those of heat 1.
+    setup.at(40_000);
+    let missing: Vec<_> = open(&setup).iter().map(|open| open.0).collect();
+    assert_eq!(missing.len(), 2);
+    let given: Vec<_> = missing.iter().map(|&driver| marks(driver, 55)).collect();
+    setup.session.end_with_metre_laps(&given).unwrap();
+    let (saved, _) = results(&mut setup);
+    let number = |r: &&RaceResult| r.heat.as_ref().map(|heat| heat.number) == Some(2);
+    let second = saved.iter().find(number).expect("heat 2 is saved again");
+    for driver in missing {
+        let entry = second
+            .standings_after
+            .iter()
+            .find(|entry| entry.driver.as_ref().unwrap().id == driver);
+        assert_eq!(entry.unwrap().metre_lap, Some(55));
+    }
+}
+
+#[test]
 fn a_race_in_heats_ended_early_without_metre_laps_gives_nobody_one() {
     let mut setup = after_the_first_of_three();
     results(&mut setup);
