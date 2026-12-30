@@ -94,6 +94,7 @@ pub mod lap_log;
 pub mod layout_file;
 pub mod melodies;
 pub mod namesakes;
+pub mod overall;
 pub mod photo_image;
 pub mod photos;
 pub mod placeholders;
@@ -194,6 +195,7 @@ pub use melodies::{
     TeamMelodies, check_melody,
 };
 pub use namesakes::{Named, show_needed_years};
+pub use overall::{NotWorkedOut, OverallAfter};
 pub use photo_image::MAX_PHOTO_EDGE;
 pub use photos::{
     CarPhotos, ImageType, MAX_PHOTO_BYTES, Photo, PhotoError, PhotoFile, PhotoOwner, Photos,

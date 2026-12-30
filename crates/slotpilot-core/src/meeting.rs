@@ -1,12 +1,12 @@
 //! A race meeting with more drivers than lanes: heats driven one after the
 //! other on top of [`Race`], with results added up across heats.
 
-use std::cmp::Reverse;
 use std::time::Duration;
 
 use crate::bracket::{Bracket, Outcome, Place, Side};
-use crate::consistency::{RaceSpread, race_spread};
+use crate::consistency::RaceSpread;
 use crate::correction::{Correction, CorrectionError, CorrectionId, CorrectionRecord};
+use crate::figures::{Adding, Figures, HeatFigures};
 use crate::fuel::{FULL_TANK, FuelGauge, Tank};
 use crate::heats::{GroupSeeding, LaneRotation, Seat, group_heats, rotation_heats};
 use crate::lap::Rejection;
@@ -527,13 +527,30 @@ impl Meeting {
         self.ends_without_metre_laps = true;
     }
 
-    /// Whether `result` holds laps not all completed at a known time, as
-    /// when race control added laps by hand.
-    fn untimed(&self, result: &HeatResult) -> bool {
-        if result.laps == 0 {
-            return false;
+    /// How the heats add up.
+    fn adding(&self) -> Adding {
+        Adding {
+            by_spread: self.rules.race.ranking == Ranking::Consistency,
+            metre_laps: self.adds_up_metre_laps,
         }
-        result.last_lap_completed.is_none() || (result.laps_added && !self.added_laps_at_last_pass)
+    }
+
+    /// What seat `seat` of heat `heat` counts for beyond it.
+    fn heat_figures(&self, heat: usize, seat: usize) -> HeatFigures {
+        let result = &self.results[heat][seat];
+        let by_spread = self.adding().by_spread;
+        let race = self.heat_race_of(heat).filter(|_| by_spread);
+        HeatFigures {
+            driven: self.driven[heat],
+            laps: result.laps,
+            time: result.last_lap_completed,
+            best_lap: result.best_lap,
+            penalty: result.penalty,
+            disqualified: result.disqualified,
+            laps_added: result.laps_added && !self.added_laps_at_last_pass,
+            metre_lap: result.metre_lap.map(u64::from),
+            laps_at_pace: race.map_or_else(Vec::new, |race| race.laps_at_pace(seat)),
+        }
     }
 
     /// The rules this meeting runs by.
@@ -1523,64 +1540,46 @@ impl Meeting {
     /// The figures of participant `index` over the heats of `round` before
     /// heat `until`.
     fn totals_until(&self, round: Round, index: usize, until: usize) -> MeetingStanding {
-        let participant = self.participants[index];
-        let mut total = MeetingStanding {
-            participant,
+        let figures = self.figures_until(round, index, until);
+        MeetingStanding {
+            participant: self.participants[index],
             finalist: self
                 .finalists
                 .as_ref()
                 .is_some_and(|finalists| finalists.contains(&index)),
-            laps: 0,
-            time: Duration::ZERO,
-            best_lap: None,
-            heats: 0,
-            spread: None,
-            penalty: Duration::ZERO,
+            laps: figures.laps,
+            time: figures.time,
+            best_lap: figures.best_lap,
+            heats: figures.heats,
+            spread: figures.spread,
+            penalty: figures.penalty,
             place: None,
-            untimed: false,
-            metre_laps: None,
-        };
-        let heats = self
-            .heats
-            .iter()
-            .zip(&self.results)
-            .zip(&self.driven)
-            .enumerate()
-            .take(until);
-        let mut laps: Vec<Vec<Duration>> = Vec::new();
-        for (index, ((_, results), &driven)) in
-            heats.filter(|(_, ((heat, _), _))| heat.round == round)
-        {
-            let Some(seat) = results.iter().position(|r| r.participant == participant) else {
-                continue;
-            };
-            let result = &results[seat];
-            if self.adds_up_metre_laps {
-                if let Some(marks) = result.metre_lap.filter(|_| !result.disqualified) {
-                    total.metre_laps = Some(total.metre_laps.unwrap_or(0) + u64::from(marks));
-                }
-            } else if self.driven[index] {
-                total.metre_laps = self.final_metre_lap(index, result);
-            }
-            if !result.disqualified {
-                total.laps += result.laps;
-                total.time += result.last_lap_completed.unwrap_or_default();
-                total.untimed |= self.untimed(result);
-                total.penalty += result.penalty;
-                if let Some(race) = self.heat_race_of(index) {
-                    laps.push(race.laps_at_pace(seat));
-                }
-                total.best_lap = match (total.best_lap, result.best_lap) {
-                    (Some(a), Some(b)) => Some(a.min(b)),
-                    (a, b) => a.or(b),
+            untimed: figures.untimed,
+            metre_laps: figures.metre_laps,
+        }
+    }
+
+    /// Participant `index`'s heats of `round` before heat `until` added up.
+    fn figures_until(&self, round: Round, index: usize, until: usize) -> Figures {
+        let participant = self.participants[index];
+        let heats = (0..self.heats.len().min(until))
+            .filter(|&heat| self.heats[heat].round == round)
+            .filter_map(|heat| {
+                let seat = self.results[heat]
+                    .iter()
+                    .position(|r| r.participant == participant)?;
+                let figures = self.heat_figures(heat, seat);
+                let metre_lap = if self.adds_up_metre_laps {
+                    figures.metre_lap
+                } else {
+                    self.final_metre_lap(heat, &self.results[heat][seat])
                 };
-            }
-            total.heats += usize::from(driven);
-        }
-        if self.rules.race.ranking == Ranking::Consistency {
-            total.spread = Some(race_spread(laps.iter().map(Vec::as_slice)));
-        }
-        total
+                Some(HeatFigures {
+                    metre_lap,
+                    ..figures
+                })
+            });
+        Figures::of(heats, self.adding())
     }
 
     /// The metre lap of `result` in heat `heat` as it counts for the
@@ -1606,19 +1605,7 @@ impl Meeting {
         }
         let mut order: Vec<(usize, usize)> = among.iter().copied().enumerate().collect();
         order.sort_by_cached_key(|&(position, index)| {
-            let total = self.totals_until(round, index, until);
-            // By distance there is no score: the same for all.
-            let score = total.spread.map(|spread| spread.score(total.penalty));
-            let unrated = score.is_some_and(|score| score.is_none());
-            (
-                unrated,
-                score,
-                Reverse(total.laps),
-                Reverse(total.metre_laps.unwrap_or(0)),
-                total.untimed,
-                total.time,
-                position,
-            )
+            (self.figures_until(round, index, until).place(), position)
         });
         order.into_iter().map(|(_, index)| index).collect()
     }
@@ -1824,69 +1811,39 @@ impl Meeting {
         if !runs.iter().all(|&heat| self.heat_driven(heat)) {
             return None;
         }
-        let [a, b] = self.duel_entrants(duel)?;
-        let key = |e: &DuelEntrant| {
-            (
-                e.disqualified,
-                Reverse(e.laps),
-                Reverse(e.metre_laps),
-                e.untimed,
-                e.time,
-                e.seed,
-            )
-        };
-        Some(usize::from(key(&b) < key(&a)))
-    }
-
-    /// The drivers of duel `duel` with their figures, once both sides are
-    /// known.
-    fn duel_entrants(&self, duel: usize) -> Option<[DuelEntrant; 2]> {
-        let plan = self.bracket.as_ref()?;
         let won = |duel: usize| self.duel_won(duel);
-        match plan.bracket.sides(duel, &won) {
-            [Side::Entrant(a), Side::Entrant(b)] => {
-                Some([self.duel_entrant(duel, a), self.duel_entrant(duel, b)])
-            }
-            _ => None,
-        }
+        let [Side::Entrant(a), Side::Entrant(b)] = plan.bracket.sides(duel, &won) else {
+            return None;
+        };
+        let place = |seed: usize| (self.duel_figures(duel, seed).place_in_duel(), seed);
+        Some(usize::from(place(b) < place(a)))
     }
 
     /// The figures of seed `seed` in the runs of duel `duel` so far.
     fn duel_entrant(&self, duel: usize, seed: usize) -> DuelEntrant {
-        let participant = self.participants[seed];
-        let mut entrant = DuelEntrant {
-            participant,
+        let figures = self.duel_figures(duel, seed);
+        DuelEntrant {
+            participant: self.participants[seed],
             seed,
-            laps: 0,
-            time: Duration::ZERO,
-            disqualified: false,
-            untimed: false,
-            metre_laps: 0,
-        };
-        let runs = self.bracket.as_ref().and_then(|plan| plan.runs[duel]);
-        for heat in runs.into_iter().flatten() {
-            let Some(result) = self.results[heat]
-                .iter()
-                .find(|r| r.participant == participant)
-            else {
-                continue;
-            };
-            if result.disqualified {
-                entrant.disqualified = true;
-                continue;
-            }
-            entrant.laps += result.laps;
-            entrant.time += result.last_lap_completed.unwrap_or_default();
-            entrant.untimed |= self.untimed(result);
-            let marks = u64::from(result.metre_lap.unwrap_or(0));
-            if self.adds_up_metre_laps {
-                entrant.metre_laps += marks;
-            } else {
-                // The runs are in order: that of the second stands.
-                entrant.metre_laps = marks;
-            }
+            laps: figures.laps,
+            time: figures.time,
+            disqualified: figures.disqualified,
+            untimed: figures.untimed,
+            metre_laps: figures.metre_laps.unwrap_or(0),
         }
-        entrant
+    }
+
+    /// The runs of duel `duel` that seed `seed` drove, added up.
+    fn duel_figures(&self, duel: usize, seed: usize) -> Figures {
+        let participant = self.participants[seed];
+        let runs = self.bracket.as_ref().and_then(|plan| plan.runs[duel]);
+        let heats = runs.into_iter().flatten().filter_map(|heat| {
+            let seat = self.results[heat]
+                .iter()
+                .position(|r| r.participant == participant)?;
+            Some(self.heat_figures(heat, seat))
+        });
+        Figures::of(heats, self.adding())
     }
 
     /// The tournament bracket as it stands; `None` in any other format.

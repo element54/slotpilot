@@ -7,6 +7,7 @@ pub mod consistency;
 pub mod correction;
 pub mod device_id;
 pub mod driving_style;
+pub mod figures;
 pub mod fuel;
 pub mod heats;
 pub mod knockout;
@@ -44,6 +45,7 @@ pub use correction::{
 pub use driving_style::{
     Consumption, DrivingStyle, ESTIMATED_FROM_LAPS, LapUse, Pace, StyleReference, Thirst,
 };
+pub use figures::{Adding, Figures, HeatFigures};
 pub use fuel::{EmptyTank, FULL_TANK, FuelGauge, FuelRules, Inflow, Refuelling, Tank};
 pub use heats::{GroupSeeding, HEAT_PLAN_VERSION, LaneRotation, Seat, group_heats, rotation_heats};
 pub use knockout::{

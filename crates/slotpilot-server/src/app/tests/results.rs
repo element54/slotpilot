@@ -309,6 +309,7 @@ fn the_session_learns_the_track_record_from_the_saved_results() {
         penalty_s: 0.0,
         finished: false,
         heats: None,
+        seed: None,
         lap_times_s: vec![4.0, 3.456],
         timed_laps: Vec::new(),
         laps_off_pace: Vec::new(),

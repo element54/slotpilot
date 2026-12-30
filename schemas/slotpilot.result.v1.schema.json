@@ -409,6 +409,11 @@
           "type": ["integer", "null"],
           "minimum": 0
         },
+        "seed": {
+          "description": "The overall result of a race in heats: the driver's place in the order the heats were planned from, counting from 1, which decides between drivers whose heats give the same. Missing otherwise and in results saved before.",
+          "type": "integer",
+          "minimum": 1
+        },
         "lap_times_s": {
           "description": "Every counted lap, in order; empty in the overall result of a race in heats.",
           "type": "array",

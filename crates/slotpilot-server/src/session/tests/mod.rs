@@ -22,6 +22,7 @@ use crate::protocol::{
 use slotpilot_store::ChangeRule;
 use slotpilot_store::ResultEventKind;
 
+mod after_the_race;
 mod brackets;
 mod changes;
 mod commands;

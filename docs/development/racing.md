@@ -1487,7 +1487,10 @@ Saved results keep `penalties` (`result_penalties.rs` in the store) and take mor
 
 - refused with `run_under_way` for the run the session still holds;
 - a stop-and-go there is replaced at once;
-- the overall result of a race in heats takes only disqualification.
+- the overall result of a race in heats takes only disqualification;
+- one in a heat changes the overall result too ([The overall result follows its heats](results.md#the-overall-result-follows-its-heats)).
+
+How heats add up and place the drivers is in `figures.rs` alone (`Figures::of`, `place`, `place_in_duel`): `Meeting` uses it while racing, the store for saved results.
 
 ### UI
 

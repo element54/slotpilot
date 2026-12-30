@@ -145,3 +145,18 @@ In a saved result:
 - a stop and go is turned into a time penalty at once, of the seconds under **Stop and go afterwards: time instead**;
 - of a qualifying in groups, a driver who drove in several has a choice of the **Group** the penalty or correction is for;
 - the overall result of a race in heats takes only a disqualification; give time and laps on its heats.
+
+### A race in heats
+
+Give the penalty or correction on the result of the heat it belongs to. SlotPilot then works out the overall result and the standings after each heat anew, as it does during the race, and so do the table of the series, the statistics and the certificates. A message below the list says so and links to the overall result.
+
+- **A final already driven keeps its drivers.** They stay ahead of everyone else, in the order of the final, also if the heats would now have sent somebody else there.
+- **In a tournament bracket** whoever has driven the next round stays the winner of the duel before. The last duels can still turn.
+- **A disqualification in the overall result** stays, and so do the texts of its certificates.
+
+If the message says that the overall result stays as it was, SlotPilot could not be sure of it:
+
+- **Not all heats are saved**, for example because one was deleted or the overall result came alone from elsewhere.
+- **The overall result does not follow from the saved heats**, for example because an older version worked it out by other rules.
+
+The heat itself is changed all the same. If a driver should lose their place in the overall result, disqualify them there.

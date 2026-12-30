@@ -218,6 +218,7 @@ fn result(
                     penalty_s: seconds(row.penalty),
                     finished: row.finished,
                     heats: row.heats,
+                    seed: None,
                     laps_off_pace: row.off_pace,
                     lap_times_s: row.lap_times.into_iter().map(seconds).collect(),
                     timed_laps: row
@@ -763,17 +764,12 @@ pub fn heat_result(
     let race = meeting.heat_race_of(index);
     let ranking = meeting.rules().race.ranking;
     let knockout = race.is_some_and(|race| race.rules().knockout.is_some());
-    // A consistency race and a knock-out final as their race places them.
-    let places: Vec<usize> = race
-        .filter(|_| ranking == Ranking::Consistency || knockout)
-        .map_or_else(Vec::new, |race| {
-            race.standings()
-                .iter()
-                .map(|standing| standing.lane)
-                .collect()
-        });
-    // As the race ranks: more laps, then who got there first; the
-    // disqualified last.
+    // As the race places them, e.g. laps added by hand after laps driven;
+    // the disqualified last.
+    let places: Vec<usize> = race.map_or_else(Vec::new, |race| {
+        let standings = race.standings();
+        standings.iter().map(|standing| standing.lane).collect()
+    });
     results.sort_by_key(|(seat, r)| {
         (
             r.disqualified,
@@ -920,6 +916,10 @@ pub fn meeting_result(info: &RunInfo, meeting: &Meeting, entrants: &[EntrantDto]
     result.metre_lap_end = (0..meeting.heats().len())
         .filter_map(|heat| meeting.heat_race_of(heat))
         .any(Race::ended_by_metre_lap);
+    for (entry, standing) in result.entries.iter_mut().zip(&standings) {
+        // The participants are numbered in the order of the start.
+        entry.seed = Some(standing.participant.0 as usize + 1);
+    }
     if let Some(bracket) = meeting.bracket() {
         result.ranking = ResultRanking::Bracket;
         for (entry, standing) in result.entries.iter_mut().zip(&standings) {

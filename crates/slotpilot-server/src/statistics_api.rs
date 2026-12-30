@@ -624,6 +624,7 @@ pub(crate) mod tests {
             penalty_s: 0.0,
             finished: true,
             heats: None,
+            seed: None,
             lap_times_s: laps.to_vec(),
             timed_laps: Vec::new(),
             laps_off_pace: Vec::new(),

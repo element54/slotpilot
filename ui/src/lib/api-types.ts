@@ -3239,6 +3239,9 @@ export interface paths {
      * @description Applies the corrections in force again and classifies the result
      *     again. Not for the run still under way.
      *
+     *     In a heat of a race in heats the overall result is worked out anew as
+     *     well; `overall` says so.
+     *
      *     Role: race control.
      */
     post: operations['correctResult'];
@@ -3261,6 +3264,9 @@ export interface paths {
     /**
      * Take back a correction in a saved result
      * @description Only the latest correction of an entry still in force.
+     *
+     *     In a heat of a race in heats the overall result is worked out anew as
+     *     well; `overall` says so.
      *
      *     Role: race control.
      */
@@ -3355,6 +3361,9 @@ export interface paths {
      * @description Classifies the result again. Not for the run still under way: race
      *     control gives those over the WebSocket.
      *
+     *     In a heat of a race in heats the overall result is worked out anew as
+     *     well; `overall` says so.
+     *
      *     Role: race control.
      */
     post: operations['giveResultPenalty'];
@@ -3378,6 +3387,9 @@ export interface paths {
      * Take back a penalty in a saved result
      * @description Classifies the result again; the penalty keeps its id, marked as taken
      *     back.
+     *
+     *     In a heat of a race in heats the overall result is worked out anew as
+     *     well; `overall` says so.
      *
      *     Role: race control.
      */
@@ -12143,6 +12155,28 @@ export interface components {
       proto: string | null;
       uid: string;
     };
+    /**
+     * @description What became of the overall result of a race in heats when one of its
+     *     heats was changed.
+     */
+    OverallAfterChange: {
+      /**
+       * Format: int64
+       * @description The id of the overall result.
+       */
+      id: number;
+      reason: components['schemas']['OverallKept'] | null;
+      /**
+       * @description Whether it was worked out anew from the heats, with the standings
+       *     after each heat. If not, it is as it was before the change.
+       */
+      worked_out: boolean;
+    };
+    /**
+     * @description Why an overall result was not worked out anew.
+     * @enum {string}
+     */
+    OverallKept: 'heats_missing' | 'does_not_fit';
     /** @description A section as the overview shows it. */
     OverviewSection: {
       kind: components['schemas']['SectionKind'];
@@ -13846,6 +13880,8 @@ export interface components {
       }[];
       /** @description The scale of the car as the denominator of 1:n (the race profile's, else the car's), to scale speeds up. Missing: unknown. */
       scale?: number;
+      /** @description The overall result of a race in heats: the driver's place in the order the heats were planned from, counting from 1, which decides between drivers whose heats give the same. Missing otherwise and in results saved before. */
+      seed?: number;
       /** @description In the overall result of a tournament bracket: the places the entry shares with others out in the same round, from and to both included (e.g. 5 to 8); position still counts on one by one. Missing for a place of one. */
       shared_place?: {
         from: number;
@@ -14577,6 +14613,7 @@ export interface components {
       imported: boolean;
       /** @description The name race control gave the run, if any. */
       name: string | null;
+      overall: components['schemas']['OverallAfterChange'] | null;
       /**
        * @description The id of the track profile here that it was driven on, also if
        *     that is deleted since; `null` for a track of another installation,

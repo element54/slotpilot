@@ -218,6 +218,7 @@ fn hold_entry(entry: &mut ResultEntry) {
     }
     time(&mut entry.penalty_s);
     entry.heats.iter_mut().for_each(count);
+    entry.seed.iter_mut().for_each(number);
     entry.lap_times_s.iter_mut().for_each(time);
     for lap in &mut entry.timed_laps {
         time(&mut lap.time_s);

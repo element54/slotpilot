@@ -56,6 +56,8 @@ export type LiveRun = Schemas['LiveRun'];
 /** A result as the list shows it. */
 export type ResultSummary = Schemas['ResultSummary'];
 export type SavedResult = Schemas['SavedResult'];
+/** What became of the overall result when one of its heats was changed. */
+export type OverallAfterChange = Schemas['OverallAfterChange'];
 export type RunName = Schemas['RunName'];
 /** How evenly an entry of a saved result lapped, in the order of its
  * entries. */

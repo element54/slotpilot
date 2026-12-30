@@ -26,11 +26,11 @@ use slotpilot_store::certificates::CertificateChoice;
 use slotpilot_store::uuids::Uuid;
 use slotpilot_store::{
     Assignment, CertificateTexts, CommandGiver, Database, EntryConsistency, Extensions, GhostLaps,
-    Invalid, OUTLIER_PERCENTS, OwnTracks, PenaltyTarget, RaceResult, RecordError,
-    ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultEntry, ResultHeat, ResultId,
-    ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind, ResultProfile, Role,
-    RunEvening, SavedResult, SharedTracks, TrackRecords, ghost_laps, run_name_slug, titled_csv,
-    track_records,
+    Invalid, NotWorkedOut, OUTLIER_PERCENTS, OverallAfter, OwnTracks, PenaltyTarget, RaceResult,
+    RecordError, ResultCorrectionError, ResultCorrectionKind, ResultDriver, ResultEntry,
+    ResultHeat, ResultId, ResultKind, ResultLength, ResultPenaltyError, ResultPenaltyKind,
+    ResultProfile, Role, RunEvening, SavedResult, SharedTracks, TrackRecords, ghost_laps,
+    run_name_slug, titled_csv, track_records,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -234,6 +234,57 @@ struct Detail {
     /// heats also of its heats), if any.
     #[schema(required = true)]
     evening: Option<RunEvening>,
+    /// After a penalty or a correction in a heat of a race in heats, given
+    /// or taken back: what became of the overall result of the race.
+    /// `null` in any other answer and if there is no overall result.
+    #[schema(required = true)]
+    overall: Option<OverallAnswer>,
+}
+
+/// What became of the overall result of a race in heats when one of its
+/// heats was changed.
+#[derive(Debug, Serialize, ToSchema)]
+#[schema(as = OverallAfterChange)]
+struct OverallAnswer {
+    /// The id of the overall result.
+    id: i64,
+    /// Whether it was worked out anew from the heats, with the standings
+    /// after each heat. If not, it is as it was before the change.
+    worked_out: bool,
+    /// Why it was not; `null` if it was.
+    #[schema(required = true)]
+    reason: Option<OverallKept>,
+}
+
+/// Why an overall result was not worked out anew.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum OverallKept {
+    /// Not all heats of the race are saved here.
+    HeatsMissing,
+    /// The saved heats do not give the overall result there was, e.g. of
+    /// an older version with other rules.
+    DoesNotFit,
+}
+
+impl From<OverallAfter> for OverallAnswer {
+    fn from(after: OverallAfter) -> Self {
+        match after {
+            OverallAfter::WorkedOut(id) => Self {
+                id: id.0,
+                worked_out: true,
+                reason: None,
+            },
+            OverallAfter::Kept(id, why) => Self {
+                id: id.0,
+                worked_out: false,
+                reason: Some(match why {
+                    NotWorkedOut::HeatsMissing => OverallKept::HeatsMissing,
+                    NotWorkedOut::DoesNotFit => OverallKept::DoesNotFit,
+                }),
+            },
+        }
+    }
 }
 
 /// `saved` as answered, with the consistency rating of its entries and its
@@ -265,6 +316,7 @@ fn detail(
         counts_for_records,
         series,
         evening,
+        overall: None,
     })
 }
 
@@ -762,7 +814,8 @@ fn penalty_error(error: ResultPenaltyError) -> ApiError {
 }
 
 /// Changes result `id` with `change`, which says what it did, and saves
-/// it, for race control: never a result of the run the session holds. The
+/// it, with what follows from it in the other results of its run, for race
+/// control: never a result of the run the session holds. The
 /// result's event log names who did it, and the log of commands keeps
 /// it.
 async fn change_result(
@@ -786,10 +839,14 @@ async fn change_result(
         for event in &mut saved.result.events[logged..] {
             event.by = giver.clone();
         }
-        db.update_result(saved.id, &saved.result)
+        let overall = db
+            .save_changed_result(saved.id, &saved.result)
             .map_err(internal)?;
         command_log::write(db, &command_log::on_result(&saved, done, giver));
-        Ok(Json(detail(db, &own, &logo, saved)?))
+        Ok(Json(Detail {
+            overall: overall.map(Into::into),
+            ..detail(db, &own, &logo, find(db, id)?)?
+        }))
     })
     .await
 }
@@ -798,6 +855,9 @@ async fn change_result(
 ///
 /// Classifies the result again. Not for the run still under way: race
 /// control gives those over the WebSocket.
+///
+/// In a heat of a race in heats the overall result is worked out anew as
+/// well; `overall` says so.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -871,6 +931,9 @@ async fn give_penalty(
 /// Classifies the result again; the penalty keeps its id, marked as taken
 /// back.
 ///
+/// In a heat of a race in heats the overall result is worked out anew as
+/// well; `overall` says so.
+///
 /// Role: race control.
 #[utoipa::path(
     delete,
@@ -943,6 +1006,9 @@ fn correction_error(error: ResultCorrectionError) -> ApiError {
 /// Applies the corrections in force again and classifies the result
 /// again. Not for the run still under way.
 ///
+/// In a heat of a race in heats the overall result is worked out anew as
+/// well; `overall` says so.
+///
 /// Role: race control.
 #[utoipa::path(
     post,
@@ -992,6 +1058,9 @@ async fn correct(
 /// Take back a correction in a saved result
 ///
 /// Only the latest correction of an entry still in force.
+///
+/// In a heat of a race in heats the overall result is worked out anew as
+/// well; `overall` says so.
 ///
 /// Role: race control.
 #[utoipa::path(
@@ -1623,6 +1692,7 @@ mod tests {
                 penalty_s: 0.0,
                 finished: true,
                 heats: None,
+                seed: None,
                 lap_times_s: vec![4.1, 4.0],
                 timed_laps: Vec::new(),
                 laps_off_pace: Vec::new(),
@@ -2442,6 +2512,71 @@ mod tests {
         let reply = f.call(Method::DELETE, &format!("{path}/9"), true).await;
         assert_eq!(reply.status, StatusCode::NOT_FOUND);
         assert_eq!(reply.json(), test_support::problem_named("unknown_penalty"));
+    }
+
+    /// A race in heats of one driver: two heats and what they give.
+    fn save_heats(f: &Fixture) -> [i64; 3] {
+        let heat = |number| RaceResult {
+            kind: ResultKind::Heat,
+            heat: Some(ResultHeat {
+                number,
+                round: slotpilot_store::ResultRound::Heats,
+            }),
+            ..sample()
+        };
+        let mut overall = RaceResult {
+            kind: ResultKind::Meeting,
+            ..sample()
+        };
+        let entry = &mut overall.entries[0];
+        (entry.lane, entry.heats) = (None, Some(2));
+        (entry.laps, entry.time_s) = (4, Some(16.2));
+        entry.lap_times_s = Vec::new();
+        let db = f.db.lock().unwrap();
+        [heat(1), heat(2), overall].map(|result| db.save_result("heats", &result).unwrap().0)
+    }
+
+    #[tokio::test]
+    async fn a_change_to_a_heat_says_what_became_of_the_overall_result() {
+        let f = fixture();
+        let [first, second, overall] = save_heats(&f);
+        let penalty = json!({
+            "lane": 1, "driver": 7, "penalty": {"kind": "time", "time_ms": 5_000},
+        });
+        let path = format!("/api/results/{first}/penalties");
+        let reply = f.post(&path, true, penalty.clone()).await.json();
+        let worked_out = json!({"id": overall, "worked_out": true, "reason": null});
+        assert_eq!(reply["overall"], worked_out);
+        let path = format!("/api/results/{overall}");
+        let read = f.call(Method::GET, &path, false).await.json();
+        assert_eq!(read["overall"], Value::Null, "said once");
+        assert_eq!(read["result"]["entries"][0]["time_s"], 21.2);
+        assert_eq!(read["result"]["entries"][0]["penalty_s"], 5.0);
+
+        let path = format!("/api/results/{first}/penalties/0");
+        let reply = f.call(Method::DELETE, &path, true).await.json();
+        assert_eq!(reply["overall"], worked_out);
+
+        // Without the other heat nobody knows.
+        let path = format!("/api/results/{second}");
+        let gone = f.call(Method::DELETE, &path, true).await;
+        assert_eq!(gone.status, StatusCode::NO_CONTENT);
+        let path = format!("/api/results/{first}/corrections");
+        let correction = json!({
+            "lane": 1, "driver": 7, "correction": {"kind": "adjust_laps", "laps": 1},
+        });
+        let reply = f.post(&path, true, correction).await.json();
+        assert_eq!(reply["result"]["entries"][0]["laps"], 3);
+        assert_eq!(
+            reply["overall"],
+            json!({"id": overall, "worked_out": false, "reason": "heats_missing"})
+        );
+
+        // Nothing to say of a race of its own.
+        let id = f.save("run");
+        let path = format!("/api/results/{id}/penalties");
+        let reply = f.post(&path, true, penalty).await.json();
+        assert_eq!(reply["overall"], Value::Null);
     }
 
     #[tokio::test]

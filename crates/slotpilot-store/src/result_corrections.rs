@@ -157,6 +157,22 @@ impl RaceResult {
         Ok(())
     }
 
+    /// Puts correction `id` of the race, taken back since, in force again
+    /// and classifies the result again; to see what it was like before.
+    pub(crate) fn correct_again(&mut self, id: usize) {
+        let of_race = |c: &ResultCorrection| c.id == id && c.at_s.is_some() && c.revoked;
+        let Some(at) = self.corrections.iter().position(of_race) else {
+            return;
+        };
+        self.corrections[at].revoked = false;
+        let record = &self.corrections[at];
+        if let Some((index, _)) = self.meant(record.run, record.lane, record.driver.as_ref()) {
+            self.keep_timed_laps(index);
+            self.apply_corrections(index);
+            self.classify(index);
+        }
+    }
+
     /// Laps entry `index` got or lost by hand, by the corrections in force.
     pub(crate) fn lap_adjustment(&self, index: usize) -> i64 {
         let stints = self.entries[index].stints().into_iter();

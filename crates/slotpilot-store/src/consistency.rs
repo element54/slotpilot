@@ -232,7 +232,7 @@ impl RaceResult {
 
 /// The laps of `entry` a consistency race looks at, as the race does: none
 /// off pace but the first, which counts nowhere anyway.
-fn spread_laps(entry: &ResultEntry) -> Vec<Duration> {
+pub(crate) fn spread_laps(entry: &ResultEntry) -> Vec<Duration> {
     let laps = entry.lap_times_s.iter().enumerate();
     laps.filter(|&(index, _)| index == 0 || !entry.is_off_pace(index))
         .map(|(_, &time)| millis(time))

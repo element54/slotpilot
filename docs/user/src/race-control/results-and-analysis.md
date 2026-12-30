@@ -61,7 +61,7 @@ The top of a result shows when it was **Driven**, the **Track**, the **Race prof
 Further down, as far as the run has them:
 
 - the **Tournament bracket** of a race with one, and the **Standings after this heat** of a heat;
-- **Penalties** and **Lap corrections**, with the forms race control uses to give or take back one after the run (see [Penalties and corrections](penalties-and-corrections.md));
+- **Penalties** and **Lap corrections**, with the forms race control uses to give or take back one after the run (see [Penalties and corrections](penalties-and-corrections.md)); in a heat they change the [overall result](penalties-and-corrections.md#a-race-in-heats) too;
 - **Lap times**: every lap of each driver, the best one highlighted, and in a qualifying a driver drove in several groups, the laps under each group and its lane; in a practice whose drivers [took turns](practice-qualifying-race.md#taking-turns-in-practice), under each stint of a driver and its lane;
 - **Sector times and top speed** (see [Sector times and top speeds](#sector-times-and-top-speeds));
 - **Pit stops**: each stop with its race clock, lap and length;

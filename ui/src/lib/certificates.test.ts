@@ -378,6 +378,7 @@ describe('certificates', () => {
       counts_for_records: true,
       series: [],
       evening: null,
+      overall: null,
     });
     expect(textsOf(saved(kept), 'en', t)).toEqual(kept);
     expect(textsOf(saved(null), 'en', t).event).toBe('Long lap race');

@@ -190,6 +190,12 @@ pub struct ResultEntry {
     /// The overall result of a race in heats: how many heats the driver
     /// drove; `None` otherwise.
     pub heats: Option<usize>,
+    /// The overall result of a race in heats: the driver's place in the
+    /// order the heats were planned from, counting from 1, which decides
+    /// between drivers whose heats give the same. Missing otherwise and in
+    /// results saved before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<usize>,
     /// Every counted lap, in order; empty in the overall result of a race
     /// in heats, whose heats have their own results.
     pub lap_times_s: Vec<f64>,
@@ -2254,6 +2260,7 @@ pub(crate) mod tests {
                     penalty_s: 0.0,
                     finished: true,
                     heats: None,
+                    seed: None,
                     lap_times_s: vec![4.1, 4.0],
                     timed_laps: Vec::new(),
                     laps_off_pace: Vec::new(),
@@ -2288,6 +2295,7 @@ pub(crate) mod tests {
                     penalty_s: 5.0,
                     finished: false,
                     heats: None,
+                    seed: None,
                     lap_times_s: vec![4.5],
                     timed_laps: Vec::new(),
                     laps_off_pace: Vec::new(),

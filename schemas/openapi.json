@@ -14934,6 +14934,45 @@
         ],
         "type": "object"
       },
+      "OverallAfterChange": {
+        "description": "What became of the overall result of a race in heats when one of its\nheats was changed.",
+        "properties": {
+          "id": {
+            "description": "The id of the overall result.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OverallKept",
+                "description": "Why it was not; `null` if it was."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worked_out": {
+            "description": "Whether it was worked out anew from the heats, with the standings\nafter each heat. If not, it is as it was before the change.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "worked_out",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "OverallKept": {
+        "description": "Why an overall result was not worked out anew.",
+        "enum": [
+          "heats_missing",
+          "does_not_fit"
+        ],
+        "type": "string"
+      },
       "OverviewSection": {
         "description": "A section as the overview shows it.",
         "properties": {
@@ -19277,6 +19316,11 @@
             "minimum": 1,
             "type": "integer"
           },
+          "seed": {
+            "description": "The overall result of a race in heats: the driver's place in the order the heats were planned from, counting from 1, which decides between drivers whose heats give the same. Missing otherwise and in results saved before.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "shared_place": {
             "additionalProperties": false,
             "description": "In the overall result of a tournament bracket: the places the entry shares with others out in the same round, from and to both included (e.g. 5 to 8); position still counts on one by one. Missing for a place of one.",
@@ -21068,6 +21112,17 @@
               "null"
             ]
           },
+          "overall": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OverallAfterChange",
+                "description": "After a penalty or a correction in a heat of a race in heats, given\nor taken back: what became of the overall result of the race.\n`null` in any other answer and if there is no overall result."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "own_track": {
             "description": "The id of the track profile here that it was driven on, also if\nthat is deleted since; `null` for a track of another installation,\nwhatever its id.",
             "type": [
@@ -21111,7 +21166,8 @@
           "data_import",
           "counts_for_records",
           "series",
-          "evening"
+          "evening",
+          "overall"
         ],
         "type": "object"
       },
@@ -48409,7 +48465,7 @@
     },
     "/api/results/{id}/corrections": {
       "post": {
-        "description": "Applies the corrections in force again and classifies the result\nagain. Not for the run still under way.\n\nRole: race control.",
+        "description": "Applies the corrections in force again and classifies the result\nagain. Not for the run still under way.\n\nIn a heat of a race in heats the overall result is worked out anew as\nwell; `overall` says so.\n\nRole: race control.",
         "operationId": "correctResult",
         "parameters": [
           {
@@ -48592,7 +48648,7 @@
     },
     "/api/results/{id}/corrections/{correction}": {
       "delete": {
-        "description": "Only the latest correction of an entry still in force.\n\nRole: race control.",
+        "description": "Only the latest correction of an entry still in force.\n\nIn a heat of a race in heats the overall result is worked out anew as\nwell; `overall` says so.\n\nRole: race control.",
         "operationId": "revokeResultCorrection",
         "parameters": [
           {
@@ -48952,7 +49008,7 @@
     },
     "/api/results/{id}/penalties": {
       "post": {
-        "description": "Classifies the result again. Not for the run still under way: race\ncontrol gives those over the WebSocket.\n\nRole: race control.",
+        "description": "Classifies the result again. Not for the run still under way: race\ncontrol gives those over the WebSocket.\n\nIn a heat of a race in heats the overall result is worked out anew as\nwell; `overall` says so.\n\nRole: race control.",
         "operationId": "giveResultPenalty",
         "parameters": [
           {
@@ -49132,7 +49188,7 @@
     },
     "/api/results/{id}/penalties/{penalty}": {
       "delete": {
-        "description": "Classifies the result again; the penalty keeps its id, marked as taken\nback.\n\nRole: race control.",
+        "description": "Classifies the result again; the penalty keeps its id, marked as taken\nback.\n\nIn a heat of a race in heats the overall result is worked out anew as\nwell; `overall` says so.\n\nRole: race control.",
         "operationId": "revokeResultPenalty",
         "parameters": [
           {

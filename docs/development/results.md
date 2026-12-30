@@ -64,6 +64,19 @@ The server's `results.rs` builds results from the core types, with what the sess
 - list, detail, `export.json`, `export.csv` for everyone;
 - delete for race control and administrators.
 
+### The overall result follows its heats
+
+`Database::save_changed_result` (`overall.rs` in the store) saves a result changed after the race. If it is one of a race in heats, it works out the overall result and every heat's `standings_after` anew from the saved heats, in the same transaction. What reads results (series tables, statistics, certificates, replays, the slide show) follows by itself.
+
+- **The rules are those of the race.** The heats add up and place the drivers through `slotpilot_core::Figures`, as in `Meeting`. The finalists are the drivers of the first heat of the final, a knock-out final has the order of its heat, and in a tournament bracket the winners of all rounds before the last one planned stay. The tests in `session/tests/after_the_race.rs` make the same change while racing and after saving, in every kind of race in heats, and compare all results.
+- **Only when it is sure.** The heats as they were before the change have to give what is saved, figures and order. If they do not, the overall result stays as it is (`OverallAfter::Kept`), because heats are missing (`HeatsMissing`) or for any other reason (`DoesNotFit`). Each heat's standings are checked on their own and need only the heats up to it.
+- **Changes of older versions.** Up to 0.3.0 a change after the race did not reach the overall result. Those changes have no race clock (`at_s`), so if the heats do not give what is saved, they are tried without them, then also with what was taken back after the race put in force again (told by the events at the end of the log). If that gives what is saved, the next change puts everything right. No migration changes a result.
+- **Whoever the change does not concern** keeps their figures and their order among each other, and the others get the difference it makes: results keep milliseconds, and the race may have counted finer, so adding up what is saved can be off by one per heat.
+- **Between equal drivers** the seed decides, as in the race: `ResultEntry::seed` in the overall result (missing in results saved before, where the saved order decides), the lane in the first heat of the final for finalists.
+- **Its own disqualifications** are applied again on top (`classify`). Taken back, the driver returns to the place the heats give.
+
+The API answers what became of the overall result as `overall`, only in the answer to the change (`OverallAnswer`); the results page shows it at the list of penalties or corrections (`OverallAfterChange.svelte`).
+
 ### The track of a result
 
 A result keeps what shows it where its track profile is not known (`result_track.rs`, `ResultTrack` in `RaceResult::track`): besides the profile's id and name its UUID and its lanes, each with its colour and, if the profile has them, its name (at most `MAX_RESULT_LANE_NAME_CHARS`, cut) and length. UUID and lanes are optional, missing in results saved before and in those of a [data import](data-import.md).

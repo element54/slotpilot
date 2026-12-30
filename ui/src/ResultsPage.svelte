@@ -72,6 +72,7 @@
   import PenaltyForm from './PenaltyForm.svelte';
   import CorrectionForm from './CorrectionForm.svelte';
   import RevocableList from './RevocableList.svelte';
+  import OverallAfterChange from './OverallAfterChange.svelte';
   import { correctionText, resultCorrectable, revocableResultCorrections } from './lib/corrections';
   import CertificatesPage from './CertificatesPage.svelte';
   import BracketTree from './BracketTree.svelte';
@@ -256,6 +257,9 @@
   function showChanged(id: number, changed: SavedResult) {
     if (open?.id === id) open = changed;
   }
+  /** Whether a penalty or a correction was the last change, so that what
+   * it did to the overall result is said there. */
+  let changedIn = $state<'penalties' | 'corrections'>('penalties');
 
   /** The runs of a qualifying by turns that entry `index` drove in. */
   const runsOf = (index: number) =>
@@ -269,6 +273,7 @@
     const penalty = resultPenaltyOf(given, replacement);
     if (!open || !entry || penalty === null) return;
     const id = open.id;
+    changedIn = 'penalties';
     error = null;
     try {
       showChanged(
@@ -308,6 +313,7 @@
     if (!open) return;
     const result = open.id;
     if (!(await confirmDialog(t, t('penalties.confirm_revoke')))) return;
+    changedIn = 'penalties';
     error = null;
     try {
       showChanged(result, await api.revokePenalty(result, id));
@@ -339,6 +345,7 @@
     const entry = open?.result.entries[index];
     if (!open || !entry) return;
     const id = open.id;
+    changedIn = 'corrections';
     error = null;
     try {
       showChanged(
@@ -359,6 +366,7 @@
     if (!open) return;
     const result = open.id;
     if (!(await confirmDialog(t, t('corrections.confirm_revoke')))) return;
+    changedIn = 'corrections';
     error = null;
     try {
       showChanged(result, await api.revokeCorrection(result, id));
@@ -879,6 +887,12 @@
             revokeLabel={t('penalties.revoke')}
             onrevoke={revokePenalty}
           />
+          {#if open.overall && changedIn === 'penalties'}
+            <OverallAfterChange overall={open.overall} {onopen} {t} />
+          {/if}
+          {#if overall && mayPenalize}
+            <p class="hint no-print">{t('results.overall_changes_hint')}</p>
+          {/if}
           {#if mayPenalize && kinds.length > 0}
             <PenaltyForm
               targets={entryTargets}
@@ -902,6 +916,9 @@
             revokeLabel={t('corrections.revoke')}
             onrevoke={revokeCorrection}
           />
+          {#if open.overall && changedIn === 'corrections'}
+            <OverallAfterChange overall={open.overall} {onopen} {t} />
+          {/if}
           {#if mayCorrect && correctable}
             <CorrectionForm targets={entryTargets} {runsOf} {t} oncorrect={correct} />
           {/if}

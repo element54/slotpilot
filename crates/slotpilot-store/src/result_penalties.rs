@@ -213,6 +213,29 @@ impl RaceResult {
         Ok(())
     }
 
+    /// Puts penalty `id` of the race, taken back since, in force again as
+    /// it was, a stop-and-go with its replacement, and classifies the
+    /// result again; to see what it was like before.
+    pub(crate) fn give_penalty_again(&mut self, id: usize) {
+        let of_race = |p: &ResultPenalty| {
+            p.id == id && p.at_s.is_some() && p.status == ResultPenaltyStatus::Revoked
+        };
+        let Some(at) = self.penalties.iter().position(of_race) else {
+            return;
+        };
+        let record = &mut self.penalties[at];
+        record.status = match record.penalty {
+            ResultPenaltyKind::StopAndGo { .. } => ResultPenaltyStatus::Replaced,
+            _ => ResultPenaltyStatus::Active,
+        };
+        let time = effect_time(record.penalty, record.status);
+        let record = &self.penalties[at];
+        if let Some((index, _)) = self.meant(record.run, record.lane, record.driver.as_ref()) {
+            self.add_time(index, time);
+            self.classify(index);
+        }
+    }
+
     /// Adds `seconds` (negative: takes them off) to an entry's penalty
     /// time and total.
     fn add_time(&mut self, index: usize, seconds: f64) {
@@ -304,7 +327,7 @@ impl RaceResult {
         let consistency = matches!(kind, ResultKind::Race | ResultKind::Heat)
             && self.ranking == ResultRanking::Consistency;
         // A knock-out race places those still in first, then the last to
-        // go out.
+        // go out; the disqualified, who are last, by distance.
         let knockout = self.ranking == ResultRanking::Knockout;
         // A tournament bracket places by its duels.
         let bracket = (kind == ResultKind::Meeting && self.ranking == ResultRanking::Bracket)
@@ -332,7 +355,7 @@ impl RaceResult {
                     .is_none()
                     .cmp(&b_score.is_none())
                     .then(a_score.cmp(&b_score))
-            } else if knockout {
+            } else if knockout && !(a.disqualified && b.disqualified) {
                 let out = |entry: &ResultEntry| entry.knocked_out.map(|out| Reverse(out.at_s));
                 a.knocked_out
                     .is_some()

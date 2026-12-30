@@ -210,6 +210,38 @@ fn no_number_of_a_practice_brings_its_readers_down() {
 }
 
 #[test]
+fn no_number_of_a_race_in_heats_brings_down_what_works_its_result_out() {
+    let whole: Value = serde_json::from_str(EVERY_NUMBER).unwrap();
+    let kinds = ["heat", "meeting"];
+    let results = kinds.map(|kind| of_kind(&whole, kind));
+    let mut failed = Vec::new();
+    for (changed, kind) in kinds.iter().enumerate() {
+        for (place, pointers) in numbers(&results[changed]) {
+            for value in [json!(0), json!(u32::MAX), json!(u64::MAX)] {
+                let mut results = results.clone();
+                for pointer in &pointers {
+                    *results[changed].pointer_mut(pointer).unwrap() = value.clone();
+                }
+                let [Ok(heat), Ok(overall)] = results.map(|r| RaceResult::deserialize(&r)) else {
+                    continue;
+                };
+                let worked = catch_unwind(AssertUnwindSafe(|| {
+                    let db = Database::open_in_memory().unwrap();
+                    let id = db.save_result("run", &heat).unwrap();
+                    db.save_result("run", &overall).unwrap();
+                    let heat = db.result(id).unwrap().unwrap().result;
+                    db.save_changed_result(id, &heat).unwrap();
+                }));
+                if worked.is_err() {
+                    failed.push(format!("{kind} {place} = {value}"));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+#[test]
 fn a_result_of_elsewhere_with_a_number_no_run_gives_is_refused() {
     let whole: Value = serde_json::from_str(EVERY_NUMBER).unwrap();
     for kind in KINDS {

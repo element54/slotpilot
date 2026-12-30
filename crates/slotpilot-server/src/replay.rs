@@ -2627,6 +2627,7 @@ mod tests {
             penalty_s: 0.0,
             finished: true,
             heats: None,
+            seed: None,
             lap_times_s: timed.iter().map(|lap| lap.time_s).collect(),
             timed_laps: timed,
             laps_off_pace: Vec::new(),

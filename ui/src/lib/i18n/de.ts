@@ -3887,6 +3887,14 @@ const de = {
   'results.laps': '{laps} Runden',
   'results.penalty_after': 'nach dem Lauf',
   'results.penalty_replacement': 'Stop and Go nachträglich: Ersatzzeit',
+  'results.overall_worked_out': 'Gesamtergebnis und Zwischenstände wurden neu berechnet.',
+  'results.overall_heats_missing':
+    'Das Gesamtergebnis bleibt, wie es war: Es sind nicht alle Läufe dieses Rennens gespeichert.',
+  'results.overall_does_not_fit':
+    'Das Gesamtergebnis bleibt, wie es war: Es ergibt sich nicht aus den gespeicherten Läufen, zum Beispiel weil eine ältere Version es anders berechnet hat.',
+  'results.overall_show': 'Gesamtergebnis anzeigen',
+  'results.overall_changes_hint':
+    'Hier geht nur eine Disqualifikation. Zeit- und Rundenstrafen und Korrekturen gehören in die Läufe: Das Gesamtergebnis folgt ihnen.',
   'results.of_evening': 'Teil des Renntags',
   'results.back': 'Zur Liste',
   'results.print': 'Drucken / PDF',

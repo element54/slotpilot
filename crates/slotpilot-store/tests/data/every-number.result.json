@@ -55,6 +55,7 @@
    "penalty_s": 2.5,
    "finished": true,
    "heats": 2,
+   "seed": 1,
    "lap_times_s": [
     4.0,
     4.1,
@@ -263,6 +264,7 @@
    "penalty_s": 2.5,
    "finished": true,
    "heats": 2,
+   "seed": 1,
    "lap_times_s": [
     4.2,
     4.3,
@@ -870,6 +872,7 @@
    "penalty_s": 2.5,
    "finished": true,
    "heats": 2,
+   "seed": 1,
    "lap_times_s": [],
    "timed_laps": [],
    "laps_off_pace": [],

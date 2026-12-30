@@ -3842,6 +3842,14 @@ const en: Record<keyof typeof de, Message> = {
   'results.laps': '{laps} laps',
   'results.penalty_after': 'after the run',
   'results.penalty_replacement': 'Stop and go afterwards: time instead',
+  'results.overall_worked_out': 'The overall result and the standings were worked out anew.',
+  'results.overall_heats_missing':
+    'The overall result stays as it was: not all heats of this race are saved.',
+  'results.overall_does_not_fit':
+    'The overall result stays as it was: it does not follow from the saved heats, for example because an older version worked it out differently.',
+  'results.overall_show': 'Show overall result',
+  'results.overall_changes_hint':
+    'Only a disqualification can be given here. Give time and lap penalties and correct laps in the heats: the overall result follows them.',
   'results.of_evening': 'Part of race day',
   'results.back': 'Back to the list',
   'results.print': 'Print / PDF',

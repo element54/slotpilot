@@ -325,6 +325,10 @@ Each button now says whether it acts on the heat or on the whole race (see [Race
 
 A qualifying in which everyone drives at once has only **End qualifying**: **End run** did the same.
 
+### Penalties after a race in heats
+
+A penalty or correction on a saved heat now changes the overall result and the table of the series too (see [A race in heats](../race-control/penalties-and-corrections.md#a-race-in-heats)). Before, only the heat changed. The update itself changes no result: where you gave one with an earlier version, the overall result follows with the next change to one of the heats.
+
 ### Certificates of a series
 
 The date filled in is now that of the last race day driven. Before, it was the last one planned, also if it was still ahead.
@@ -389,6 +393,7 @@ Drivers and runs with more drivers than lanes:
 Results:
 
 - **The track of a result** has the `uuid` of the track profile and its `lanes` with their colours, and `GET /api/results/{id}` gives `own_track`, the track profile here it was driven on. `export.csv` has the new columns `track` and `track_uuid` before the laps: find columns by their names, not by their place.
+- **A penalty or correction in a heat** also changes the overall result of its run. The answer says so in the new `overall`.
 - **Tracks of another installation** have the id `foreign:` with their UUID in the statistics, if the result has one; without one it stays `foreign:` with the name.
 
 Metre laps:

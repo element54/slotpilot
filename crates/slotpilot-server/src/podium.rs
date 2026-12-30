@@ -136,6 +136,7 @@ mod tests {
             penalty_s: 0.0,
             finished: true,
             heats: None,
+            seed: None,
             lap_times_s: Vec::new(),
             timed_laps: Vec::new(),
             laps_off_pace: Vec::new(),
