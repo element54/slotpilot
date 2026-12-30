@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Api, PrintSettings } from './api';
+import type { Api, Evening, PrintSettings } from './api';
 import {
+  dayTrackLogo,
   SLOTPILOT_PRINT_LOGO,
   certificateLogos,
   firstThatLoads,
@@ -144,6 +145,16 @@ describe('printTrackLogo', () => {
     expect(printoutLogos(none, printTrackLogo(none, result), null)[0]).toBe(
       '/api/tracks/club/logo',
     );
+  });
+});
+
+describe('dayTrackLogo', () => {
+  const on = (foreign_track?: { uuid: string; name: string }) =>
+    ({ day: { track: null, foreign_track } }) as unknown as Evening;
+
+  it('never puts the track here above a day on another one', () => {
+    expect(dayTrackLogo(settings(null, TRACK), on())).toBe(TRACK);
+    expect(dayTrackLogo(settings(null, TRACK), on({ uuid: 'u', name: 'Guests' }))).toBeNull();
   });
 });
 

@@ -9,7 +9,7 @@
   import { formatDate, formatWhen } from './lib/format';
   import type { Language, Translate } from './lib/i18n';
   import { dayUrl } from './lib/menu';
-  import { dayTitle, withoutResult, type DayActs } from './lib/raceDay';
+  import { dayTitle, dayTrack, withoutResult, type DayActs } from './lib/raceDay';
   import type { Column } from './lib/table';
 
   let {
@@ -53,7 +53,7 @@
     if (day.day.date !== null) return formatDate(day.day.date, language, 'full');
     return day.started_at === null ? t('race_day.no_date') : formatWhen(day.started_at, language);
   }
-  const trackText = (day: Evening) => (day.day.track === null ? null : trackName(day.day.track));
+  const trackText = (day: Evening) => dayTrack(day, trackName);
 
   const columns = $derived<Column<Evening>[]>([
     { id: 'name', label: t('race_day.name'), sort: title },

@@ -9,7 +9,7 @@
 // track profile's. A logo that does not load gives way to the next
 // (PrintHeader.svelte, `loadedLogo`, `firstThatLoads`).
 // See docs/development/ui.md, "Printing".
-import type { Api, PrintSettings, SavedResult } from './api';
+import type { Api, Evening, PrintSettings, SavedResult } from './api';
 import { trackLogoUrl } from './certificates';
 import { slotpilotLogo } from './views/logo';
 
@@ -85,6 +85,15 @@ export function printTrackLogo(
   if (saved) return saved.own_track === null ? null : trackLogoUrl(saved.own_track);
   const chosen = settings?.track_logo;
   return given(chosen) ? chosen : null;
+}
+
+/** The track logo of a race day's printouts: that of the chosen track
+ * profile, but none for a day on a track of another installation. */
+export function dayTrackLogo(
+  settings: PrintSettings | null,
+  { day }: Pick<Evening, 'day'>,
+): string | null {
+  return day.foreign_track ? null : printTrackLogo(settings);
 }
 
 /** Where the logos of printouts are served; `null` when the service

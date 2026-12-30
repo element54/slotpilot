@@ -210,8 +210,8 @@ export class PackageImport {
     }
   }
 
-  /** For a page that goes away, or is about to: what was sent is deleted. An import goes
-   * on, and deletes it once it is over. */
+  /** For a page that goes away, or is about to: what was sent is deleted.
+   * An import goes on, and deletes it once it is over. */
   close() {
     this.#closed = true;
     this.cancelSending();

@@ -3355,6 +3355,9 @@ const de = {
   'race_day.date': 'Datum',
   'race_day.no_date': 'Ohne Datum',
   'race_day.any_track': 'Beim Beginn wählen',
+  'race_day.foreign_track': '{name} (hier nicht angelegt)',
+  'race_day.planned_elsewhere':
+    'Geplant auf „{track}“, einer Bahn, die hier nicht angelegt ist. Gefahren wird auf der hier gewählten.',
   'race_day.no_series': 'Ohne Serie',
   'race_day.own_entrants': 'Andere Fahrer als die Serie',
   'race_day.own_plan': 'Anderer Ablauf als die Serie',

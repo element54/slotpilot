@@ -258,6 +258,11 @@
           <option value={each.id}>{each.name}</option>
         {/each}
       </select>
+      {#if day?.day.foreign_track}
+        <p class="hint">
+          {t('race_day.planned_elsewhere', { track: day.day.foreign_track.name })}
+        </p>
+      {/if}
       {@render said('track')}
     </fieldset>
 

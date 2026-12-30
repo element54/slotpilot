@@ -9,6 +9,7 @@ import {
   dayProblems,
   daysOf,
   dayTitle,
+  dayTrack,
   eveningCaption,
   mayCancel,
   mayReopen,
@@ -22,6 +23,8 @@ import {
   recurring,
   saveDay,
   titleOf,
+  trackChoice,
+  trackInput,
   withoutResult,
   type DayCheck,
 } from './raceDay';
@@ -390,5 +393,27 @@ describe('saving the form of a race day', () => {
     const own = { ...input, name: 'Club night', entrants: [], plan: [] };
     await saveDay(api, ofSeries, null, own);
     expect(calls).toEqual([['series', 5, null, own]]);
+  });
+});
+
+describe('the track of a race day', () => {
+  const on = (track: string | null, foreign_track?: { uuid: string; name: string }) =>
+    ({ day: { track, foreign_track } }) as unknown as Evening;
+  const guests = on(null, { uuid: 'u-1', name: 'Slot Friends' });
+
+  it('is named also where it has no profile here', () => {
+    const name = (id: string) => `The ${id}`;
+    expect(dayTrack(on('club'), name)).toBe('The club');
+    expect(dayTrack(guests, name)).toBe('Slot Friends');
+    expect(dayTrack(on(null), name)).toBeNull();
+  });
+
+  it('stays as it is unless another is chosen', () => {
+    expect(trackInput(trackChoice(guests))).toEqual({ track: null, foreign_track: 'u-1' });
+    expect(trackInput(trackChoice(on('club')))).toEqual({ track: 'club', foreign_track: null });
+  });
+
+  it('is taken away for good by choosing none', () => {
+    expect(trackInput('')).toEqual({ track: null, foreign_track: null });
   });
 });

@@ -3309,6 +3309,9 @@ const en: Record<keyof typeof de, Message> = {
   'race_day.date': 'Date',
   'race_day.no_date': 'No date',
   'race_day.any_track': 'Chosen when it begins',
+  'race_day.foreign_track': '{name} (not set up here)',
+  'race_day.planned_elsewhere':
+    'Planned on “{track}”, a track that is not set up here. It is driven on the one chosen here.',
   'race_day.no_series': 'No series',
   'race_day.own_entrants': 'Other drivers than the series',
   'race_day.own_plan': 'Another plan than the series',

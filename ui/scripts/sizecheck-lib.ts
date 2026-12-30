@@ -454,6 +454,7 @@ export const pageSpecs: readonly PageSpec[] = [
       { name: 'manage-series-view', path: '/race-days/series/{series}/view', login: marshal },
       { name: 'new-series', path: '/race-days/series/new', login: marshal },
       { name: 'edit-series', path: '/race-days/series/{series}/edit', login: marshal },
+      { name: 'import-series', path: '/race-days/series/{series}/import', login: marshal },
       { name: 'manage-plans', path: '/race-days/plans', login: marshal },
       { name: 'new-plan', path: '/race-days/plans/new', login: marshal },
       { name: 'edit-plan', path: '/race-days/plans/{template}/edit', login: marshal },

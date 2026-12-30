@@ -33,8 +33,15 @@
   import { formatDate, formatSeconds, formatWhen } from './lib/format';
   import type { Language, Translate } from './lib/i18n';
   import { pageUrl, dayUrl, seriesUrl } from './lib/menu';
-  import { printTrackLogo, printoutLogos } from './lib/printLogo';
-  import { dayTitle, mayReopen, offProblems, planText, type DayActs } from './lib/raceDay';
+  import { dayTrackLogo, printoutLogos } from './lib/printLogo';
+  import {
+    dayTitle,
+    dayTrack,
+    mayReopen,
+    offProblems,
+    planText,
+    type DayActs,
+  } from './lib/raceDay';
   import { withName } from './lib/results';
 
   let {
@@ -77,6 +84,7 @@
   } = $props();
 
   const shown = $derived(detail.evening);
+  const track = $derived(dayTrack(shown, trackName));
   const overview = $derived(detail.overview);
   const begun = $derived(shown.started_at !== null);
   const round = $derived(shown.day.round);
@@ -158,7 +166,7 @@
       {t}
       logos={printoutLogos(
         printSettings,
-        printTrackLogo(printSettings),
+        dayTrackLogo(printSettings, shown),
         appearance.logo('display', 'light'),
       )}
     />
@@ -192,9 +200,9 @@
         <dt>{t('race_day.date')}</dt>
         <dd>{formatDate(shown.day.date, language, 'full')}</dd>
       {/if}
-      {#if shown.day.track !== null}
+      {#if track !== null}
         <dt>{t('race_day.track')}</dt>
-        <dd>{trackName(shown.day.track)}</dd>
+        <dd>{track}</dd>
       {/if}
       {#if shown.started_at !== null}
         <dt>{t('evening.started')}</dt>

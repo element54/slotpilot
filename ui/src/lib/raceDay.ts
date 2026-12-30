@@ -300,6 +300,32 @@ export function plannedDates(rows: readonly DateRow[]): EveningInput[] {
 
 type DayApi = Pick<Api, 'planEvenings' | 'updateEvening' | 'setEveningSeries'>;
 
+/** The name of the track a day is planned on or was driven on, also one of
+ * another installation; `null`: none yet. */
+export function dayTrack(
+  { day }: Pick<Evening, 'day'>,
+  trackName: (id: string) => string,
+): string | null {
+  return day.foreign_track?.name ?? (day.track === null ? null : trackName(day.track));
+}
+
+/** What the track of another installation is chosen by among the profiles
+ * here, which are chosen by their ids. */
+export const foreignChoice = (uuid: string) => `foreign:${uuid}`;
+
+/** The choice of a day's track as it is; empty: none. */
+export const trackChoice = ({ day }: Pick<Evening, 'day'>): string =>
+  day.foreign_track ? foreignChoice(day.foreign_track.uuid) : (day.track ?? '');
+
+/** What a choice of the track means. None is said of both kinds: left out,
+ * one of another installation would stay. */
+export function trackInput(choice: string): Pick<EveningInput, 'track' | 'foreign_track'> {
+  const foreign = foreignChoice('');
+  return choice.startsWith(foreign)
+    ? { track: null, foreign_track: choice.slice(foreign.length) }
+    : { track: choice || null, foreign_track: null };
+}
+
 /** Saves the form of a race day, `before` the one changed (`null`: a new
  * one), in `series` or of its own. What `input` leaves out of the drivers
  * and the plan are those of the series; of one that began both are. */

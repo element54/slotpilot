@@ -11,7 +11,7 @@
   import { limits } from './lib/limits';
   import type { Profile, RaceFile } from './lib/profiles';
   import type { EntrantInput } from './lib/protocol';
-  import { saveDay } from './lib/raceDay';
+  import { foreignChoice, saveDay, trackChoice, trackInput } from './lib/raceDay';
   import { RosterChoice } from './lib/rosterChoice.svelte';
   import { localDay } from './lib/statistics';
 
@@ -44,10 +44,12 @@
   // The form is filled once, from the day as it opened.
   // svelte-ignore state_referenced_locally
   const start = day;
+  /** The track of another installation it is on: to keep or replace. */
+  const foreign = start?.day.foreign_track ?? null;
   const begun = start !== null && start.started_at !== null;
   let name = $state(start?.name ?? '');
   let date = $state(start === null ? localDay(new Date().toISOString()) : (start.day.date ?? ''));
-  let track = $state(start?.day.track ?? '');
+  let track = $state(start === null ? '' : trackChoice(start));
   let inSeries = $state(start?.day.round ? String(start.day.round.series) : '');
   let ownEntrants = $state(start?.day.own_entrants ?? false);
   let ownPlan = $state(start?.day.own_plan ?? false);
@@ -92,7 +94,7 @@
     const input = {
       name: name.trim(),
       date: date || null,
-      track: track || null,
+      ...trackInput(track),
       ...(begun ? {} : own),
     };
     return change(() => saveDay(api, start, chosen?.id ?? null, input));
@@ -132,7 +134,12 @@
         {#each tracks as each (each.id)}
           <option value={each.id}>{each.name}</option>
         {/each}
-        {#if track !== '' && !tracks.some((each) => each.id === track)}
+        {#if foreign !== null}
+          <option value={foreignChoice(foreign.uuid)}>
+            {t('race_day.foreign_track', { name: foreign.name })}
+          </option>
+        {/if}
+        {#if track !== '' && (foreign === null || track !== foreignChoice(foreign.uuid)) && !tracks.some((each) => each.id === track)}
           <option value={track}>{track}</option>
         {/if}
       </select>

@@ -45,7 +45,7 @@
   import { EditorFill, ListPage } from './lib/listPage.svelte';
   import { raceDayTabs, type Editor, type RaceDayTab } from './lib/menu';
   import { can } from './lib/permissions';
-  import { loadPrintSettings, printTrackLogo } from './lib/printLogo';
+  import { dayTrackLogo, loadPrintSettings, printTrackLogo } from './lib/printLogo';
   import type { Profile, RaceFile } from './lib/profiles';
   import type { Snapshot, Status } from './lib/protocol';
   import { dayGroups, dayTitle, mayCancel, UNPLANNED, type DayActs } from './lib/raceDay';
@@ -473,7 +473,9 @@
     key={printed.id}
     bind:texts={certificateTexts}
     subtitle={printed.subtitle}
-    trackLogo={printTrackLogo(printSettings)}
+    trackLogo={dayDetail === null
+      ? printTrackLogo(printSettings)
+      : dayTrackLogo(printSettings, dayDetail.evening)}
     onkeep={() => {}}
     onreset={() => printed && (certificateTexts = printed.texts())}
     resetDisabled={false}

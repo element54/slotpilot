@@ -1146,7 +1146,7 @@ Moving between pages and forms adds to the browser's history (`pushState`, `pops
 
 ## Series packages
 
-The page of a series exports its package (`SeriesPackageBar.svelte`); `ui/src/seriesPackage/Import.svelte` takes one over. The file, the matching and the preview are steps on one page, for race control in setup.
+The page of a series exports its package (`SeriesPackageBar.svelte`); `ui/src/seriesPackage/Import.svelte` takes one over ([series-package.md](series-package.md) has the format). The file, the matching and the preview are steps on one page, for race control in setup.
 
 | File | Content |
 |---|---|
@@ -1162,6 +1162,7 @@ The page of a series exports its package (`SeriesPackageBar.svelte`); `ui/src/se
 - On `series_package_outdated` the page reads who is known and the lists of drivers, cars and teams again, keeps the choices that still fit and makes the preview again, or goes back to the matching if somebody is open now.
 - A race day without a name is "Day n" by its place in the preview, as on the page of its series.
 - A picture or melody of the package is served below its upload; that of the one here is found in the lists by its id.
+- **Race days on a track of another installation** show its name (`dayTrack` in `lib/raceDay.ts`). In the form of the day it is one more entry of the track's choice, until another is saved: `trackChoice` and `trackInput` always send `foreign_track`, as one left out would stay. Such a day begins on a track chosen here, and the attendance page says where it was planned. The logo of the track here is never on its printouts (`dayTrackLogo`).
 - **Nothing stays in the browser**, as a package holds birth dates: leaving the page deletes the upload, and so does another file. An import under way goes on without the page and deletes it afterwards.
 
 ## Help
