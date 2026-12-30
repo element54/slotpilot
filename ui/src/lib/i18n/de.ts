@@ -3796,6 +3796,8 @@ const de = {
   'api_error.unknown_round': 'Diesen Renntag gibt es in der Serie nicht.',
   'api_error.unknown_scheme': 'Dieses Punkteschema gibt es nicht.',
   'api_error.series_closed': 'Die Serie ist abgeschlossen. Öffne sie wieder, um sie zu ändern.',
+  'api_error.series_under_way': 'Ein Renntag der Serie läuft noch. Beende ihn zuerst.',
+  'api_error.series_too_large': 'Die Serie ist zu groß für ein Serienpaket.',
   'api_error.unknown_evening': 'Diesen Renntag gibt es nicht.',
   'api_error.unknown_evening_template': 'Diesen Ablauf gibt es nicht.',
   'api_error.unknown_section': 'Diesen Abschnitt gibt es nicht.',

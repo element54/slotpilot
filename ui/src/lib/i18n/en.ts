@@ -3747,6 +3747,8 @@ const en: Record<keyof typeof de, Message> = {
   'api_error.unknown_round': 'The series has no such race day.',
   'api_error.unknown_scheme': 'This points scheme does not exist.',
   'api_error.series_closed': 'The series is closed. Open it again to change it.',
+  'api_error.series_under_way': 'A race day of the series is under way. Finish it first.',
+  'api_error.series_too_large': 'The series is too large for a series package.',
   'api_error.unknown_evening': 'This race day does not exist.',
   'api_error.unknown_evening_template': 'This plan does not exist.',
   'api_error.unknown_section': 'This section does not exist.',

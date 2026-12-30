@@ -496,6 +496,14 @@ The same reasons are the `code` of a package's `problem` in the list of packages
 
 **409 Conflict.** The series is closed: open it again to change it.
 
+### series_too_large
+
+**409 Conflict.** The series has more than the package of one may hold: at most 1000 race days, 5000 drivers, 20000 results and 2 GiB of files.
+
+### series_under_way
+
+**409 Conflict.** A race day of the series is under way: finish it first.
+
 ### setup_done
 
 **409 Conflict.** The first administrator exists already.

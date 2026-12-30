@@ -58,6 +58,8 @@ const knownCodes: Record<ApiErrorCode, true> = {
   unknown_round: true,
   unknown_scheme: true,
   series_closed: true,
+  series_under_way: true,
+  series_too_large: true,
   not_countable: true,
   wrong_entrants: true,
   invalid_scheme: true,

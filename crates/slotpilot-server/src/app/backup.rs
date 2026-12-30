@@ -1,5 +1,8 @@
 //! Backups of the data folder: writing one, and restoring one in setup.
 
+use slotpilot_store::SeriesId;
+use slotpilot_store::series_package::{PackageError, PackageStamp, write_series_package};
+
 use super::*;
 
 /// Why a backup could not be restored.
@@ -50,7 +53,23 @@ impl App {
         DatabaseCopy::take(self.data_dir(), &db)
     }
 
-    /// Held while a backup is written or one is restored.
+    /// Writes the package of `series` to `out`, made at `now`. Backups and
+    /// restores wait for it, and it for them.
+    pub fn write_series_package<W: Write + Seek>(
+        &self,
+        series: SeriesId,
+        out: W,
+        now: SystemTime,
+    ) -> Result<W, PackageError> {
+        let _busy = self.backup_lock();
+        let stamp = PackageStamp {
+            app_version: env!("CARGO_PKG_VERSION"),
+            created_at: &utc_timestamp(now),
+        };
+        write_series_package(&self.profile_dir, || self.roster.db(), series, stamp, out)
+    }
+
+    /// Held while a backup or a package is written or one is restored.
     pub fn backup_lock(&self) -> MutexGuard<'_, ()> {
         self.backup_busy.lock_or_recover()
     }

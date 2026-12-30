@@ -448,6 +448,10 @@ error_codes! {
     UnknownScheme = (NOT_FOUND, "Unknown points scheme"),
     /// The series is closed: open it again to change it.
     SeriesClosed = (CONFLICT, "Series closed"),
+    /// A race day of the series is under way: finish it first.
+    SeriesUnderWay = (CONFLICT, "Series under way"),
+    /// The series has more than the package of one may hold.
+    SeriesTooLarge = (CONFLICT, "Series too large"),
     /// Practice, a heat or a mini race counts for no series.
     NotCountable = (CONFLICT, "Not countable"),
     /// A race or a driver of the field with a team in a driver series, or

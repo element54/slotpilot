@@ -3,13 +3,15 @@
 //! asked) and their exports; race control and administrators create,
 //! change, close and delete series, keep who drives in them and what,
 //! plan rounds, assign results to them,
-//! keep points schemes as templates and import results of another
-//! installation into a series. What changes the series of the race evening
+//! keep points schemes as templates, import results of another
+//! installation into a series and make the package that takes a series to
+//! another one. What changes the series of the race evening
 //! under way shows in the snapshot. `Api` in `ui/src/lib/api/client.ts`
 //! calls it (types in
 //! `ui/src/lib/api/series.ts`).
 
 use std::collections::HashMap;
+use std::io::{Seek, SeekFrom};
 use std::sync::OnceLock;
 use std::time::SystemTime;
 
@@ -21,12 +23,14 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use slotpilot_store::record::SHORT_NAME_CHARS;
+use slotpilot_store::series_package::PackageError;
 use slotpilot_store::{
     BUILTIN_SCHEMES, BirthDate, Database, Driver, DriverInput, DriverName, ForeignDriver,
     ImportMap, PointsScheme, RaceResult, ResultDriver, ResultId, ResultKind, ResultProfile, Role,
     RoundId, RoundInput, RoundSlot, SchemeId, SchemeTemplate, Series, SeriesError, SeriesFile,
     SeriesId, SeriesInput, SeriesTable, TemplateSection, fits, foreign_drivers,
-    foreign_result_fits, localize, same_name, series_csv, show_needed_years, utc_timestamp,
+    foreign_result_fits, localize, run_name_slug, same_name, series_csv, show_needed_years,
+    utc_timestamp,
 };
 use utoipa::ToSchema;
 use utoipa_axum::router::OpenApiRouter;
@@ -37,6 +41,7 @@ use crate::api::{
 };
 use crate::app::App;
 use crate::auth::Auth;
+use crate::backup_api::zip_response;
 use crate::bytes::{hex, random_bytes};
 use crate::evening_api::{check_entrants, plan_error};
 use crate::openapi::{NeedsLogin, ResultFormat};
@@ -74,6 +79,7 @@ pub(crate) fn routes() -> OpenApiRouter<SeriesState> {
         .routes(routes!(unassign))
         .routes(routes!(export_json))
         .routes(routes!(export_csv))
+        .routes(routes!(package))
         .routes(large_bodies(
             routes!(import_preview),
             Role::RaceControl,
@@ -818,6 +824,74 @@ async fn export_csv(
         ))
     })
     .await
+}
+
+/// Make the package of a series
+///
+/// One ZIP file (`schemas/slotpilot.series-package.v1.schema.json`) that takes
+/// the series to another SlotPilot: with its race days, the drivers, cars
+/// and teams they name, every result of their runs, the tracks and the race
+/// profiles. It holds personal data: names, photos, melodies and birth
+/// dates.
+///
+/// The service notes what state of everything went out, so that a later
+/// exchange tells which side changed it since; hence `POST`.
+///
+/// Role: race control.
+#[utoipa::path(
+    post,
+    path = "/api/series/{id}/package",
+    tag = "series",
+    operation_id = "makeSeriesPackage",
+    extensions(("x-stability" = json!("experimental"))),
+    params(("id" = i64, Path, description = "The series' id")),
+    responses(
+        (status = OK, description = "The package, to download", content(("application/zip")),
+         headers(("Content-Disposition" = String, description = "The file name"))),
+        (status = NOT_FOUND, description = "No such series (`unknown_series`)"),
+        (status = CONFLICT, description = "One of its race days is under way \
+                                           (`series_under_way`), or it has more than a \
+                                           package may hold (`series_too_large`)"),
+        NeedsLogin,
+    )
+)]
+async fn package(
+    State(state): State<SeriesState>,
+    headers: HeaderMap,
+    Path(id): Path<i64>,
+) -> ApiResult<Response> {
+    let (file, length, name) = with_app(&state, &headers, true, move |app| {
+        let now = SystemTime::now();
+        let name = package_name(&find(&app.roster().db(), id)?.name, now);
+        // Unnamed, so it goes away by itself once sent.
+        let file = tempfile::tempfile_in(app.data_dir()).map_err(internal)?;
+        let mut file = app
+            .write_series_package(SeriesId(id), file, now)
+            .map_err(package_error)?;
+        let length = file.seek(SeekFrom::End(0)).map_err(internal)?;
+        file.rewind().map_err(internal)?;
+        Ok((file, length, name))
+    })
+    .await?;
+    Ok(zip_response(file, length, &name))
+}
+
+/// The file name of the package of the series `name`, e.g.
+/// `slotpilot-series-winter-cup-2026-12-30.zip`.
+fn package_name(name: &str, now: SystemTime) -> String {
+    let slug = Some(run_name_slug(name)).filter(|slug| !slug.is_empty());
+    let slug = slug.map(|slug| format!("{slug}-")).unwrap_or_default();
+    let day = &utc_timestamp(now)[..10];
+    format!("slotpilot-series-{slug}{day}.zip")
+}
+
+fn package_error(error: PackageError) -> ApiError {
+    ApiError::Code(match error {
+        PackageError::UnknownSeries => ErrorCode::UnknownSeries,
+        PackageError::UnderWay => ErrorCode::SeriesUnderWay,
+        PackageError::TooLarge => ErrorCode::SeriesTooLarge,
+        error => return internal(error),
+    })
 }
 
 /// A points scheme built in.
@@ -2225,5 +2299,60 @@ mod tests {
             .map(|entry| entry.driver.as_ref().unwrap().shown_name())
             .collect();
         assert_eq!(shown, ["Jonas Keller", "Jonas Keller (1987)"]);
+    }
+
+    /// The package holds birth dates: race control only, and what is half
+    /// driven stays here.
+    #[tokio::test]
+    async fn race_control_downloads_the_package_of_a_series() {
+        use slotpilot_store::EveningInput;
+        let f = fixture();
+        let (_, made) = f.call(Method::POST, "/api/series", Some(cup())).await;
+        let id = made["id"].as_i64().unwrap();
+        let path = format!("/api/series/{id}/package");
+        let (status, _, _) = f.send(Method::POST, &path, false, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        let (status, body) = f.call(Method::POST, "/api/series/999/package", None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body, test_support::problem_named("unknown_series"));
+
+        let request = test_support::request(Method::POST, &path, Some(f.token.as_str()));
+        let request = request.body(Body::empty()).unwrap();
+        let reply = test_support::send(&f.service, request).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.headers[header::CONTENT_TYPE], "application/zip");
+        let length = reply.bytes.len().to_string();
+        assert_eq!(reply.headers[header::CONTENT_LENGTH], length.as_str());
+        let name = reply.headers[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(name.contains("filename=\"slotpilot-series-"), "{name}");
+        assert!(reply.bytes.starts_with(b"PK"));
+        let has = |text: &[u8]| reply.bytes.windows(text.len()).any(|part| part == text);
+        assert!(has(b"package.json"));
+
+        let day = f.app.roster().db().plan_evenings(
+            Some(SeriesId(id)),
+            &[EveningInput {
+                plan: Some(vec![TemplateSection {
+                    kind: slotpilot_store::SectionKind::Practice,
+                    race_profile: f.app.session().chosen_profiles().1.to_owned(),
+                }]),
+                ..EveningInput::default()
+            }],
+        );
+        let there = crate::evening::Attendance::default();
+        f.app.begin_evening(day.unwrap()[0].0, there).unwrap();
+        let (status, body) = f.call(Method::POST, &path, None).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body, test_support::problem_named("series_under_way"));
+    }
+
+    #[test]
+    fn a_package_is_named_after_its_series_and_the_day() {
+        let day = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_798_625_000);
+        assert_eq!(
+            package_name("Winter-Cup für Ä", day),
+            "slotpilot-series-winter-cup-fuer-ae-2026-12-30.zip"
+        );
+        assert_eq!(package_name("杯", day), "slotpilot-series-2026-12-30.zip");
     }
 }

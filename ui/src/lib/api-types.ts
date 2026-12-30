@@ -3696,6 +3696,35 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/series/{id}/package': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Make the package of a series
+     * @description One ZIP file (`schemas/slotpilot.series-package.v1.schema.json`) that takes
+     *     the series to another SlotPilot: with its race days, the drivers, cars
+     *     and teams they name, every result of their runs, the tracks and the race
+     *     profiles. It holds personal data: names, photos, melodies and birth
+     *     dates.
+     *
+     *     The service notes what state of everything went out, so that a later
+     *     exchange tells which side changed it since; hence `POST`.
+     *
+     *     Role: race control.
+     */
+    post: operations['makeSeriesPackage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/series/{id}/plan': {
     parameters: {
       query?: never;
@@ -8565,6 +8594,8 @@ export interface components {
      *     - `unknown_round` (404): The series has no round with that id.
      *     - `unknown_scheme` (404): No saved points scheme with that id.
      *     - `series_closed` (409): The series is closed: open it again to change it.
+     *     - `series_under_way` (409): A race day of the series is under way: finish it first.
+     *     - `series_too_large` (409): The series has more than the package of one may hold.
      *     - `not_countable` (409): Practice, a heat or a mini race counts for no series.
      *     - `wrong_entrants` (409): A race or a driver of the field with a team in a driver series, or without a saved team in a team series.
      *     - `invalid_scheme` (400): A points scheme gives points for at most 100 places, at most 10000 points each, bonuses too.
@@ -8742,6 +8773,8 @@ export interface components {
       | 'unknown_round'
       | 'unknown_scheme'
       | 'series_closed'
+      | 'series_under_way'
+      | 'series_too_large'
       | 'not_countable'
       | 'wrong_entrants'
       | 'invalid_scheme'
@@ -12543,6 +12576,8 @@ export interface components {
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_round'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_scheme'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_closed'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_under_way'
+        | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_too_large'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#not_countable'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#wrong_entrants'
         | 'https://element54.github.io/slotpilot/latest/reference/errors.html#invalid_scheme'
@@ -29351,6 +29386,84 @@ export interface operations {
           'application/problem+json': components['schemas']['Problem'] & {
             /** @enum {string} */
             type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#too_large';
+          };
+        };
+      };
+    };
+  };
+  makeSeriesPackage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The series' id */
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The package, to download */
+      200: {
+        headers: {
+          /** @description The file name */
+          'Content-Disposition'?: string;
+          [name: string]: unknown;
+        };
+        content: {
+          'application/zip': unknown;
+        };
+      };
+      /** @description No valid login (`unauthorized`). */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unauthorized';
+          };
+        };
+      };
+      /**
+       * @description The login's role may not do this, or the request came from a page of
+       *     another site (`forbidden`).
+       */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#forbidden';
+          };
+        };
+      };
+      /** @description No such series (`unknown_series`) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?: 'https://element54.github.io/slotpilot/latest/reference/errors.html#unknown_series';
+          };
+        };
+      };
+      /** @description One of its race days is under way (`series_under_way`), or it has more than a package may hold (`series_too_large`) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': components['schemas']['Problem'] & {
+            /** @enum {string} */
+            type?:
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_under_way'
+              | 'https://element54.github.io/slotpilot/latest/reference/errors.html#series_too_large';
           };
         };
       };

@@ -51,6 +51,8 @@ A document is what an export of the result is, but for what would mean something
 - **Tracks** are as their profile here has them, else as noted from another package, else as a result says.
 - **Order**: lists without an order of their own are in that of the UUIDs, so two packages without a change in between differ only in when they were written.
 
+`POST /api/series/{id}/package` in `series_api.rs` gives it to race control, not to everybody as the exports of a series and a result: it has birth dates. It is `POST` since the versions it notes are a change, which `same_origin_only` keeps from pages of other sites. `App::write_series_package` holds the lock of the backups (`backup_lock`), so no restore changes the database in between, and only one package is made at a time; reading one has to hold it too.
+
 ## Tracks of other installations
 
 `foreign_tracks` has what is known here of a track without a profile here: UUID, name, lanes with name, colour and length, and `as_of`, when its own installation said so. Its logo is `photos/tracks/<uuid>.<ext>` (`Photos::foreign_tracks`), so backups hold it.
